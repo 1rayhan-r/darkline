@@ -153,13 +153,22 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
         Block::Page { page, reflows, .. } => {
             let rule = || el().h(1.0).grow(1.0).fill(i.line);
             let p = *page;
+            // Pages with nothing of their own between them (a contents list that runs on over
+            // them comes after their numbers): one marker, "4–6", at the last.
+            let at = r.rows.iter().position(|x| x.key == rw.key);
+            let bare = |j: usize| r.rows.get(j).and_then(|x| match x.block.block { Block::Page { page, reflows: true, .. } => Some(page), _ => None });
+            if *reflows && at.is_some_and(|i| bare(i + 1).is_some()) {
+                return el().w_full().a11y_hidden();
+            }
+            let first = at.map_or(p, |i| (0..i).rev().map_while(bare).last().unwrap_or(p));
+            let number = if first < p { format!("{}–{}", first + 1, p + 1) } else { (p + 1).to_string() };
             let marker = row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
                 .my(em * 0.9)
                 .child(rule())
-                .child(text((p + 1).to_string()).font(sans(10.0, 400.0)).color(i.faint))
+                .child(text(number).font(sans(10.0, 400.0)).color(i.faint))
                 .child(rule())
                 .role("separator")
                 .label(t::page_n(p + 1))
@@ -219,8 +228,32 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .key(format!("fn{n}"))
         }
         Block::List { ordered, items } => {
+            // A contents page's entries as the flow gives them (a title, " … ", its page number,
+            // both linked): the title, its number at the right in even figures, no bullet; a
+            // press goes there.
+            let entry = |t_: &[FlowSpan]| {
+                let [.., dots, num] = t_ else { return None };
+                let Some(FlowLink::Page(p, top)) = &num.link else { return None };
+                (dots.text.trim() == "…" && num.text.chars().count() <= 6).then(|| (reader_export::plain(&t_[..t_.len() - 2]), num.text.clone(), *p, *top))
+            };
             let mut c = col().w_full().gap(em * 0.15).mb(em * 0.7).role("list");
             for (n, (depth, number, t_)) in items.iter().enumerate() {
+                if let Some((title, num, p, top)) = entry(t_) {
+                    let go = move |s: &mut App| crate::nav::jump(s, move |s| super::go(s, p, top));
+                    c = c.child(
+                        row()
+                            .w_full()
+                            .pl(*depth as f32 * em * 1.1)
+                            .gap(em * 0.6)
+                            .cursor(rune::Cursor::Pointer)
+                            .on_press(go)
+                            .child(text(title).font(body(st)).color(i.text).wrap().grow(1.0).shrink().min_w(0.0))
+                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted))
+                            .role("listitem")
+                            .key(format!("li{n}")),
+                    );
+                    continue;
+                }
                 let marker = match (ordered, number) {
                     (true, Some(m)) => format!("{m}."),
                     _ => "•".to_string(),
