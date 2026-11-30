@@ -47,17 +47,23 @@ final class Editing: @unchecked Sendable {
         }
     }
 
-    /// Saves if there's anything to, then ends the session (its journal stays if the save failed);
-    /// `done` on the main thread, with the failure if there was one.
-    func finish(_ done: @escaping @MainActor (Error?) -> Void) {
+    /// Saves if there's anything to, then ends the session (its journal stays if the save failed;
+    /// `keeping`, the session stays open too, for a copy, until `end`); `done` on the main thread,
+    /// with the failure if there was one.
+    func finish(keeping: Bool = false, _ done: @escaping @MainActor (Error?) -> Void) {
         queue.async {
             var failure: Error?
             if let e = self.editor, e.state.unsaved {
                 do { _ = try self.save(e) } catch { failure = error }
             }
-            self.editor = nil
+            if failure == nil || !keeping { self.editor = nil }
             DispatchQueue.main.async { MainActor.assumeIsolated { done(failure) } }
         }
+    }
+
+    /// Ends a session `finish` kept open.
+    func end() {
+        queue.async { self.editor = nil }
     }
 
     /// Writes the edits into the file where it is, coordinated with other readers and writers of

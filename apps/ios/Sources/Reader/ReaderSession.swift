@@ -176,6 +176,9 @@ final class ReaderSession: Hashable, Identifiable {
         fs.forEach { $0() }
     }
     @ObservationIgnored var onScan: (() -> Void)?
+    /// Left, its edits couldn't be saved where the file is: the window asks what's done with them
+    /// (the session stays open for a copy till `letGo`).
+    @ObservationIgnored var onLeftUnsaved: ((ReaderSession) -> Void)?
 
     struct SaveFailure: Identifiable {
         let id = UUID()
@@ -324,11 +327,11 @@ final class ReaderSession: Hashable, Identifiable {
         // What isn't saved is saved as it closes (kept in the journal if that fails), then the
         // file's access ends.
         if let editing {
-            let onClose = self.onClose, after = afterSave
+            let onClose = self.onClose, after = afterSave, ask = onLeftUnsaved
             afterSave = []
-            editing.finish { failure in
+            editing.finish(keeping: ask != nil) { [self] failure in
                 if failure == nil { after.forEach { $0() } }
-                onClose()
+                if failure != nil, let ask { ask(self) } else { onClose() }
             }
         } else {
             onClose()
@@ -714,9 +717,15 @@ final class ReaderSession: Hashable, Identifiable {
         }
     }
 
+    /// Lets go of a session left with its edits unsaved (they stay in its journal, to restore).
+    func letGo() {
+        editing?.end()
+        onClose()
+    }
+
     /// Writes a copy with the edits, for the reader to put somewhere (the file's own place can't
-    /// take them); the window then opens it there.
-    func saveCopy() {
+    /// take them); the window then opens it there. `done`: whether it was written.
+    func saveCopy(done: (@MainActor (Bool) -> Void)? = nil) {
         guard let editing else { return }
         let copy = URL.temporaryDirectory.appending(path: "\(name).pdf")
         try? FileManager.default.removeItem(at: copy)
@@ -725,7 +734,9 @@ final class ReaderSession: Hashable, Identifiable {
             case let .success(s):
                 self?.editState = s
                 self?.copyToPlace = copy
-            case .failure: self?.saveFailure = SaveFailure(readOnly: false)
+                done?(true)
+            case .failure:
+                if let done { done(false) } else { self?.saveFailure = SaveFailure(readOnly: false) }
             }
         }
     }

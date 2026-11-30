@@ -52,6 +52,10 @@ final class WindowModel {
     /// answer if it doesn't open.
     @ObservationIgnored private var pendingInsert: (entry: UUID, insert: (ReaderSession) -> Void, failed: @MainActor (Bool) -> Void)?
     var prompt: PasswordPrompt?
+    /// A document left whose edits couldn't be saved where it is (Home asks: a copy, or later), and
+    /// whether its copy is being made or put somewhere.
+    var leftUnsaved: ReaderSession?
+    var copyingLeft = false
     var failure: Failure?
     /// The name of a document taking more than a moment to open.
     private(set) var opening: String?
@@ -150,6 +154,7 @@ final class WindowModel {
                                   onPosition: library.positionRecorder(id),
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
             s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
+            s.onLeftUnsaved = { [weak self] s in self?.leftUnsaved = s }
             s.onScan = { [weak self, weak s] in
                 guard let s else { return }
                 self?.scan(ScanTarget(entry: s.entry, name: s.url.lastPathComponent, after: s.currentPage))
@@ -256,6 +261,26 @@ extension WindowModel {
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.open(url: url, page: 0) } }
         }
+    }
+
+    /// The edits of a document left unsaved into a copy, to put somewhere and open.
+    func saveLeftCopy() {
+        guard let s = leftUnsaved else { return }
+        copyingLeft = true
+        s.saveCopy { [weak self] ok in if !ok { self?.keepLeftForLater() } }
+    }
+
+    /// The copy put somewhere (opened there) or not: the session let go of.
+    func leftCopyPlaced(_ url: URL?) {
+        keepLeftForLater()
+        if let url { open(url: url, page: 0) }
+    }
+
+    /// Its edits stay in its journal, offered the next time it opens.
+    func keepLeftForLater() {
+        leftUnsaved?.letGo()
+        leftUnsaved = nil
+        copyingLeft = false
     }
 
     nonisolated static var scansFolder: URL { URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory) }
