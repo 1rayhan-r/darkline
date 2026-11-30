@@ -127,6 +127,16 @@
     <string name="redo">Rétablir</string>
     <string name="edit_text">Modifier le texte</string>
     <string name="delete">Supprimer</string>
+    <string name="search_text_and_commands">Rechercher du texte et des commandes</string>
+    <string name="commands">Commandes</string>
+    <string name="add_note">Ajouter une note</string>
+    <string name="add_text_box">Ajouter une zone de texte</string>
+    <string name="add_image">Ajouter une image…</string>
+    <string name="rotate_left">Pivoter à gauche</string>
+    <string name="rotate_right">Pivoter à droite</string>
+    <string name="extract_pages">Extraire les pages…</string>
+    <string name="delete_pages">Supprimer les pages</string>
+    <string name="go_to_page_number">Aller à la page %1$d</string>
     <string name="save">Enregistrer</string>
     <string name="save_copy">Enregistrer une copie…</string>
     <string name="edited">Modifié</string>

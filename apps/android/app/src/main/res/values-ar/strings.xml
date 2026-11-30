@@ -133,6 +133,16 @@
     <string name="redo">إعادة</string>
     <string name="edit_text">تحرير النص</string>
     <string name="delete">حذف</string>
+    <string name="search_text_and_commands">ابحث في النص والأوامر</string>
+    <string name="commands">الأوامر</string>
+    <string name="add_note">إضافة ملاحظة</string>
+    <string name="add_text_box">إضافة مربع نص</string>
+    <string name="add_image">إضافة صورة…</string>
+    <string name="rotate_left">تدوير لليسار</string>
+    <string name="rotate_right">تدوير لليمين</string>
+    <string name="extract_pages">استخراج الصفحات…</string>
+    <string name="delete_pages">حذف الصفحات</string>
+    <string name="go_to_page_number">الانتقال إلى الصفحة ⁨%1$d⁩</string>
     <string name="save">حفظ</string>
     <string name="save_copy">حفظ نسخة…</string>
     <string name="edited">معدّل</string>

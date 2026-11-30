@@ -122,8 +122,6 @@ enum Strings {
     static var search: String { NSLocalizedString("mobile-search", comment: "") }
     /// Android, the search field's hint.
     static var searchHint: String { NSLocalizedString("mobile-search-hint", comment: "") }
-    /// iOS, the search field's hint.
-    static var findInDocument: String { NSLocalizedString("mobile-find-in-document", comment: "") }
     /// Android, the button that closes the search bar (screen reader).
     static var closeSearch: String { NSLocalizedString("mobile-close-search", comment: "") }
     /// Both apps, the button that goes to the previous search hit (screen reader).
@@ -344,6 +342,28 @@ enum Strings {
     static var editText: String { NSLocalizedString("mobile-edit-text", comment: "") }
     /// Both apps, a selected annotation's menu: deletes it.
     static var delete: String { NSLocalizedString("mobile-delete", comment: "") }
+    /// Both apps, the reader's search field's hint: it finds the document's text and the app's commands.
+    static var searchTextAndCommands: String { NSLocalizedString("mobile-search-text-and-commands", comment: "") }
+    /// Both apps, the heading over the commands that match what's typed in the reader's search.
+    static var commands: String { NSLocalizedString("mobile-commands", comment: "") }
+    /// Both apps, a command in the reader's search: adds a note to the page (the desktop's Add note).
+    static var addNote: String { NSLocalizedString("mobile-add-note", comment: "") }
+    /// Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box).
+    static var addTextBox: String { NSLocalizedString("mobile-add-text-box", comment: "") }
+    /// Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…).
+    static var addImage: String { NSLocalizedString("mobile-add-image", comment: "") }
+    /// Both apps, a command in the reader's search and the selected pages' menu: turns the pages a quarter turn counter-clockwise (the desktop's Rotate left).
+    static var rotateLeft: String { NSLocalizedString("mobile-rotate-left", comment: "") }
+    /// Both apps, a command in the reader's search: turns the selected pages (else the page in view) a quarter turn clockwise (the desktop's Rotate right).
+    static var rotateRight: String { NSLocalizedString("mobile-rotate-right", comment: "") }
+    /// Both apps, a command in the reader's search: saves the selected pages (else the page in view) as a new PDF, put where the person picks (the desktop's Extract pages…).
+    static var extractPages: String { NSLocalizedString("mobile-extract-pages", comment: "") }
+    /// Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages).
+    static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
+    /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
+    static func goToPageNumber(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)
+    }
     /// Android, the reader's More menu: saves the changes into the file.
     static var save: String { NSLocalizedString("mobile-save", comment: "") }
     /// Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
@@ -366,7 +386,7 @@ enum Strings {
     static var strike: String { NSLocalizedString("mobile-strike", comment: "") }
     /// iOS, the text box's text field's placeholder.
     static var text: String { NSLocalizedString("mobile-text", comment: "") }
-    /// Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
+    /// Both apps, the reader's Add (iOS's bar, Android's dock), its menu of what can be put on a page; on iOS also the button that puts a note or text box on the page once its text is typed.
     static var add: String { NSLocalizedString("mobile-add", comment: "") }
     /// iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
     static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
@@ -448,7 +468,7 @@ enum Strings {
     static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
     /// Android, a new signature typed as a name (one word).
     static var type: String { NSLocalizedString("mobile-type", comment: "") }
-    /// Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
+    /// Both apps, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
     static var image: String { NSLocalizedString("mobile-image", comment: "") }
     /// Android, the label of the field a typed signature's name goes in.
     static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }

@@ -28,20 +28,118 @@ final class ReaderSession: Hashable, Identifiable {
     var colours: [MarkupTool: Palette.Markup] = [.ink: .red, .rectangle: .red, .arrow: .red, .note: .yellow, .textBox: .black]
     var marksColour = Palette.Markup.yellow
 
-    /// The colour of the tool in hand.
+    /// The colour of the tool in hand (Draw's while reading: the Pencil draws with it).
     var toolColour: Palette.Markup {
-        get { colours[tool] ?? .red }
-        set { colours[tool] = newValue }
+        get { colours[tool ?? drawTool] ?? .red }
+        set { colours[tool ?? drawTool] = newValue }
     }
-    /// The markup tools show, and the one in hand.
-    var markupShown = false {
-        didSet { if markupShown != oldValue { surface?.markupChanged() } }
-    }
-    var tool = MarkupTool.ink {
+    /// What a drag or a tap on the pages makes: Draw's tool while drawing (the pill shows, the only
+    /// mode), or Add's note or text box until the next tap places it; none while reading.
+    var tool: MarkupTool? {
         didSet { if tool != oldValue { surface?.markupChanged() } }
+    }
+    /// Draw's tool, the one last picked in the pill (the Pencil draws with it while reading).
+    var drawTool = MarkupTool.ink
+    /// Drawing: the pill shows in the bar's place.
+    var drawing: Bool { tool?.isDrawing ?? false }
+    /// Highlight is on: a drag across text highlights it (two fingers scroll).
+    var highlighting = false {
+        didSet { if highlighting != oldValue { surface?.markupChanged() } }
+    }
+    /// The help shown for a moment over the pages as a tool comes on.
+    private(set) var hint: String?
+    @ObservationIgnored private var hintShown = 0
+
+    /// Draw on (the pill), or off.
+    func draw(_ on: Bool) {
+        highlighting = false
+        tool = on ? drawTool : nil
+    }
+
+    /// Draw's tool picked in the pill.
+    func drawWith(_ t: MarkupTool) {
+        drawTool = t
+        tool = t
+    }
+
+    /// Highlight on or off; with text selected, it's highlighted instead.
+    func toggleHighlight() {
+        if surface?.markSelection(.highlight) == true { return }
+        tool = nil
+        highlighting.toggle()
+        if highlighting { show(hint: Strings.highlightHint) }
+    }
+
+    /// Add's note or text box: the next tap places it.
+    func place(_ t: MarkupTool) {
+        highlighting = false
+        tool = t
+        show(hint: t == .note ? Strings.noteHint : Strings.textBoxHint)
+    }
+
+    /// Shows `hint` at once, for a couple of seconds.
+    func show(hint h: String) {
+        hint = h
+        hintShown += 1
+        let shown = hintShown
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in
+            guard let self, self.hintShown == shown else { return }
+            withAnimation(.easeOut(duration: 0.2)) { self.hint = nil }
+        }
+    }
+
+    /// The signatures, for the page in view.
+    func sign() {
+        endTools()
+        signing = SignTarget(page: currentPage, rect: nil)
+    }
+
+    /// Asks which page to go to.
+    var goToShown = false
+    /// Add ▸ Image: Photos' picker shows.
+    var imagePicking = false
+
+    /// A picture put on the page in view, in its middle, at most half the page's size, then picked
+    /// to move. Drawn again upright first, off the main thread: the core takes PNG and JPEG, and a
+    /// photo may be HEIC or turned by its metadata (PNG when it has transparency, else JPEG), its
+    /// longer side at most 2048 pixels.
+    func addImage(_ data: Data) {
+        let page = currentPage
+        guard sizes.indices.contains(page) else { return }
+        let pageSize = sizes[page]
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return }
+            let scale = min(1, 2048 / max(image.size.width, image.size.height))
+            let px = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let alpha = image.cgImage.map { ![.none, .noneSkipFirst, .noneSkipLast].contains($0.alphaInfo) } ?? false
+            format.opaque = !alpha
+            let upright = UIGraphicsImageRenderer(size: px, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: px)) }
+            guard let bytes = alpha ? upright.pngData() : upright.jpegData(compressionQuality: 0.9) else { return }
+            let fit = min(pageSize.width * 0.5 / px.width, pageSize.height * 0.5 / px.height)
+            let w = px.width * fit, h = px.height * fit
+            let rect = CGRect(x: (pageSize.width - w) / 2, y: (pageSize.height - h) / 2, width: w, height: h)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.edit({ try $0.addImage(page: page, in: rect, data: bytes) }) { r in
+                        if case .success = r { self.surface?.pickNewestImage(page: page) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Back to reading: Draw, a placing and Highlight off.
+    func endTools() {
+        tool = nil
+        highlighting = false
+        hint = nil
     }
     /// A note's or text box's text being typed (a new one, or one being changed).
     var textEntry: TextEntry?
+    /// A line of the page's text being changed in place (Edit text), its bar under the pages.
+    var textEdit: TextEditEntry?
 
     // Forms: each page's fields as filled now, read off the main thread as pages show (once the
     // first page is in), again after a change redraws the page.
@@ -281,12 +379,77 @@ final class ReaderSession: Hashable, Identifiable {
         clearSearch()
         currentPage = map.firstIndex { $0 == was } ?? min(was, max(map.count - 1, 0))
         surface?.pagesMoved()
-        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices)])
+        NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices), "moved": true])
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
             DispatchQueue.main.async { MainActor.assumeIsolated { self.outline = o } }
         }
+    }
+
+    // MARK: Pages
+
+    /// Pages ▸ Select: the thumbnails pick pages for Rotate, Extract and Delete, and drag to reorder.
+    var selectingPages = false {
+        didSet { if !selectingPages { selectedPages = [] } }
+    }
+    var selectedPages: Set<Int> = []
+    /// Pages extracted to a new file, for the reader to put somewhere.
+    var extracted: URL?
+
+    /// The pages a page command acts on: those selected, else the page in view.
+    var targetPages: [Int] { selectedPages.isEmpty ? [currentPage] : selectedPages.sorted() }
+
+    /// Pages turned a quarter turn (90: clockwise), one step to undo; they stay selected.
+    func rotatePages(_ pages: [Int], by degrees: Int) {
+        edit { try $0.rotate(pages: pages, by: degrees) }
+    }
+
+    /// Pages removed, one step to undo; not all of them: a document keeps a page (it says so).
+    func deletePages(_ pages: [Int]) {
+        let gone = Set(pages)
+        let order = (0..<document.pageCount).filter { !gone.contains($0) }
+        guard !order.isEmpty else { return show(hint: Strings.keepOnePage) }
+        selectedPages = []
+        edit { try $0.setPages(order) }
+    }
+
+    /// Page `from` moved to be page `to` (a thumbnail dragged), one step to undo.
+    func movePage(from: Int, to: Int) {
+        guard from != to else { return }
+        var moved = Array(0..<document.pageCount)
+        moved.insert(moved.remove(at: from), at: to)
+        let order = moved
+        selectedPages = []
+        edit { try $0.setPages(order) }
+    }
+
+    /// Pages saved as a new PDF (named for the document and the pages, "report, pages 2–3, 5",
+    /// as Android names it), offered to put where the reader picks; the document doesn't change.
+    func extractPages(_ pages: [Int]) {
+        guard let editing else { return }
+        let base = (name as NSString).pathExtension.lowercased() == "pdf" ? (name as NSString).deletingPathExtension : name
+        let url = URL.temporaryDirectory.appending(path: Strings.extractedName(pages.count, base, Self.pageRuns(pages)) + ".pdf")
+        try? FileManager.default.removeItem(at: url)
+        editing.run({ try $0.extract(pages: pages, to: url) }) { [weak self] r in
+            switch r {
+            case .success: self?.extracted = url
+            case let .failure(e): self?.show(hint: Strings.errorOther((e as? DocumentEdit.Failure)?.detail ?? ""))
+            }
+        }
+    }
+
+    /// Pages as people count them, in runs: "2–3, 5".
+    static func pageRuns(_ pages: [Int]) -> String {
+        let s = pages.sorted().map { $0 + 1 }
+        var runs: [String] = [], i = 0
+        while i < s.count {
+            var j = i
+            while j + 1 < s.count, s[j + 1] == s[j] + 1 { j += 1 }
+            runs.append(j > i ? "\(s[i])–\(s[j])" : "\(s[i])")
+            i = j + 1
+        }
+        return runs.joined(separator: ", ")
     }
 
     // MARK: Forms
@@ -444,6 +607,11 @@ final class ReaderSession: Hashable, Identifiable {
         edit { try $0.undo() }
     }
     func redo() { edit { try $0.redo() } }
+
+    /// The bar's Undo: undoes, or says there's nothing to undo.
+    func undoOrSay() {
+        if editState.canUndo { undo() } else { show(hint: Strings.nothingToUndo) }
+    }
 
     private func checkRecovery() {
         editing?.run({ ($0.recoverable, $0.certification) }) { [weak self] r in
@@ -650,16 +818,19 @@ struct PageSurface: UIViewControllerRepresentable {
     }
 }
 
-/// The markup bar's tools: what a drag or a tap on the pages makes.
+/// What a drag or a tap on the pages makes: Draw's pen, rectangle and arrow, and Add's note and
+/// text box.
 enum MarkupTool: CaseIterable, Sendable {
     case ink, note, rectangle, arrow, textBox
 
-    /// A drag draws (one finger or the Pencil; two fingers scroll).
+    /// A drag draws (one finger or the Pencil; two fingers scroll): a text box's drag sizes it.
     var draws: Bool { self != .note }
+    /// One of Draw's tools (the pill's).
+    var isDrawing: Bool { self == .ink || self == .rectangle || self == .arrow }
 
     var name: String {
         switch self {
-        case .ink: Strings.ink
+        case .ink: Strings.pen
         case .note: Strings.note
         case .rectangle: Strings.rectangle
         case .arrow: Strings.arrow
@@ -759,7 +930,8 @@ extension ReaderSession {
 }
 
 extension Notification.Name {
-    /// An edit redrew pages of a session (`object`): userInfo "pages", a Set<Int>.
+    /// An edit redrew pages of a session (`object`): userInfo "pages", a Set<Int>; "moved" when
+    /// pages were added, removed, turned or reordered (every thumbnail made again).
     static let pagesRedrawn = Notification.Name("pagesRedrawn")
 }
 

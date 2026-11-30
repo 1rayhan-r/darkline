@@ -129,6 +129,16 @@
     <string name="redo">Повторить</string>
     <string name="edit_text">Изменить текст</string>
     <string name="delete">Удалить</string>
+    <string name="search_text_and_commands">Поиск текста и команд</string>
+    <string name="commands">Команды</string>
+    <string name="add_note">Добавить примечание</string>
+    <string name="add_text_box">Добавить текстовое поле</string>
+    <string name="add_image">Добавить изображение…</string>
+    <string name="rotate_left">Повернуть влево</string>
+    <string name="rotate_right">Повернуть вправо</string>
+    <string name="extract_pages">Извлечь страницы…</string>
+    <string name="delete_pages">Удалить страницы</string>
+    <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>
     <string name="edited">Изменён</string>

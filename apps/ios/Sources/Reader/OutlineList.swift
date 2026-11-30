@@ -1,24 +1,5 @@
 import SwiftUI
 
-/// The document's outline as a sheet (compact width); a tap goes to the entry.
-struct OutlineSheet: View {
-    let session: ReaderSession
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            OutlineList(session: session) {
-                session.go(to: $0)
-                dismiss()
-            }
-            .navigationTitle(Strings.outline)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } } }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
 /// The outline's entries, nested; their page numbers on the trailing side.
 struct OutlineList: View {
     let session: ReaderSession

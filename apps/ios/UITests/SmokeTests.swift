@@ -9,7 +9,7 @@ final class SmokeTests: XCTestCase {
         app.launch()
         let first = app.descendants(matching: .any)["page-0"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["page-indicator"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["tool-pages"].waitForExistence(timeout: 5))
         for _ in 0..<3 { app.swipeUp() }
         XCTAssertTrue(app.descendants(matching: .any)["page-2"].waitForExistence(timeout: 5))
     }

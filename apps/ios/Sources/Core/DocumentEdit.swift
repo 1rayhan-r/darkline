@@ -271,6 +271,139 @@ final class DocumentEdit: @unchecked Sendable {
         return try change { s in reader_edit_set_field_choice(handle, field, ix, ix.count, &s) }
     }
 
+    // MARK: Text
+
+    /// A line of the page's text as the core edits it (a run): what `setText` takes, its
+    /// rectangle (page points), its font's size and name, and why it can't be edited (nil: it can).
+    struct TextRun: Sendable {
+        let index: Int
+        let rect: CGRect
+        let size: CGFloat
+        let text: String
+        let font: String
+        let blocked: String?
+    }
+
+    /// What setting a run's text would do: the standard font that sets the letters the run's font
+    /// lacks (empty: none), how many it sets, and how many no font has (the text is refused).
+    struct TextSetting: Sendable {
+        let substitute: String
+        let substituted: Int
+        let refused: Int
+    }
+
+    /// Page `page`'s runs that touch `area` (page points; a point is an area of no size), the
+    /// topmost first.
+    func textRuns(page: Int, touching area: CGRect) -> [TextRun] {
+        var r: OpaquePointer?
+        guard reader_edit_text_runs(handle, UInt32(page), Self.ffi(area), &r) == READER_STATUS_OK, let r else { return [] }
+        defer { reader_runs_free(r) }
+        var n = 0, len = 0
+        guard let items = reader_runs_items(r, &n) else { return [] }
+        let bytes = reader_runs_strings(r, &len)
+        let str = { (o: UInt32, l: UInt32) -> String in
+            guard let bytes, l > 0 else { return "" }
+            return String(decoding: UnsafeBufferPointer(start: bytes + Int(o), count: Int(l)), as: UTF8.self)
+        }
+        return (0..<n).map { i in
+            let it = items[i]
+            return TextRun(index: Int(it.index),
+                           rect: CGRect(x: CGFloat(it.rect.x0), y: CGFloat(it.rect.y0), width: CGFloat(it.rect.x1 - it.rect.x0), height: CGFloat(it.rect.y1 - it.rect.y0)),
+                           size: CGFloat(it.size), text: str(it.text_offset, it.text_len), font: str(it.font_offset, it.font_len),
+                           blocked: it.editable != 0 ? nil : str(it.blocked_offset, it.blocked_len))
+        }
+    }
+
+    /// What setting run `run` of `page` to `text` would do, changing nothing (nil: it can't be read).
+    func checkText(page: Int, run: Int, _ text: String) -> TextSetting? {
+        var s = ReaderTextSetting()
+        guard reader_edit_check_text(handle, UInt32(page), UInt32(run), text, &s) == READER_STATUS_OK else { return nil }
+        return Self.setting(s)
+    }
+
+    /// Run `run` of `page` set to `text`: one step to undo. READER_STATUS_UNSUPPORTED, nothing
+    /// changed, when a letter is in no font.
+    func setText(page: Int, run: Int, _ text: String) throws -> Change {
+        try change { s in text.withCString { reader_edit_set_text(handle, UInt32(page), UInt32(run), $0, nil, &s) } }
+    }
+
+    private static func setting(_ s: ReaderTextSetting) -> TextSetting {
+        let name = withUnsafeBytes(of: s.substitute) { b in String(decoding: b.prefix { $0 != 0 }, as: UTF8.self) }
+        return TextSetting(substitute: name, substituted: Int(s.substituted), refused: Int(s.refused))
+    }
+
+    // MARK: Images
+
+    /// An image a page draws: its place in drawing order (what the calls take), its box and the
+    /// room it can move in without a clip cutting it off (page points), whether it can be moved and
+    /// resized (else only removed), and whether an editor added it.
+    struct PageImage: Sendable {
+        let index: Int
+        let rect: CGRect
+        let room: CGRect
+        let movable: Bool
+        let added: Bool
+    }
+
+    /// The images page `page` draws, in drawing order (the topmost last).
+    func images(page: Int) -> [PageImage] {
+        var out = [ReaderPageImage](repeating: ReaderPageImage(), count: reader_edit_page_images(handle, UInt32(page), nil, 0))
+        let n = min(reader_edit_page_images(handle, UInt32(page), &out, out.count), out.count)
+        return out.prefix(n).map { i in
+            PageImage(index: Int(i.index), rect: Self.rect(i.rect), room: Self.rect(i.room), movable: i.movable != 0, added: i.added != 0)
+        }
+    }
+
+    /// The topmost image page `page` draws under `p` (page points).
+    func image(page: Int, at p: CGPoint) -> PageImage? {
+        var index: Int32 = -1
+        guard reader_edit_image_at(handle, UInt32(page), Float(p.x), Float(p.y), &index) == READER_STATUS_OK, index >= 0 else { return nil }
+        return images(page: page).first { $0.index == Int(index) }
+    }
+
+    /// Image `index` of `page` moved or resized to fill `rect`: one step to undo.
+    func moveImage(page: Int, index: Int, to rect: CGRect) throws -> Change {
+        try change { s in reader_edit_move_image(handle, UInt32(page), UInt32(index), Self.ffi(rect), &s) }
+    }
+
+    func deleteImage(page: Int, index: Int) throws -> Change {
+        try change { s in reader_edit_delete_image(handle, UInt32(page), UInt32(index), &s) }
+    }
+
+    /// A picture (a PNG or JPEG file's bytes) put on `page`, filling `rect` (its shape the
+    /// caller's): one step to undo.
+    func addImage(page: Int, in rect: CGRect, data: Data) throws -> Change {
+        try change { s in
+            data.withUnsafeBytes { b in reader_edit_add_image(handle, UInt32(page), Self.ffi(rect), b.bindMemory(to: UInt8.self).baseAddress, b.count, &s) }
+        }
+    }
+
+    private static func rect(_ r: ReaderRect) -> CGRect {
+        CGRect(x: CGFloat(r.x0), y: CGFloat(r.y0), width: CGFloat(r.x1 - r.x0), height: CGFloat(r.y1 - r.y0))
+    }
+
+    // MARK: Pages
+
+    /// Pages `pages` turned `degrees` clockwise (a multiple of 90): one step to undo.
+    func rotate(pages: [Int], by degrees: Int) throws -> Change {
+        let p = pages.map { UInt32($0) }
+        return try change { s in reader_edit_rotate_pages(handle, p, p.count, Int32(degrees), &s) }
+    }
+
+    /// The document's pages as they'll be: pages now, in their new order (one left out is
+    /// removed): one step to undo.
+    func setPages(_ order: [Int]) throws -> Change {
+        let o = order.map { UInt32($0) }
+        return try change { s in reader_edit_set_pages(handle, o, o.count, &s) }
+    }
+
+    /// A new document at `url` of pages `pages`, in this order, as edited now; this one doesn't change.
+    func extract(pages: [Int], to url: URL) throws {
+        let p = pages.map { UInt32($0) }
+        let status = url.withUnsafeFileSystemRepresentation { reader_edit_extract_pages(handle, p, p.count, $0, -1) }
+        guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
+    }
+
     // MARK: Scans
 
     /// A scan's pages into the document at `at` (0: before the first page), each processed in its
