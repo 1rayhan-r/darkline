@@ -641,6 +641,137 @@ fn code_broken_at_its_hyphen_keeps_it() {
     }
 }
 
+/// A one-page PDF of `content` with F1 Helvetica, F4 Courier and F9 `name`, a Type0 font not
+/// embedded (fixed pitch by its flags when `mono`) whose two-byte codes 1 on are `chars`, each
+/// so many thousandths of an em wide; [`codes`] spells text in it.
+fn unicode_font_page(d: &Path, content: &str, name: &str, mono: bool, chars: &[(char, u32)]) -> std::path::PathBuf {
+    let widths: Vec<String> = chars.iter().map(|(_, w)| w.to_string()).collect();
+    let map: Vec<String> = chars.iter().enumerate().map(|(k, (c, _))| format!("<{:04X}> <{:04X}>", k + 1, *c as u32)).collect();
+    let cmap = format!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange {} beginbfchar {} endbfchar endcmap CMapName currentdict /CMap defineresource pop end end", map.len(), map.join(" "));
+    let objs = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F4 6 0 R /F9 7 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>".to_string(),
+        format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [8 0 R] /ToUnicode 10 0 R >>"),
+        format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 9 0 R /DW 1000 /W [1 [{}]] >>", widths.join(" ")),
+        format!("<< /Type /FontDescriptor /FontName /{name} /Flags {} /FontBBox [0 -210 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -210 /CapHeight 700 /StemV 80 >>", if mono { 33 } else { 32 }),
+        format!("<< /Length {} >>\nstream\n{cmap}\nendstream", cmap.len()),
+    ];
+    write_pdf(d, &objs)
+}
+
+/// `text` in [`unicode_font_page`]'s F9 of `chars`, as a hex string.
+fn codes(chars: &[(char, u32)], text: &str) -> String {
+    let codes: Vec<String> = text.chars().map(|c| format!("{:04X}", chars.iter().position(|(k, _)| *k == c).expect("a character of the font") + 1)).collect();
+    format!("<{}>", codes.join(""))
+}
+
+/// Blocks and spans the flow sets as code.
+fn code_in(flow: &serde_json::Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in flow["blocks"].as_array().unwrap() {
+        if b["kind"] == "code" {
+            out.push(b["lines"].to_string());
+        }
+        let items = b["items"].as_array().into_iter().flatten().flat_map(|i| i["spans"].as_array().unwrap());
+        for s in b["spans"].as_array().into_iter().flatten().chain(items) {
+            if s["code"] == true {
+                out.push(s["text"].to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Chinese in a font that says it's fixed pitch isn't code, nor its Latin letters when they're
+/// as wide as they please: the Chinese UDHR's ArialUnicodeMS made its articles code blocks.
+#[test]
+fn chinese_in_a_font_flagged_fixed_pitch_is_not_code() {
+    let d = tmp("cjk-mono");
+    let han = "人人生而自由在尊严和权利上一律平等他们赋有理性和良心";
+    let latin = "Adopted by the United Nations in 1948, with all its members";
+    let mut chars: Vec<(char, u32)> = han.chars().map(|c| (c, 1000)).collect();
+    for c in latin.chars() {
+        if !chars.iter().any(|(k, _)| *k == c) {
+            chars.push((c, match c { 'i' | 'l' | 't' | ' ' | ',' => 278, 'm' | 'w' | 'U' | 'N' => 833, '0'..='9' => 556, _ => 556 }));
+        }
+    }
+    let content = format!("BT /F9 12 Tf 72 720 Td {} Tj ET\nBT /F9 12 Tf 72 700 Td {} Tj ET\nBT /F9 10 Tf 72 680 Td {} Tj ET\n", codes(&chars, han), codes(&chars, han), codes(&chars, latin));
+    let f = unicode_font_page(&d, &content, "ArialUnicodeMS", true, &chars);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow.to_string().contains(han) && flow.to_string().contains("United Nations"), "{flow}");
+    assert_eq!(code_in(&flow), Vec::<String>::new());
+}
+
+/// A scan's OCR layer, its words drawn invisibly in Courier over the image, reads as text, not
+/// code: Harry Allen's scanned pages were 205 code blocks.
+#[test]
+fn an_ocr_layer_in_courier_is_not_code() {
+    let d = tmp("ocr-courier");
+    let mut head = String::from("q 540 0 0 720 36 36 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID 80FF80FF> EI Q\n");
+    for (k, line) in ["SCENE III. Street or dark wood. Sign: Recruits Wanted.", "American flag. Stand, with rolls upon it. Captain", "Towne discovered, writing at the stand, as the squad"].iter().enumerate() {
+        head.push_str(&format!("BT 3 Tr /F4 10 Tf 72 {} Td ({line}) Tj ET\n", 720 - 12 * k));
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow.to_string().contains("Recruits Wanted"), "{flow}");
+    assert_eq!(code_in(&flow), Vec::<String>::new());
+}
+
+/// An Arabic run in an English line reads as written, a number in it left to right: the UN's
+/// address read "يلاتلا ناونعلا" (its letters as they sit on the page).
+#[test]
+fn an_arabic_run_in_an_english_line_reads_as_written() {
+    let d = tmp("rtl-run");
+    let arabic = "العنوان التالي سنة 2015 مضت";
+    let chars: Vec<(char, u32)> = arabic.chars().fold(Vec::new(), |mut v, c| {
+        if !v.iter().any(|(k, _)| *k == c) {
+            v.push((c, 500));
+        }
+        v
+    });
+    // On the page: the run's words right to left, its letters right to left, its digits left to right.
+    let rev = |w: &str| w.chars().rev().collect::<String>();
+    let visual = [rev("مضت"), "2015".into(), rev("سنة"), rev("التالي"), rev("العنوان")].join(" ");
+    let content = format!("BT /F1 10 Tf 72 700 Td (Write to United Nations Publications at: ) Tj /F9 10 Tf {} Tj /F1 10 Tf ( in New York.) Tj ET\n", codes(&chars, &visual));
+    let f = unicode_font_page(&d, &content, "ArialMT", false, &chars);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    assert!(out.contains("Publications at: العنوان التالي سنة 2015 مضت in New York."), "{out}");
+    // A line all Arabic stays right to left.
+    let content = format!("BT /F9 10 Tf 72 700 Td {} Tj ET\n", codes(&chars, &rev("العنوان التالي")));
+    let f = unicode_font_page(&d, &content, "ArialMT", false, &chars);
+    assert!(ok(&["export", "--to", "txt", s(&f), "-o", "-"]).contains("العنوان التالي"));
+}
+
+/// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
+/// apart as lines of their own, and the rest of the formula as paragraphs.
+#[test]
+fn stacked_scripts_stay_in_their_line() {
+    let d = tmp("scripts");
+    // Q 4.5 pt up, i 2.8 pt down and kerned back under Q, as TeX sets W^Q_i.
+    let w = |s: &str| format!("/F1 7 Tf 4.5 Ts [(Q)] TJ -2.8 Ts [850 (i)] TJ 0 Ts /F1 10 Tf ({s}) Tj");
+    let head = format!("BT /F1 10 Tf 150 700 Td (where head = Attention\\(QW) Tj {} /F1 10 Tf (KW) Tj {} /F1 10 Tf (VW) Tj {} ET\n", w(", "), w(", "), w("\\)"));
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    let line = out.lines().find(|l| l.contains("Attention(")).unwrap_or_default();
+    assert!(line.contains("KW") && line.contains("VW") && line.ends_with(')'), "{out}");
+    assert!(!out.lines().any(|l| l.trim() == "Q" || l.trim().starts_with("Q i")), "{out}");
+}
+
+/// Small type under a heading set beside it keeps its own lines: the 1040's 8-point question
+/// beside its 10-point "Digital Assets", its lines eight points apart, ran together letter by letter.
+#[test]
+fn small_type_beside_a_heading_keeps_its_lines() {
+    let d = tmp("beside-heading");
+    let head = "BT /F2 10 Tf 36 740 Td (Digital Assets ) Tj ET\nBT /F1 8 Tf 97.6 741.5 Td (At any time during 2025, did you receive or sell ) Tj ET\nBT /F1 8 Tf 97.6 734.5 Td (exchange, or otherwise dispose of a digital asset?) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    assert!(out.contains("any time during 2025, did you receive or sell") && out.contains("exchange, or otherwise dispose of a digital asset?"), "{out}");
+}
+
 /// A page that's a form to fill in (five fields or more) says it doesn't reflow, for apps to show
 /// it as the page; one with a field or two doesn't.
 #[test]

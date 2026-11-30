@@ -101,6 +101,70 @@ fn is_strong_ltr(c: char) -> bool {
     c.is_alphabetic() && !is_rtl(c)
 }
 
+/// A line's characters from visual order (left to right) to logical order, and whether its base
+/// direction is right to left (more right-to-left letters than left-to-right ones). Right to left:
+/// the line reversed, then its left-to-right runs (with the neutrals between their letters) put
+/// back in reading order. Left to right: each right-to-left run (from its first right-to-left letter
+/// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
+/// so an Arabic or Hebrew address in an English line reads as written.
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char) -> bool {
+    let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
+    let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
+    let rtl = rtl_n > ltr_n;
+    if rtl {
+        cells.reverse();
+        let mut i = 0;
+        while i < cells.len() {
+            if is_strong_ltr(ch(&cells[i])) || ch(&cells[i]).is_ascii_digit() {
+                let mut j = i;
+                let mut last_strong = i;
+                while j < cells.len() && !is_rtl(ch(&cells[j])) {
+                    if is_strong_ltr(ch(&cells[j])) || ch(&cells[j]).is_ascii_digit() {
+                        last_strong = j;
+                    }
+                    j += 1;
+                }
+                cells[i..=last_strong].reverse();
+                i = last_strong + 1;
+            } else {
+                i += 1;
+            }
+        }
+    } else if rtl_n > 0 {
+        let mut i = 0;
+        while i < cells.len() {
+            if !is_rtl(ch(&cells[i])) {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            let mut last = i;
+            while j < cells.len() && !is_strong_ltr(ch(&cells[j])) {
+                if is_rtl(ch(&cells[j])) {
+                    last = j;
+                }
+                j += 1;
+            }
+            cells[i..=last].reverse();
+            // Numbers in the run (a year, a house number) still read left to right.
+            let mut k = i;
+            while k <= last {
+                if ch(&cells[k]).is_ascii_digit() {
+                    let s = k;
+                    while k <= last && ch(&cells[k]).is_ascii_digit() {
+                        k += 1;
+                    }
+                    cells[s..k].reverse();
+                } else {
+                    k += 1;
+                }
+            }
+            i = last + 1;
+        }
+    }
+    rtl
+}
+
 /// Split a quad along its text direction into `n` equal parts.
 fn split_quad(q: &Quad, n: usize) -> Vec<Quad> {
     if n <= 1 {
@@ -235,6 +299,10 @@ impl TextPage {
         let mut cur: Vec<G> = Vec::new();
         let mut cur_dir = Point::new(1.0, 0.0);
         let mut last: Option<G> = None;
+        // The run's last glyph in its own size, not a sub- or superscript's.
+        let mut base: Option<G> = None;
+        // A sub- or superscript, by its size against the line's (TeX's are 0.5 to 0.7 of it).
+        let script = |size: f32, b: &G| size >= 0.45 * b.size && size < 0.85 * b.size;
         for g in glyphs {
             let chars = normalize(&g.text);
             if chars.is_empty() {
@@ -263,8 +331,21 @@ impl TextPage {
                         let tol = 0.45 * p.size.max(size);
                         let gap = along - p.end;
                         let backwards_ok = is_rtl(c) || is_rtl(p.c) || c.is_whitespace() || p.c.is_whitespace();
+                        // A script, and the glyph after one, from the line's own baseline: W with Q
+                        // over i sets Q 0.45 em up and i 0.28 em down, each its own line otherwise.
+                        // Only right after the glyph before (i starts under Q): not the next line
+                        // of smaller type under a heading.
+                        let b = base.unwrap_or(p);
+                        let near = gap <= b.size && gap >= -(p.end - p.along).abs() - 0.3 * b.size;
+                        let off = if near && script(size, &b) {
+                            (across - b.across).abs() > 0.6 * b.size
+                        } else if near && script(p.size, &b) {
+                            (across - b.across).abs() > 0.45 * b.size.max(size)
+                        } else {
+                            (across - p.across).abs() > tol
+                        };
                         !same_dir
-                            || (across - p.across).abs() > tol
+                            || off
                             || gap > 4.0 * p.size.max(size)
                             || (gap < -1.5 * p.size.max(size) - (p.end - p.along).abs() && !backwards_ok)
                     }
@@ -272,9 +353,13 @@ impl TextPage {
                 if breaks {
                     runs.push(std::mem::take(&mut cur));
                     cur_dir = dir;
+                    base = None;
                 }
                 let (along, across, end) = project(&q, cur_dir);
                 let ng = G { along, across, end, ..ng };
+                if !base.is_some_and(|b| script(ng.size, &b)) {
+                    base = Some(ng);
+                }
                 cur.push(ng);
                 last = Some(ng);
             }
@@ -336,33 +421,7 @@ impl TextPage {
         if cells.is_empty() {
             return;
         }
-        // Base direction from the first strong character in visual order from the right
-        // for RTL lines (more RTL letters than LTR letters).
-        let rtl_n = cells.iter().filter(|c| is_rtl(c.0)).count();
-        let ltr_n = cells.iter().filter(|c| is_strong_ltr(c.0)).count();
-        let rtl = rtl_n > ltr_n;
-        if rtl {
-            // Visual to logical for an RTL base: reverse, then put LTR runs (with the
-            // neutrals between their letters) back in reading order.
-            cells.reverse();
-            let mut i = 0;
-            while i < cells.len() {
-                if is_strong_ltr(cells[i].0) || cells[i].0.is_ascii_digit() {
-                    let mut j = i;
-                    let mut last_strong = i;
-                    while j < cells.len() && !is_rtl(cells[j].0) {
-                        if is_strong_ltr(cells[j].0) || cells[j].0.is_ascii_digit() {
-                            last_strong = j;
-                        }
-                        j += 1;
-                    }
-                    cells[i..=last_strong].reverse();
-                    i = last_strong + 1;
-                } else {
-                    i += 1;
-                }
-            }
-        }
+        let rtl = to_logical(&mut cells, |c| c.0);
         let start = self.chars.len();
         let wstart = self.words.len();
         let mut bbox = Rect::EMPTY;
