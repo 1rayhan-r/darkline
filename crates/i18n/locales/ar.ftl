@@ -1101,6 +1101,7 @@ mobile-rotate-left = تدوير لليسار
 mobile-rotate-right = تدوير لليمين
 mobile-extract-pages = استخراج الصفحات…
 mobile-delete-pages = حذف الصفحات
+mobile-duplicate-pages = تكرار الصفحات
 mobile-go-to-page-number = الانتقال إلى الصفحة { $page }
 mobile-save = حفظ
 mobile-save-copy = حفظ نسخة…

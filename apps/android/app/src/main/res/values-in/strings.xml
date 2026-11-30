@@ -132,6 +132,7 @@
     <string name="rotate_right">Putar kanan</string>
     <string name="extract_pages">Ekstrak halaman…</string>
     <string name="delete_pages">Hapus halaman</string>
+    <string name="duplicate_pages">Duplikat halaman</string>
     <string name="go_to_page_number">Pergi ke halaman %1$d</string>
     <string name="save">Simpan</string>
     <string name="save_copy">Simpan salinan…</string>

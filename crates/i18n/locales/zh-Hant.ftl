@@ -905,6 +905,7 @@ mobile-rotate-left = 向左旋轉
 mobile-rotate-right = 向右旋轉
 mobile-extract-pages = 擷取頁面…
 mobile-delete-pages = 刪除頁面
+mobile-duplicate-pages = 製作頁面副本
 mobile-go-to-page-number = 前往第 { $page } 頁
 mobile-save = 儲存
 mobile-save-copy = 儲存副本…

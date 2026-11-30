@@ -965,6 +965,7 @@ mobile-rotate-left = Nach links drehen
 mobile-rotate-right = Nach rechts drehen
 mobile-extract-pages = Seiten extrahieren …
 mobile-delete-pages = Seiten löschen
+mobile-duplicate-pages = Seiten duplizieren
 mobile-go-to-page-number = Gehe zu Seite { $page }
 mobile-save = Sichern
 mobile-save-copy = Kopie sichern …

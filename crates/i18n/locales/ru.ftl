@@ -1033,6 +1033,7 @@ mobile-rotate-left = Повернуть влево
 mobile-rotate-right = Повернуть вправо
 mobile-extract-pages = Извлечь страницы…
 mobile-delete-pages = Удалить страницы
+mobile-duplicate-pages = Дублировать страницы
 mobile-go-to-page-number = Перейти к странице { $page }
 mobile-save = Сохранить
 mobile-save-copy = Сохранить копию…

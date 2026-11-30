@@ -1604,6 +1604,8 @@ mobile-rotate-right = Rotate right
 mobile-extract-pages = Extract pages…
 # Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages).
 mobile-delete-pages = Delete pages
+# Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
+mobile-duplicate-pages = Duplicate pages
 # Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.

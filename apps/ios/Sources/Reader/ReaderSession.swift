@@ -414,6 +414,14 @@ final class ReaderSession: Hashable, Identifiable {
         edit { try $0.setPages(order) }
     }
 
+    /// Each page a copy right after it, one step to undo (the pages listed twice in the new order).
+    func duplicatePages(_ pages: [Int]) {
+        let twice = Set(pages)
+        let order = (0..<document.pageCount).flatMap { twice.contains($0) ? [$0, $0] : [$0] }
+        selectedPages = []
+        edit { try $0.setPages(order) }
+    }
+
     /// Page `from` moved to be page `to` (a thumbnail dragged), one step to undo.
     func movePage(from: Int, to: Int) {
         guard from != to else { return }

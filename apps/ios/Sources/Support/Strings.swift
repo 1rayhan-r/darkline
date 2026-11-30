@@ -360,6 +360,8 @@ enum Strings {
     static var extractPages: String { NSLocalizedString("mobile-extract-pages", comment: "") }
     /// Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages).
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
+    /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
+    static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
     /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)

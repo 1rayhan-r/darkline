@@ -134,6 +134,7 @@
     <string name="rotate_right">दाएँ घुमाएँ</string>
     <string name="extract_pages">पृष्ठ निकालें…</string>
     <string name="delete_pages">पृष्ठ हटाएँ</string>
+    <string name="duplicate_pages">पृष्ठ डुप्लिकेट करें</string>
     <string name="go_to_page_number">पृष्ठ %1$d पर जाएँ</string>
     <string name="save">सहेजें</string>
     <string name="save_copy">प्रति सहेजें…</string>

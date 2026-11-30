@@ -142,6 +142,7 @@
     <string name="rotate_right">تدوير لليمين</string>
     <string name="extract_pages">استخراج الصفحات…</string>
     <string name="delete_pages">حذف الصفحات</string>
+    <string name="duplicate_pages">تكرار الصفحات</string>
     <string name="go_to_page_number">الانتقال إلى الصفحة ⁨%1$d⁩</string>
     <string name="save">حفظ</string>
     <string name="save_copy">حفظ نسخة…</string>

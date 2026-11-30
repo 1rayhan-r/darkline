@@ -132,6 +132,7 @@
     <string name="rotate_right">오른쪽으로 회전</string>
     <string name="extract_pages">페이지 추출…</string>
     <string name="delete_pages">페이지 삭제</string>
+    <string name="duplicate_pages">페이지 복제</string>
     <string name="go_to_page_number">%1$d페이지로 이동</string>
     <string name="save">저장</string>
     <string name="save_copy">복사본 저장…</string>

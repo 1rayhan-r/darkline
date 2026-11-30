@@ -965,6 +965,7 @@ mobile-rotate-left = Sola döndür
 mobile-rotate-right = Sağa döndür
 mobile-extract-pages = Sayfaları çıkar…
 mobile-delete-pages = Sayfaları sil
+mobile-duplicate-pages = Sayfaları çoğalt
 mobile-go-to-page-number = { $page }. sayfaya git
 mobile-save = Kaydet
 mobile-save-copy = Kopyasını kaydet…

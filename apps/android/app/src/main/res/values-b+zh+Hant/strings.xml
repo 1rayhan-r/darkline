@@ -132,6 +132,7 @@
     <string name="rotate_right">向右旋轉</string>
     <string name="extract_pages">擷取頁面…</string>
     <string name="delete_pages">刪除頁面</string>
+    <string name="duplicate_pages">製作頁面副本</string>
     <string name="go_to_page_number">前往第 %1$d 頁</string>
     <string name="save">儲存</string>
     <string name="save_copy">儲存副本…</string>

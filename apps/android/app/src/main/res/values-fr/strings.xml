@@ -136,6 +136,7 @@
     <string name="rotate_right">Pivoter à droite</string>
     <string name="extract_pages">Extraire les pages…</string>
     <string name="delete_pages">Supprimer les pages</string>
+    <string name="duplicate_pages">Dupliquer les pages</string>
     <string name="go_to_page_number">Aller à la page %1$d</string>
     <string name="save">Enregistrer</string>
     <string name="save_copy">Enregistrer une copie…</string>
