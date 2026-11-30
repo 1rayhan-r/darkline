@@ -35,13 +35,6 @@
         <item quantity="other">このデバイスに%1$d件</item>
     </plurals>
     <string name="no_signatures">まだありません。署名時に保存した署名がここに表示されます。</string>
-    <string name="sounds">サウンドと触覚</string>
-    <string name="play_sounds">サウンドを再生</string>
-    <string name="play_sounds_about">短く控えめなサウンドです。消音モードでは鳴りません。</string>
-    <string name="sound_page_added">自動撮影でページを追加</string>
-    <string name="sound_page_added_about">タップせずにページが撮影されたときに、やわらかい音が鳴ります。</string>
-    <string name="haptics">触覚フィードバック</string>
-    <string name="haptics_about">ページをスキャンしたときや移動したときに振動で知らせます。</string>
     <string name="storage">ストレージ</string>
     <string name="page_images">ページ画像とサムネイル</string>
     <string name="troubleshooting">トラブルシューティング</string>

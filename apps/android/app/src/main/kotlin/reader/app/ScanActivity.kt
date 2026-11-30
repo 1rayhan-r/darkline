@@ -78,7 +78,6 @@ class ScanActivity : ComponentActivity() {
     private val detector = CoreDetector()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Feedback.warm(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // The preview is the screen: no status bar over it, as the system camera (a swipe shows it).
@@ -169,7 +168,6 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         if (allowed && !started) {
             started = true
             camera.start { failed = true }
-            withContext(Dispatchers.IO) { Feedback.prepare(context) }
         }
     }
     // The camera stays warm under the review and the corners; it only stops looking for pages.
@@ -204,15 +202,14 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
             saving = false
         }
     }
-    // The shutter confirms its press; Auto, the page once it's in (with its sound).
-    val take = { auto: Boolean ->
-        if (!auto) Feedback.haptic(view, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    val take = {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
         val quad = model.seen.value.quad
         val reviewAfter = model.retaking != null
         model.taking()
         camera.take({ bytes, rotation ->
-            model.keep(bytes, rotation, quad, kept = { if (auto) Feedback.pageAdded(view) }) {
-                Feedback.haptic(view, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+            model.keep(bytes, rotation, quad) {
+                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
                 notKept = true
             }
             // A retake goes back to the review, on the page taken again.

@@ -149,7 +149,6 @@ final class ScanModel: Identifiable {
 
     /// The camera, asked for once (the system's question); the frames start.
     func start() {
-        Feedback.prepare()
         #if DEBUG
         if StillSource.enabled { return run(StillSource()) }
         #endif
@@ -230,7 +229,7 @@ final class ScanModel: Identifiable {
         let live = auto && detection.quad != nil && !capturing && !reviewing && cropping == nil
         let p = live ? Double(detection.progress) : 0
         if progress != p { progress = p }
-        if live && detection.steady { capture(auto: true) }
+        if live && detection.steady { capture() }
     }
 
     private func disarm() {
@@ -335,9 +334,8 @@ final class ScanModel: Identifiable {
 
     /// The shutter (always live) or Auto: a photo, cut where the page is on screen (no detecting it
     /// again); with none on screen, where the detector finds it in the photo, else most of it. Kept
-    /// in the draft before its thumbnail shows. Auto's photos make no shutter click (where iOS
-    /// allows it): the page-added boop is their sound. With sounds off, neither does the shutter's.
-    func capture(auto: Bool = false) {
+    /// in the draft before its thumbnail shows.
+    func capture() {
         guard !capturing, let source else { return }
         capturing = true
         disarm()
@@ -346,25 +344,24 @@ final class ScanModel: Identifiable {
         source.taken()
         detection.steady = false
         detection.progress = 0
-        source.capture(silent: auto || !Feedback.sounds) { [weak self] data in
+        source.capture { [weak self] data in
             guard let self else { return }
             guard let data else { return self.failed() }
-            if let shown { return self.keep(data, shown, auto: auto) }
+            if let shown { return self.keep(data, shown) }
             DispatchQueue.global(qos: .userInitiated).async {
                 let q = ScanDetect.quad(jpeg: data) ?? .inset
-                DispatchQueue.main.async { MainActor.assumeIsolated { self.keep(data, q, auto: auto) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated { self.keep(data, q) } }
             }
         }
     }
 
-    private func keep(_ data: Data, _ q: Quad, auto: Bool) {
+    private func keep(_ data: Data, _ q: Quad) {
         let replacing = retaking
         draft.add(data, quad: q, exif: ScanDraft.exif(data), replacing: replacing) { [weak self] page in
             guard let self else { return }
             self.capturing = false
             guard let page else { return self.failed() }
-            // Auto's page: the success haptic and the boop. The shutter's: a light tap.
-            if auto { Feedback.pageAdded() } else { Feedback.impact(.light) }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             self.process(page, recognise: true)
             if replacing != nil {
                 self.retaking = nil
@@ -384,7 +381,7 @@ final class ScanModel: Identifiable {
 
     /// Something wasn't kept: said, with the warning haptic, for four seconds.
     private func report(_ text: String) {
-        Feedback.notify(.warning)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
         problem = text
         let at = CACurrentMediaTime()
         problemAt = at
@@ -411,7 +408,7 @@ final class ScanModel: Identifiable {
                 // Let go of by the window once the pages are kept for certain (reader.h).
                 if !ok {
                     self.saveFailed = true
-                    Feedback.notify(.warning)
+                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 }
             }
         }

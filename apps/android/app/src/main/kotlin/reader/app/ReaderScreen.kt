@@ -3,7 +3,6 @@ package reader.app
 import android.content.Intent
 import android.net.Uri
 import android.print.PrintManager
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.Window
 import android.widget.FrameLayout
@@ -105,14 +104,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1161,7 +1161,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
     // A page being dragged to another place: which, and how far it's gone.
     var dragging by remember { mutableIntStateOf(-1) }
     var moved by remember { mutableStateOf(Offset.Zero) }
-    val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
     val keepOne = stringResource(R.string.keep_one_page)
     // Pages gone or moved: the picks were of the pages before.
     LaunchedEffect(count) { chosen = chosen.filter { it < count }.toSet() }
@@ -1222,7 +1222,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                         onDragStart = {
                             dragging = i
                             moved = Offset.Zero
-                            Feedback.haptic(view, HapticFeedbackConstants.LONG_PRESS)
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         },
                         onDragEnd = {
                             // The page under the dragged one's middle takes its place.
@@ -1235,7 +1235,6 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                                     // The picks were of the pages' places before the move (iOS lets them go too).
                                     chosen = emptySet()
                                     actions.move(i, to)
-                                    Feedback.dropped(view)
                                 }
                             }
                             dragging = -1

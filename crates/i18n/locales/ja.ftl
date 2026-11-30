@@ -566,11 +566,6 @@ copy-link = リンクをコピー
 save-image-as = イメージを別名で保存…
 copy-image = イメージをコピー
 copy-image-address = イメージのアドレスをコピー
-sounds = サウンド
-sounds-play = サウンドを再生
-sounds-play-about = いくつかの場面で短く控えめなサウンドを鳴らします。
-sounds-agent = エージェントによる操作の開始と終了
-sounds-agent-about = エージェントがウインドウで作業を始めると上がる音、終了または停止すると下がる音が鳴ります。
 shortcuts-title = キーボードショートカット
 shortcuts-search = ショートカットを検索
 shortcuts-no-match = 一致するコマンドはありません。
@@ -785,13 +780,6 @@ mobile-signatures-kept = { $count ->
    *[other] このデバイスに{ $count }件
 }
 mobile-no-signatures = まだありません。署名時に保存した署名がここに表示されます。
-mobile-sounds = サウンドと触覚
-mobile-play-sounds = サウンドを再生
-mobile-play-sounds-about = 短く控えめなサウンドです。消音モードでは鳴りません。
-mobile-sound-page-added = 自動撮影でページを追加
-mobile-sound-page-added-about = タップせずにページが撮影されたときに、やわらかい音が鳴ります。
-mobile-haptics = 触覚フィードバック
-mobile-haptics-about = ページをスキャンしたときや移動したときに振動で知らせます。
 mobile-storage = ストレージ
 mobile-page-images = ページ画像とサムネイル
 mobile-troubleshooting = トラブルシューティング

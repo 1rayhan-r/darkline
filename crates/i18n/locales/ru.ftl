@@ -670,11 +670,6 @@ copy-link = Копировать ссылку
 save-image-as = Сохранить изображение как…
 copy-image = Копировать изображение
 copy-image-address = Копировать адрес изображения
-sounds = Звуки
-sounds-play = Воспроизводить звуки
-sounds-play-about = Короткие тихие звуки в нескольких случаях.
-sounds-agent = Агент берёт или возвращает управление
-sounds-agent-about = Восходящие ноты, когда агент начинает работать в окне; нисходящие, когда он заканчивает или его останавливают.
 shortcuts-title = Сочетания клавиш
 shortcuts-search = Поиск сочетаний клавиш
 shortcuts-no-match = Нет подходящих команд.
@@ -907,13 +902,6 @@ mobile-signatures-kept = { $count ->
    *[other] { $count } подписи на этом устройстве
 }
 mobile-no-signatures = Пока нет. Здесь появятся подписи, сохранённые при подписании.
-mobile-sounds = Звуки и тактильный отклик
-mobile-play-sounds = Воспроизводить звуки
-mobile-play-sounds-about = Короткие тихие звуки. В бесшумном режиме они не звучат.
-mobile-sound-page-added = Страница добавлена автосъёмкой
-mobile-sound-page-added-about = Мягкая нота, когда страница снята без нажатия.
-mobile-haptics = Тактильный отклик
-mobile-haptics-about = Лёгкие касания, когда страница отсканирована или перемещена.
 mobile-storage = Хранилище
 mobile-page-images = Изображения страниц и эскизы
 mobile-troubleshooting = Устранение неполадок

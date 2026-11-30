@@ -213,18 +213,12 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             }
         }
     }
-    crate::sounds::agent(s, tx);
     changed | undo_title(s)
 }
 
 /// An agent is working now (Edit ▸ Stop the agent).
 pub fn working(s: &App) -> bool {
     s.agents.working.as_ref().is_some_and(|w| !s.agents.stopped.contains(&w.session))
-}
-
-/// An agent has control of a window: working, not stopped, its turn not over (its sounds).
-pub fn in_control(s: &App) -> bool {
-    s.agents.working.as_ref().is_some_and(|w| !w.finished && !s.agents.stopped.contains(&w.session))
 }
 
 /// The strip's agent is stopped (Edit ▸ Resume the agent).

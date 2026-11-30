@@ -627,11 +627,6 @@ copy-link = Copia link
 save-image-as = Salva immagine con nome…
 copy-image = Copia immagine
 copy-image-address = Copia indirizzo immagine
-sounds = Suoni
-sounds-play = Riproduci suoni
-sounds-play-about = Suoni brevi e discreti in pochi momenti.
-sounds-agent = Un agente prende o restituisce il controllo
-sounds-agent-about = Note ascendenti quando un agente inizia a lavorare in una finestra; discendenti quando finisce o viene fermato.
 shortcuts-title = Scorciatoie da tastiera
 shortcuts-search = Cerca scorciatoie
 shortcuts-no-match = Nessun comando corrisponde.
@@ -858,13 +853,6 @@ mobile-signatures-kept = { $count ->
    *[other] { $count } salvate su questo dispositivo
 }
 mobile-no-signatures = Ancora nessuna. Le firme che salvi durante la firma compaiono qui.
-mobile-sounds = Suoni e feedback aptico
-mobile-play-sounds = Riproduci suoni
-mobile-play-sounds-about = Suoni brevi e discreti. La modalità silenziosa li disattiva.
-mobile-sound-page-added = Pagina aggiunta dall’acquisizione automatica
-mobile-sound-page-added-about = Una nota morbida quando una pagina viene acquisita senza toccare lo schermo.
-mobile-haptics = Feedback aptico
-mobile-haptics-about = Leggeri tocchi percepibili quando una pagina viene scansionata o spostata.
 mobile-storage = Spazio di archiviazione
 mobile-page-images = Immagini delle pagine e miniature
 mobile-troubleshooting = Risoluzione dei problemi
