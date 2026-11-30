@@ -187,6 +187,21 @@ fn a_sheet_isnt_split_into_pages() {
 }
 
 #[test]
+fn a_page_filling_the_frame_is_found() {
+    // Its sides a few pixels in from the frame's edges, nothing round it to be lighter than; its
+    // print well inside its margins.
+    let mut f = vec![60u8; W * H];
+    for y in 6..474 {
+        for x in 6..634 {
+            let print = (60..420).contains(&y) && (70..570).contains(&x) && (y - 60) % 14 < 3 && (x / 5) % 4 != 0;
+            f[y * W + x] = if print { 40 } else { 220 };
+        }
+    }
+    let s = Detector::new().look(&f, W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| q[0] < 0.03 && q[2] > 0.97 && q[1] < 0.03 && q[5] > 0.97), "{s:?}");
+}
+
+#[test]
 fn a_dark_room_isnt_paper() {
     // A shelf of grey book spines (white titles on them) in a dark room, a lamp's blurred glow at
     // the frame's edge: the spines are the lighter of the frame's two lights, but no paper.

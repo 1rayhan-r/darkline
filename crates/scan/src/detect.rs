@@ -671,6 +671,11 @@ impl Detector {
             self.halves = None;
             return Err(Miss::Weak);
         }
+        // And its sides are a page's: paper against what's round it, along most of at least three.
+        if self.sided(w, h, &q) < 0.4 {
+            self.halves = None;
+            return Err(Miss::Weak);
+        }
         Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
     }
 
@@ -809,6 +814,38 @@ impl Detector {
         }
         let mid = inside.len() / 2;
         *inside.select_nth_unstable(mid).1 as f32 / p90.max(1.0)
+    }
+
+    /// How much quad `q` is a page by its sides: for each side, the share of 24 places along it
+    /// where the paper 4 to 8 px inside is 20 levels lighter than what's 4 to 8 px outside (a side
+    /// with fewer than 8 places in the frame passes: it can't be judged); the least of the best
+    /// three (a book's spine side is paper meeting paper).
+    fn sided(&self, w: usize, h: usize, q: &[[f32; 2]; 4]) -> f32 {
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        let px = |x: f32, y: f32| (x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32).then(|| self.blur[y as usize * w + x as usize] as f32);
+        let mut shares: [f32; 4] = std::array::from_fn(|i| {
+            let (a, b) = (q[i], q[(i + 1) % 4]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (mut nx, mut ny) = (-dy / len, dx / len);
+            if nx * (mx - a[0]) + ny * (my - a[1]) < 0.0 {
+                (nx, ny) = (-nx, -ny);
+            }
+            let (mut hits, mut n) = (0, 0);
+            for k in 0..24 {
+                let t = 0.08 + 0.84 * k as f32 / 23.0;
+                let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+                let side = |s: f32| -> Option<f32> { Some([4.0, 6.0, 8.0].iter().map(|o| px(x + nx * s * o, y + ny * s * o)).sum::<Option<f32>>()? / 3.0) };
+                if let (Some(inside), Some(outside)) = (side(1.0), side(-1.0)) {
+                    n += 1;
+                    hits += (inside - outside >= 20.0) as u32;
+                }
+            }
+            // A side whose outside is mostly past the frame (a page filling it) can't be judged.
+            if n < 8 { 1.0 } else { hits as f32 / n as f32 }
+        });
+        shares.sort_by(f32::total_cmp);
+        shares[1]
     }
 
     /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the
