@@ -772,6 +772,26 @@ fn small_type_beside_a_heading_keeps_its_lines() {
     assert!(out.contains("any time during 2025, did you receive or sell") && out.contains("exchange, or otherwise dispose of a digital asset?"), "{out}");
 }
 
+/// An invoice's numbers and dates, each label and its value drawn as runs of their own, the value
+/// first: a row each, the label with its value (coolblue's read as a column of labels, then one
+/// of values). Words set in order beside a gap stay apart.
+#[test]
+fn label_and_value_drawn_apart_read_as_pairs() {
+    let d = tmp("label-pairs");
+    // Helvetica's widths (thousandths of an em) of the labels' letters: each value 2.5 points past its label.
+    let width = |s: &str| s.chars().map(|c| match c { 'F' => 611, 'K' => 667, 'c' => 500, 't' => 278, 'r' => 333, 'm' => 833, ':' => 278, 'l' => 222, _ => 556 }).sum::<u32>() as f32 * 8.0 / 1000.0;
+    let mut head = String::new();
+    for (k, (label, value)) in [("Factuurnummer:", "993548900"), ("Klantnummer:", "6669263"), ("Factuurdatum:", "19 april 2014")].iter().enumerate() {
+        let (y, at) = (740 - 14 * k, 45.0 + width(label) + 2.5);
+        head.push_str(&format!("BT /F1 8 Tf {at} {y} Td ({value}) Tj ET\nBT /F1 8 Tf 45 {y} Td ({label}) Tj ET\n"));
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    for pair in ["Factuurnummer: 993548900", "Klantnummer: 6669263", "Factuurdatum: 19 april 2014"] {
+        assert!(out.lines().any(|l| l.trim() == pair), "{pair}: {out}");
+    }
+}
+
 /// A page that's a form to fill in (five fields or more) says it doesn't reflow, for apps to show
 /// it as the page; one with a field or two doesn't.
 #[test]
