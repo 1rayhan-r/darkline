@@ -253,6 +253,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             override fun updateDrawState(ds: TextPaint) {}
         }
 
+        override fun noteName(n: Int): String = resources.getString(R.string.footnote, n.toString())
+
         override fun page(page: Int, top: Float) = object : ClickableSpan() {
             override fun onClick(v: View) = show(page, if (top.isNaN()) 0f else top)
             override fun updateDrawState(ds: TextPaint) {

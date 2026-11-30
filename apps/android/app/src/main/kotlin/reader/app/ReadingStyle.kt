@@ -8,6 +8,7 @@ import android.text.TextPaint
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.TtsSpan
 import android.text.style.LeadingMarginSpan
 import android.text.style.LineHeightSpan
 import android.text.style.MetricAffectingSpan
@@ -159,6 +160,8 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
                     else -> null
                 }
                 tap?.let { out.setSpan(it, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                // A footnote's mark: TalkBack says "Footnote 1" (the mark stays a link to tap).
+                if (note != null) out.setSpan(TtsSpan.TextBuilder(links.noteName(note)).build(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
         when (b.kind) {
@@ -198,6 +201,8 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
     /** What a footnote's mark, a link to a page and a web link do when tapped. */
     interface Links {
         fun note(n: Int): ClickableSpan
+        /** Footnote [n]'s mark as a screen reader says it ("Footnote 1", not "∗" or "†"). */
+        fun noteName(n: Int): String
         fun page(page: Int, top: Float): ClickableSpan
         fun uri(uri: String): ClickableSpan
     }
