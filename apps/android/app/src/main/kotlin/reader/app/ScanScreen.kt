@@ -139,7 +139,9 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
         val wide = maxWidth > maxHeight
         val preview: @Composable (Modifier) -> Unit = { m -> Preview(ui, seen, guide, if (wide) 4f / 3f else 3f / 4f, m) }
         val stack: @Composable () -> Unit = { PageStack(pages, thumbs, onReview) }
-        val shutter: @Composable () -> Unit = { Shutter(if (arming) ring.value else null, onTake) }
+        // The track is there exactly while the page's outline is (the core holds it through a missed
+        // frame or two), whether or not it will be taken; the arc fills only while arming.
+        val shutter: @Composable () -> Unit = { Shutter(if (auto && seen.quad != null) ring.value else null, onTake) }
         val control: @Composable () -> Unit = { AutoControl(auto, model::setAuto) }
         val bar: @Composable () -> Unit = { TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }, onTorch) }
         if (wide) {
@@ -300,7 +302,8 @@ private fun Pill(n: Notice, max: androidx.compose.ui.unit.Dp) {
 
 /**
  * The shutter, 84 across, always live: a white ring (r 39, 4 wide) round a 66 white disc (#DBDBDB
- * while pressed). Armed ([ring] 0..1): the ring's track white 30%, a white arc filling from 12.
+ * while pressed). With Auto and a page outlined ([ring] 0..1): the ring's track white 30%, a white arc
+ * filling from 12.
  */
 @Composable
 private fun Shutter(ring: Float?, onTake: () -> Unit) {
