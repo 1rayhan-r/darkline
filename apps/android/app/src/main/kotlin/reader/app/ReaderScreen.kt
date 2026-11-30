@@ -174,11 +174,26 @@ import reader.pages.TileKey
  */
 private val LocalBar = staticCompositionLocalOf { 56.dp }
 
+/** The bar's row of buttons alone (the whole bar, [LocalBar], has the title under it at large text sizes). */
+private val LocalBarRow = staticCompositionLocalOf { 56.dp }
+
 @Composable
-private fun barHeight(): Dp {
+private fun barRow(): Dp {
     val size = currentWindowAdaptiveInfo().windowSizeClass
     val roomy = size.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) || !size.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     return if (roomy) 48.dp else 56.dp
+}
+
+/** At large text sizes (130% and up) the title and its page line go under the bar's buttons, a line
+ *  of their own (as iOS puts them at accessibility sizes): beside them they were squeezed to "atte…df". */
+@Composable
+private fun titleUnder() = LocalDensity.current.fontScale >= 1.3f
+
+@Composable
+private fun barHeight(): Dp {
+    val scale = LocalDensity.current.fontScale
+    // The title's line (titleMedium, 24 sp) and the page's (16 sp), and a little room.
+    return barRow() + if (titleUnder()) ((24 + 16) * scale + 8).dp else 0.dp
 }
 
 @Composable
@@ -186,7 +201,7 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
     val state by model.state.collectAsStateWithLifecycle()
     val t = LocalTokens.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onOpen) }
-    CompositionLocalProvider(LocalBar provides barHeight()) {
+    CompositionLocalProvider(LocalBar provides barHeight(), LocalBarRow provides barRow()) {
         // The pages draw their own surround (each pixel once); the other states sit on it.
         Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(t.surround)) {
             when (val s = state) {
@@ -222,7 +237,7 @@ private fun Opening() {
 private fun Failed(s: ReaderModel.State.Failed, onBack: () -> Unit, onOpenAnother: () -> Unit, onChooseAgain: () -> Unit, onRetry: () -> Unit) {
     val t = LocalTokens.current
     Column(Modifier.fillMaxSize().background(t.bgBase).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
-        Row(Modifier.height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(LocalBarRow.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center) {
@@ -1172,9 +1187,9 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
     // The tools' names beside their icons where the bar has the room (the pane beside it takes some).
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val labels = maxWidth >= ROW_LABELS
-    Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+    val under = titleUnder()
+    val title: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 // Unsaved edits: a dot after the name until they're saved.
@@ -1182,6 +1197,11 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
             }
             subtitle?.invoke()
         }
+    }
+    Column(Modifier.fillMaxWidth().height(LocalBar.current)) {
+    Row(Modifier.fillMaxWidth().height(LocalBarRow.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
+        if (under) Spacer(Modifier.weight(1f)) else title(Modifier.weight(1f).padding(horizontal = 4.dp))
         if (tools != null) {
             tools(labels)
             Spacer(Modifier.width(8.dp))
@@ -1196,6 +1216,8 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
                 menu { more = false }
             }
         }
+    }
+    if (under) title(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
     }
     }
 }
