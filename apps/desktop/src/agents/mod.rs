@@ -75,6 +75,16 @@ pub struct Agents {
     undo_title: Option<String>,
     /// An agent's request for a file's password, in the password dialog until it's answered.
     pub password: Option<PasswordAsk>,
+    /// A session's scan: where its pages go (a tab, from this history index), and the scan row's
+    /// page count before it.
+    pub(crate) scanning: Option<Scanning>,
+}
+
+pub(crate) struct Scanning {
+    pub session: Session,
+    pub tab: Option<u64>,
+    pub from: usize,
+    pub count: usize,
 }
 
 pub struct PasswordAsk {
@@ -213,6 +223,10 @@ pub fn stop(s: &mut App) {
     w.at = Instant::now();
     let session = w.session.clone();
     s.agents.pointers = None;
+    // Its scan stops (the pages so far kept).
+    if s.agents.scanning.as_ref().is_some_and(|sc| sc.session == session) {
+        crate::scan::agent_stop(s);
+    }
     // A password it waits for isn't asked any more.
     if s.agents.password.as_ref().is_some_and(|p| p.session == session) {
         live::decline_password(s);
