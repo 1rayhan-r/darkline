@@ -1035,6 +1035,41 @@ fn export_xlsx_types_a_tables_numbers() {
     assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
 }
 
+/// A table column narrower than its longest word had Word break it across lines (Coolblue's VAT
+/// column, drawn narrow on the page, came out "2 / 1 / %"): each column is at least its longest
+/// word and the cells' margins wide.
+#[test]
+fn export_docx_breaks_no_table_word() {
+    let d = tmp("export-docx-widths");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640] {
+        head.push_str(&format!("72 {y} m 590 {y} l S\n"));
+    }
+    for x in [72, 500, 520, 590] {
+        head.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    for (y, row) in [(686, ["Article", "VAT", "Total"]), (666, ["Decoded Leather Slim Cover", "21%", "69,99"]), (646, ["Mario Kart 7 3DS", "21%", "44,99"])] {
+        for (x, cell) in [76, 502, 524].into_iter().zip(row) {
+            head.push_str(&format!("BT /F1 8 Tf {x} {y} Td ({cell}) Tj ET\n"));
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = d.join("table.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (doc, styles) = (part("word/document.xml"), part("word/styles.xml"));
+    let size = styles.split("<w:rPrDefault>").nth(1).and_then(|s| s.split("<w:sz w:val=\"").nth(1)).and_then(|s| s.split('"').next()).unwrap().parse::<f32>().unwrap() / 2.0;
+    let cols: Vec<f32> = doc.split("<w:gridCol w:w=\"").skip(1).map(|c| c.split('"').next().unwrap().parse::<f32>().unwrap() / 20.0).collect();
+    assert_eq!(cols.len(), 3, "{doc}");
+    // "21%" as Arial sets it (2 em), and 5.4 points of margin each side.
+    assert!(cols[1] >= 2.0 * size + 10.8, "{cols:?} at {size} pt");
+}
+
 /// A soft hyphen drawn inside a heading is a hyphen there too (TeX's fonts map theirs to U+00AD):
 /// "2022 - AWS Community Builder", not the raw character.
 #[test]
