@@ -17,7 +17,7 @@
 //! A page taken isn't taken again: not until the frame changes as a page turning does, nor then
 //! if it's the same page again (`crate::same`, a hand's jolt being as large a change).
 
-use crate::same::Signature;
+use crate::same::{Build, Signature};
 
 /// The frame's working width.
 const WORK: usize = 320;
@@ -136,6 +136,9 @@ pub struct Detector {
     /// isn't taken twice.
     signature: Option<Signature>,
     pending: Option<Signature>,
+    /// The signature of the page held now, built a piece a frame (`same::Build`) so the frame it
+    /// goes steady doesn't carry it all.
+    build: Option<Build>,
     /// The tip shown, and the one that would replace it and for how long it has lasted.
     tip: Tip,
     next: Tip,
@@ -156,7 +159,7 @@ impl Detector {
         self.stir.clear();
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
         (self.halves, self.spread) = (None, None);
-        (self.signature, self.pending) = (None, None);
+        (self.signature, self.pending, self.build) = (None, None, None);
     }
 
     /// A page was just taken: not again until a page turns or the camera moves ([`TURNED`]), so
@@ -165,6 +168,7 @@ impl Detector {
     pub fn taken(&mut self) {
         (self.taken, self.progress, self.steady) = (true, 0.0, false);
         self.signature = self.pending.take();
+        self.build = None;
         // Only what happens after: the frames that brought the page in aren't its turn.
         self.stir.clear();
         self.window.clear();
@@ -282,10 +286,30 @@ impl Detector {
         // the last taken (a jolt re-armed it) isn't taken again; unsure, it is.
         if !steady {
             self.pending = None;
+            // While a page is followed, its signature a piece this frame (afresh when it has moved
+            // off the one being built).
+            if let Some(q) = quad.filter(|_| raw.is_some() && sharp && !self.taken) {
+                if self.build.as_ref().is_none_or(|b| moved(&b.quad(), &q) > STILL) {
+                    self.build = Some(Build::new(q, rotation));
+                }
+                // Paced to be done by the time it goes steady at this rate (progress rising: the
+                // frames left until it's full), two pieces a frame at most; one while it's only followed.
+                if let Some(b) = &mut self.build {
+                    let frames = ((1.0 - self.progress) * STEADY / dt.max(1e-3)).ceil().max(1.0) as usize;
+                    let n = if self.progress > 0.0 { b.left().div_ceil(frames).clamp(1, 2) } else { 1 };
+                    for _ in 0..n {
+                        b.step(luma, w, h, stride);
+                    }
+                }
+            }
         } else if self.pending.is_none()
             && let Some(q) = quad
         {
-            let now = Signature::of(luma, w, h, stride, rotation, &q);
+            // The one built while it was held, if it's of the page where it is now.
+            let now = match self.build.take() {
+                Some(b) if moved(&b.quad(), &q) <= STILL => b.signature(luma, w, h, stride),
+                _ => Signature::of(luma, w, h, stride, rotation, &q),
+            };
             if self.signature.as_ref().is_some_and(|s| s.same(&now)) {
                 (self.taken, self.progress, self.steady, steady) = (true, 0.0, false, false);
             } else {
