@@ -1729,22 +1729,43 @@ fn turned_pages_read_as_upright_ones() {
     }
 }
 
-/// A line drawn in pieces, its pieces interleaved with the next line's and split inside words
-/// (justified text drawn a run at a time), reads whole, upright or turned by its matrix: each piece
-/// was a line of its own, and the census report's sideways footnotes read "per c ent", "Na tiv e"
-/// in copy, search and every export.
+/// A footnote's two lines, drawn in pieces interleaved with each other and split inside words
+/// (justified text drawn a run at a time), as the census report's sideways footnotes are.
+const PIECES: &str = "BT /F1 7 Tf 72.000 691 Td (and Nat) Tj ET\nBT /F1 7 Tf 263.023 700 Td (householders,) Tj ET\nBT /F1 7 Tf 96.514 691 Td (ive Hawaiian and Other ) Tj ET\nBT /F1 7 Tf 217.894 700 Td (rcent of White ) Tj ET\nBT /F1 7 Tf 171.211 691 Td (Pacific Islander origi) Tj ET\nBT /F1 7 Tf 204.272 700 Td (1 pe) Tj ET\nBT /F1 7 Tf 233.840 691 Td (n were first collected.) Tj ET\nBT /F1 7 Tf 147.852 700 Td (as reported by 17.) Tj ET\nBT /F1 7 Tf 105.061 700 Td (panic origin w) Tj ET\nBT /F1 7 Tf 72.000 700 Td (ASEC, His) Tj ET\n";
+
+/// The text of [PIECES]'s page, upright and turned both ways by its matrix: its lines, each a line.
+fn pieces_texts(name: &str) -> Vec<(usize, Vec<String>)> {
+    let d = tmp(name);
+    [PIECES.to_string(), format!("q 0 1 -1 0 792 0 cm\n{PIECES}Q\n"), format!("q 0 -1 1 0 0 792 cm\n{PIECES}Q\n")]
+        .iter()
+        .enumerate()
+        .map(|(k, content)| {
+            let dir = d.join(k.to_string());
+            std::fs::create_dir_all(&dir).unwrap();
+            let f = pages_pdf(&dir, std::slice::from_ref(content));
+            (k, ok(&["text", s(&f)]).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+        })
+        .collect()
+}
+
+/// A line drawn in pieces reads whole, upright or turned: each piece was a line of its own, and
+/// the census report's sideways footnotes read "per c ent", "Na tiv e" in copy, search and every
+/// export.
 #[test]
 fn a_line_drawn_in_pieces_reads_whole() {
-    let d = tmp("pieces");
-    let c = "BT /F1 7 Tf 72.000 691 Td (and Nat) Tj ET\nBT /F1 7 Tf 263.023 700 Td (householders,) Tj ET\nBT /F1 7 Tf 96.514 691 Td (ive Hawaiian and Other ) Tj ET\nBT /F1 7 Tf 217.894 700 Td (rcent of White ) Tj ET\nBT /F1 7 Tf 171.211 691 Td (Pacific Islander origi) Tj ET\nBT /F1 7 Tf 204.272 700 Td (1 pe) Tj ET\nBT /F1 7 Tf 233.840 691 Td (n were first collected.) Tj ET\nBT /F1 7 Tf 147.852 700 Td (as reported by 17.) Tj ET\nBT /F1 7 Tf 105.061 700 Td (panic origin w) Tj ET\nBT /F1 7 Tf 72.000 700 Td (ASEC, His) Tj ET\n";
-    for (k, content) in [c.to_string(), format!("q 0 1 -1 0 792 0 cm\n{c}Q\n"), format!("q 0 -1 1 0 0 792 cm\n{c}Q\n")].iter().enumerate() {
-        let dir = d.join(k.to_string());
-        std::fs::create_dir_all(&dir).unwrap();
-        let f = pages_pdf(&dir, std::slice::from_ref(content));
-        let text = ok(&["text", s(&f)]);
-        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        assert!(lines.contains(&"ASEC, Hispanic origin was reported by 17.1 percent of White householders,"), "{k}: {text}");
-        assert!(lines.contains(&"and Native Hawaiian and Other Pacific Islander origin were first collected."), "{k}: {text}");
+    for (k, lines) in pieces_texts("pieces") {
+        assert!(lines.iter().any(|l| l == "ASEC, Hispanic origin was reported by 17.1 percent of White householders,"), "{k}: {lines:?}");
+        assert!(lines.iter().any(|l| l == "and Native Hawaiian and Other Pacific Islander origin were first collected."), "{k}: {lines:?}");
+    }
+}
+
+/// Lines joined from pieces are in reading order: the second line's first piece was drawn before
+/// the first's, so copying the two gave the second first (the census report's footnotes).
+#[test]
+fn lines_joined_from_pieces_read_in_order() {
+    for (k, lines) in pieces_texts("pieces-order") {
+        let at = |t: &str| lines.iter().position(|l| l.starts_with(t));
+        assert!(at("ASEC, Hispanic").is_some() && at("ASEC, Hispanic") < at("and Native Hawaiian"), "{k}: {lines:?}");
     }
 }
 

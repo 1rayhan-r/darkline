@@ -385,12 +385,86 @@ fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
     }
     let n = runs.len();
     let mut groups: Vec<Vec<G>> = vec![Vec::new(); n];
+    let mut members = vec![0usize; n];
     for (i, run) in runs.into_iter().enumerate() {
         let r = root(&mut parent, i);
         groups[r].extend(run);
+        members[r] += 1;
     }
     // Each group at its root, the least of its runs: where its first piece was drawn.
-    groups.into_iter().filter(|g| !g.is_empty()).collect()
+    let (mut out, joined): (Vec<Vec<G>>, Vec<bool>) = groups.into_iter().zip(members).filter(|(g, _)| !g.is_empty()).map(|(g, m)| (g, m > 1)).unzip();
+    let info = pieces_of(&out);
+    in_reading_order(&mut out, &joined, &info);
+    out
+}
+
+/// A run's direction, size, baseline, and start and end along it.
+type Extent = (Point, f32, f32, f32, f32);
+
+/// Each run's [`Extent`].
+fn pieces_of(runs: &[Vec<G>]) -> Vec<Option<Extent>> {
+    runs.iter()
+        .map(|r| {
+            let size = r.iter().map(|g| g.size).fold(0.0, f32::max);
+            let base = r.iter().find(|g| g.size >= 0.85 * size)?;
+            let lo = r.iter().map(|g| g.along.min(g.end)).fold(f32::MAX, f32::min);
+            let hi = r.iter().map(|g| g.along.max(g.end)).fold(f32::MIN, f32::max);
+            Some((base.quad.direction(), size, base.across, lo, hi))
+        })
+        .collect()
+}
+
+/// Lines joined from pieces, in reading order: drawn interleaved, the second of two could come
+/// first (copying them read so). Joined lines one under another (one direction, overlapping along
+/// it, baselines within 2.5 em) are a block, sorted by baseline into the places its lines had. Lines
+/// drawn whole keep theirs, and two blocks (columns) keep apart.
+fn in_reading_order(runs: &mut [Vec<G>], joined: &[bool], info: &[Option<Extent>]) {
+    let mut idx: Vec<usize> = (0..runs.len()).filter(|&i| joined[i] && info[i].is_some()).collect();
+    if idx.len() < 2 {
+        return;
+    }
+    let get = |i: usize| info[i].unwrap();
+    idx.sort_by(|&a, &b| get(a).2.total_cmp(&get(b).2).then(a.cmp(&b)));
+    // Sorted by baseline: past 2.5 em of the largest of them, none further.
+    let reach = 2.5 * idx.iter().map(|&i| get(i).1).fold(0.0, f32::max);
+    let mut block: Vec<usize> = (0..runs.len()).collect();
+    fn root(p: &mut [usize], mut i: usize) -> usize {
+        while p[i] != i {
+            p[i] = p[p[i]];
+            i = p[i];
+        }
+        i
+    }
+    for (k, &i) in idx.iter().enumerate() {
+        let (da, sa, aa, la, ha) = get(i);
+        for &j in &idx[k + 1..] {
+            let (db, sb, ab, lb, hb) = get(j);
+            if ab - aa > reach {
+                break;
+            }
+            if ab - aa <= 2.5 * sa.max(sb) && da.x * db.x + da.y * db.y > 0.95 && ha.min(hb) > la.max(lb) {
+                let (ra, rb) = (root(&mut block, i), root(&mut block, j));
+                block[ra.max(rb)] = ra.min(rb);
+            }
+        }
+    }
+    let mut blocks: std::collections::BTreeMap<usize, Vec<usize>> = std::collections::BTreeMap::new();
+    for &i in &idx {
+        blocks.entry(root(&mut block, i)).or_default().push(i);
+    }
+    for (_, members) in blocks {
+        if members.len() < 2 {
+            continue;
+        }
+        let mut slots = members.clone();
+        slots.sort_unstable();
+        let mut by_line = members;
+        by_line.sort_by(|&a, &b| get(a).2.total_cmp(&get(b).2).then(get(a).3.total_cmp(&get(b).3)));
+        let lines: Vec<Vec<G>> = by_line.iter().map(|&i| std::mem::take(&mut runs[i])).collect();
+        for (slot, line) in slots.into_iter().zip(lines) {
+            runs[slot] = line;
+        }
+    }
 }
 
 fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
