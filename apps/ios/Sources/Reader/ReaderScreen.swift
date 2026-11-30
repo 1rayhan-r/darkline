@@ -22,6 +22,7 @@ struct ReaderScreen: View {
     /// Reading mode's size, font and theme (Aa), for every document.
     @State private var readingStyle = ReadingStyle.saved
     @State private var readingPanelShown = false
+    @State private var readingPanelHeight: CGFloat = 300
     @State private var contentsShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
@@ -94,10 +95,12 @@ struct ReaderScreen: View {
                         .accessibilityIdentifier("reading-options")
                         .popover(isPresented: $readingPanelShown) {
                             ReadingPanel(style: $readingStyle)
+                                // As tall as what it holds (the text size changes it).
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { readingPanelHeight = max($0, 200) }
                                 .presentationCompactAdaptation(.sheet)
-                                .presentationDetents([.height(300)])
+                                .presentationDetents([.height(readingPanelHeight)])
                                 // The flow stays clear above it, to see each change.
-                                .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+                                .presentationBackgroundInteraction(.enabled(upThrough: .height(readingPanelHeight)))
                         }
                 }
             }
@@ -430,8 +433,12 @@ private struct SearchBar: View {
         HStack(spacing: 4) {
             Group {
                 if let n = session.currentNumber {
-                    // The hit's page beside it (the design's search decision): "3 of 27 · Page 7".
-                    Text(verbatim: Strings.matchCount(n, session.hitCount) + (session.currentHitRects.map { " · " + Strings.page($0.0 + 1) } ?? ""))
+                    // The hit's page beside it (the design's search decision): "3 of 27 · Page 7";
+                    // the count alone where both don't fit.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: Strings.matchCount(n, session.hitCount) + (session.currentHitRects.map { " · " + Strings.page($0.0 + 1) } ?? "")).lineLimit(1)
+                        Text(verbatim: Strings.matchCount(n, session.hitCount)).lineLimit(1)
+                    }
                 } else if session.searching {
                     Text(verbatim: Strings.finding)
                 } else {
@@ -516,23 +523,34 @@ private struct RepairedBanner: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Spacer()
-                Button(Strings.close) { session.repaired = false }
-                    .buttonStyle(.glass)
-                if session.editing != nil {
-                    Button { session.repaired = false; session.saveCopy() } label: {
-                        Text(Strings.saveCopy).foregroundStyle(Color(Palette.onContrast))
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(Color(Palette.contrast))
+            // Side by side, or one above the other where they don't fit (a large text size).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Spacer()
+                    repairedButtons(stacked: false)
                 }
+                VStack(spacing: 8) { repairedButtons(stacked: true) }
             }
         }
         .padding(16)
         .frame(maxWidth: 520)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
+    }
+
+    /// Side by side each on one line; stacked, each the card's width, its words wrapping.
+    @ViewBuilder private func repairedButtons(stacked: Bool) -> some View {
+        Button { session.repaired = false } label: {
+            Text(Strings.close).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil)
+        }
+        .buttonStyle(.glass)
+        if session.editing != nil {
+            Button { session.repaired = false; session.saveCopy() } label: {
+                Text(Strings.saveCopy).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil).foregroundStyle(Color(Palette.onContrast))
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color(Palette.contrast))
+        }
     }
 }
 

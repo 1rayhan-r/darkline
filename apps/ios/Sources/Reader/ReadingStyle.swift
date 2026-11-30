@@ -80,6 +80,18 @@ struct ReadingStyle: Equatable, Sendable {
         }
     }
 
+    /// Whether the text's first strong character is written right to left (Hebrew, Arabic, Syriac,
+    /// Thaana, N'Ko and their presentation forms); digits and punctuation decide nothing.
+    nonisolated static func rightToLeft(_ text: String) -> Bool {
+        for u in text.unicodeScalars {
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return true
+            default: if u.properties.isAlphabetic { return false }
+            }
+        }
+        return false
+    }
+
     /// A block's text, set: spans with their weight, slant, code and superscripts; footnote marks
     /// and links as links (`note:`, `page:`, and the PDF's own URIs, checked when tapped).
     func attributed(_ b: FlowBlock, colors: Colors, traits: UITraitCollection) -> NSAttributedString? {
@@ -87,6 +99,11 @@ struct ReadingStyle: Equatable, Sendable {
         let para = NSMutableParagraphStyle()
         para.lineHeightMultiple = 1.2
         para.hyphenationFactor = 0.3
+        // Each paragraph by its own text's direction, not the app's language: English in an Arabic
+        // app stays on the left, Arabic in an English one on the right (natural follows the app).
+        let rtl = Self.rightToLeft(b.text)
+        para.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+        para.alignment = rtl ? .right : .left
         var base = body(s), color = colors.ink
         switch b.kind {
         case .page, .figure, .table: return nil

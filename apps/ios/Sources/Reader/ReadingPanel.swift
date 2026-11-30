@@ -22,8 +22,15 @@ struct ReadingPanel: View {
                 Text(Strings.sans).tag(true)
             } label: { EmptyView() }
                 .pickerStyle(.segmented)
-            HStack(spacing: 8) {
-                ForEach(ReadingStyle.Theme.allCases, id: \.self) { t in themeButton(t) }
+            // Four in a row, or two by two where four don't fit (a large text size, a long word).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(ReadingStyle.Theme.allCases, id: \.self) { t in themeButton(t) }
+                }
+                Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                    GridRow { themeButton(.auto); themeButton(.light) }
+                    GridRow { themeButton(.sepia); themeButton(.dark) }
+                }
             }
             .accessibilityElement(children: .contain)
             Text(Strings.sizeFromSystem)
@@ -34,6 +41,7 @@ struct ReadingPanel: View {
         }
         .padding(20)
         .frame(minWidth: 300, idealWidth: 340)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func name(_ t: ReadingStyle.Theme) -> String {
@@ -50,13 +58,17 @@ struct ReadingPanel: View {
         let on = style.theme == t
         let light = ReadingStyle.Colors.light, dark = ReadingStyle.Colors.dark, sepia = ReadingStyle.Colors.sepia
         let ink = t == .dark ? dark.ink : t == .sepia ? sepia.ink : light.ink
+        let word = Text(name(t)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
         return Button { style.theme = t } label: {
-            Text(name(t))
-                .font(.subheadline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                // Auto's word on its two halves: a grey both can carry.
-                .foregroundStyle(t == .auto ? Color(white: 0.5) : Color(ink))
+            word
+                .foregroundStyle(Color(ink))
+                // Auto: the word in each half's own ink (its part over the dark half light), as
+                // legible as the others.
+                .overlay {
+                    if t == .auto {
+                        word.foregroundStyle(Color(dark.ink)).mask { HStack(spacing: 0) { Color.clear; Color.black } }
+                    }
+                }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background {
                     switch t {
@@ -69,6 +81,8 @@ struct ReadingPanel: View {
                 .clipShape(.rect(cornerRadius: 10))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color(Palette.accent) : Color(.separator), lineWidth: on ? 2 : 1))
                 .contentShape(.rect)
+                // Auto's halves light then dark in every language.
+                .environment(\.layoutDirection, .leftToRight)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name(t))
