@@ -327,7 +327,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     // and ⌘− ⌘+ stay), and the page number gives way before Find and ⋯ do.
     let narrow = narrow_frame(s);
     // The ends share what the group leaves, so the group sits in the middle.
-    let mut lead = row().gap(2.0).center_y().w(0.0).grow(1.0).shrink().min_w(0.0).clip_soft(0.0);
+    // The leading end clips what doesn't fit; its padding keeps a focused control's ring inside.
+    let mut lead = row().gap(2.0).center_y().w(0.0).grow(1.0).shrink().min_w(0.0).py(4.0).pl(4.0).clip_soft(0.0);
     let mut trail = row().gap(2.0).center_y().w(0.0).grow(1.0).justify_end();
     let mut group = None;
     if let Some(tab) = s.tab()
@@ -421,7 +422,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                 .window_drag()
                 .w_full()
                 .grow(1.0)
-                .px(6.0)
+                .pl(2.0)
+                .pr(6.0)
                 .gap(8.0)
                 .center_y()
                 .child(lead)
