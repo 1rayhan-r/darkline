@@ -385,14 +385,47 @@ impl Detector {
             return if matches!(miss, Miss::Weak) { Tip::LowContrast } else { Tip::NoPage };
         }
         // Light along an edge of the frame is a page running off it only with a page's side in
-        // view, print just inside it (a light desk under a dark monitor, with a mug, isn't).
+        // view, print just inside it (a light desk under a dark monitor, with a mug, isn't), and the
+        // light mostly even, as paper is (a sofa's or a fabric's varies everywhere).
         if [top, bottom, left, right].iter().any(|&s| s > 0.25) {
-            return if self.lines.iter().any(|l| self.paper_edge(w, h, l, paper) >= 0.3) { Tip::PartlyOut } else { Tip::NoPage };
+            let page = self.lines.iter().any(|l| self.paper_edge(w, h, l, paper) >= 0.3) && self.even(w, h, paper) >= 0.74;
+            return if page { Tip::PartlyOut } else { Tip::NoPage };
         }
         match miss {
             Miss::Weak => Tip::LowContrast,
             Miss::Nothing => Tip::NoPage,
         }
+    }
+
+    /// How even the light is, as paper's is: every 4th pixel of every 8th row over the frame's light
+    /// (over `paper`), each point's bright level (the 75th percentile of every other pixel of its
+    /// 9 x 9 neighbourhood: the paper, however dense the print on it) against the next point's to its right; the share
+    /// within 6 levels (a sofa's or a fabric's bright level jumps from one patch to the next: the
+    /// corpus's textured scenes 0.50 to 0.70, pages running off the frame 0.79 and up).
+    fn even(&self, w: usize, h: usize, paper: u8) -> f32 {
+        let (mut pairs, mut even) = (0u32, 0u32);
+        let mut patch = [0u8; 25];
+        let mut bright = |x: usize, y: usize| -> Option<u8> {
+            if self.blur[y * w + x] <= paper {
+                return None;
+            }
+            for (k, p) in patch.iter_mut().enumerate() {
+                *p = self.blur[(y + k / 5 * 2 - 4) * w + x + k % 5 * 2 - 4];
+            }
+            Some(*patch.select_nth_unstable(18).1)
+        };
+        for y in (4..h - 4).step_by(8) {
+            let mut last: Option<u8> = None;
+            for x in (4..w - 4).step_by(4) {
+                let now = bright(x, y);
+                if let (Some(a), Some(b)) = (last, now) {
+                    pairs += 1;
+                    even += (a.abs_diff(b) <= 6) as u32;
+                }
+                last = now;
+            }
+        }
+        even as f32 / pairs.max(1) as f32
     }
 
     /// The light's variance over the frame's middle (its central 60%).

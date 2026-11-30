@@ -90,6 +90,25 @@ fn a_plain_desk_says_no_page() {
 }
 
 #[test]
+fn a_fabric_isnt_a_page_running_off() {
+    // A light, blotchy cloth over the frame's right half, a dark sofa left of its straight edge:
+    // light along the frame's edge and an edge with marks inside it, but nothing even as paper.
+    let mut s: u32 = 0x2545_f491;
+    let blotch: Vec<u8> = (0..W.div_ceil(16) * H.div_ceil(16))
+        .map(|_| {
+            s ^= s << 13;
+            s ^= s >> 17;
+            s ^= s << 5;
+            140 + (s % 110) as u8
+        })
+        .collect();
+    let f: Vec<u8> = (0..W * H).map(|i| if i % W < 320 { 55 } else { blotch[(i / W / 16) * W.div_ceil(16) + (i % W) / 16] }).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
+    // A page running off the frame still says so.
+    assert_eq!(tip(&frame(60, 220, (300, 700, 40, 440))), Tip::PartlyOut);
+}
+
+#[test]
 fn a_tip_holds_until_another_has_lasted() {
     // Dark, then dark and blurred by turns: the tip stays, not one then the other.
     let (dark, blurred) = (frame(12, 30, PAGE), smear(&frame(60, 220, PAGE), 40));
