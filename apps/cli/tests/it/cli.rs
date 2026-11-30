@@ -771,6 +771,24 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// A soft hyphen drawn inside a line is a hyphen the reader sees (TeX's fonts map theirs to
+/// U+00AD): "high-impact", not "highimpact".
+#[test]
+fn a_drawn_soft_hyphen_is_a_hyphen() {
+    let d = tmp("soft-hyphen");
+    let c = "BT /F1 11 Tf 72 700 Td (Seeking high\\255impact work in fast\\255growing teams.) Tj ET".to_string();
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("Seeking high-impact work in fast-growing teams."), "{md}");
+}
+
 /// A statement's transactions: each a row, its details wrapped over the lines under it in their
 /// column; a deposit in the header's Deposit column though only one row has one; amounts set
 /// right-aligned in one column whatever their widths; after the heading above, with the
