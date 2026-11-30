@@ -33,7 +33,14 @@ final class WindowModel {
     }
 
     let library: Library
-    var session: ReaderSession?
+    var session: ReaderSession? {
+        didSet {
+            guard oldValue !== session else { return }
+            // Left: its first page drawn again, as it is now (edited).
+            if let old = oldValue, let e = library.entry(old.entry) { library.shown(e.id, locked: e.locked == true, document: old.pagesDocument, scale: displayScale) }
+            ScreenOn.update()
+        }
+    }
     /// The camera scanner, when it's open, and the scans left unfinished (Home's Resume).
     var scan: ScanModel?
     private(set) var drafts: [ScanDraftInfo] = []
@@ -60,6 +67,7 @@ final class WindowModel {
 
     init(library: Library) {
         self.library = library
+        ScreenOn.windows.add(self)
     }
 
     func open(entry id: Library.Entry.ID, animated: Bool = true) {
@@ -136,6 +144,7 @@ final class WindowModel {
         case let .success((doc, store)):
             prompt = nil
             let id = library.remember(url: a.url, name: a.name, pages: doc.pageCount, page: start)
+            library.shown(id, locked: password != nil, document: doc, scale: displayScale)
             let scoped = a.scoped, url = a.url
             let s = ReaderSession(document: doc, password: password, store: store, entry: id, url: url, name: a.name, page: start, offset: offset, opened: a.started,
                                   onPosition: library.positionRecorder(id),
@@ -163,6 +172,7 @@ final class WindowModel {
             if a.scoped { a.url.stopAccessingSecurityScopedResource() }
             prompt = nil
             failure = Self.failure(error, a, entry: library.entryID(a.name))
+            DebugLog.write("open failed: \(error)")
             if let p = pendingInsert {
                 pendingInsert = nil
                 p.failed(false)
@@ -237,6 +247,17 @@ extension WindowModel {
         open(entry: entry)
     }
 
+    /// Try a sample: the app's two-page sample copied into Documents (once; it stays as left), opened.
+    func openSample() {
+        let url = URL.documentsDirectory.appending(path: "Sample.pdf")
+        DispatchQueue.global(qos: .userInitiated).async {
+            if !FileManager.default.fileExists(atPath: url.path), let source = Bundle.main.url(forResource: "Sample", withExtension: "pdf") {
+                try? FileManager.default.copyItem(at: source, to: url)
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.open(url: url, page: 0) } }
+        }
+    }
+
     nonisolated static var scansFolder: URL { URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory) }
 
     /// Where a scan made with no document open goes: Documents/Scans, named for when it was made.
@@ -273,6 +294,17 @@ extension WindowModel {
         default:
             return Failure(name: a.name, reason: e.localizedDescription, entry: entry)
         }
+    }
+}
+
+/// Keep the screen on (Settings): the system's idle timer off while any window has a document open.
+@MainActor
+enum ScreenOn {
+    static let key = "keep-screen-on"
+    static let windows = NSHashTable<WindowModel>.weakObjects()
+
+    static func update() {
+        UIApplication.shared.isIdleTimerDisabled = UserDefaults.standard.bool(forKey: key) && windows.allObjects.contains { $0.session != nil }
     }
 }
 

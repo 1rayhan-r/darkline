@@ -1,50 +1,26 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The documents opened before, and the way to open one.
+/// Home (docs: first start, Home and Settings, direction A): the first time, three ways in (Open a
+/// PDF, Scan a document, Try a sample); then the scans left unfinished, the documents opened before
+/// (their first page, where they were left, a lock on a protected one), and Open and Scan in the
+/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar.
 struct HomeView: View {
     let library: Library
     @Bindable var window: WindowModel
     @State private var importing = false
+    @State private var settings = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private static let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? ""
+    private var empty: Bool { library.entries.isEmpty && window.drafts.isEmpty }
 
     var body: some View {
-        List {
-            if !window.drafts.isEmpty {
-                Section {
-                    ForEach(window.drafts) { DraftRow(draft: $0, window: window) }
-                }
-            }
-            ForEach(library.entries) { e in
-                Button { window.open(entry: e.id) } label: { RecentRow(entry: e) }
-                    .contextMenu {
-                        if UIApplication.shared.supportsMultipleScenes {
-                            Button(Strings.openInNewWindow, systemImage: "macwindow.badge.plus") { openWindow(value: DocumentRef(entry: e.id)) }
-                            Divider()
-                        }
-                        Button(Strings.removeRecent, systemImage: "minus.circle", role: .destructive) { library.remove([e.id]) }
-                    }
-            }
-            .onDelete { library.remove($0.map { library.entries[$0].id }) }
-        }
-        .listStyle(.insetGrouped)
-        .overlay {
-            if library.entries.isEmpty, window.drafts.isEmpty {
-                ContentUnavailableView {
-                    Label(Strings.emptyTitle, systemImage: "doc")
-                } description: {
-                    Text(Strings.homeHint)
-                } actions: {
-                    Button { importing = true } label: {
-                        Text(Strings.openAPdf).foregroundStyle(Color(Palette.onContrast))
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(Color(Palette.contrast))
-                    Button(Strings.scanDocument) { window.scan(ScanTarget()) }
-                        .buttonStyle(.glass)
-                }
+        Group {
+            if empty {
+                FirstRun(wide: sizeClass == .regular, open: { importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
+            } else {
+                list
             }
         }
         .overlay(alignment: .bottom) {
@@ -59,17 +35,13 @@ struct HomeView: View {
                     .padding(.bottom, 16)
             }
         }
-        .navigationTitle(Self.appName)
-        .onAppear { window.loadDrafts() }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button(Strings.openAPdf, systemImage: "plus") { importing = true }
-                    .keyboardShortcut("o")
-            }
+        .navigationTitle(About.name)
+        .onAppear {
+            window.loadDrafts()
+            library.readThumbnails()
         }
+        .toolbar { toolbar }
+        .sheet(isPresented: $settings) { SettingsView().presentationSizing(.page) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
             if case let .success(url) = result { window.open(url: url) }
         }
@@ -86,6 +58,131 @@ struct HomeView: View {
         } message: { f in
             Text(Strings.couldntOpen(f.name, f.reason))
         }
+    }
+
+    private var list: some View {
+        List {
+            if !window.drafts.isEmpty {
+                Section {
+                    ForEach(window.drafts) { DraftRow(draft: $0, window: window) }
+                }
+            }
+            if !library.entries.isEmpty {
+                Section {
+                    ForEach(library.entries) { e in
+                        Button { window.open(entry: e.id) } label: { RecentRow(entry: e, thumb: library.thumbs[e.id]) }
+                            .contextMenu {
+                                if UIApplication.shared.supportsMultipleScenes {
+                                    Button(Strings.openInNewWindow, systemImage: "macwindow.badge.plus") { openWindow(value: DocumentRef(entry: e.id)) }
+                                    Divider()
+                                }
+                                Button(Strings.removeRecent, systemImage: "minus.circle", role: .destructive) { library.remove([e.id]) }
+                            }
+                    }
+                    .onDelete { library.remove($0.map { library.entries[$0].id }) }
+                } header: {
+                    Text(Strings.recent)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .frame(maxWidth: sizeClass == .regular ? 680 : .infinity)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(Strings.settings, systemImage: "gearshape") { settings = true }
+        }
+        if !empty {
+            if sizeClass == .regular {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
+                }
+                ToolbarItem(placement: .topBarTrailing) { openButton }
+            } else {
+                ToolbarItem(placement: .bottomBar) { openButton }
+                ToolbarSpacer(.fixed, placement: .bottomBar)
+                ToolbarItem(placement: .bottomBar) {
+                    Button(Strings.scanDocument) { window.scan(ScanTarget()) }
+                }
+                ToolbarSpacer(.flexible, placement: .bottomBar)
+            }
+        }
+    }
+
+    private var openButton: some View {
+        Button { importing = true } label: {
+            Text(Strings.openAPdf).foregroundStyle(Color(Palette.onContrast))
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color(Palette.contrast))
+        .keyboardShortcut("o")
+    }
+}
+
+/// Home the first time: what it's for, Open a PDF in the contrast colour, Scan a document and Try a
+/// sample beside it; in the upper middle, left-aligned like the title (centred, in a row, on iPad).
+private struct FirstRun: View {
+    let wide: Bool
+    let open: () -> Void
+    let scan: () -> Void
+    let sample: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: wide ? .center : .leading, spacing: 0) {
+                Text(Strings.nothingToRead)
+                    .font(.title2.weight(.semibold))
+                    .padding(.bottom, 8)
+                Text(Strings.nothingToReadBodyScan)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(wide ? .center : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 28)
+                if wide {
+                    HStack(spacing: 12) {
+                        Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o")
+                        Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false))
+                        Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false))
+                    }
+                    .fixedSize()
+                } else {
+                    VStack(spacing: 12) {
+                        Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o")
+                        HStack(spacing: 12) {
+                            Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false))
+                            Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false))
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: wide ? 600 : .infinity, alignment: wide ? .center : .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, wide ? 140 : 56)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// Home's buttons, Rune's: the contrast fill for the main one, the neutral raised button (a fill,
+/// a fine ring, a soft shadow) for the others; 50 points tall, filling their share of the row.
+private struct HomeButton: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 17, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(primary ? Color(.onContrast) : Color(.accent))
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(primary ? Color(.contrast) : Color(.buttonNeutral), in: .rect(cornerRadius: 12))
+            .overlay { if !primary { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.buttonNeutralRing), lineWidth: 0.5) } }
+            .shadow(color: primary ? .clear : Color(.buttonNeutralShadow), radius: 1.5, y: 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .contentShape(.rect(cornerRadius: 12))
     }
 }
 
@@ -129,28 +226,42 @@ private struct DraftRow: View {
     }
 }
 
+/// A document opened before: its first page (a lock over it if it needs a password), its name,
+/// the page it was left on and when.
 private struct RecentRow: View {
     let entry: Library.Entry
+    let thumb: UIImage?
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "doc.text")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
+            ZStack {
+                if let thumb, entry.locked != true {
+                    Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fit)
+                        .overlay(Rectangle().strokeBorder(Color(.border), lineWidth: 0.5))
+                } else {
+                    Rectangle().fill(Color(.layer01))
+                        .aspectRatio(1 / 1.414, contentMode: .fit)
+                        .overlay(Rectangle().strokeBorder(Color(.border), lineWidth: 0.5))
+                }
+                if entry.locked == true {
+                    Image(systemName: "lock.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(.icon))
+                }
+            }
+            .frame(width: Library.thumbWidth, height: 44)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(.primary)
-                Text("\(Strings.pageCount(entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named)))")
+                Text("\(Strings.recentMeta(entry.page + 1, entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named)))")
                     .monospacedDigit()
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 56)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(entry.locked == true ? Strings.passwordProtected : "")
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// The documents opened before, most recent first, shared by every window. A recent document is a
 /// security-scoped bookmark, so it opens again from wherever it lives (Files, iCloud Drive, another
@@ -18,9 +19,15 @@ final class Library {
         var offset: Double?
         var pages: Int
         var opened: Date
+        /// It asked for a password when it was last opened (Home shows a lock; no thumbnail is kept).
+        var locked: Bool?
     }
 
     private(set) var entries: [Entry] = []
+    /// Home's thumbnails: each document's first page, small, kept in Caches (the system may clear
+    /// them; the next open draws them again).
+    private(set) var thumbs: [Entry.ID: UIImage] = [:]
+    @ObservationIgnored private var thumbsRead = false
     @ObservationIgnored private var launchDocument: URL?
     @ObservationIgnored private let io = DispatchQueue(label: "recents", qos: .utility)
     @ObservationIgnored private var saveQueued = false
@@ -51,6 +58,7 @@ final class Library {
 
     func remove(_ ids: [Entry.ID]) {
         entries.removeAll { ids.contains($0.id) }
+        forgetThumbnails(ids)
         save()
     }
 
@@ -60,6 +68,7 @@ final class Library {
         e.opened = .now
         entries.removeAll { $0.id == e.id }
         entries.insert(e, at: 0)
+        forgetThumbnails(entries.dropFirst(Self.keep).map(\.id))
         entries = Array(entries.prefix(Self.keep))
         let id = e.id
         io.async {
@@ -100,6 +109,56 @@ final class Library {
                 }
             }
         }
+    }
+
+    nonisolated static let thumbnails = URL.cachesDirectory.appending(path: "Recents", directoryHint: .isDirectory)
+    nonisolated static func thumbnail(_ id: Entry.ID) -> URL { thumbnails.appending(path: id.uuidString + ".png") }
+    /// A thumbnail's width, as Home shows it.
+    nonisolated static let thumbWidth: CGFloat = 32
+
+    /// Home's thumbnails, read once off the main thread (Home's first appearing).
+    func readThumbnails() {
+        guard !thumbsRead else { return }
+        thumbsRead = true
+        let ids = entries.map(\.id)
+        io.async {
+            var found: [Entry.ID: UIImage] = [:]
+            for id in ids {
+                if let i = UIImage(contentsOfFile: Self.thumbnail(id).path) { found[id] = i.preparingForDisplay() ?? i }
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.thumbs.merge(found) { kept, _ in kept } } }
+        }
+    }
+
+    /// `id` shown (opened, or left): whether it needed a password, and (if not) its first page
+    /// drawn small off the main thread, as Home shows it. A protected document's page isn't kept
+    /// on disk in the clear (one from before goes).
+    func shown(_ id: Entry.ID, locked: Bool, document: PdfDocument, scale: CGFloat) {
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        if entries[i].locked != locked {
+            entries[i].locked = locked
+            save()
+        }
+        guard !locked else { return forgetThumbnails([id]) }
+        let doc = Unsendable(document)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
+            guard let size = doc.value.pageSizes.first, size.width > 0 else { return }
+            let s = Self.thumbWidth * scale / size.width
+            let rect = CGRect(x: 0, y: 0, width: (size.width * s).rounded(.up), height: (size.height * s).rounded(.up))
+            guard let cg = doc.value.render(page: 0, scale: s, rect: rect, cancel: Cancel())?.image else { return }
+            let image = UIImage(cgImage: cg, scale: scale, orientation: .up)
+            try? FileManager.default.createDirectory(at: Self.thumbnails, withIntermediateDirectories: true)
+            try? image.pngData()?.write(to: Self.thumbnail(id), options: .atomic)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { if self.entries.contains(where: { $0.id == id }) { self.thumbs[id] = image } }
+            }
+        }
+    }
+
+    private func forgetThumbnails(_ ids: [Entry.ID]) {
+        guard !ids.isEmpty else { return }
+        for id in ids { thumbs[id] = nil }
+        io.async { for id in ids { try? FileManager.default.removeItem(at: Self.thumbnail(id)) } }
     }
 
     /// Lets go of journals no edit will come back from, a moment after launch, off the main thread:
