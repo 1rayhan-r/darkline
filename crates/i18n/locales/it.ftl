@@ -1041,6 +1041,7 @@ mobile-stamp-cant-set = Alcuni di questi caratteri non possono essere timbrati: 
 mobile-go-to-page-number = Vai alla pagina { $page }
 mobile-save = Salva
 mobile-save-copy = Salva una copia…
+mobile-repaired-notice = Questo file era danneggiato. { $app } l'ha riparato per la visualizzazione; il file sul disco non è stato modificato.
 mobile-edited = Modificato
 mobile-save-failed = Impossibile salvare “{ $name }”
 mobile-save-failed-about = Il file è com'era e le tue modifiche sono ancora qui (e vengono conservate nel caso l'app si chiuda). Riprova o salva una copia altrove.

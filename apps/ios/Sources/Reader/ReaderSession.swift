@@ -22,6 +22,8 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var editState = DocumentEdit.State()
     /// Edits a session that ended without saving left (a crash), offered back.
     private(set) var recoverable = 0
+    /// The file was damaged and repaired for viewing (the file on disk unchanged): the notice shows.
+    var repaired = false
     /// The colour each tool's new marks take, its own (the last picked stays): to begin with,
     /// legible on white paper: red ink and shapes, yellow notes, black text boxes; and text marks
     /// (from the selection's menu) yellow.
@@ -323,6 +325,7 @@ final class ReaderSession: Hashable, Identifiable {
         firstPageIn = true
         findFolderName()
         checkRecovery()
+        repaired = ((document as? FfiDocument)?.repairs ?? 0) > 0
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()

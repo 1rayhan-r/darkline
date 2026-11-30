@@ -961,6 +961,7 @@ mobile-stamp-cant-set = 일부 문자는 스탬프로 찍을 수 없습니다. �
 mobile-go-to-page-number = { $page }페이지로 이동
 mobile-save = 저장
 mobile-save-copy = 복사본 저장…
+mobile-repaired-notice = 이 파일은 손상되었습니다. { $app }에서 보기용으로 복구했으며 디스크의 파일은 변경되지 않았습니다.
 mobile-edited = 편집됨
 mobile-save-failed = “{ $name }”을(를) 저장할 수 없습니다
 mobile-save-failed-about = 파일은 원래대로이며 변경 사항은 그대로 남아 있습니다(앱이 종료되는 경우를 대비해 보관됨). 다시 시도하거나 다른 위치에 복사본을 저장하십시오.

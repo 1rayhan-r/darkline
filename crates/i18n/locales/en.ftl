@@ -1714,6 +1714,8 @@ mobile-go-to-page-number = Go to page { $page }
 mobile-save = Save
 # Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
 mobile-save-copy = Save a copy…
+# Both apps, a quiet notice over the pages of a damaged file, with Save a copy…; $app is the app's name (the desktop's repaired-notice).
+mobile-repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.
 # Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
 mobile-edited = Edited
 # Both apps, the title of the alert after saving a document's changes failed; $name is its file name.

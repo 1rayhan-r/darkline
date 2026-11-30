@@ -1041,6 +1041,7 @@ mobile-stamp-cant-set = Algunos de estos caracteres no se pueden estampar: la fu
 mobile-go-to-page-number = Ir a la página { $page }
 mobile-save = Guardar
 mobile-save-copy = Guardar una copia…
+mobile-repaired-notice = Este archivo estaba dañado. { $app } lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado.
 mobile-edited = Editado
 mobile-save-failed = No se pudo guardar “{ $name }”
 mobile-save-failed-about = El archivo está como estaba y tus cambios siguen aquí (y se conservan por si la aplicación se cierra). Vuelve a intentarlo o guarda una copia en otro lugar.

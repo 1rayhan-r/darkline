@@ -1037,6 +1037,7 @@ mobile-stamp-cant-set = Certains de ces caractères ne peuvent pas être tamponn
 mobile-go-to-page-number = Aller à la page { $page }
 mobile-save = Enregistrer
 mobile-save-copy = Enregistrer une copie…
+mobile-repaired-notice = Ce fichier était endommagé. { $app } l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié.
 mobile-edited = Modifié
 mobile-save-failed = Impossible d’enregistrer « { $name } »
 mobile-save-failed-about = Le fichier est dans son état d’origine, et vos modifications sont toujours là (et conservées au cas où l’application se fermerait). Réessayez ou enregistrez une copie ailleurs.

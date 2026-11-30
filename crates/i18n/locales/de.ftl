@@ -1023,6 +1023,7 @@ mobile-stamp-cant-set = Einige dieser Zeichen können nicht gestempelt werden: D
 mobile-go-to-page-number = Gehe zu Seite { $page }
 mobile-save = Sichern
 mobile-save-copy = Kopie sichern …
+mobile-repaired-notice = Diese Datei war beschädigt. { $app } hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.
 mobile-edited = Bearbeitet
 mobile-save-failed = „{ $name }“ konnte nicht gesichert werden
 mobile-save-failed-about = Die Datei ist unverändert, und die Änderungen sind weiterhin vorhanden (und bleiben erhalten, falls die App beendet wird). Erneut versuchen oder eine Kopie an einem anderen Ort sichern.

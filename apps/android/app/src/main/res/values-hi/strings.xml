@@ -180,6 +180,7 @@
     <string name="go_to_page_number">पृष्ठ %1$d पर जाएँ</string>
     <string name="save">सहेजें</string>
     <string name="save_copy">प्रति सहेजें…</string>
+    <string name="repaired_notice">यह फ़ाइल क्षतिग्रस्त थी। %1$s ने इसे देखने के लिए सुधार दिया है; डिस्क पर मौजूद फ़ाइल नहीं बदली गई है।</string>
     <string name="edited">संपादित</string>
     <string name="save_failed">“%1$s” सहेजा नहीं जा सका</string>
     <string name="save_failed_about">फ़ाइल जैसी थी वैसी ही है, और आपके बदलाव अभी भी यहाँ हैं (और ऐप बंद होने पर भी सुरक्षित रखे जाते हैं)। फिर से कोशिश करें या कहीं और प्रति सहेजें।</string>

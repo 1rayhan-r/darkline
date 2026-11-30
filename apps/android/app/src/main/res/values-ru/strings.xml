@@ -186,6 +186,7 @@
     <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>
+    <string name="repaired_notice">Этот файл был повреждён. Для просмотра он восстановлен в %1$s; файл на диске не изменён.</string>
     <string name="edited">Изменён</string>
     <string name="save_failed">Не удалось сохранить «%1$s»</string>
     <string name="save_failed_about">Файл остался как был, а ваши изменения не потеряны (они не пропадут, даже если приложение закроется). Попробуйте ещё раз или сохраните копию в другом месте.</string>

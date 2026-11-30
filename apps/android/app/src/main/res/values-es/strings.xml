@@ -183,6 +183,7 @@
     <string name="go_to_page_number">Ir a la página %1$d</string>
     <string name="save">Guardar</string>
     <string name="save_copy">Guardar una copia…</string>
+    <string name="repaired_notice">Este archivo estaba dañado. %1$s lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado.</string>
     <string name="edited">Editado</string>
     <string name="save_failed">No se pudo guardar “%1$s”</string>
     <string name="save_failed_about">El archivo está como estaba y tus cambios siguen aquí (y se conservan por si la aplicación se cierra). Vuelve a intentarlo o guarda una copia en otro lugar.</string>

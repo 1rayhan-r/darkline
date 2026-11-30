@@ -961,6 +961,7 @@ mobile-stamp-cant-set = 部分字符无法盖印：印章字体只包含西欧�
 mobile-go-to-page-number = 转到第 { $page } 页
 mobile-save = 存储
 mobile-save-copy = 存储副本…
+mobile-repaired-notice = 此文件已损坏。{ $app } 已将其修复以供查看；磁盘上的文件未更改。
 mobile-edited = 已编辑
 mobile-save-failed = 无法存储“{ $name }”
 mobile-save-failed-about = 文件保持原样，您的更改仍在此处（即使应用关闭也会保留）。请重试，或将副本存储到其他位置。

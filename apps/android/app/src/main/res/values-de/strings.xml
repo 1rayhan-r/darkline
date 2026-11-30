@@ -180,6 +180,7 @@
     <string name="go_to_page_number">Gehe zu Seite %1$d</string>
     <string name="save">Sichern</string>
     <string name="save_copy">Kopie sichern …</string>
+    <string name="repaired_notice">Diese Datei war beschädigt. %1$s hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.</string>
     <string name="edited">Bearbeitet</string>
     <string name="save_failed">„%1$s“ konnte nicht gesichert werden</string>
     <string name="save_failed_about">Die Datei ist unverändert, und die Änderungen sind weiterhin vorhanden (und bleiben erhalten, falls die App beendet wird). Erneut versuchen oder eine Kopie an einem anderen Ort sichern.</string>

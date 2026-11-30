@@ -1043,6 +1043,7 @@ mobile-stamp-cant-set = Alguns destes caracteres não podem ser carimbados: a fo
 mobile-go-to-page-number = Ir para a página { $page }
 mobile-save = Salvar
 mobile-save-copy = Salvar uma cópia…
+mobile-repaired-notice = Este arquivo estava danificado. O { $app } o reparou para visualização; o arquivo no disco não foi alterado.
 mobile-edited = Editado
 mobile-save-failed = Não foi possível salvar “{ $name }”
 mobile-save-failed-about = O arquivo está como estava, e suas alterações ainda estão aqui (e são mantidas caso o aplicativo feche). Tente de novo ou salve uma cópia em outro lugar.

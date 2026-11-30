@@ -177,6 +177,7 @@
     <string name="go_to_page_number">前往第 %1$d 頁</string>
     <string name="save">儲存</string>
     <string name="save_copy">儲存副本…</string>
+    <string name="repaired_notice">此檔案已損毀。%1$s 已將其修復以供檢視；磁碟上的檔案並未更改。</string>
     <string name="edited">已編輯</string>
     <string name="save_failed">無法儲存「%1$s」</string>
     <string name="save_failed_about">檔案仍維持原樣，你的變更還在這裡（即使應用程式關閉也會保留）。請再試一次，或將副本儲存到其他位置。</string>

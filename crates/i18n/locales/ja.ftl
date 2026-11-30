@@ -961,6 +961,7 @@ mobile-stamp-selected-pages = { $count ->
 mobile-stamp-cant-set = 一部の文字はスタンプできません。スタンプのフォントには西ヨーロッパの文字しかありません。
 mobile-save = 保存
 mobile-save-copy = コピーを保存…
+mobile-repaired-notice = このファイルは破損していました。表示できるよう{ $app }が修復しましたが、ディスク上のファイルは変更されていません。
 mobile-edited = 編集済み
 mobile-save-failed = 「{ $name }」を保存できませんでした
 mobile-save-failed-about = ファイルは元のままで、変更内容はここに残っています（アプリが終了した場合に備えて保持されます）。再試行するか、別の場所にコピーを保存してください。

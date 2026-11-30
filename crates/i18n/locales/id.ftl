@@ -961,6 +961,7 @@ mobile-stamp-cant-set = Beberapa karakter ini tidak dapat dicap: font cap hanya 
 mobile-go-to-page-number = Pergi ke halaman { $page }
 mobile-save = Simpan
 mobile-save-copy = Simpan salinan…
+mobile-repaired-notice = File ini rusak. { $app } memperbaikinya untuk ditampilkan; file di disk tidak berubah.
 mobile-edited = Diedit
 mobile-save-failed = Tidak dapat menyimpan “{ $name }”
 mobile-save-failed-about = File tetap seperti semula, dan perubahan masih ada di sini (serta disimpan untuk berjaga-jaga jika aplikasi ditutup). Coba lagi, atau simpan salinan di lokasi lain.

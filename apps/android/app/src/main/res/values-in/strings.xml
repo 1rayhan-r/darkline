@@ -177,6 +177,7 @@
     <string name="go_to_page_number">Pergi ke halaman %1$d</string>
     <string name="save">Simpan</string>
     <string name="save_copy">Simpan salinan…</string>
+    <string name="repaired_notice">File ini rusak. %1$s memperbaikinya untuk ditampilkan; file di disk tidak berubah.</string>
     <string name="edited">Diedit</string>
     <string name="save_failed">Tidak dapat menyimpan “%1$s”</string>
     <string name="save_failed_about">File tetap seperti semula, dan perubahan masih ada di sini (serta disimpan untuk berjaga-jaga jika aplikasi ditutup). Coba lagi, atau simpan salinan di lokasi lain.</string>

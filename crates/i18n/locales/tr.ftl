@@ -1023,6 +1023,7 @@ mobile-stamp-cant-set = Bu karakterlerin bazıları damgalanamıyor: Damganın y
 mobile-go-to-page-number = { $page }. sayfaya git
 mobile-save = Kaydet
 mobile-save-copy = Kopyasını kaydet…
+mobile-repaired-notice = Bu dosya hasarlıydı. { $app } dosyayı görüntüleme için onardı; diskteki dosya değişmedi.
 mobile-edited = Düzenlendi
 mobile-save-failed = “{ $name }” kaydedilemedi
 mobile-save-failed-about = Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.

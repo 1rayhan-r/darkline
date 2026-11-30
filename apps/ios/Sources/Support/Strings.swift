@@ -462,6 +462,10 @@ enum Strings {
     static var save: String { NSLocalizedString("mobile-save", comment: "") }
     /// Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
     static var saveCopy: String { NSLocalizedString("mobile-save-copy", comment: "") }
+    /// Both apps, a quiet notice over the pages of a damaged file, with Save a copy…; $app is the app's name (the desktop's repaired-notice).
+    static func repairedNotice(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-repaired-notice", comment: ""), locale: locale, app)
+    }
     /// Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
     static var edited: String { NSLocalizedString("mobile-edited", comment: "") }
     /// Both apps, the title of the alert after saving a document's changes failed; $name is its file name.

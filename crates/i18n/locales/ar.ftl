@@ -1167,6 +1167,7 @@ mobile-stamp-cant-set = تعذّر ختم بعض هذه الأحرف: لا يح�
 mobile-go-to-page-number = الانتقال إلى الصفحة { $page }
 mobile-save = حفظ
 mobile-save-copy = حفظ نسخة…
+mobile-repaired-notice = هذا الملف كان تالفًا. أصلحه { $app } للعرض؛ ولم يتغير الملف على القرص.
 mobile-edited = معدّل
 mobile-save-failed = تعذر حفظ «{ $name }»
 mobile-save-failed-about = الملف كما كان، وتغييراتك لا تزال هنا (ويُحتفظ بها في حال إغلاق التطبيق). أعد المحاولة، أو احفظ نسخة في مكان آخر.

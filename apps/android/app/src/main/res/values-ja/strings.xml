@@ -177,6 +177,7 @@
     <string name="go_to_page_number">ページ%1$dへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>
+    <string name="repaired_notice">このファイルは破損していました。表示できるよう%1$sが修復しましたが、ディスク上のファイルは変更されていません。</string>
     <string name="edited">編集済み</string>
     <string name="save_failed">「%1$s」を保存できませんでした</string>
     <string name="save_failed_about">ファイルは元のままで、変更内容はここに残っています（アプリが終了した場合に備えて保持されます）。再試行するか、別の場所にコピーを保存してください。</string>

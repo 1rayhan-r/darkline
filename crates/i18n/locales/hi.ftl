@@ -1023,6 +1023,7 @@ mobile-stamp-cant-set = इनमें से कुछ वर्ण मुह�
 mobile-go-to-page-number = पृष्ठ { $page } पर जाएँ
 mobile-save = सहेजें
 mobile-save-copy = प्रति सहेजें…
+mobile-repaired-notice = यह फ़ाइल क्षतिग्रस्त थी। { $app } ने इसे देखने के लिए सुधार दिया है; डिस्क पर मौजूद फ़ाइल नहीं बदली गई है।
 mobile-edited = संपादित
 mobile-save-failed = “{ $name }” सहेजा नहीं जा सका
 mobile-save-failed-about = फ़ाइल जैसी थी वैसी ही है, और आपके बदलाव अभी भी यहाँ हैं (और ऐप बंद होने पर भी सुरक्षित रखे जाते हैं)। फिर से कोशिश करें या कहीं और प्रति सहेजें।

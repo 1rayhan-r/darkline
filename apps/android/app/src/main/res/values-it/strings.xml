@@ -183,6 +183,7 @@
     <string name="go_to_page_number">Vai alla pagina %1$d</string>
     <string name="save">Salva</string>
     <string name="save_copy">Salva una copia…</string>
+    <string name="repaired_notice">Questo file era danneggiato. %1$s l\'ha riparato per la visualizzazione; il file sul disco non è stato modificato.</string>
     <string name="edited">Modificato</string>
     <string name="save_failed">Impossibile salvare “%1$s”</string>
     <string name="save_failed_about">Il file è com\'era e le tue modifiche sono ancora qui (e vengono conservate nel caso l\'app si chiuda). Riprova o salva una copia altrove.</string>

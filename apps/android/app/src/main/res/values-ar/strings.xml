@@ -192,6 +192,7 @@
     <string name="go_to_page_number">الانتقال إلى الصفحة ⁨%1$d⁩</string>
     <string name="save">حفظ</string>
     <string name="save_copy">حفظ نسخة…</string>
+    <string name="repaired_notice">هذا الملف كان تالفًا. أصلحه ⁨%1$s⁩ للعرض؛ ولم يتغير الملف على القرص.</string>
     <string name="edited">معدّل</string>
     <string name="save_failed">تعذر حفظ «⁨%1$s⁩»</string>
     <string name="save_failed_about">الملف كما كان، وتغييراتك لا تزال هنا (ويُحتفظ بها في حال إغلاق التطبيق). أعد المحاولة، أو احفظ نسخة في مكان آخر.</string>

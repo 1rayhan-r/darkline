@@ -147,6 +147,7 @@ struct ReaderScreen: View {
             VStack(spacing: 8) {
                 if session.searchShown, !session.chromeHidden { SearchPanel(session: session).frame(maxWidth: 560) }
                 if session.recoverable > 0 { RecoveryBanner(session: session) }
+                else if session.repaired, !session.chromeHidden { RepairedBanner(session: session) }
                 if session.certifiedNotice, session.certification > 0, !session.chromeHidden { CertifiedPill(level: session.certification) }
                 if let h = session.hint, !session.chromeHidden { HintPill(text: h) }
             }
@@ -499,6 +500,37 @@ private struct RecoveryBanner: View {
         .accessibilityElement(children: .contain)
     }
 }
+/// A damaged file, repaired for viewing (the desktop's notice): Save a copy… keeps the repaired one;
+/// Close puts the notice away for this time.
+private struct RepairedBanner: View {
+    let session: ReaderSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Strings.repairedNotice(About.name))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Spacer()
+                Button(Strings.close) { session.repaired = false }
+                    .buttonStyle(.glass)
+                if session.editing != nil {
+                    Button { session.repaired = false; session.saveCopy() } label: {
+                        Text(Strings.saveCopy).foregroundStyle(Color(Palette.onContrast))
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Color(Palette.contrast))
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 520)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// Over the reader after scanned pages went in: how many, and the way back (Undo takes them all out).
 private struct AddedPill: View {
     let count: Int
