@@ -1,13 +1,14 @@
 //! The page sidebar: thumbnails, rendered small and lazily (only rows on screen and a few
-//! around them, under the renderer's shared budget), with selection, drag to reorder, the page
-//! menu, and PDFs dropped in to insert their pages. Selected pages get a strip beside the
-//! sidebar: Rotate, Extract, Delete and ⋯ (the page menu).
+//! around them, under the renderer's shared budget), with selection (by pointer, and by keyboard
+//! on a focused thumbnail: `on_key`), drag to reorder, the page menu, and PDFs dropped in to
+//! insert their pages. Selected pages get a strip beside the sidebar: Rotate, Extract, Delete and
+//! ⋯ (the page menu).
 
 use reader_i18n::t;
 use crate::app::App;
 use crate::tiles::Shown;
 use reader_core::{Document, Size, TileJob, TileKey};
-use rune::{Color, Drag, El, GrowthSpec, Phase, Pixels, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, text};
+use rune::{Color, Drag, El, GrowthSpec, Key, KeyEvent, Phase, Pixels, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, text};
 use rune_kit::Kit;
 
 /// A thumbnail row's height, and the box a thumbnail fits in.
@@ -198,6 +199,61 @@ fn on_drag(s: &mut App, i: usize, d: &mut Drag, mods: rune::Mods) {
     }
 }
 
+/// Keys on a focused thumbnail (`i`): ↑ and ↓ move the selection to the page before or after (⇧
+/// extends it from where it started), Space and Return go to the page, Delete and Backspace remove
+/// the selected pages (one undo step), Esc clears the selection. The focus follows, kept in view.
+/// ⌘A (Ctrl+A) selects every page, here and through Select All while the list has the keyboard.
+fn on_key(s: &mut App, i: usize, e: &KeyEvent, tx: &mut Tx) -> bool {
+    let n = s.tab().map_or(0, |t| t.view.layout.len());
+    let plain = !(e.mods.cmd || e.mods.ctrl || e.mods.alt);
+    match &e.key {
+        _ if crate::shortcuts::matches(&"mod+a".parse().expect("a valid shortcut"), e) => {
+            let Some(tab) = s.tab_mut() else { return false };
+            tab.edit.selected = (0..n).collect();
+        }
+        Key::Up | Key::Down if plain && n > 0 => {
+            let to = if e.key == Key::Up { i.saturating_sub(1) } else { (i + 1).min(n - 1) };
+            let Some(tab) = s.tab_mut() else { return false };
+            if e.mods.shift {
+                let a = tab.edit.anchor.unwrap_or(i);
+                tab.edit.selected = (a.min(to)..=a.max(to)).collect();
+                tab.edit.anchor = Some(a);
+            } else {
+                tab.edit.selected = [to].into();
+                tab.edit.anchor = Some(to);
+            }
+            reveal(tx, to);
+        }
+        Key::Enter if plain && !e.mods.shift => crate::nav::jump(s, |s| s.go_to_page(i, None)),
+        Key::Text(t) if t == " " && plain && !e.mods.shift => crate::nav::jump(s, |s| s.go_to_page(i, None)),
+        Key::Backspace | Key::Delete if plain => {
+            if let Some(tab) = s.tab_mut()
+                && tab.edit.selected.is_empty()
+            {
+                tab.edit.selected = [i].into();
+            }
+            super::delete(s);
+            // The keyboard stays on the pages, at the one selected after.
+            if let Some(&at) = s.tab().and_then(|t| t.edit.selected.first()) {
+                reveal(tx, at);
+            }
+        }
+        Key::Escape if plain => {
+            let Some(tab) = s.tab_mut() else { return false };
+            tab.edit.selected.clear();
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Thumbnail `i` scrolled into view, with the keyboard on it.
+fn reveal(tx: &mut Tx, i: usize) {
+    let key = format!("p{i}");
+    tx.scroll_into_view(key.clone());
+    tx.focus_when_shown(key, true);
+}
+
 /// The thumbnails' right-click menu, for the selection (the page clicked joins it, or becomes
 /// it when it wasn't selected), and the page strip's ⋯.
 fn page_menu(s: &mut App, i: usize, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
@@ -305,6 +361,9 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         .key("thumbs")
         .role("list")
         .label(t::pages())
+        // One Tab stop: the thumbnail selected (or the page in view); the rows' own keys move it.
+        .focus_group()
+        .on_focus_within_change(|s: &mut App, within: bool, _: &mut Tx| s.edit.pages_focused = within)
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -342,10 +401,16 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
     let page = el().padding(2.0).radius(4.0).border(2.0, ring).child(k.elevate(page, &k.elevation.raised));
     let mark = s.edit.drag.or(s.edit.drop_at);
     let line = |show: bool| el().w_full().h(2.0).fill(if show { c.border_focus } else { Color { a: 0.0, ..c.border_focus } });
+    let stop = tab.edit.anchor.filter(|a| tab.edit.selected.contains(a)).unwrap_or(tab.view.vis.current) == i;
     let mut r = col()
         .key(format!("p{i}"))
         .role("listitem")
         .label(t::page_n(i + 1))
+        .focusable(true)
+        .focus_selected(stop)
+        .focus_ring(2.0, -2.0, c.border_focus)
+        .focus_ring_radius(6.0)
+        .on_key(move |s: &mut App, e: &KeyEvent, tx: &mut Tx| on_key(s, i, e, tx))
         .w_full()
         .h(ROW_H)
         .items_center()

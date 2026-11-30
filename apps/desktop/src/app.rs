@@ -1139,9 +1139,15 @@ impl App {
     // ---- Selection ----
 
     pub fn select_all(&mut self) {
+        let pages = self.edit.pages_focused && crate::edit::pages::open(self);
         let Some(tab) = self.tab_mut() else { return };
         let n = tab.view.layout.len();
         if n == 0 {
+            return;
+        }
+        // With the keyboard on the thumbnails: every page.
+        if pages {
+            tab.edit.selected = (0..n).collect();
             return;
         }
         let end = TextPos::new(n - 1, usize::MAX);
