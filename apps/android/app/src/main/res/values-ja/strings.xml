@@ -134,8 +134,7 @@
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
     <string name="duplicate_pages">ページを複製</string>
-    <string name="read_as_text">テキストとして読む</string>
-    <string name="read_as_page">ページとして読む</string>
+    <string name="reading_mode">リーディングモード</string>
     <string name="page_no_text">このページにはテキストがありません</string>
     <string name="text_options">テキストのオプション</string>
     <string name="text_size">文字サイズ</string>

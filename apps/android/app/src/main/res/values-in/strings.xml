@@ -134,8 +134,7 @@
     <string name="extract_pages">Ekstrak halaman…</string>
     <string name="delete_pages">Hapus halaman</string>
     <string name="duplicate_pages">Duplikat halaman</string>
-    <string name="read_as_text">Baca sebagai teks</string>
-    <string name="read_as_page">Baca sebagai halaman</string>
+    <string name="reading_mode">Mode baca</string>
     <string name="page_no_text">Tidak ada teks di halaman ini</string>
     <string name="text_options">Opsi teks</string>
     <string name="text_size">Ukuran teks</string>

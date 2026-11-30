@@ -138,8 +138,7 @@
     <string name="extract_pages">Extraer páginas…</string>
     <string name="delete_pages">Eliminar páginas</string>
     <string name="duplicate_pages">Duplicar páginas</string>
-    <string name="read_as_text">Leer como texto</string>
-    <string name="read_as_page">Leer como página</string>
+    <string name="reading_mode">Modo de lectura</string>
     <string name="page_no_text">No hay texto en esta página</string>
     <string name="text_options">Opciones de texto</string>
     <string name="text_size">Tamaño del texto</string>

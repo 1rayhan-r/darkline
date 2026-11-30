@@ -993,7 +993,7 @@ enum MarkupTool: CaseIterable, Sendable {
         case .note: "note.text"
         case .rectangle: "rectangle"
         case .arrow: "arrow.up.right"
-        case .textBox: "textformat"
+        case .textBox: "character.textbox"
         }
     }
 }

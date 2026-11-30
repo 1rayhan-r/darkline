@@ -144,8 +144,7 @@
     <string name="extract_pages">استخراج الصفحات…</string>
     <string name="delete_pages">حذف الصفحات</string>
     <string name="duplicate_pages">تكرار الصفحات</string>
-    <string name="read_as_text">القراءة كنص</string>
-    <string name="read_as_page">القراءة كصفحة</string>
+    <string name="reading_mode">وضع القراءة</string>
     <string name="page_no_text">لا يوجد نص في هذه الصفحة</string>
     <string name="text_options">خيارات النص</string>
     <string name="text_size">حجم النص</string>

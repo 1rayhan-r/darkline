@@ -41,7 +41,11 @@ struct ReaderScreen: View {
             // Reading mode's flow lies over the pages, which keep their place under it.
             ZStack {
                 PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
-                if session.readingText { FlowSurface(session: session, style: readingStyle) }
+                if session.readingText {
+                    FlowSurface(session: session, style: readingStyle)
+                        // Aa's sheet leaves the flow live, to see each change; a tap on it closes the sheet.
+                        .simultaneousGesture(TapGesture().onEnded { if readingPanelShown { readingPanelShown = false } })
+                }
             }
             .ignoresSafeArea()
         }
@@ -85,11 +89,7 @@ struct ReaderScreen: View {
             // Aa while reading: size, font, theme.
             if session.readingText {
                 ToolbarItem(placement: .topBarTrailing) {
-                    // Aa a size smaller: on a 390-point phone the title has no room to spare beside
-                    // the bar's four buttons, and the bar drops it rather than shorten it further.
-                    Button { readingPanelShown = true } label: {
-                        Image(systemName: "textformat").font(.system(size: 16)).frame(width: 26)
-                    }
+                    Button(Strings.textOptions, systemImage: "textformat") { readingPanelShown = true }
                         .accessibilityLabel(Strings.textOptions)
                         .accessibilityIdentifier("reading-options")
                         .popover(isPresented: $readingPanelShown) {
@@ -174,6 +174,9 @@ struct ReaderScreen: View {
             Task { if let data = try? await item.loadTransferable(type: Data.self) { session.addImage(data) } }
         }
         .onChange(of: readingStyle) { _, s in s.save() }
+        // A reading theme other than Auto: the bars over the flow take its light or dark, so their
+        // words stay legible over its paper (Sepia under a dark system's white words otherwise).
+        .toolbarColorScheme(session.readingText && readingStyle.theme != .auto ? (readingStyle.theme == .dark ? .dark : .light) : nil, for: .navigationBar)
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }
@@ -187,12 +190,16 @@ struct ReaderScreen: View {
         return room >= words.reduce(0) { $0 + 44 + CGFloat($1.count) * 8.5 }
     }
 
-    /// Page ⇄ text: the page's icon while reading (back to it), the text's otherwise.
+    /// Reading mode on or off, the same on every platform: one toggle with the reader's icon (a page
+    /// of text lines, as Safari's Reader), the bar's selected state while on; Aa only while on.
+    private var readingOn: Binding<Bool> {
+        Binding(get: { session.readingText }, set: { session.setReadingText($0) })
+    }
+
     private var readingToggle: some View {
-        Button(session.readingText ? Strings.readAsPage : Strings.readAsText, systemImage: session.readingText ? "doc.text" : "text.justify.left") {
-            session.setReadingText(!session.readingText)
-        }
-        .accessibilityIdentifier("reading-toggle")
+        Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
+            .toggleStyle(.button)
+            .accessibilityIdentifier("reading-toggle")
     }
 
     /// The page typed (in the app's language's digits too), within the document.
@@ -229,7 +236,7 @@ struct ReaderScreen: View {
                 Button(Strings.contents, systemImage: "list.bullet") { contentsShown = true }
             }
             if regular {
-                Button(session.readingText ? Strings.readAsPage : Strings.readAsText, systemImage: session.readingText ? "doc.text" : "text.justify.left") { session.setReadingText(!session.readingText) }
+                Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
             } else {
                 ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
             }
@@ -277,7 +284,7 @@ private struct ToolGroup: ViewModifier {
                             tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
                         }
                         ToolbarItem(id: "text-box", placement: .secondaryAction) {
-                            tool(Strings.textBox, "textformat", on: session.tool == .textBox) { session.place(.textBox) }
+                            tool(Strings.textBox, "character.textbox", on: session.tool == .textBox) { session.place(.textBox) }
                         }
                         ToolbarItem(id: "sign", placement: .secondaryAction) {
                             tool(Strings.sign, "signature") { session.sign() }
@@ -290,7 +297,15 @@ private struct ToolGroup: ViewModifier {
                         }
                     }
                     ToolbarItem(id: "reading", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.text, session.readingText ? "doc.text" : "text.justify.left", on: session.readingText) { session.setReadingText(!session.readingText) }
+                        Toggle(isOn: Binding(get: { session.readingText }, set: { session.setReadingText($0) })) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.plaintext")
+                                if labels { Text(Strings.readingMode).lineLimit(1) }
+                            }
+                            .padding(.horizontal, labels ? 4 : 0)
+                        }
+                        .toggleStyle(.button)
+                        .accessibilityLabel(Strings.readingMode)
                     }
                     if !session.readingText {
                         ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {

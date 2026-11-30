@@ -265,10 +265,8 @@
     <string name="delete_pages">Delete pages</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages). -->
     <string name="duplicate_pages">Duplicate pages</string>
-    <!-- Both apps, the reader's switch to reading mode: the document's text flowed to the screen's width, to read (the phone's top bar, the tablet's More menu). -->
-    <string name="read_as_text">Read as text</string>
-    <!-- Both apps, the reader's switch back from reading mode to the pages as they're laid out. -->
-    <string name="read_as_page">Read as page</string>
+    <!-- Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus. -->
+    <string name="reading_mode">Reading mode</string>
     <!-- Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text). -->
     <string name="page_no_text">No text on this page</string>
     <!-- Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme. -->

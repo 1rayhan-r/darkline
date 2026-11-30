@@ -134,8 +134,7 @@
     <string name="extract_pages">擷取頁面…</string>
     <string name="delete_pages">刪除頁面</string>
     <string name="duplicate_pages">製作頁面副本</string>
-    <string name="read_as_text">以文字閱讀</string>
-    <string name="read_as_page">以頁面閱讀</string>
+    <string name="reading_mode">閱讀模式</string>
     <string name="page_no_text">此頁沒有文字</string>
     <string name="text_options">文字選項</string>
     <string name="text_size">文字大小</string>

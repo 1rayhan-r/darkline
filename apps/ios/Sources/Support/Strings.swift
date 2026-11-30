@@ -370,10 +370,8 @@ enum Strings {
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
     static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
-    /// Both apps, the reader's switch to reading mode: the document's text flowed to the screen's width, to read (the phone's top bar, the tablet's More menu).
-    static var readAsText: String { NSLocalizedString("mobile-read-as-text", comment: "") }
-    /// Both apps, the reader's switch back from reading mode to the pages as they're laid out.
-    static var readAsPage: String { NSLocalizedString("mobile-read-as-page", comment: "") }
+    /// Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus.
+    static var readingMode: String { NSLocalizedString("mobile-reading-mode", comment: "") }
     /// Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
     static var pageNoText: String { NSLocalizedString("mobile-page-no-text", comment: "") }
     /// Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.

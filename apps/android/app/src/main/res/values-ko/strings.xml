@@ -134,8 +134,7 @@
     <string name="extract_pages">페이지 추출…</string>
     <string name="delete_pages">페이지 삭제</string>
     <string name="duplicate_pages">페이지 복제</string>
-    <string name="read_as_text">텍스트로 읽기</string>
-    <string name="read_as_page">페이지로 읽기</string>
+    <string name="reading_mode">읽기 모드</string>
     <string name="page_no_text">이 페이지에는 텍스트가 없습니다</string>
     <string name="text_options">텍스트 옵션</string>
     <string name="text_size">텍스트 크기</string>

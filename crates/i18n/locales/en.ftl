@@ -1629,10 +1629,8 @@ mobile-extract-pages = Extract pages…
 mobile-delete-pages = Delete pages
 # Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
 mobile-duplicate-pages = Duplicate pages
-# Both apps, the reader's switch to reading mode: the document's text flowed to the screen's width, to read (the phone's top bar, the tablet's More menu).
-mobile-read-as-text = Read as text
-# Both apps, the reader's switch back from reading mode to the pages as they're laid out.
-mobile-read-as-page = Read as page
+# Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus.
+mobile-reading-mode = Reading mode
 # Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
 mobile-page-no-text = No text on this page
 # Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.

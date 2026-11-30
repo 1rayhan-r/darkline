@@ -136,8 +136,7 @@
     <string name="extract_pages">पृष्ठ निकालें…</string>
     <string name="delete_pages">पृष्ठ हटाएँ</string>
     <string name="duplicate_pages">पृष्ठ डुप्लिकेट करें</string>
-    <string name="read_as_text">टेक्स्ट के रूप में पढ़ें</string>
-    <string name="read_as_page">पृष्ठ के रूप में पढ़ें</string>
+    <string name="reading_mode">रीडिंग मोड</string>
     <string name="page_no_text">इस पृष्ठ पर कोई टेक्स्ट नहीं है</string>
     <string name="text_options">टेक्स्ट विकल्प</string>
     <string name="text_size">टेक्स्ट का आकार</string>

@@ -140,8 +140,7 @@
     <string name="extract_pages">Извлечь страницы…</string>
     <string name="delete_pages">Удалить страницы</string>
     <string name="duplicate_pages">Дублировать страницы</string>
-    <string name="read_as_text">Читать как текст</string>
-    <string name="read_as_page">Читать как страницу</string>
+    <string name="reading_mode">Режим чтения</string>
     <string name="page_no_text">На этой странице нет текста</string>
     <string name="text_options">Параметры текста</string>
     <string name="text_size">Размер текста</string>

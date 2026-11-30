@@ -39,7 +39,7 @@ struct AddItems: View {
 
     var body: some View {
         Button(Strings.note, systemImage: "note.text") { session.place(.note) }
-        Button(Strings.textBox, systemImage: "textformat") { session.place(.textBox) }
+        Button(Strings.textBox, systemImage: "character.textbox") { session.place(.textBox) }
         Button(Strings.image, systemImage: "photo") { session.endTools(); session.imagePicking = true }
         Button(Strings.stamp, systemImage: "seal") { session.endTools(); session.stamping = StampEntry() }
         Button(Strings.scanPages, systemImage: "doc.viewfinder") { session.onScan?() }
