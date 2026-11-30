@@ -311,7 +311,7 @@ fn delete_picked(s: &mut App) {
 
 /// Close the note editor, keeping its text if it changed. A text box left empty goes; one with
 /// text grows to hold it.
-fn close_note(s: &mut App) {
+pub(super) fn close_note(s: &mut App) {
     if !std::mem::take(&mut s.edit.mk.note_open) {
         return;
     }

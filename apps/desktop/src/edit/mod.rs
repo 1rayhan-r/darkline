@@ -663,10 +663,13 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<r
     doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
 }
 
-/// What's being typed into a form field or a text edit, taken into the document before a save.
+/// What's being typed into a form field, a text edit, or a note or text box, taken into the
+/// document before a save. (A note's or text box's text was left out: saved empty, and the
+/// editor went with the reload, its text lost.)
 pub(crate) fn commit_typing(s: &mut App) {
     forms::commit(s);
     text_edit::commit(s);
+    markup::close_note(s);
 }
 
 /// Save tab `i` to its file (an incremental update where the save policy allows, else a
