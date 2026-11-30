@@ -66,7 +66,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     interface Host {
         val document: Document?
         val pageCount: Int
-        /** The page of the line at the top changed. */
+        /** The page being read: the one at the middle of the view (the page pill's). */
         fun onPage(page: Int)
         /** The first window is on screen, at [page]. */
         fun onShown(page: Int)
@@ -154,7 +154,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (!shown) return
-                pagePlace()?.first?.let(host::onPage)
+                middlePage()?.let(host::onPage)
                 loadMore()
             }
         })
@@ -402,7 +402,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 val first = !shown
                 shown = true
                 Log.i(TAG, "reading window-ms=$ms shown-ms=${SystemClock.uptimeMillis() - startedAt} pages=$count blocks=${made.size}")
-                host.onShown(pagePlace()?.first ?: p)
+                host.onShown(p)
+                post { middlePage()?.let(host::onPage) }
                 if (first) post { focusRow(target.first) }
                 post { loadMore() }
             }
@@ -569,6 +570,21 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             if (below > list.height) return true
         }
         return hi >= host.pageCount
+    }
+
+    /** The page of the line at the middle of the view (in the space under the bars): the page being read. */
+    fun middlePage(): Int? {
+        if (rows.isEmpty()) return null
+        val y = list.paddingTop + (list.height - list.paddingTop - list.paddingBottom) / 2f
+        val v = list.findChildViewUnder(list.width / 2f, y) ?: return if (rows.isNotEmpty() && (layoutManager.findLastVisibleItemPosition() == rows.size - 1)) rows.last().block.page else null
+        val i = list.getChildAdapterPosition(v)
+        if (i !in rows.indices) return null
+        val b = rows[i].block
+        b.region?.let { return it.page }
+        val lines = b.source.flatMap { s -> List(s.lineCount) { s.page } }
+        if (lines.isEmpty()) return b.page
+        val f = if (v.height > 0) ((y - v.top) / v.height).coerceIn(0f, 0.999f) else 0f
+        return lines[(f * lines.size).toInt()]
     }
 
     /** The page and point the top of the view shows (page points), from the top row's lines. */

@@ -181,7 +181,8 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
                 add(it.spans)
                 val from = if (k > 0) start + 1 else start
                 out.setSpan(Hanging(indent, indent + w), from, out.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
-                out.setSpan(TabStopSpan.Standard(indent + w), from, out.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+                // A tab stop counts from where the line's text begins (after the indent), not from the view's edge.
+                out.setSpan(TabStopSpan.Standard(w), from, out.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
             }
             else -> add(b.spans)
         }
