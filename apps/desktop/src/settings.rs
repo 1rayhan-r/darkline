@@ -129,6 +129,25 @@ pub fn record(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     keys::record(s, e, tx)
 }
 
+/// Settings is open on Keyboard shortcuts.
+pub fn on_shortcuts(s: &App) -> bool {
+    s.settings.open && current(s).id == keys::PAGE.id
+}
+
+/// A shortcut's notice (refused, or whose it is) shows under its row.
+pub fn notice_open(s: &App) -> bool {
+    s.settings.notice.is_some()
+}
+
+pub fn cancel_notice(s: &mut App) {
+    s.settings.notice = None;
+}
+
+/// ↑ and ↓ in the shortcuts' list (`keys::step`).
+pub fn step_shortcut(s: &mut App, tx: &mut Tx, forward: bool) {
+    keys::step(s, tx, forward);
+}
+
 fn go(s: &mut App, id: &'static str, tx: &mut Tx) {
     s.settings.page = Some(id);
     // Agents shows OpenCode as it is now (it may have been updated or restarted meanwhile).

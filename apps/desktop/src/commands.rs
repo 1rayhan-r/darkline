@@ -630,6 +630,8 @@ fn table() -> Vec<Command> {
         key(Palette, msg::PREVIOUS_COMMAND, same("up"), |s, tx| crate::palette::step(s, tx, false)).id_("palette-previous"),
         key(Palette, msg::NEXT_COMMAND, same("down"), |s, tx| crate::palette::step(s, tx, true)).id_("palette-next"),
         key(Palette, msg::RUN_COMMAND, same("enter"), crate::palette::run_current).id_("palette-run"),
+        key(ShortcutList, msg::PREVIOUS_SHORTCUT, same("up"), |s, tx| crate::settings::step_shortcut(s, tx, false)),
+        key(ShortcutList, msg::NEXT_SHORTCUT, same("down"), |s, tx| crate::settings::step_shortcut(s, tx, true)),
         key(Settings, msg::PREVIOUS_SETTINGS_PAGE, same("up"), |s, tx| crate::settings::step(s, tx, false)).id_("settings-previous-page"),
         key(Settings, msg::NEXT_SETTINGS_PAGE, same("down"), |s, tx| crate::settings::step(s, tx, true)).id_("settings-next-page"),
         key(Customize, msg::REMOVE_TOOL, same("backspace, delete"), crate::tools::remove_focused),

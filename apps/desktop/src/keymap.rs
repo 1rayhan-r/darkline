@@ -114,6 +114,8 @@ pub enum Layer {
     Palette,
     /// A dialog.
     Dialog,
+    /// Settings ▸ Keyboard shortcuts' list, its search field included.
+    ShortcutList,
     Settings,
     Customize,
     Find,
@@ -144,10 +146,10 @@ pub enum Layer {
 /// The stack's order, top first. Pages selected and a text selection sit under the tools, so ⌫
 /// with a redaction tool takes back its mark rather than deleting the pages selected in the
 /// sidebar (the thumbnails with the keyboard on them come first).
-const ORDER: [Layer; 27] = {
+const ORDER: [Layer; 28] = {
     use Layer::*;
     [
-        Recording, Popup, Palette, Dialog, Settings, Customize, Find, GoTo, OutlineFilter, TextEdit, FormField, OutlinePreview, Picked, Thumbnails, Outline, Crop, Sign, Markup, SplitChooser, Scan,
+        Recording, Popup, Palette, Dialog, ShortcutList, Settings, Customize, Find, GoTo, OutlineFilter, TextEdit, FormField, OutlinePreview, Picked, Thumbnails, Outline, Crop, Sign, Markup, SplitChooser, Scan,
         PagesSelected, TextSelection, ReadingNote, Reading, Grid, Document, Global,
     ]
 };
@@ -168,7 +170,7 @@ impl Layer {
         match self {
             Find | GoTo | OutlineFilter | TextEdit | FormField => Scope::Field,
             Recording | Popup | Palette => Scope::Menu,
-            Dialog | Settings | Customize => Scope::Modal,
+            Dialog | ShortcutList | Settings | Customize => Scope::Modal,
             OutlinePreview | Picked | Thumbnails | Outline | PagesSelected | TextSelection => Scope::Selection,
             Crop | Sign | Markup | SplitChooser | Scan => Scope::Tool,
             ReadingNote | Reading => Scope::Reading,
@@ -183,6 +185,7 @@ impl Layer {
         use Layer::*;
         match self {
             Palette => &["palette"],
+            ShortcutList => &["set-shortcuts"],
             Settings => &["settings-nav"],
             Customize => &["tools-buttons"],
             Find => &["find-bar"],
@@ -199,7 +202,7 @@ impl Layer {
 
     /// It owns a text field: its keys without modifiers work while the field has focus.
     fn owns_field(self) -> bool {
-        matches!(self, Layer::Palette | Layer::Find | Layer::GoTo | Layer::OutlineFilter | Layer::TextEdit | Layer::FormField)
+        matches!(self, Layer::Palette | Layer::ShortcutList | Layer::Find | Layer::GoTo | Layer::OutlineFilter | Layer::TextEdit | Layer::FormField)
     }
 
     /// While it's open, the layers below hear nothing but the commands that work everywhere
@@ -235,6 +238,7 @@ impl Layer {
                     || s.export.open.is_some()
                     || crate::edit::dialog_open(s)
             }
+            ShortcutList => crate::settings::on_shortcuts(s),
             Settings => s.settings.open,
             Customize => s.custom.open,
             Find => s.search_open,
@@ -266,6 +270,8 @@ impl Layer {
         match self {
             // The palette is a Rune modal too: its Esc closes it and puts focus back where it was.
             Popup | Dialog | Palette => return Esc::Component,
+            // A conflict's notice: Esc is its Cancel.
+            ShortcutList if crate::settings::notice_open(s) => crate::settings::cancel_notice(s),
             Settings => crate::settings::leave(s, tx),
             Customize => crate::tools::close(s),
             Find => commands::close_search(s),
@@ -300,7 +306,7 @@ impl Layer {
                 }
             }
             Reading => crate::nav::jump(s, crate::reading::to_page),
-            Recording | Thumbnails | Outline | Grid | Document | Global => return Esc::Next,
+            Recording | ShortcutList | Thumbnails | Outline | Grid | Document | Global => return Esc::Next,
         }
         Esc::Done
     }

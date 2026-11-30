@@ -1,5 +1,9 @@
-//! Settings › Keyboard shortcuts: every command, by scope, with its chord; click one and type a
-//! new chord (a chord another command has offers Swap, one the system has says whose it is).
+//! Settings › Keyboard shortcuts: every command, by scope, with its chords; search by name, scope
+//! or keys; press a chord (click, Space or Return) and type a new one. A chord another command
+//! can hear at the same time says whose it is and in which scope, with Swap or Cancel (Esc); one
+//! the system keeps says who keeps it; Esc, Tab and F6 move around and can't be one. Reset one,
+//! or all. ↑ and ↓ go through the rows (from the search field too), Esc cancels recording.
+//! Changes go in the settings file (`keymap::set`).
 
 use crate::app::App;
 use crate::commands::Command;
@@ -18,27 +22,58 @@ fn locked(c: &Command) -> bool {
     cfg!(target_os = "macos") && c.is_popup_only()
 }
 
-/// Keyboard shortcuts: every command, by scope, with its chord; click one and type a new chord.
+/// The commands the search lists, scope by scope: by name, scope or any of their chords.
+fn listed(s: &App) -> Vec<&'static Command> {
+    let q = s.settings.search.text.trim().to_lowercase();
+    Scope::ALL
+        .into_iter()
+        .flat_map(|scope| crate::commands::all().iter().filter(move |e| e.is_command() && e.layer().scope() == scope))
+        .filter(|e| {
+            q.is_empty()
+                || e.name().to_lowercase().contains(&q)
+                || e.layer().scope().name().to_lowercase().contains(&q)
+                || keymap::chords(e.id()).iter().any(|ch| keymap::caps(ch).to_lowercase().contains(&q))
+        })
+        .collect()
+}
+
+/// ↑ and ↓ in the list: the row before or after gets the keyboard (from the search field, the
+/// first or last), kept in view.
+pub(super) fn step(s: &mut App, tx: &mut Tx, forward: bool) {
+    let list = listed(s);
+    let at = list.iter().position(|e| tx.focused() == Some(format!("sc-{}", e.id()).as_str()));
+    let to = match at {
+        Some(i) if forward => (i + 1).min(list.len().saturating_sub(1)),
+        Some(i) => i.saturating_sub(1),
+        None if forward => 0,
+        None => list.len().saturating_sub(1),
+    };
+    // Up from the first row: back to the search field.
+    if at == Some(0) && !forward {
+        tx.focus("shortcuts-search", true);
+        return;
+    }
+    if let Some(e) = list.get(to) {
+        tx.focus(format!("sc-{}", e.id()), true);
+        tx.scroll_into_view(format!("scrow-{}", e.id()));
+    }
+}
+
+/// Keyboard shortcuts: every command, by scope, with its chords; press one and type a new chord.
 /// The page's full width, the whole screen scrolling it.
 pub(super) fn view(s: &App, k: &Kit) -> El {
     let c = &k.c;
-    let q = s.settings.search.text.trim().to_lowercase();
     let mut list = col().key("shortcuts-list").w_full().gap(0.0);
-    let mut shown = 0;
-    for scope in Scope::ALL {
-        let mut header = false;
-        for e in crate::commands::all().iter().filter(|e| e.is_command() && e.layer().scope() == scope) {
-            let keys = keymap::label(e.id());
-            if !q.is_empty() && !e.name().to_lowercase().contains(&q) && !scope.name().to_lowercase().contains(&q) && !keys.to_lowercase().contains(&q) {
-                continue;
-            }
-            if !header {
-                header = true;
-                list = list.child(text(scope.name()).font(k.ty.small_medium).color(c.text_faint).pt(12.0).pb(2.0));
-            }
-            shown += 1;
-            list = list.child(shortcut_row(s, k, e));
+    let rows = listed(s);
+    let shown = rows.len();
+    let mut last = None;
+    for e in rows {
+        let scope = e.layer().scope();
+        if last != Some(scope) {
+            last = Some(scope);
+            list = list.child(text(scope.name()).font(k.ty.small_medium).color(c.text_faint).pt(12.0).pb(2.0));
         }
+        list = list.child(shortcut_row(s, k, e));
     }
     if shown == 0 {
         list = list.child(text(t::shortcuts_no_match()).font(k.ty.small).color(c.text_faint).py(12.0));
@@ -77,12 +112,12 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static Command) -> El {
     let current = keymap::chords(id);
     let shown: El = if recording {
         text(t::shortcuts_type()).font(k.ty.small_medium).color(c.text_accent)
+    } else if current.is_empty() {
+        text(t::shortcuts_none()).font(k.ty.small).color(c.text_faint)
     } else {
-        match current.first() {
-            // A chord reads left to right in every language, as Windows writes it in Arabic.
-            Some(sc) => Keybind::new(&keymap::keycaps(sc)).build(k).dir(rune::Direction::Ltr),
-            None => text(t::shortcuts_none()).font(k.ty.small).color(c.text_faint),
-        }
+        // Every chord it has (All commands: ⇧⌘P and ⌘K), each left to right in every language,
+        // as Windows writes them in Arabic.
+        row().gap(6.0).center_y().children(current.iter().map(|sc| Keybind::new(&keymap::keycaps(sc)).build(k).dir(rune::Direction::Ltr)))
     };
     let mut chord = row()
         .key(format!("sc-{id}"))
@@ -100,6 +135,7 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static Command) -> El {
     } else {
         chord = chord
             .focusable(true)
+            .press_on_return()
             .cursor(rune::Cursor::Pointer)
             .hover_fill(c.hover)
             // No tooltip while it records or has a notice: the pointer is usually still on it, and
@@ -191,10 +227,10 @@ pub(super) fn record(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.settings.notice = None;
             }
             Some(Taken::System(who)) => s.settings.notice = notice(t::shortcuts_taken_system(keymap::caps(&sc), who), None),
-            Some(Taken::Fixed) => s.settings.notice = notice(t::shortcuts_cant().into(), None),
+            Some(Taken::Fixed) => s.settings.notice = notice(t::shortcuts_moves_around(keymap::caps(&sc)), None),
             Some(Taken::Command(other)) => {
                 s.settings.recording = None;
-                s.settings.notice = notice(t::shortcuts_taken_command(keymap::caps(&sc), other.name()), Some((other.id(), sc)));
+                s.settings.notice = notice(t::shortcuts_taken_command(keymap::caps(&sc), other.name(), other.layer().scope().name()), Some((other.id(), sc)));
             }
         },
     }

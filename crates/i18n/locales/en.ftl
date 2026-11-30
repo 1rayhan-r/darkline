@@ -1087,17 +1087,19 @@ shortcuts-hint = { $esc } cancels, { $backspace } clears
 # Button: swap shortcuts with the command that has it.
 shortcuts-swap = Swap
 shortcuts-bad-key = Use a letter, a digit or a function key: this key types a character only some keyboards have.
-shortcuts-cant = That key can’t be a shortcut.
 # macOS: a shortcut needs a modifier key (the symbols are keys: Command, Control, Option).
 shortcuts-add-mods-mac = Add ⌘, ⌃ or ⌥.
 # Elsewhere; $ctrl and $alt are the keys' names.
 shortcuts-add-mods = Add { $ctrl } or { $alt }.
 # $keys is a shortcut (Ctrl+Alt+T), $owner what has it (Terminal, Windows, the desktop).
 shortcuts-taken-system = { $keys } is the system’s ({ $owner }).
-# $what is a fixed command (Show Tab 3).
-shortcuts-taken-fixed = { $keys } is { $what }, which doesn’t change.
-# $command is the command that has the shortcut.
-shortcuts-taken-command = { $keys } is { $command }’s. Swap them?
+# $command is the command that has the shortcut, $scope where its keys work (a heading of the list: Document, Tools).
+shortcuts-taken-command = { $keys } is { $command }’s, in { $scope }. Swap them?
+# Esc, Tab and F6 can't be a shortcut: they move around the window.
+shortcuts-moves-around = { $keys } moves around the window (Esc, Tab, F6), so it can’t be a shortcut.
+# Settings ▸ Keyboard shortcuts: ↑ and ↓ between the list's rows (their names in the list itself).
+previous-shortcut = Previous shortcut
+next-shortcut = Next shortcut
 # Fixed shortcuts: a tab by its place.
 show-tab-n = Show tab { $n }
 show-last-tab = Show last tab
@@ -2291,7 +2293,7 @@ scope-modal = Dialogs and Settings
 scope-selection = Selection and sidebar
 scope-tool = Tools
 scope-document = Document
-scope-global = Everywhere
+scope-global = General
 # What has a system shortcut (macOS: Help's search; Spaces; Mission Control; keyboard access to the menu bar and Dock. Linux: typing a character by its code).
 sys-help = Help
 sys-spaces = Desktops
