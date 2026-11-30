@@ -748,6 +748,12 @@ enum Strings {
     static func scanSize(_ size: String) -> String {
         String(format: NSLocalizedString("mobile-scan-size", comment: ""), locale: locale, size)
     }
+    /// Android, under the scan review's title instead of mobile-scan-size when text recognition's models couldn't be downloaded (offline): the scan's size ($size, like 296 kB), and that its text can't be searched.
+    static func scanSizeUnsearchable(_ size: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-size-unsearchable", comment: ""), locale: locale, size)
+    }
+    /// Android, the scan review, under its title when text recognition's models couldn't be downloaded (offline), beside Try again (which downloads them and reads the pages).
+    static var scanUnread: String { NSLocalizedString("mobile-scan-unread", comment: "") }
     /// Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
     static var colourModeLabel: String { NSLocalizedString("mobile-colour-mode-label", comment: "") }
     /// Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).

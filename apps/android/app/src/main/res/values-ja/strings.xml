@@ -285,6 +285,8 @@
     <string name="delete_page">ページを削除</string>
     <string name="straightening">補正中…</string>
     <string name="scan_size">%1$s · 検索可能</string>
+    <string name="scan_size_unsearchable">%1$s · 検索不可</string>
+    <string name="scan_unread">テキスト認識をダウンロードできなかったため、このスキャンは検索できません。インターネットに接続して、もう一度お試しください。</string>
     <string name="colour_mode_label">カラーモード</string>
     <string name="tip_dark">もう少し明るくしてください</string>
     <string name="tip_dark_action">ライトをオン</string>

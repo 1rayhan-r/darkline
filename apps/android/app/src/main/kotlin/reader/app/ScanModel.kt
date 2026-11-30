@@ -279,6 +279,20 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     /** Page [i]'s photo as the camera gave it, from the draft (on [disk]). */
     private fun jpeg(i: Int): ByteArray? = scan?.photoPath(i)?.let { runCatching { File(it).readBytes() }.getOrNull() }
 
+    private val _unread = MutableStateFlow(emptySet<ScanPage>())
+    /** Pages whose words weren't read because text recognition's models couldn't be fetched (offline): saved so, not searchable. */
+    val unread: StateFlow<Set<ScanPage>> = _unread
+
+    /** The pages in [unread] read again (Try again): the models fetched first, as the first time. */
+    fun readAgain() {
+        val again = _unread.value.filter { it in _pages.value }
+        _unread.value = emptySet()
+        for (p in again) {
+            _reading.update { it + 1 }
+            recognize(p)
+        }
+    }
+
     /** Waits for the words still being recognised (the last page's, as a rule). */
     suspend fun read() {
         _reading.first { it == 0 }
@@ -369,7 +383,11 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     private fun recognize(p: ScanPage) {
         viewModelScope.launch(read) {
             try {
-                if (!OcrFetch.ready(getApplication<Application>().filesDir)) return@launch
+                if (!OcrFetch.ready(getApplication<Application>().filesDir)) {
+                    _unread.update { it + p }
+                    return@launch
+                }
+                _unread.update { it - p }
                 val s = scan ?: return@launch
                 val i = _pages.value.indexOf(p).takeIf { it >= 0 } ?: return@launch
                 if (s.recognize(i, LocaleList.getDefault().toLanguageTags()) != 0) Log.w(TAG, "page words: " + Native.lastError())

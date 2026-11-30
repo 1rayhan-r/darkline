@@ -330,6 +330,8 @@
     <string name="delete_page">حذف الصفحة</string>
     <string name="straightening">جارٍ التقويم…</string>
     <string name="scan_size">⁨%1$s⁩ · قابل للبحث</string>
+    <string name="scan_size_unsearchable">⁨%1$s⁩ · غير قابل للبحث</string>
+    <string name="scan_unread">تعذّر تنزيل التعرّف على النص، لذا لن يكون هذا المسح قابلاً للبحث. اتصل بالإنترنت وحاول مرة أخرى.</string>
     <string name="colour_mode_label">وضع الألوان</string>
     <string name="tip_dark">مزيد من الضوء يساعد</string>
     <string name="tip_dark_action">تشغيل الضوء</string>

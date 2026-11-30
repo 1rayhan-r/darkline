@@ -294,6 +294,8 @@
     <string name="delete_page">Seite löschen</string>
     <string name="straightening">Wird begradigt …</string>
     <string name="scan_size">%1$s · durchsuchbar</string>
+    <string name="scan_size_unsearchable">%1$s · nicht durchsuchbar</string>
+    <string name="scan_unread">Die Texterkennung konnte nicht geladen werden, daher ist dieser Scan nicht durchsuchbar. Bitte mit dem Internet verbinden und erneut versuchen.</string>
     <string name="colour_mode_label">Farbmodus</string>
     <string name="tip_dark">Mehr Licht hilft</string>
     <string name="tip_dark_action">Licht einschalten</string>

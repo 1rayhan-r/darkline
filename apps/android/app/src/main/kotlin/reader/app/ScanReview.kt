@@ -48,8 +48,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,9 +91,11 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -203,13 +207,28 @@ private class Review(
         val sizes by model.sizes.collectAsStateWithLifecycle()
         val total = pages.map { sizes[it]?.get(it.mode) }
         var size by remember { mutableStateOf("") }
-        if (total.all { it != null }) size = stringResource(R.string.scan_size, Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L }))
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), style = style(22.sp, FontWeight.Normal, t.text, tnum = true))
-                Text(error ?: size, style = style(13.sp, FontWeight.Normal, if (error != null) t.danger else t.textMuted, tnum = true), minLines = 1, maxLines = 2)
+        // Pages text recognition's models didn't come for (offline): not searchable once saved, said here until they're read.
+        val unread by model.unread.collectAsStateWithLifecycle()
+        val unsearchable = unread.any { it in pages }
+        val getting by OcrFetch.percent.collectAsStateWithLifecycle()
+        if (total.all { it != null }) {
+            val bytes = Formatter.formatShortFileSize(c, total.sumOf { it ?: 0L })
+            size = stringResource(if (unsearchable) R.string.scan_size_unsearchable else R.string.scan_size, bytes)
+        }
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(pluralStringResource(R.plurals.page_count, pages.size, pages.size), style = style(22.sp, FontWeight.Normal, t.text, tnum = true))
+                    Text(error ?: getting?.let { stringResource(R.string.getting_ocr, it) } ?: size, style = style(13.sp, FontWeight.Normal, if (error != null) t.danger else t.textMuted, tnum = true), minLines = 1, maxLines = 2)
+                }
+                NeutralButton(stringResource(R.string.keep_scanning), R.drawable.ic_r_photo_camera, Modifier.height(40.dp), radius = 10.dp, onClick = onKeepScanning)
             }
-            NeutralButton(stringResource(R.string.keep_scanning), R.drawable.ic_r_photo_camera, Modifier.height(40.dp), radius = 10.dp, onClick = onKeepScanning)
+            if (unsearchable && getting == null) {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.scan_unread), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = style(13.sp, FontWeight.Normal, t.text))
+                    TextButton(onClick = model::readAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again), color = t.text) }
+                }
+            }
         }
     }
 

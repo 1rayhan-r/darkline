@@ -2035,6 +2035,10 @@ mobile-delete-page = Delete page
 mobile-straightening = Straightening…
 # Both apps, under the scan review's title: the scan's size in the file ($size, like 296 kB), and that its text can be searched.
 mobile-scan-size = { $size } · searchable
+# Android, under the scan review's title instead of mobile-scan-size when text recognition's models couldn't be downloaded (offline): the scan's size ($size, like 296 kB), and that its text can't be searched.
+mobile-scan-size-unsearchable = { $size } · not searchable
+# Android, the scan review, under its title when text recognition's models couldn't be downloaded (offline), beside Try again (which downloads them and reads the pages).
+mobile-scan-unread = Text recognition couldn’t be downloaded, so this scan won’t be searchable. Connect to the internet and try again.
 # Both apps, the scan review's colour mode control (Auto, Text, Colour), as a screen reader names it.
 mobile-colour-mode-label = Colour mode
 # Both apps, the camera's tip when it's too dark to find the page and the torch is off (its action, Turn on light, follows).

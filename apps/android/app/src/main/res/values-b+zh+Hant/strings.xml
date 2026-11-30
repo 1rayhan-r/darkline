@@ -285,6 +285,8 @@
     <string name="delete_page">刪除頁面</string>
     <string name="straightening">正在校正…</string>
     <string name="scan_size">%1$s · 可搜尋</string>
+    <string name="scan_size_unsearchable">%1$s · 無法搜尋</string>
+    <string name="scan_unread">無法下載文字辨識，因此這份掃描將無法搜尋。請連上網際網路後再試一次。</string>
     <string name="colour_mode_label">色彩模式</string>
     <string name="tip_dark">光線再亮一些會更好</string>
     <string name="tip_dark_action">開啟手電筒</string>

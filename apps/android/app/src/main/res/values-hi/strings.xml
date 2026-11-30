@@ -294,6 +294,8 @@
     <string name="delete_page">पृष्ठ हटाएँ</string>
     <string name="straightening">सीधा किया जा रहा है…</string>
     <string name="scan_size">%1$s · खोजने योग्य</string>
+    <string name="scan_size_unsearchable">%1$s · खोजने योग्य नहीं</string>
+    <string name="scan_unread">टेक्स्ट पहचान डाउनलोड नहीं हो सकी, इसलिए यह स्कैन खोजने योग्य नहीं होगा। इंटरनेट से कनेक्ट करें और फिर से कोशिश करें।</string>
     <string name="colour_mode_label">रंग मोड</string>
     <string name="tip_dark">ज़्यादा रोशनी से मदद मिलेगी</string>
     <string name="tip_dark_action">लाइट चालू करें</string>
