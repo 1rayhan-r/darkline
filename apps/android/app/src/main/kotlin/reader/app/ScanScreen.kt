@@ -72,7 +72,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -160,11 +163,16 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 bar()
                 preview(Modifier.fillMaxWidth())
-                // Three columns (1fr, 84, 1fr, 10 apart), centred, 34 above the bottom.
-                Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { stack() }
-                    Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) { shutter() }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { control() }
+                // Three columns (1fr, 84, 1fr, 10 apart), centred, 34 above the bottom; at a large font
+                // size Auto and Manual go on a line of their own above, the whole width theirs.
+                val own = LocalDensity.current.fontScale >= 1.5f
+                Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 34.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                    if (own) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { control() }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { stack() }
+                        Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) { shutter() }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (!own) control() }
+                    }
                 }
             }
         }
@@ -202,18 +210,18 @@ private fun TopBar(title: String, onClose: () -> Unit, torch: Boolean?, onTorch:
             style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White, textAlign = TextAlign.Center),
             autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
         )
-        if (torch != null) GlassIcon(if (torch) R.drawable.ic_r_flash_on else R.drawable.ic_r_flash_off, stringResource(R.string.torch), on = torch) { onTorch(!torch) }
+        if (torch != null) GlassIcon(if (torch) R.drawable.ic_r_flash_on else R.drawable.ic_r_flash_off, stringResource(R.string.torch), on = torch, toggle = true) { onTorch(!torch) }
         else Spacer(Modifier.size(48.dp))
     }
 }
 
 /** A round button on the camera: black 35% (the torch on: #FAFAFA, its icon #161616). */
 @Composable
-internal fun GlassIcon(icon: Int, label: String, on: Boolean = false, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick, modifier = Modifier.size(48.dp),
-        colors = IconButtonDefaults.iconButtonColors(containerColor = if (on) CAMERA_WHITE else Color.Black.copy(alpha = 0.35f), contentColor = if (on) CAMERA_INK else Color.White),
-    ) {
+internal fun GlassIcon(icon: Int, label: String, on: Boolean = false, toggle: Boolean = false, onClick: () -> Unit) {
+    val colors = IconButtonDefaults.iconButtonColors(containerColor = if (on) CAMERA_WHITE else Color.Black.copy(alpha = 0.35f), contentColor = if (on) CAMERA_INK else Color.White)
+    // A switch ([toggle]: the torch) says whether it's on.
+    val state = if (toggle) Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(on) } else Modifier
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp).then(state), colors = colors) {
         Icon(painterResource(icon), label, Modifier.size(22.dp))
     }
 }
@@ -335,21 +343,23 @@ private fun AutoControl(auto: Boolean, onChange: (Boolean) -> Unit) {
             .semantics { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Segment(stringResource(R.string.auto), auto)
+        // Each at most half: at a large font size both shrink alike, neither cut.
+        Segment(stringResource(R.string.auto), auto, Modifier.weight(1f, fill = false))
         Box(Modifier.width(1.dp).fillMaxHeight().background(line))
-        Segment(stringResource(R.string.manual), !auto)
+        Segment(stringResource(R.string.manual), !auto, Modifier.weight(1f, fill = false))
     }
 }
 
 @Composable
-private fun Segment(text: String, on: Boolean) {
-    Row(Modifier.fillMaxHeight().background(if (on) CAMERA_WHITE else Color.Transparent).padding(horizontal = 11.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+private fun Segment(text: String, on: Boolean, modifier: Modifier) {
+    Row(modifier.fillMaxHeight().background(if (on) CAMERA_WHITE else Color.Transparent).padding(horizontal = 11.dp).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
         val ink = if (on) CAMERA_INK else CAMERA_WHITE
-        if (on) {
+        // At a large font size the filled segment says which it is without its check (room for both words).
+        if (on && LocalDensity.current.fontScale < 1.5f) {
             Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(16.dp), tint = ink)
             Spacer(Modifier.width(4.dp))
         }
-        Text(text, color = ink, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp), maxLines = 1)
+        Text(text, color = ink, style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp))
     }
 }
 

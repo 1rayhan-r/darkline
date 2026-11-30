@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -1225,7 +1226,7 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
             },
             decorator = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (text.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = t.textFaint)
+                    if (text.text.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
                     field()
                 }
             },
@@ -1351,6 +1352,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                 // Only the cells whose highlight changes recompose when the page does.
                 val here by remember(i) { derivedStateOf { current.intValue == i } }
                 val picked = selecting && i in chosen
+                val pageName = stringResource(R.string.page_of_count, i + 1, count)
                 val drag = if (actions == null) Modifier else Modifier.pointerInput(i, count) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
@@ -1389,9 +1391,10 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                             translationX = moved.x
                             translationY = moved.y
                         }
-                    }.then(drag).clickable {
-                        if (!selecting) onGo(i) else chosen = if (i in chosen) chosen - i else chosen + i
-                    },
+                    }.then(drag).then(
+                        // Named "Page 3 of 12" (its number under it isn't read again); picking, a check box.
+                        if (selecting) Modifier.toggleable(picked, role = Role.Checkbox) { chosen = if (i in chosen) chosen - i else chosen + i } else Modifier.clickable(role = Role.Button) { onGo(i) },
+                    ).semantics { contentDescription = pageName },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
@@ -1413,7 +1416,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here || picked) t.text else t.textMuted)
+                    Text("${i + 1}", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here || picked) t.text else t.textMuted)
                 }
             }
         }
@@ -1502,7 +1505,7 @@ private fun Outline(items: List<OutlineItem>, onGo: (Int, Float) -> Unit) {
             ) {
                 Text(item.title, Modifier.weight(1f), style = if (depth == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (item.page >= 0) {
-                    Text("${item.page + 1}", Modifier.width(48.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End), color = t.textFaint)
+                    Text("${item.page + 1}", Modifier.width(48.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", textAlign = TextAlign.End), color = t.textMuted)
                 }
             }
         }
