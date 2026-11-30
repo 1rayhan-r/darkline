@@ -17,6 +17,8 @@ pub fn on_rest(_: &mut App, _: &mut Tx) -> bool {
 /// 128 MB to 1); restoring faults back in only what the view draws. The memory stays committed.
 /// Only minimised: a window that's just covered can come back at the next click, and pages
 /// trimmed from it would fault back in then (Chromium stopped trimming visible windows for that).
+/// Covered, it still draws what changed (Rune's deferred frame), which with every CPU busy can wait
+/// 0.1-1.7 s: Windows gives a background process no foreground boost. Unseen while covered: as intended.
 #[cfg(windows)]
 pub fn on_visibility(_: &mut App, visible: bool, _: &mut Tx) {
     if visible || !minimised() {
