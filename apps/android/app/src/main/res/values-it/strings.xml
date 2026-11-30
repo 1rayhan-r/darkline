@@ -311,4 +311,13 @@
     <string name="keep_one_page">Un documento deve avere almeno una pagina</string>
     <string name="tool_options">Opzioni di %1$s</string>
     <string name="restored_first">Le modifiche dell’ultima volta sono state ripristinate. Riprova.</string>
+    <string name="export">Esporta</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Titoli, elenchi, tabelle e figure, pronti da modificare.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Ogni tabella su un foglio a sé; senza tabelle, il testo.</string>
+    <string name="save_to_files">Salva su File…</string>
+    <string name="exporting">Esportazione…</string>
+    <string name="export_failed">Impossibile esportare: %1$s</string>
+    <string name="export_cant_write">Impossibile esportare: non è stato possibile scrivere il file.</string>
 </resources>

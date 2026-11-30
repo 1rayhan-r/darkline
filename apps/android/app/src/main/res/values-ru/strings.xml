@@ -324,4 +324,13 @@
     <string name="keep_one_page">В документе должна остаться хотя бы одна страница</string>
     <string name="tool_options">Параметры: %1$s</string>
     <string name="restored_first">Изменения с прошлого раза восстановлены. Повторите действие.</string>
+    <string name="export">Экспорт</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Заголовки, списки, таблицы и рисунки — можно сразу редактировать.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Каждая таблица на отдельном листе; если таблиц нет — текст.</string>
+    <string name="save_to_files">Сохранить в Файлы…</string>
+    <string name="exporting">Выполняется экспорт…</string>
+    <string name="export_failed">Не удалось экспортировать: %1$s</string>
+    <string name="export_cant_write">Не удалось экспортировать: не удалось записать файл.</string>
 </resources>

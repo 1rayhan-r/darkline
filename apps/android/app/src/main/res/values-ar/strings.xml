@@ -350,4 +350,13 @@
     <string name="keep_one_page">يجب أن يحتفظ المستند بصفحة واحدة على الأقل</string>
     <string name="tool_options">خيارات ⁨%1$s⁩</string>
     <string name="restored_first">تمت استعادة تغييرات المرة الماضية. أعد المحاولة.</string>
+    <string name="export">تصدير</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">العناوين والقوائم والجداول والأشكال، جاهزة للتحرير.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">كل جدول في ورقة خاصة به؛ وإن لم توجد جداول، فالنص.</string>
+    <string name="save_to_files">حفظ في الملفات…</string>
+    <string name="exporting">جارٍ التصدير…</string>
+    <string name="export_failed">تعذر التصدير: ⁨%1$s⁩</string>
+    <string name="export_cant_write">تعذر التصدير: تعذرت كتابة الملف.</string>
 </resources>

@@ -740,4 +740,24 @@ enum Strings {
     }
     /// Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).
     static var restoredFirst: String { NSLocalizedString("mobile-restored-first", comment: "") }
+    /// Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save.
+    static var export: String { NSLocalizedString("mobile-export", comment: "") }
+    /// Both apps, the Export sheet, a choice: a Word document (.docx).
+    static var exportWord: String { NSLocalizedString("mobile-export-word", comment: "") }
+    /// Both apps, under Word in the Export sheet: what the file has.
+    static var exportWordAbout: String { NSLocalizedString("mobile-export-word-about", comment: "") }
+    /// Both apps, the Export sheet, a choice: an Excel workbook (.xlsx).
+    static var exportExcel: String { NSLocalizedString("mobile-export-excel", comment: "") }
+    /// Both apps, under Excel in the Export sheet: what the file has (the core writes the paragraphs when there are no tables).
+    static var exportExcelAbout: String { NSLocalizedString("mobile-export-excel-about", comment: "") }
+    /// Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files.
+    static var saveToFiles: String { NSLocalizedString("mobile-save-to-files", comment: "") }
+    /// Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written.
+    static var exporting: String { NSLocalizedString("mobile-exporting", comment: "") }
+    /// Both apps, the Export sheet when writing the file failed; $error says why (the core's words).
+    static func exportFailed(_ error: String) -> String {
+        String(format: NSLocalizedString("mobile-export-failed", comment: ""), locale: locale, error)
+    }
+    /// Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule).
+    static var exportCantWrite: String { NSLocalizedString("mobile-export-cant-write", comment: "") }
 }

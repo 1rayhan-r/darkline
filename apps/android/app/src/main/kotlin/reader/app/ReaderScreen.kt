@@ -160,6 +160,7 @@ import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.Snippet
 import reader.engine.TextRun
+import reader.ffi.Native
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
@@ -264,6 +265,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val annot by model.annot.collectAsStateWithLifecycle()
     val recoverable by model.recoverable.collectAsStateWithLifecycle()
     val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
+    val exportSheet by model.export.collectAsStateWithLifecycle()
+    val exported by model.exported.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
     val restoredFirst by model.restoredFirst.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
@@ -482,6 +485,17 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         val n = saveCopy ?: return@LaunchedEffect
         model.pickCopy()
         create.launch(if (n.endsWith(".pdf", ignoreCase = true)) n else "$n.pdf")
+    }
+
+    // Export: Save to Files asks where (a picker for each type); a file for the share sheet goes on to it.
+    val exportDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX)) { u -> u?.let(model::exportTo) }
+    val exportXlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { u -> u?.let(model::exportTo) }
+    LaunchedEffect(exported) {
+        val u = exported ?: return@LaunchedEffect
+        model.sharedExport()
+        val type = if (u.path.orEmpty().endsWith(".xlsx")) XLSX else DOCX
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { context.startActivity(Intent.createChooser(send, null)) }
     }
 
     // A keyboard: the activity hands every key here first.
@@ -783,6 +797,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     close()
                                     onShare()
                                 })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = {
+                                    close()
+                                    model.askExport()
+                                })
                                 // The original file goes to the printer; a password-protected one can't be previewed there.
                                 if (!model.encrypted) {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
@@ -947,6 +965,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.addStamp(list ?: (0 until count).toList(), filled, place, style(SWATCHES[c].color, size, opacity), done)
         }, onDismiss = { stampFor = null })
     }
+    exportSheet?.let { e ->
+        ExportSheet(e, onFormat = model::setExportFormat, onShare = model::exportToShare, onFiles = {
+            (if (e.format == Native.EXPORT_XLSX) exportXlsx else exportDocx).launch(model.exportName(e.format))
+        }, onCancel = model::cancelExport, onDismiss = model::dismissExport)
+    }
 
     // Leaving the reader puts the words typed in.
     SideEffect { model.onLeave = { commitFilling(false) } }
@@ -1018,6 +1041,10 @@ private const val DIM_AMOUNT = 0.4f
 
 /** How long a tool's help shows as it comes on. */
 private const val HINT_MS = 2500L
+
+/** Word's and Excel's file types (Export's files). */
+private const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 /** The Stamp sheet showing, for the pages [picked] in the Pages sheet (null: none, so every page). */
 private class StampFor(val picked: List<Int>?)

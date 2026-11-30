@@ -285,4 +285,13 @@
     <string name="keep_one_page">書類には少なくとも1ページが必要です</string>
     <string name="tool_options">%1$sのオプション</string>
     <string name="restored_first">前回の変更を復元しました。もう一度操作してください。</string>
+    <string name="export">書き出す</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">見出し、リスト、表、図をそのまま編集できます。</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">表ごとに別のシートへ。表がない場合は本文を書き出します。</string>
+    <string name="save_to_files">“ファイル”に保存…</string>
+    <string name="exporting">書き出しています…</string>
+    <string name="export_failed">書き出せませんでした：%1$s</string>
+    <string name="export_cant_write">書き出せませんでした：ファイルを書き込めませんでした。</string>
 </resources>

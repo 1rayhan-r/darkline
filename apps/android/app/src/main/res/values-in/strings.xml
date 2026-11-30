@@ -285,4 +285,13 @@
     <string name="keep_one_page">Dokumen harus tetap memiliki setidaknya satu halaman</string>
     <string name="tool_options">Opsi %1$s</string>
     <string name="restored_first">Perubahan dari terakhir kali telah dipulihkan. Coba lagi.</string>
+    <string name="export">Ekspor</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Judul, daftar, tabel, dan gambar, siap disunting.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Setiap tabel di lembarnya sendiri; tanpa tabel, teksnya.</string>
+    <string name="save_to_files">Simpan ke File…</string>
+    <string name="exporting">Mengekspor…</string>
+    <string name="export_failed">Tidak dapat mengekspor: %1$s</string>
+    <string name="export_cant_write">Tidak dapat mengekspor: file tidak dapat ditulis.</string>
 </resources>

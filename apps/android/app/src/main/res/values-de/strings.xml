@@ -298,4 +298,13 @@
     <string name="keep_one_page">Ein Dokument behält mindestens eine Seite</string>
     <string name="tool_options">Optionen für %1$s</string>
     <string name="restored_first">Die Änderungen vom letzten Mal sind wieder da. Bitte erneut versuchen.</string>
+    <string name="export">Exportieren</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Überschriften, Listen, Tabellen und Abbildungen, bereit zum Bearbeiten.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Jede Tabelle auf einem eigenen Blatt; ohne Tabellen der Text.</string>
+    <string name="save_to_files">In Dateien sichern …</string>
+    <string name="exporting">Wird exportiert …</string>
+    <string name="export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="export_cant_write">Export fehlgeschlagen: Die Datei konnte nicht geschrieben werden.</string>
 </resources>

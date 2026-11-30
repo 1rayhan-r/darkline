@@ -298,4 +298,13 @@
     <string name="keep_one_page">Bir belgede en az bir sayfa kalır</string>
     <string name="tool_options">%1$s seçenekleri</string>
     <string name="restored_first">Geçen seferki değişiklikler geri yüklendi. Yeniden deneyin.</string>
+    <string name="export">Dışa aktar</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Başlıklar, listeler, tablolar ve şekiller, düzenlemeye hazır.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Her tablo kendi sayfasında; tablo yoksa metin.</string>
+    <string name="save_to_files">Dosyalar’a kaydet…</string>
+    <string name="exporting">Dışa aktarılıyor…</string>
+    <string name="export_failed">Dışa aktarılamadı: %1$s</string>
+    <string name="export_cant_write">Dışa aktarılamadı: Dosya yazılamadı.</string>
 </resources>
