@@ -993,6 +993,9 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
     let x0 = ls.iter().map(|l| l.bbox.x0).fold(f32::MAX, f32::min);
     let x1 = ls.iter().map(|l| l.bbox.x1).fold(f32::MIN, f32::max);
     let width = (x1 - x0).max(1.0);
+    // Half its lines or more each a label and its value drawn apart (an invoice's numbers and
+    // dates, a bank's details): a list of pairs, a line each, not one paragraph.
+    let pairs = ls.len() >= 2 && ls.iter().filter(|l| l.pieces).count() * 2 >= ls.len();
     let mut para: Option<(Inline, Src)> = None;
     let mut items: Vec<ListItem> = Vec::new();
     let flush_para = |para: &mut Option<(Inline, Src)>, out: &mut Vec<Pre>| {
@@ -1045,7 +1048,7 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
                 let next_flush = ls.get(i + 1).is_none_or(|n| n.bbox.x0 < x0 + 0.4 * size);
                 let indent = l.bbox.x0 > x0 + 0.8 * size && p.bbox.x0 < x0 + 0.4 * size && next_flush && terminated(&p.text);
                 let restyle = (l.size - p.size).abs() > 0.15 * p.size.max(l.size) || l.bold != p.bold && (l.bold || p.bold) && terminated(&p.text);
-                short || indent || restyle || para.is_none()
+                short || indent || restyle || pairs || para.is_none()
             }
         };
         if new_para {

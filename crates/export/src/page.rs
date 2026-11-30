@@ -26,6 +26,8 @@ pub(crate) struct Line {
     pub order: usize,
     /// Its characters in the page's text (two when a footnote mark set apart joined it).
     pub chars: Vec<Range<usize>>,
+    /// Joined from pieces drawn apart on one baseline (a label and its value).
+    pub pieces: bool,
 }
 
 /// Something on a page, in reading order.
@@ -235,7 +237,7 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
     let text: String = spans.iter().map(|s| s.text.as_str()).collect();
     let bbox = real.iter().fold(Rect::EMPTY, |r, &i| r.union(&tp.chars[i].quad.bbox()));
     let chars = std::iter::once(idx[0]..idx[idx.len() - 1] + 1).collect();
-    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= own.len() * 9, mono, advance, order: li, chars })
+    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= own.len() * 9, mono, advance, order: li, chars, pieces: false })
 }
 
 /// Things top to bottom, those on one row (their tops within half a height) left to right.
@@ -571,6 +573,46 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             }
             None => k += 1,
         }
+    }
+    // A line drawn in pieces: a label and its value set as runs of their own, the value first (an
+    // invoice's "Factuurnummer: 993548900", "BTW NL810433941B01"), are two lines on one baseline
+    // a space apart, else read as a column of labels and then one of values. Pieces in one size
+    // on one baseline, less than 0.6 em apart (a space; a gutter between columns is an em and
+    // more), the right one drawn first (a map's labels, drawn as they come, aren't joined), are
+    // one line. Not right-to-left text, nor on a page of it (a reference's number beside its URL):
+    // its pieces read the other way.
+    let rtl = |l: &Line| l.text.chars().any(|c| matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF));
+    let rtl_page = lines.iter().filter(|l| rtl(l)).count() * 2 > lines.len();
+    let mut k = 0;
+    while k < lines.len() && !rtl_page {
+        let a = &lines[k];
+        let next = (0..lines.len()).find(|&j| {
+            let b = &lines[j];
+            let gap = b.bbox.x0 - a.bbox.x1;
+            j != k && b.order < a.order && (a.size - b.size).abs() < 0.03 * a.size && (a.bbox.y1 - b.bbox.y1).abs() < 0.2 * a.size && gap > -0.1 * a.size && gap < 0.6 * a.size && !rtl(a) && !rtl(b)
+        });
+        let Some(j) = next else {
+            k += 1;
+            continue;
+        };
+        let mut b = lines.remove(j);
+        let k2 = if j < k { k - 1 } else { k };
+        let a = &mut lines[k2];
+        if !a.text.ends_with(' ') && !b.text.starts_with(' ') {
+            let space = Span { text: " ".into(), ..a.spans.last().cloned().unwrap_or_default() };
+            a.spans.push(Span { link: None, note: None, ..space });
+            a.text.push(' ');
+        }
+        a.spans.append(&mut b.spans);
+        a.text.push_str(&b.text);
+        a.bbox = a.bbox.union(&b.bbox);
+        a.bold &= b.bold;
+        a.mono &= b.mono;
+        a.order = a.order.min(b.order);
+        a.chars.append(&mut b.chars);
+        a.pieces = true;
+        // The joined line may take another piece on its right: k again.
+        k = k2;
     }
     // Lines on a figure: its labels, unless it holds running text (a background). The region
     // keeps their characters.
