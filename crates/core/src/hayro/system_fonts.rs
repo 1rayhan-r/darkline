@@ -25,6 +25,8 @@ struct System {
     collection: Collection,
     sources: SourceCache,
     chosen: HashMap<Key, Option<(FontData, u32)>>,
+    /// `named`'s answers: (the family's letters and digits, bold, italic).
+    named: HashMap<(String, bool, bool), Option<(FontData, u32)>>,
 }
 
 static SYSTEM: OnceLock<Mutex<System>> = OnceLock::new();
@@ -61,7 +63,7 @@ fn serif_name(name: &str) -> bool {
 
 fn system() -> &'static Mutex<System> {
     SYSTEM.get_or_init(|| {
-        Mutex::new(System { collection: Collection::new(CollectionOptions { shared: false, system_fonts: true }), sources: SourceCache::default(), chosen: HashMap::new() })
+        Mutex::new(System { collection: Collection::new(CollectionOptions { shared: false, system_fonts: true }), sources: SourceCache::default(), chosen: HashMap::new(), named: HashMap::new() })
     })
 }
 
@@ -96,6 +98,36 @@ pub(crate) fn covering(c: char, script: [u8; 4], lang: Option<&str>) -> Option<(
         }
     }
     None
+}
+
+/// The face of the system's family named `family` (compared by its letters and digits, case
+/// aside: "TimesNewRoman" is Times New Roman) nearest that weight and slant; none when the system
+/// has no such family. The family list is read once; each answer is kept.
+pub(crate) fn named(family: &str, bold: bool, italic: bool) -> Option<(FontData, u32)> {
+    let key: String = family.chars().filter(char::is_ascii_alphanumeric).flat_map(char::to_lowercase).collect();
+    if key.is_empty() {
+        return None;
+    }
+    let mut s = system().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = s.named.get(&(key.clone(), bold, italic)) {
+        return found.clone();
+    }
+    let System { collection, sources, named, .. } = &mut *s;
+    let same = |n: &str| n.chars().filter(char::is_ascii_alphanumeric).flat_map(char::to_lowercase).eq(key.chars());
+    let ids: Vec<_> = collection.family_ids().filter(|id| collection.family_name(*id).is_some_and(same)).collect();
+    let mut found = None;
+    if !ids.is_empty() {
+        let mut query = collection.query(sources);
+        query.set_families(ids.into_iter().map(QueryFamily::Id));
+        let style = if italic { FontStyle::Italic } else { FontStyle::Normal };
+        query.set_attributes(Attributes::new(FontWidth::NORMAL, style, if bold { FontWeight::BOLD } else { FontWeight::NORMAL }));
+        query.matches_with(|font| {
+            found = Some((Arc::new(font.blob.clone()) as FontData, font.index));
+            QueryStatus::Stop
+        });
+    }
+    named.insert((key, bold, italic), found.clone());
+    found
 }
 
 fn cjk(f: &FallbackFontQuery) -> Option<(FontData, u32)> {

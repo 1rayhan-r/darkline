@@ -20,3 +20,18 @@ pub fn covering(c: char, script: [u8; 4], lang: Option<&str>) -> Option<Face> {
         None
     }
 }
+
+/// The face of the system's family `family` (its letters and digits compared, case aside: a
+/// PDF's "TimesNewRoman" finds Times New Roman) nearest that weight and slant; none without the
+/// `system-fonts` feature or when the system has no such family.
+pub fn family(family: &str, bold: bool, italic: bool) -> Option<Face> {
+    #[cfg(feature = "system-fonts")]
+    {
+        crate::hayro::system_fonts::named(family, bold, italic)
+    }
+    #[cfg(not(feature = "system-fonts"))]
+    {
+        let _ = (family, bold, italic);
+        None
+    }
+}
