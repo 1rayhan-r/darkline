@@ -1926,3 +1926,22 @@ fn a_page_range_exports_with_the_documents_words() {
         assert!(text.contains("information") && !text.contains("infor-mation"), "{to}: {text}");
     }
 }
+
+/// In a right-to-left line, a footnote's raised mark beside a number is its own: the number reads
+/// whole and the mark after it (the Arabic Wikipedia page's area, "3084.676" with "[2]" set small
+/// at its left, read "2]3084.676]").
+#[test]
+fn a_raised_mark_beside_a_number_stays_apart_right_to_left() {
+    let d = tmp("rtl-mark");
+    let chars: Vec<(char, u32)> = "المساحة0123456789.[] ".chars().map(|c| (c, 500)).collect();
+    // Left to right on the page: "[2]" in 8 pt, then "3084.676" in 10 pt touching it, a space, the word.
+    let c = format!(
+        "BT /F9 8 Tf 100 704 Td {} Tj ET\nBT /F9 10 Tf 112 700 Td {} Tj ET\nBT /F9 10 Tf 157 700 Td {} Tj ET\n",
+        codes(&chars, "[2]"),
+        codes(&chars, "3084.676"),
+        codes(&chars, "ةحاسملا")
+    );
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("3084.676[2]") && !text.contains("2]3084"), "{text}");
+}
