@@ -288,8 +288,9 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
                 continue; // mostly figures: a table row
             }
             // A table cell: another line on the same baseline beside it. Not for a numbered
-            // heading, which can have the other column's text beside it ("2 Method").
-            if numbering(t).is_none() && ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
+            // heading or an abstract's, which can have the other column's text beside it
+            // ("2 Method", a two-column paper's "Abstract").
+            if numbering(t).is_none() && !t.eq_ignore_ascii_case("abstract") && ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
                 continue;
             }
             // A list of names ("Ada Lovelace, Alan Turing, Grace Hopper"): authors, not a title.
@@ -337,9 +338,14 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     // When most headings are numbered, unnumbered ones before the first numbered one are a
     // title page (title, authors, a notice).
     let numbered = cands.iter().filter(|c| c.number.is_some()).count();
+    // An abstract's heading stays (a paper's "Abstract" before "1 Introduction").
     if numbered * 2 >= cands.len() && numbered > 0 {
         let first = cands.iter().position(|c| c.number.is_some()).unwrap_or(0);
-        cands.drain(..first);
+        let mut k = 0;
+        cands.retain(|c| {
+            k += 1;
+            k > first || c.text.trim().eq_ignore_ascii_case("abstract")
+        });
     }
     // Lines of one heading set over two or more lines: one heading.
     let mut merged: Vec<Cand> = Vec::new();

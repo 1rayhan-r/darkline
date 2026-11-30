@@ -80,6 +80,7 @@ pub enum Block {
     /// A footnote: its number (unique in the document; `Span::note` refers to it), its mark on
     /// the page, and its text.
     Footnote { n: u32, mark: String, text: Inline, referenced: bool },
-    /// Before the first block of a page (0-based), when page markers are on; `empty` when the page has no text.
-    Page { page: usize, empty: bool },
+    /// Before the first block of a page (0-based), when page markers are on; `empty` when the page has no text;
+    /// `reflows` false when its text is mostly a form's, to read and fill as the page.
+    Page { page: usize, empty: bool, reflows: bool },
 }

@@ -1260,7 +1260,8 @@ pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection
 /// it covers (a paragraph continued on the next page has two), `chars` the span of its characters
 /// in that page's text (reader_text_chars' indices), `rects` its lines, in points from the page's
 /// top-left. By kind:
-/// - `page` (`page`, `empty`): before each page's first block;
+/// - `page` (`page`, `empty`, and `reflows`: false on a page that's mostly a form to fill in, best
+///   read and filled as the page): before each page's first block;
 /// - `title`, `heading` (`level` 1-6), `para`, `caption`: `spans`;
 /// - `list`: `ordered`, `items`: `[{"depth", "number"?, "spans"}]`;
 /// - `code`: `lines`;

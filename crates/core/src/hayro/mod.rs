@@ -229,6 +229,10 @@ impl Backend for HayroBackend {
         outline::has_markup(&self.pdf, page)
     }
 
+    fn form_fields(&self, page: usize) -> usize {
+        outline::form_fields(&self.pdf, page)
+    }
+
     fn content(&self, page: usize) -> Result<PageContent> {
         self.check(page)?;
         crate::error::contained(ErrorKind::InvalidPdf, "reading the page", || Ok(text::content(self, page)))

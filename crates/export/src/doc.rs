@@ -223,7 +223,9 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
         // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
         const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
         let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
-        let keep = hy != '\u{00AD}' && !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound);
+        // Code isn't hyphenated: its hyphen at a line's end is its own (`--with-` `systemd`).
+        let code = acc.last().is_some_and(|s| s.code);
+        let keep = code || hy != '\u{00AD}' && !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound);
         // Drop trailing whitespace and, unless kept, the hyphen.
         while let Some(last) = acc.last_mut() {
             let t = last.text.trim_end().to_string();
@@ -295,6 +297,21 @@ fn strip_front(inline: &mut Inline, n: usize) {
     }
 }
 
+/// A superscript's text in pieces: each mark, and the spaces or commas between them, in order.
+fn split_marks(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut sep = None;
+    for c in text.chars() {
+        let s = c.is_whitespace() || c == ',';
+        match out.last_mut() {
+            Some(last) if sep == Some(s) => last.push(c),
+            _ => out.push(c.to_string()),
+        }
+        sep = Some(s);
+    }
+    out
+}
+
 /// GitHub's heading anchors: lower case, punctuation dropped, spaces as `-`, `-1`... for
 /// repeats.
 fn slugs(titles: &[String]) -> Vec<String> {
@@ -348,14 +365,18 @@ fn note_mark(line: &Line) -> Option<(String, usize)> {
     None
 }
 
-fn caption(text: &str) -> bool {
+/// A caption's start: "Figure 2: …", "Table 1 – …", "Figure 1. Local …", "TABLE 3.1 White-space …" (a
+/// capitalised word after the number), or the label alone; not a sentence ("Figure 3 shows …").
+pub(crate) fn caption(text: &str) -> bool {
     let t = text.trim_start();
     let lead = ["Figure", "Fig.", "Table", "Listing", "Algorithm", "Chart", "Exhibit", "FIGURE", "TABLE"];
     lead.iter().any(|w| {
         t.strip_prefix(w).is_some_and(|rest| {
             let rest = rest.trim_start();
             let num: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect();
-            num.chars().any(|c| c.is_ascii_digit()) && rest[num.len()..].trim_start().starts_with([':', '.', '–', '-', '—', ' ']) || rest[num.len()..].is_empty() && !num.is_empty()
+            let after = &rest[num.len()..];
+            let spaced = after.starts_with(char::is_whitespace) && (num.ends_with('.') || after.trim_start().starts_with(char::is_uppercase));
+            num.chars().any(|c| c.is_ascii_digit()) && (after.trim_start().starts_with([':', '.', '–', '-', '—']) || spaced) || after.is_empty() && !num.is_empty()
         })
     })
 }
@@ -384,7 +405,9 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         }
     }
     let body = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
-    let is_furniture = |l: &Line, h: f32| (l.bbox.y0 < 0.1 * h || l.bbox.y1 > 0.9 * h) && (furniture.get(&furniture_key(&l.text)).is_some_and(|s| s.len() >= 3) || page_number(&l.text));
+    let edge = |l: &Line, h: f32| l.bbox.y0 < 0.1 * h || l.bbox.y1 > 0.9 * h;
+    let repeated = |l: &Line| furniture.get(&furniture_key(&l.text)).is_some_and(|s| s.len() >= 3);
+    let is_furniture = |l: &Line, h: f32| edge(l, h) && (repeated(l) || page_number(&l.text));
 
     // Headings.
     let mut hs: Vec<H> = Vec::new();
@@ -493,7 +516,8 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let (h, page) = (d.size.h, d.page);
         left_out.extend(d.left.iter().map(|r| Source { page, rect: Rect::EMPTY, chars: r.clone() }));
         // Each page's start (the writers mark it, or break the page, as asked).
-        out.push(Pre::Block(Block::Page { page, empty: d.chars == 0 }, Src::default()));
+        // A page with a form to fill in (five fields or more): read it as the page.
+        out.push(Pre::Block(Block::Page { page, empty: d.chars == 0, reflows: d.fields < 5 }, Src::default()));
         // Runs of lines between headings, each item's lines in order.
         enum Run {
             Lines(Vec<Line>),
@@ -501,6 +525,18 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             Float(Block, Src),
         }
         let mut runs: Vec<Run> = Vec::new();
+        // A running head's other parts, on its row and set alike: a section's name beside the
+        // "SECTION 3.1" every page repeats, when the section is too short to repeat it.
+        // Only on the page's outermost row, top or bottom (page numbers aside), where a running
+        // head is: not beside a line of code that happens to repeat near an edge.
+        let all: Vec<&Line> = d.items.iter().filter_map(|it| if let Item::Lines(ls) = it { Some(ls) } else { None }).flatten().collect();
+        let top = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y0).fold(f32::MAX, f32::min);
+        let bottom = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y1).fold(f32::MIN, f32::max);
+        let outermost = |r: &Rect| r.y0 <= top + 0.5 * r.height() || r.y1 >= bottom - 0.5 * r.height();
+        let heads: Vec<(Rect, f32)> = all.iter().filter(|l| edge(l, h) && repeated(l) && outermost(&l.bbox)).map(|l| (l.bbox, l.size)).collect();
+        let beside_head = |l: &Line| {
+            edge(l, h) && heads.iter().any(|(r, s)| l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
+        };
         for it in d.items {
             match it {
                 Item::Table { rows, header_rows, method, bbox, lines } => runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines))),
@@ -508,7 +544,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 Item::Lines(lines) => {
                     let mut cur: Vec<Line> = Vec::new();
                     for mut l in lines {
-                        if !opts.keep_furniture && is_furniture(&l, h) {
+                        if !opts.keep_furniture && (is_furniture(&l, h) || beside_head(&l)) {
                             counts.furniture += 1;
                             left_out.extend(Src::of(page, std::slice::from_ref(&l)).lines);
                             continue;
@@ -602,14 +638,24 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 Run::Lines(mut ls) => {
                     // References to the page's footnotes.
                     for l in &mut ls {
-                        for s in &mut l.spans {
-                            if s.sup
-                                && let Some(&n) = marks.get(s.text.trim())
-                            {
+                        let mut spans = Vec::with_capacity(l.spans.len());
+                        for mut s in std::mem::take(&mut l.spans) {
+                            if !s.sup {
+                                spans.push(s);
+                            } else if let Some(&n) = marks.get(s.text.trim()) {
                                 s.note = Some(n);
                                 referenced.insert(n);
+                                spans.push(s);
+                            } else {
+                                // Several marks in one ("∗ †"): each its own, referring to its note.
+                                for part in split_marks(&s.text) {
+                                    let n = marks.get(part.trim()).copied();
+                                    referenced.extend(n);
+                                    spans.push(Span { text: part, note: n, ..s.clone() });
+                                }
                             }
                         }
+                        l.spans = spans;
                     }
                     classify(ls, page, body, &vocab, &mut out);
                 }

@@ -144,7 +144,7 @@ pub(crate) fn write(blocks: &[Block], opts: &Options, info: &DocInfo) -> String 
     }
     for b in blocks {
         let s = match b {
-            Block::Page { page, empty } => {
+            Block::Page { page, empty, .. } => {
                 if *empty {
                     format!("<!-- page {}: no text (a scan or a drawing; OCR reads scans) -->", page + 1)
                 } else if opts.page_markers {

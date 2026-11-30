@@ -97,7 +97,13 @@ impl Flow {
             .iter()
             .map(|fb| {
                 let mut o = match &fb.block {
-                    Block::Page { page, empty } => json!({"kind": "page", "page": page + 1, "empty": empty}),
+                    Block::Page { page, empty, reflows } => {
+                        let mut o = json!({"kind": "page", "page": page + 1, "empty": empty});
+                        if !reflows {
+                            o["reflows"] = json!(false);
+                        }
+                        o
+                    }
                     Block::Title(t) => json!({"kind": "title", "spans": spans(t)}),
                     Block::Heading { level, text } => json!({"kind": "heading", "level": level, "spans": spans(text)}),
                     Block::Para(t) => json!({"kind": "para", "spans": spans(t)}),
