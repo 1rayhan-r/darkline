@@ -4,6 +4,7 @@
 mod common;
 mod files;
 mod forms;
+mod inspect;
 mod journal;
 mod limits;
 mod print;

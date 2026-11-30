@@ -58,8 +58,10 @@ impl Inspector {
                 if name(&a, b"Subtype").as_deref() != Some("FileAttachment") {
                     continue;
                 }
+                // The document's list may name the same file specification: by reference, as one
+                // written inline (with its annotation's object number) is no other's.
                 if let Some(fs) = a.get::<Dict<'_>>(b"FS")
-                    && fs.obj_id().is_none_or(|id| ids.insert(id))
+                    && super::annots::reference(&a, b"FS").is_none_or(|id| ids.insert(id))
                 {
                     out.push((None, Some(i + 1), fs));
                 }
