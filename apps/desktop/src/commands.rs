@@ -706,6 +706,17 @@ fn table() -> Vec<Command> {
         key(Outline, msg::UNFOLD_ALL_INSIDE, same("alt+right"), |s, _| bookmarks::fold(s, true, true)).instead(&["forward"]).id_("outline-unfold-all"),
         // What's picked on the page, and the tools.
         key(Picked, msg::DELETE_SELECTED, same("backspace, delete"), |s, _| crate::edit::markup::delete_selected(s)).instead(&["delete-pages", "remove-last-mark"]).id_("delete-selected"),
+        key(Picked, msg::MARKUP_EDIT_TEXT, same("enter"), |s, _| crate::edit::markup::edit_picked(s)).when(crate::edit::markup::picked_text_box).instead(&["grid-open", "apply-crop", "place-text-box", "choose", "scan-next-page"]).id_("edit-text-box"),
+        // A point at a time, ten with Shift.
+        key(Picked, msg::MARKUP_MOVE_LEFT, same("left"), |s, _| crate::edit::markup::nudge(s, [-1.0, 0.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-left", "grid-left"]).id_("move-picked-left"),
+        key(Picked, msg::MARKUP_MOVE_RIGHT, same("right"), |s, _| crate::edit::markup::nudge(s, [1.0, 0.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-right", "grid-right"]).id_("move-picked-right"),
+        key(Picked, msg::MARKUP_MOVE_UP, same("up"), |s, _| crate::edit::markup::nudge(s, [0.0, -1.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-up", "grid-up", "choose-previous"]).id_("move-picked-up"),
+        key(Picked, msg::MARKUP_MOVE_DOWN, same("down"), |s, _| crate::edit::markup::nudge(s, [0.0, 1.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-down", "grid-down", "choose-next"]).id_("move-picked-down"),
+        key(Picked, msg::MARKUP_MOVE_LEFT, same("shift+left"), |s, _| crate::edit::markup::nudge(s, [-10.0, 0.0])).when(crate::edit::markup::nudgeable).id_("move-picked-left-far"),
+        key(Picked, msg::MARKUP_MOVE_RIGHT, same("shift+right"), |s, _| crate::edit::markup::nudge(s, [10.0, 0.0])).when(crate::edit::markup::nudgeable).id_("move-picked-right-far"),
+        key(Picked, msg::MARKUP_MOVE_UP, same("shift+up"), |s, _| crate::edit::markup::nudge(s, [0.0, -10.0])).when(crate::edit::markup::nudgeable).id_("move-picked-up-far"),
+        key(Picked, msg::MARKUP_MOVE_DOWN, same("shift+down"), |s, _| crate::edit::markup::nudge(s, [0.0, 10.0])).when(crate::edit::markup::nudgeable).id_("move-picked-down-far"),
+        key(Markup, msg::ADD_TEXT_BOX, same("enter"), |s, _| crate::edit::markup::place_in_view(s)).when(crate::edit::markup::boxing).instead(&["grid-open", "choose", "scan-next-page"]).id_("place-text-box"),
         key(Markup, msg::REMOVE_LAST_MARK, same("backspace, delete"), |s, _| {
             crate::edit::redact::remove_last(s);
         })
@@ -727,12 +738,14 @@ fn table() -> Vec<Command> {
         key(TextEdit, msg::FINISH_EDITING, same("enter"), |s, tx| {
             crate::edit::text_edit::commit(s);
             tx.blur();
-        }),
+        })
+        // In a text box Return is a new line.
+        .when(|s| s.edit.te.open.is_some()),
         key(FormField, msg::NEXT_FIELD, same("tab"), |s, tx| crate::edit::forms::step(s, true, tx)),
         key(FormField, msg::PREVIOUS_FIELD, same("shift+tab"), |s, tx| crate::edit::forms::step(s, false, tx)),
         key(FormField, msg::PRESS_FIELD, same("enter, space"), |s, _| crate::edit::forms::act(s))
             .when(crate::edit::forms::on_widget)
-            .instead(&["next-screen-or-pan", "grid-open", "apply-crop", "choose", "scan-next-page"])
+            .instead(&["next-screen-or-pan", "grid-open", "apply-crop", "choose", "scan-next-page", "edit-text-box", "place-text-box"])
             .id_("press-field"),
         // The palette, Settings, the toolbar being customised and the dialogs.
         key(Palette, msg::PREVIOUS_COMMAND, same("up"), |s, tx| crate::palette::step(s, tx, false)).id_("palette-previous"),

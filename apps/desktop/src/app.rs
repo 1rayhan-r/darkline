@@ -489,6 +489,9 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     if let Some(key) = crate::edit::notes::take_focus(s) {
         tx.focus_when_shown(key, false);
     }
+    if std::mem::take(&mut s.edit.tb.focus) {
+        tx.focus_when_shown("text-box-edit", false);
+    }
     if !s.polled {
         s.polled = true;
         crate::launch::mark("app.poll.first");

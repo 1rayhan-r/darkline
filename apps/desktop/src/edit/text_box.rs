@@ -1,0 +1,343 @@
+//! Text boxes typed where they sit. The text box tool puts a caret where the page is clicked and
+//! the box grows with the text, up to the page's edge; a drag sets the width it wraps at
+//! instead. A picked text box is typed in again with a double-click or Return. The box is drawn
+//! as typed the way the saved file will draw it (`annots::text_box_preview`: Helvetica, its
+//! size and colour, at the zoom), its old drawing covered; a text field under it, its own text
+//! unseen, takes the keys and is what screen readers read. Esc or a click elsewhere keeps it as
+//! one edit, the box picked; a box left empty goes.
+
+use crate::app::App;
+use reader_i18n::t;
+use reader_ops::edit::Op;
+use reader_ops::edit::annots::{self, Markup, Shape, TextBoxPreview};
+use reader_ops::pdf::Ref;
+use rune::shape::Shape as Drawn;
+use rune::{Color, Cursor, Drag, El, Phase, TextEdit, Tx, canvas, el, text_input};
+use rune_kit::Kit;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Room kept between a box that grows and the page's right edge, in points.
+const EDGE: f64 = 8.0;
+/// Space between a box's edge and its text (`annots::TEXT_PAD`), in points.
+const PAD: f64 = 2.0;
+
+/// The box being typed in.
+pub struct Open {
+    tab: u64,
+    pub page: usize,
+    /// The annotation it is; none for a new one, made when it's kept.
+    pub annot: Option<Ref>,
+    /// Where it is: its top-left, and the width its text wraps at.
+    pub rect: [f64; 4],
+    pub size: f64,
+    pub color: [f64; 3],
+    /// Placed with a click: it grows with its text, to the page's edge, rather than wrapping at
+    /// a width it was given.
+    grows: bool,
+    /// Its text and rectangle when it was opened: kept as they were, it's no edit.
+    was: Option<(String, [f64; 4])>,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub open: Option<Open>,
+    pub text: TextEdit,
+    /// The box just opened: its field takes the keys on the next poll (`app::poll`).
+    pub focus: bool,
+    /// The box as typed, drawn (worked out again only when what it's drawn for changes).
+    shown: RefCell<Option<(Key, Rc<Shown>)>>,
+    /// A box just kept: drawn over the page until the page's new pixels are on screen.
+    linger: Option<Linger>,
+}
+
+/// What a box is drawn for: its text, rectangle, size and colour (as bits) and the pixels per
+/// point.
+type Key = (String, [u64; 4], u64, [u64; 3], u32);
+
+/// A box's text as drawn: the preview, and its glyphs as pixels (by the renderer's own
+/// rasteriser, as the page's tiles are drawn) on nothing, at `origin` (view points on the page),
+/// `size` big.
+pub struct Shown {
+    pub preview: TextBoxPreview,
+    pixels: rune::Pixels,
+    origin: [f32; 2],
+    size: [f32; 2],
+}
+
+struct Linger {
+    tab: u64,
+    page: usize,
+    /// The document the edit made (another edit, or an undo, ends it).
+    doc: u64,
+    shown: Rc<Shown>,
+    /// Where the box was drawn before (none for a new one): covered until then too.
+    old: Option<[f64; 4]>,
+    /// The zoom it was drawn for.
+    z: f32,
+}
+
+/// `text` set in a box at `rect`, `size` points, in `color`, drawn for zoom `z`; one that can't
+/// be set (a character no font has) keeps the last that could.
+pub fn shown(s: &App, text: &str, rect: [f64; 4], size: f64, color: [f64; 3], z: f32) -> Option<Rc<Shown>> {
+    let ds = s.scale;
+    let px = z * ds;
+    let key: Key = (text.to_string(), rect.map(f64::to_bits), size.to_bits(), color.map(f64::to_bits), px.to_bits());
+    let mut cache = s.edit.tb.shown.borrow_mut();
+    if let Some((was, d)) = cache.as_ref()
+        && *was == key
+    {
+        return Some(d.clone());
+    }
+    let t0 = std::time::Instant::now();
+    let Ok(p) = annots::text_box_preview(text, rect, size) else { return cache.as_ref().map(|c| c.1.clone()) };
+    // The box the text takes, a little over for glyphs that reach past their advance.
+    let snap = |v: f32| (v * ds).floor() / ds;
+    let (right, bottom) = ((rect[0] + p.width.max(rect[2] - rect[0])) as f32, (rect[1] + p.height) as f32);
+    let origin = [snap(rect[0] as f32 * z - 2.0), snap(rect[1] as f32 * z - 2.0)];
+    let (w, h) = (((right * z + 2.0 - origin[0]) * ds).ceil().max(1.0) as u16, ((bottom * z + 2.0 - origin[1]) * ds).ceil().max(1.0) as u16);
+    let to_px = kurbo::Affine::scale(ds as f64) * kurbo::Affine::translate((-origin[0] as f64, -origin[1] as f64)) * kurbo::Affine::scale(z as f64);
+    let glyphs: Vec<kurbo::BezPath> = p.glyphs.iter().map(|g| to_px * g.clone()).collect();
+    let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let pixels = rune::Pixels::new();
+    pixels.set(w as u32, h as u32, reader_core::fill_paths(&glyphs, [c[0], c[1], c[2], 255], [0; 4], w, h));
+    if s.trace {
+        eprintln!("trace: text box: {} glyphs in {} lines drawn in {:.1} ms", p.glyphs.len(), p.lines.len(), t0.elapsed().as_secs_f32() * 1000.0);
+    }
+    let d = Rc::new(Shown { preview: p, pixels, origin, size: [w as f32 / ds, h as f32 / ds] });
+    *cache = Some((key, d.clone()));
+    Some(d)
+}
+
+/// The shown text over page `e`, with paper over `old` (where the page still draws the box).
+pub fn draw(e: El, key: &str, d: &Shown, old: Option<[f64; 4]>, z: f32) -> El {
+    let e = match old {
+        Some(r) => {
+            let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
+            e.child(el().key(format!("{key}-paper")).absolute(x0 - 1.0, y0 - 1.0).size(x1 - x0 + 2.0, y1 - y0 + 2.0).fill(crate::chrome::kit(false).c.bg_base))
+        }
+        None => e,
+    };
+    e.child(el().key(key.to_string()).absolute(d.origin[0], d.origin[1]).size(d.size[0], d.size[1]).pixels(&d.pixels))
+}
+
+fn page_w(s: &App, page: usize) -> f64 {
+    s.tab().and_then(|t| t.view.layout.sizes.get(page)).map_or(612.0, |z| z.w as f64)
+}
+
+/// The rectangle `o`'s text is laid out in: a growing box has the room to the page's edge.
+fn layout_rect(s: &App, o: &Open) -> [f64; 4] {
+    let r = o.rect;
+    if o.grows { [r[0], r[1], (page_w(s, o.page) - EDGE).max(r[0] + o.size * 2.0), r[3]] } else { r }
+}
+
+/// The box that holds `p`, `o`'s text: as wide as it was given, or as its text for one that
+/// grows; as tall as its lines.
+fn fitted(o: &Open, p: &TextBoxPreview) -> [f64; 4] {
+    // A point over its widest line, whole: set again at exactly its width, rounding wrapped the
+    // last word.
+    let w = if o.grows { (p.width + 1.0).ceil().max(o.size) } else { o.rect[2] - o.rect[0] };
+    [o.rect[0], o.rect[1], o.rect[0] + w, o.rect[1] + p.height]
+}
+
+/// The character index nearest page point `pt` in `p`.
+fn char_at(p: &TextBoxPreview, pt: [f64; 2]) -> usize {
+    let Some(line) = p.lines.iter().find(|l| pt[1] < l.bottom).or(p.lines.last()) else { return 0 };
+    let k = line.carets.iter().enumerate().min_by(|a, b| (a.1 - pt[0]).abs().total_cmp(&(b.1 - pt[0]).abs())).map_or(0, |c| c.0);
+    line.start + k
+}
+
+fn byte_of(text: &str, ci: usize) -> usize {
+    text.char_indices().nth(ci).map_or(text.len(), |(i, _)| i)
+}
+
+// ---- Acting ----
+
+/// A new box on `page`: with the caret at page point `at`, growing with its text, or (`width`)
+/// wrapping at the width dragged from `at`'s x to that one.
+pub fn place(s: &mut App, page: usize, at: [f64; 2], width: Option<f64>) {
+    commit(s);
+    let Some(tab) = s.tab() else { return };
+    let tab_id = tab.id;
+    let (size, color) = (s.edit.mk.size, super::markup::text_box_color(s));
+    // The caret's middle where the page was pressed.
+    let y = (at[1] - PAD - size * 0.6).max(0.0);
+    let (x0, x1) = match width {
+        Some(x) => (at[0].min(x) - PAD, at[0].max(x) + PAD),
+        None => (at[0] - PAD, at[0] + size),
+    };
+    let rect = [x0.max(0.0), y, x1, y + size * 1.2 + 2.0 * PAD];
+    s.edit.mk.picked = None;
+    open(s, Open { tab: tab_id, page, annot: None, rect, size, color, grows: width.is_none(), was: None }, String::new(), 0);
+}
+
+/// Type in picked text box `annot` of `page` again, the caret at page point `at` (none: at its
+/// end). False when it isn't one this app can type in.
+pub fn edit(s: &mut App, page: usize, annot: Ref, at: Option<[f64; 2]>) -> bool {
+    commit(s);
+    let Some(tab_id) = s.tab().map(|t| t.id) else { return false };
+    let Some(ed) = super::editor(s) else { return false };
+    let Some(m) = annots::list(&ed.doc, page).ok().and_then(|l| l.into_iter().find(|a| a.annot == annot)).and_then(|a| a.markup) else { return false };
+    let Shape::FreeText { rect, size } = m.shape else { return false };
+    let text = m.contents.unwrap_or_default();
+    let p = annots::text_box_preview(&text, rect, size).ok();
+    // A box its text doesn't wrap in (placed with a click, or never made narrower) goes on growing.
+    let grows = p.as_ref().is_some_and(|p| p.lines.len() == text.split('\n').count());
+    let o = Open { tab: tab_id, page, annot: Some(annot), rect, size, color: m.color, grows, was: Some((text.clone(), rect)) };
+    let caret = match (at, p) {
+        (Some(pt), Some(p)) => char_at(&p, pt),
+        _ => text.chars().count(),
+    };
+    open(s, o, text, caret);
+    true
+}
+
+fn open(s: &mut App, o: Open, text: String, caret: usize) {
+    let byte = byte_of(&text, caret);
+    let mut t = TextEdit::new(text);
+    t.set_selection(byte, byte);
+    t.focused = true;
+    s.edit.tb.text = t;
+    s.edit.tb.linger = None;
+    s.edit.tb.open = Some(o);
+    s.edit.tb.focus = true;
+}
+
+/// Keep what was typed: the new box made, the box changed, or (left empty) taken away; one edit.
+/// The box stays picked.
+pub fn commit(s: &mut App) {
+    let Some(o) = s.edit.tb.open.take() else { return };
+    if s.tab().is_none_or(|t| t.id != o.tab) {
+        return;
+    }
+    let text = s.edit.tb.text.text.trim_end().to_string();
+    let Ok(p) = annots::text_box_preview(&text, layout_rect(s, &o), o.size) else { return };
+    let rect = fitted(&o, &p);
+    let empty = text.trim().is_empty();
+    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+    let shown = (!empty).then(|| shown(s, &text, layout_rect(s, &o), o.size, o.color, z)).flatten();
+    let old = o.was.as_ref().map(|w| w.1);
+    let date = annots::stamp().1;
+    let kept = match o.annot {
+        None if empty => return,
+        None => {
+            let (id, date) = annots::stamp();
+            let m = Markup { shape: Shape::FreeText { rect, size: o.size }, color: o.color, opacity: 1.0, width: 1.0, contents: Some(text) };
+            match super::apply(s, Op::AddMarkup { page: o.page, markup: m, id, date }) {
+                Some(reader_ops::edit::OpResult::Annot(r)) => Some(r),
+                _ => None,
+            }
+        }
+        Some(r) if empty => {
+            super::apply(s, Op::DeleteAnnots { items: vec![(o.page, r)] });
+            s.edit.mk.picked = None;
+            return;
+        }
+        Some(r) if o.was.as_ref().is_some_and(|w| w.0 == text && w.1 == rect) => {
+            s.edit.mk.picked = Some((o.page, r));
+            return;
+        }
+        Some(r) => {
+            let was = s.tab().and_then(|t| t.edit.editor.as_ref()).and_then(|ed| annots::list(&ed.doc, o.page).ok()).and_then(|l| l.into_iter().find(|a| a.annot == r)).and_then(|a| a.markup);
+            let Some(m) = was else { return };
+            let m = Markup { shape: Shape::FreeText { rect, size: o.size }, contents: Some(text), ..m };
+            super::apply(s, Op::EditMarkup { page: o.page, annot: r, markup: m, date }).map(|_| r)
+        }
+    };
+    let Some(r) = kept else { return };
+    s.edit.mk.picked = Some((o.page, r));
+    // The page's old pixels stay up until its new ones land: the box as typed stays over them.
+    let doc = s.tab().and_then(|t| t.doc.as_ref()).map(|d| d.id());
+    s.edit.tb.linger = shown.zip(doc).map(|(shown, doc)| Linger { tab: o.tab, page: o.page, doc, shown, old, z });
+}
+
+/// A press or drag on the box being typed in: the caret, or a selection, where the glyphs are.
+fn drag(s: &mut App, d: &Drag, origin: [f32; 2], z: f32) {
+    let Some(sh) = s.edit.tb.shown.borrow().as_ref().map(|c| c.1.clone()) else { return };
+    let pt = [((origin[0] + d.x) / z) as f64, ((origin[1] + d.y) / z) as f64];
+    let t = &mut s.edit.tb.text;
+    let byte = byte_of(&t.text, char_at(&sh.preview, pt));
+    let anchor = if d.phase == Phase::Down { byte } else { t.anchor };
+    t.set_selection(anchor, byte);
+}
+
+/// What a text box's keys reach: one is being typed in.
+pub fn typing(s: &App) -> bool {
+    s.edit.tb.open.is_some()
+}
+
+// ---- Drawing ----
+
+/// The box being typed in on page `i` at zoom `z` (its caret and selection drawn from where the
+/// glyphs are), or the one just kept.
+pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
+    let e = linger(s, i, z, e);
+    let Some(o) = s.edit.tb.open.as_ref().filter(|o| o.page == i && s.tab().is_some_and(|t| t.id == o.tab)) else { return e };
+    let t = &s.edit.tb.text;
+    let Some(d) = shown(s, &t.text, layout_rect(s, o), o.size, o.color, z) else { return e };
+    let p = &d.preview;
+    let frame = fitted(o, p);
+    let mut e = draw(e, "text-box-typed", &d, o.was.as_ref().map(|w| w.1), z);
+    // The caret and selection, from the glyphs' places.
+    let paper = crate::chrome::kit(false);
+    let ci = |byte: usize| t.text[..byte.min(t.text.len())].chars().count();
+    let (a, b) = (ci(t.anchor.min(t.focus)), ci(t.anchor.max(t.focus)));
+    let mut shape = Drawn::new();
+    let [fx0, fy0, fx1, fy1] = frame.map(|v| v as f32 * z);
+    for l in &p.lines {
+        let at = |c: usize| l.carets[c.clamp(l.start, l.end) - l.start] as f32 * z - fx0 + 2.0;
+        let (top, bottom) = (l.top as f32 * z - fy0 + 2.0, l.bottom as f32 * z - fy0 + 2.0);
+        if b > a && a <= l.end && b >= l.start {
+            let (x0, x1) = (at(a.max(l.start)), at(b.min(l.end)));
+            shape = shape.fill(vec![[x0, top], [x1, top], [x1, bottom], [x0, bottom]], paper.selection());
+        } else if b == a && t.focused && a >= l.start && a <= l.end {
+            shape = shape.line([at(a), top], [at(a), bottom], 1.0, rune::LineCap::Butt, paper.c.text_base);
+        }
+    }
+    let (w, h) = (fx1 - fx0 + 4.0, fy1 - fy0 + 4.0);
+    let origin = [fx0 - 2.0, fy0 - 2.0];
+    e = e.child(
+        el().key("text-box-frame")
+            .absolute(origin[0], origin[1])
+            .size(w, h)
+            .radius(2.0)
+            .border(1.5, k.c.border_focus)
+            .cursor(Cursor::Text)
+            .child(canvas(shape).absolute(0.0, 0.0).size(w, h))
+            .preserve_focus_on_press(true)
+            .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| drag(s, d, origin, z)),
+    );
+    // Takes the keys (Return a new line, as a word processor's), its own text unseen; what screen
+    // readers read and edit.
+    let clear = Color { a: 0.0, ..paper.c.text_base };
+    let style = rune::TextStyle { size: (o.size as f32 * z).max(6.0), line_height: 0.0, ..k.ty.ui };
+    let input = text_input(t, style)
+        .key("text-box-edit")
+        .label(t::markup_text_box())
+        .absolute(origin[0], origin[1])
+        .w(w)
+        .h(h)
+        .px(PAD as f32 * z)
+        .color(clear)
+        .caret(clear, clear)
+        .on_edit(|s: &mut App| &mut s.edit.tb.text)
+        .on_submit(|s: &mut App, _tx: &mut Tx| s.edit.tb.text.insert("\n"))
+        // Esc keeps it, focus going with it (`keymap.rs`'s TextEdit layer); so does a click
+        // elsewhere.
+        .on_focus_change(|s: &mut App, on, _tx: &mut Tx| {
+            if !on {
+                commit(s);
+            }
+        });
+    e.child(input)
+}
+
+/// The box just kept, over page `i` at zoom `z` until the page is drawn anew.
+fn linger(s: &App, i: usize, z: f32, e: El) -> El {
+    let Some(l) = s.edit.tb.linger.as_ref().filter(|l| l.page == i) else { return e };
+    let same = s.tab().is_some_and(|t| t.id == l.tab && t.doc.as_ref().is_some_and(|d| d.id() == l.doc));
+    if !same || l.z != z || crate::tiles::page_current(s, i) {
+        return e;
+    }
+    draw(e, "text-box-linger", &l.shown, l.old, z)
+}

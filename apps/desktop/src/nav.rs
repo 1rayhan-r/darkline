@@ -247,6 +247,8 @@ pub fn on_button(s: &mut App, b: PointerButton, _tx: &mut Tx) -> bool {
 /// The pointer over the pages: the hand over a link (the view is built again only when that
 /// changes).
 pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
+    // An annotation under it takes the move cursor (a picked text box's edges the width's).
+    let moved = !p.pressing && crate::edit::markup::hover(s, p.x, p.y);
     // An armed markup tool and Crop take the pointer for themselves: no link under it.
     let markup = crate::edit::markup::busy(s) || s.edit.cr.on;
     let Some(tab) = s.tab_mut() else { return };
@@ -254,12 +256,16 @@ pub fn hover(s: &mut App, p: PointerEvent, tx: &mut Tx) {
     // under it, and an index page's hundreds of named destinations took a frame or more
     // (flinging a grid into the end of the PDF reference). The next move after it stops reads them.
     if tab.view.wheel_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(250)) {
-        tx.live_only();
+        if !moved {
+            tx.live_only();
+        }
         return;
     }
     let over = (!markup && !p.pressing).then(|| tab.link_at(p.x, p.y).map(|l| l.target)).flatten();
     if over == tab.view.nav.over_link {
-        tx.live_only();
+        if !moved {
+            tx.live_only();
+        }
         return;
     }
     tab.view.nav.over_link = over;

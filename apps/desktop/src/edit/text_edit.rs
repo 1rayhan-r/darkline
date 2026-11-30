@@ -225,9 +225,13 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
             return;
         }
     };
-    // The caret near where the line was clicked.
+    // The caret at the glyph clicked, from where the line's characters are drawn (it went by a
+    // share of the line's width: a click at the end of "Need" put it before the "d").
     let n = run.text.chars().count();
-    let at = (((pt[0] - run.rect[0]) / (run.rect[2] - run.rect[0]).max(1.0)) * n as f64).round().clamp(0.0, n as f64) as usize;
+    let at = match engine::preview(&ed.doc, page, run.index, &run.text, 0.0, engine::Search::Indexed) {
+        Ok(p) => caret_at(&p, pt[0]),
+        Err(_) => (((pt[0] - run.rect[0]) / (run.rect[2] - run.rect[0]).max(1.0)) * n as f64).round().clamp(0.0, n as f64) as usize,
+    };
     let byte = run.text.char_indices().nth(at).map_or(run.text.len(), |(i, _)| i);
     let mut t = TextEdit::new(run.text.clone());
     t.set_selection(byte, byte);
@@ -406,9 +410,11 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let doc = s.tab().filter(|t| t.id == o.tab).and_then(|t| t.edit.editor.as_ref()).map(|e| &e.doc);
     let (sub, font, none) = lacking(o, doc, &s.edit.te.text.text);
     let quote = |cs: &[char]| cs.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(" ");
+    let past = past_edge(&runs(s, i), o, p);
     let (msg, warn) = match (&s.edit.error, none.is_empty(), sub.is_empty()) {
         (Some(e), _, _) => (e.clone(), true),
         (None, false, _) => (t::text_cant_set(quote(&none), &o.cov.font), true),
+        (None, true, _) if past => (t::text_past_edge().to_string(), true),
         (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, font.as_deref().unwrap_or_default()), true),
         (None, true, true) if o.cov.embedded => (t::text_embedded(&o.cov.font), false),
         (None, true, true) => (t::text_not_embedded(&o.cov.font), false),
@@ -424,6 +430,29 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         .border(1.0, if warn { st.border } else { k.c.border_base })
         .child(text(msg).font(k.ty.small).color(if warn { st.fg } else { k.c.text_muted }));
     e.child(chip)
+}
+
+/// Whether the line as typed (`p`) reaches past the text around it, where it didn't: the right
+/// edge of the lines above and below it in its column (within three lines), or the start of text
+/// beside it on its own line. PDF text doesn't reflow: it would overlap or stick out.
+fn past_edge(runs: &[Run], o: &Open, p: &Preview) -> bool {
+    let r = o.run.rect;
+    let end = p.carets.last().copied().unwrap_or(p.rect[2]).max(p.rect[2]);
+    if end <= r[2] + 0.5 {
+        return false;
+    }
+    let h = (r[3] - r[1]).max(1.0);
+    let (mut edge, mut column) = (r[2], false);
+    for q in runs.iter().filter(|q| q.index != o.run.index) {
+        let beside = q.rect[1] < r[3] - h * 0.5 && q.rect[3] > r[1] + h * 0.5;
+        if beside && q.rect[0] >= r[2] - 0.5 && end > q.rect[0] - 0.5 {
+            return true;
+        }
+        if !beside && q.rect[0] < r[2] && q.rect[2] > r[0] && (q.rect[1] - r[1]).abs() <= h * 3.0 {
+            (edge, column) = (edge.max(q.rect[2]), true);
+        }
+    }
+    column && end > edge + 1.0
 }
 
 /// The hint while the tool is on (the pill over the pages): what a click does, or why the line
