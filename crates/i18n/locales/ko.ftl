@@ -1154,3 +1154,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” 저장됨
 mobile-keep-one-page = 문서에는 페이지가 하나 이상 있어야 합니다
+mobile-tool-options = { $name } 옵션

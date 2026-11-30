@@ -1154,3 +1154,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = 已存储“{ $name }”
 mobile-keep-one-page = 文稿至少要保留一页
+mobile-tool-options = { $name }选项

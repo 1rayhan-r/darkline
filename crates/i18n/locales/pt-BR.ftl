@@ -1256,3 +1256,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” salvo
 mobile-keep-one-page = Um documento precisa ter pelo menos uma página
+mobile-tool-options = Opções de { $name }

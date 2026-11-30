@@ -269,4 +269,5 @@
     </plurals>
     <string name="extracted">„%1$s“ gesichert</string>
     <string name="keep_one_page">Ein Dokument behält mindestens eine Seite</string>
+    <string name="tool_options">Optionen für %1$s</string>
 </resources>

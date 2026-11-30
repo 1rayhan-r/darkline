@@ -257,4 +257,5 @@
     </plurals>
     <string name="extracted">“%1$s” disimpan</string>
     <string name="keep_one_page">Dokumen harus tetap memiliki setidaknya satu halaman</string>
+    <string name="tool_options">Opsi %1$s</string>
 </resources>

@@ -281,4 +281,5 @@
     </plurals>
     <string name="extracted">“%1$s” salvo</string>
     <string name="keep_one_page">Um documento precisa ter pelo menos uma página</string>
+    <string name="tool_options">Opções de %1$s</string>
 </resources>

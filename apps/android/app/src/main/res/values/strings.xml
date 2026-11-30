@@ -501,4 +501,6 @@
     <string name="extracted">Saved “%1$s”</string>
     <!-- Both apps, said when every page is picked and Delete is tapped: a PDF can't have none. -->
     <string name="keep_one_page">A document keeps at least one page</string>
+    <!-- Both apps, a wide window's top bar: the small ▾ beside a tool, which opens its options; $name is the tool (Highlight), as the desktop's tool-options. -->
+    <string name="tool_options">%1$s options</string>
 </resources>

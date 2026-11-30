@@ -1154,3 +1154,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” disimpan
 mobile-keep-one-page = Dokumen harus tetap memiliki setidaknya satu halaman
+mobile-tool-options = Opsi { $name }
