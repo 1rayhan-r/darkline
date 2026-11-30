@@ -68,6 +68,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         scroll.contentInsetAdjustmentBehavior = .automatic
         scroll.showsHorizontalScrollIndicator = false
         scroll.backgroundColor = Palette.canvas
+        // The system's hard edge under the top bar: its words stay legible over a white page in dark.
+        scroll.topEdgeEffect.style = .hard
         scroll.addSubview(content)
         view.addSubview(scroll)
         // Pages read left to right whatever the interface's direction.

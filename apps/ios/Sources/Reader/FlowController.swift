@@ -91,6 +91,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.delegate = self
         table.separatorStyle = .none
         table.allowsSelection = false
+        // The system's hard edge under the top bar, as the pages have: the bar legible on any theme.
+        table.topEdgeEffect.style = .hard
         // Exact heights only (no estimates, which make rows jump as they're measured).
         table.estimatedRowHeight = 0
         table.estimatedSectionHeaderHeight = 0
