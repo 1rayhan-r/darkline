@@ -677,11 +677,13 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     /// The page and point the top of the view shows (page points), from the top row's lines.
-    /// The page of the line at the middle of the view; at the end of the document, its last page
-    /// (one shorter than half a screen never reaches the middle).
+    /// The page of the line at the middle of the view; at the top of the document, its first page
+    /// (a short cover puts page 2 at the middle), and at its end, its last page (one shorter than
+    /// half a screen never reaches the middle).
     private func middlePage() -> Int? {
         guard !rows.isEmpty else { return nil }
         let inset = table.adjustedContentInset
+        if lo == 0, table.contentOffset.y <= -inset.top + 2, let first = rows.first { return first.block.source.first?.page ?? first.block.page }
         let maxY = table.contentSize.height - table.bounds.height + inset.bottom
         if hi >= session.document.pageCount, table.contentOffset.y >= maxY - 2, let last = rows.last { return last.block.source.last?.page ?? last.block.page }
         let mid = table.contentOffset.y + inset.top + (table.bounds.height - inset.top - inset.bottom) / 2
