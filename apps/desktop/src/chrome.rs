@@ -34,6 +34,11 @@ pub fn kit(dark: bool) -> &'static Kit {
             (c.bg_icon_button_contrast, c.submit_fg, c.submit_icon) = (fill, ink, ink);
             c.submit_highlight = Color::WHITE.alpha(0.2);
         }
+        // The focus ring in Rune's accent (v2-blue-600, light #3b5cf6: 5.19:1 on the page, 4.97:1 on
+        // a surface, 4.47:1 on layer 03), a step darker than its border-focus (v2-blue-500,
+        // #7698fd: 2.73:1 and 2.62:1, under the 3:1 a focus indicator needs). Dark's are the same
+        // (#a2bcff, 9.63:1 on the page). The mobile apps' focus is the same token (mobile-theme.sh).
+        k.c.border_focus = k.c.text_accent;
         // A checked box in the primary button's colours, not the kit's neutral grey, which read
         // as disabled.
         let c = &k.c;
