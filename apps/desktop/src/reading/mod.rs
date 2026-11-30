@@ -172,6 +172,10 @@ pub struct Reading {
     settling: Option<(String, u8)>,
     /// A switch to the column not yet landed: the page view (then a loader) stays until it is.
     pub entering: bool,
+    /// The landing came from the page view (a switch), which stays up to `HOLD`; a jump in the
+    /// column keeps the column, its loader meanwhile. The page view came back for a jump to pages
+    /// not yet read: column, white page, loader, column (End in attention.pdf: 0.3 s of page 1).
+    from_page: bool,
     /// The search's current hit, already shown (page, index on it).
     shown_hit: Option<(usize, usize)>,
     /// Back on the page view: the paragraph's place there, for its mark.
@@ -181,12 +185,12 @@ pub struct Reading {
 impl Reading {
     /// Ready to show: something read, or waited long enough to show a loader instead.
     pub fn shows(&self) -> bool {
-        self.on && ((!self.rows.is_empty() && !self.entering) || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
+        self.on && ((!self.rows.is_empty() && !self.entering) || (self.entering && !self.from_page) || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
     }
 
     fn reset(&mut self) {
         self.cancel.cancel();
-        *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
+        *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, from_page: self.from_page, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
 }
 
@@ -248,6 +252,7 @@ pub fn to_text(s: &mut App) {
     r.outline = outline;
     r.on = true;
     r.entering = true;
+    r.from_page = true;
     r.asked = Some(Instant::now());
     r.note = None;
     r.page_mark = None;
@@ -314,6 +319,7 @@ fn land(r: &mut Reading, doc: &Document, spot: Spot) {
         r.doc = doc.id();
         r.want = Some(spot);
         // The column opens there afresh (a loader if the read takes longer than the hold).
+        r.from_page = r.from_page && r.entering;
         r.entering = r.on;
         r.asked = Some(Instant::now());
     }
