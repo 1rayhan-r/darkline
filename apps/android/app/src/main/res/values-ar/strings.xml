@@ -144,7 +144,6 @@
     <string name="extract_pages">استخراج الصفحات…</string>
     <string name="delete_pages">حذف الصفحات</string>
     <string name="duplicate_pages">تكرار الصفحات</string>
-    <string name="reading_mode">وضع القراءة</string>
     <string name="page_no_text">لا يوجد نص في هذه الصفحة</string>
     <string name="text_options">خيارات النص</string>
     <string name="text_size">حجم النص</string>
@@ -159,6 +158,8 @@
     <string name="as_on_page">كما في الصفحة</string>
     <string name="show_on_page">عرض في الصفحة</string>
     <string name="no_headings">لم يُعثر على عناوين</string>
+    <string name="reading_mode">وضع القراءة</string>
+    <string name="page_form">هذه الصفحة نموذج: املأه في الصفحة</string>
     <string name="insert_blank_page">إدراج صفحة فارغة</string>
     <string name="stamp">ختم</string>
     <string name="add_stamp">إضافة ختم</string>

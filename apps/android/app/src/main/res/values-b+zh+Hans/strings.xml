@@ -134,7 +134,6 @@
     <string name="extract_pages">提取页面…</string>
     <string name="delete_pages">删除页面</string>
     <string name="duplicate_pages">制作页面副本</string>
-    <string name="reading_mode">阅读模式</string>
     <string name="page_no_text">此页没有文本</string>
     <string name="text_options">文本选项</string>
     <string name="text_size">文字大小</string>
@@ -149,6 +148,8 @@
     <string name="as_on_page">按页面显示</string>
     <string name="show_on_page">在页面中显示</string>
     <string name="no_headings">未找到标题</string>
+    <string name="reading_mode">阅读模式</string>
+    <string name="page_form">此页是表单，请在页面中填写</string>
     <string name="insert_blank_page">插入空白页</string>
     <string name="stamp">图章</string>
     <string name="add_stamp">添加图章</string>

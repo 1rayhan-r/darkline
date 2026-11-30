@@ -140,7 +140,6 @@
     <string name="extract_pages">Извлечь страницы…</string>
     <string name="delete_pages">Удалить страницы</string>
     <string name="duplicate_pages">Дублировать страницы</string>
-    <string name="reading_mode">Режим чтения</string>
     <string name="page_no_text">На этой странице нет текста</string>
     <string name="text_options">Параметры текста</string>
     <string name="text_size">Размер текста</string>
@@ -155,6 +154,8 @@
     <string name="as_on_page">Как на странице</string>
     <string name="show_on_page">Показать на странице</string>
     <string name="no_headings">Заголовки не найдены</string>
+    <string name="reading_mode">Режим чтения</string>
+    <string name="page_form">Эта страница — форма: заполните её на странице</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>

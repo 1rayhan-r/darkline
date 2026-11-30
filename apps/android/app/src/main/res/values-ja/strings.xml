@@ -134,7 +134,6 @@
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
     <string name="duplicate_pages">ページを複製</string>
-    <string name="reading_mode">リーディングモード</string>
     <string name="page_no_text">このページにはテキストがありません</string>
     <string name="text_options">テキストのオプション</string>
     <string name="text_size">文字サイズ</string>
@@ -149,6 +148,8 @@
     <string name="as_on_page">ページどおりに表示</string>
     <string name="show_on_page">ページで表示</string>
     <string name="no_headings">見出しが見つかりません</string>
+    <string name="reading_mode">リーディングモード</string>
+    <string name="page_form">このページはフォームです。ページ上で入力してください</string>
     <string name="insert_blank_page">白紙ページを挿入</string>
     <string name="stamp">スタンプ</string>
     <string name="add_stamp">スタンプを追加</string>

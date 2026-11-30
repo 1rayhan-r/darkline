@@ -7,8 +7,9 @@ import ReaderFFI
 /// are 1-based and are converted as it's read.
 struct FlowBlock: Sendable {
     enum Kind: Sendable, Equatable {
-        /// Before each page's first block; `empty`: the page has no text.
-        case page(empty: Bool)
+        /// Before each page's first block; `empty`: the page has no text; `form`: it's mostly a
+        /// form to fill in, best read and filled as the page.
+        case page(empty: Bool, form: Bool = false)
         case title, heading(Int), para, caption, code, list(ordered: Bool), footnote(n: Int, mark: String), figure, table
     }
 
@@ -113,7 +114,7 @@ enum Flow {
         let page = (b["page"] as? Int).map { $0 - 1 } ?? source.first?.page ?? region?.page ?? 0
         let kind: FlowBlock.Kind
         switch b["kind"] as? String {
-        case "page": kind = .page(empty: b["empty"] as? Bool ?? false)
+        case "page": kind = .page(empty: b["empty"] as? Bool ?? false, form: b["reflows"] as? Bool == false)
         case "title": kind = .title
         case "heading": kind = .heading(min(max(b["level"] as? Int ?? 2, 1), 6))
         case "para": kind = .para

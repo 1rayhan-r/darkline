@@ -1629,8 +1629,6 @@ mobile-extract-pages = Extract pages…
 mobile-delete-pages = Delete pages
 # Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
 mobile-duplicate-pages = Duplicate pages
-# Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus.
-mobile-reading-mode = Reading mode
 # Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
 mobile-page-no-text = No text on this page
 # Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.
@@ -1659,6 +1657,10 @@ mobile-as-on-page = As on the page
 mobile-show-on-page = Show on page
 # Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
 mobile-no-headings = No headings found
+# Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.
+mobile-reading-mode = Reading mode
+# Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there).
+mobile-page-form = This page is a form: fill it in on the page
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
 # Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

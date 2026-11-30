@@ -284,7 +284,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     private func height(of b: FlowBlock, text: NSAttributedString?, asText: Bool = false) -> CGFloat {
-        if case .page = b.kind { return MarkerCell.height(style, traits: traitCollection) }
+        if case let .page(_, form) = b.kind { return MarkerCell.height(style, traits: traitCollection, form: form, width: textWidth) }
         if let r = b.region {
             let pad = style.padding(b.kind, traits: traitCollection)
             let shown = asText && b.kind == .table ? TableGrid.size(b, font: gridFont).height : regionSize(r.rect).height
@@ -322,8 +322,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             var r = Row(block: b)
             let pad = s.style.padding(b.kind, traits: traits)
             r.text = s.style.attributed(b, colors: colors, traits: traits)
-            if case .page = b.kind {
-                r.height = MarkerCell.height(s.style, traits: traits)
+            if case let .page(_, form) = b.kind {
+                r.height = MarkerCell.height(s.style, traits: traits, form: form, width: s.width)
             } else if let reg = b.region {
                 r.height = pad.top + regionSize(reg.rect, width: s.width).height + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
             } else if let t = r.text {
@@ -615,6 +615,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let before = rows[i].block.source[..<at].reduce(0) { $0 + $1.rects.count }
             let here = rows[i].block.source[at].rects
             if let line = here.firstIndex(where: { $0.maxY > y }) {
+                // A form's first lines: from its page's number, so its note shows.
+                if i == onPage.first, before + line == 0, i > 0, case .page(_, true) = rows[i - 1].block.kind, rows[i - 1].block.page == page { return (i - 1, 0) }
                 return (i, lines.isEmpty ? 0 : CGFloat(before + line) / CGFloat(lines.count))
             }
         }
@@ -752,9 +754,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
         let b = rows[ip.row].block
-        if case let .page(empty) = b.kind {
+        if case let .page(empty, form) = b.kind {
             let c = t.dequeueReusableCell(withIdentifier: "m", for: ip) as! MarkerCell
-            c.show(page: b.page, empty: empty, colors: colors, style: style, traits: traitCollection)
+            c.show(page: b.page, empty: empty, form: form, width: textWidth, colors: colors, style: style, traits: traitCollection)
+            c.onPage = { [weak self] in self?.session.showPage(b.page, point: .zero) }
             return c
         }
         let pad = style.padding(b.kind, traits: traitCollection)
@@ -929,32 +932,73 @@ final class TextCell: UITableViewCell {
 final class MarkerCell: UITableViewCell {
     private let label = UILabel()
     private let left = UIView(), right = UIView()
+    /// A page that's mostly a form: a note under its number, and Show on page.
+    private let banner = UIView()
+    private let bannerText = UILabel()
+    private let pageButton = UIButton(type: .system)
+    private var width: CGFloat = 0
+    var onPage: (() -> Void)?
 
     nonisolated static func font(_ traits: UITraitCollection) -> UIFont {
         UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .regular), compatibleWith: traits)
     }
 
-    nonisolated static func height(_ style: ReadingStyle, traits: UITraitCollection) -> CGFloat { ceil(font(traits).lineHeight) + 28 }
+    nonisolated static func bannerFont(_ traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: traits)
+    }
+
+    nonisolated private static func lineHeight(_ traits: UITraitCollection) -> CGFloat { ceil(font(traits).lineHeight) + 28 }
+    nonisolated private static let inset: CGFloat = 12
+
+    /// The row's height: the page's number between its rules, and for a form the note (the text's
+    /// `width`) with Show on page under it.
+    nonisolated static func height(_ style: ReadingStyle, traits: UITraitCollection, form: Bool = false, width: CGFloat = 0) -> CGFloat {
+        guard form else { return lineHeight(traits) }
+        let text = (Strings.pageForm as NSString).boundingRect(with: CGSize(width: max(width - 2 * inset, 1), height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: bannerFont(traits)], context: nil)
+        return lineHeight(traits) + inset + ceil(text.height) + RegionCell.controls + inset
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
         selectionStyle = .none
         label.textAlignment = .center
-        for v in [left, right, label] { contentView.addSubview(v) }
+        banner.layer.cornerRadius = 10
+        bannerText.numberOfLines = 0
+        pageButton.contentHorizontalAlignment = .leading
+        pageButton.addAction(UIAction { [weak self] _ in self?.onPage?() }, for: .primaryActionTriggered)
+        banner.addSubview(bannerText)
+        banner.addSubview(pageButton)
+        for v in [left, right, label, banner] { contentView.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .header
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(page: Int, empty: Bool, colors: ReadingStyle.Colors, style: ReadingStyle, traits: UITraitCollection) {
+    func show(page: Int, empty: Bool, form: Bool = false, width: CGFloat = 0, colors: ReadingStyle.Colors, style: ReadingStyle, traits: UITraitCollection) {
         label.font = Self.font(traits)
         label.textColor = colors.faint
         label.text = empty ? "\(page + 1) · " + Strings.pageNoText : "\(page + 1)"
         left.backgroundColor = colors.line
         right.backgroundColor = colors.line
-        accessibilityLabel = empty ? Strings.page(page + 1) + ", " + Strings.pageNoText : Strings.page(page + 1)
+        let name = empty ? Strings.page(page + 1) + ", " + Strings.pageNoText : Strings.page(page + 1)
+        accessibilityLabel = name
+        banner.isHidden = !form
+        self.width = width
+        // A form's row: VoiceOver reads the number (a header), the note, then Show on page.
+        isAccessibilityElement = !form
+        label.isAccessibilityElement = form
+        label.accessibilityLabel = name
+        label.accessibilityTraits = .header
+        if form {
+            banner.backgroundColor = colors.line.withAlphaComponent(0.08)
+            bannerText.font = Self.bannerFont(traits)
+            bannerText.textColor = colors.muted
+            bannerText.text = Strings.pageForm
+            let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium), compatibleWith: traits)
+            pageButton.setAttributedTitle(NSAttributedString(string: Strings.showOnPage, attributes: [.font: font, .foregroundColor: colors.ink, .underlineStyle: NSUnderlineStyle.single.rawValue]), for: .normal)
+        }
         setNeedsLayout()
     }
 
@@ -963,11 +1007,19 @@ final class MarkerCell: UITableViewCell {
         let b = contentView.bounds
         let w = min(b.width - 40, 680)
         let x = (b.width - w) / 2
-        let size = label.sizeThatFits(CGSize(width: w, height: b.height))
-        label.frame = CGRect(x: (b.width - size.width) / 2, y: (b.height - size.height) / 2, width: size.width, height: size.height)
+        let top = CGRect(x: 0, y: 0, width: b.width, height: banner.isHidden ? b.height : Self.lineHeight(traitCollection))
+        let size = label.sizeThatFits(CGSize(width: w, height: top.height))
+        label.frame = CGRect(x: (b.width - size.width) / 2, y: (top.height - size.height) / 2, width: size.width, height: size.height)
+        if !banner.isHidden {
+            let i = Self.inset, bw = width > 0 ? width : w
+            banner.frame = CGRect(x: (b.width - bw) / 2, y: top.height, width: bw, height: b.height - top.height - i)
+            let t = bannerText.sizeThatFits(CGSize(width: bw - 2 * i, height: .greatestFiniteMagnitude))
+            bannerText.frame = CGRect(x: i, y: i, width: bw - 2 * i, height: ceil(t.height))
+            pageButton.frame = CGRect(x: i, y: bannerText.frame.maxY, width: max(pageButton.sizeThatFits(.zero).width, 44), height: RegionCell.controls)
+        }
         let scale = window?.screen.scale ?? 2
-        left.frame = CGRect(x: x, y: b.midY, width: max(0, label.frame.minX - 8 - x), height: 1 / scale)
-        right.frame = CGRect(x: label.frame.maxX + 8, y: b.midY, width: max(0, x + w - label.frame.maxX - 8), height: 1 / scale)
+        left.frame = CGRect(x: x, y: top.midY, width: max(0, label.frame.minX - 8 - x), height: 1 / scale)
+        right.frame = CGRect(x: label.frame.maxX + 8, y: top.midY, width: max(0, x + w - label.frame.maxX - 8), height: 1 / scale)
     }
 }
 

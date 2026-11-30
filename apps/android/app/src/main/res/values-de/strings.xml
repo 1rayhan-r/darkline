@@ -136,7 +136,6 @@
     <string name="extract_pages">Seiten extrahieren …</string>
     <string name="delete_pages">Seiten löschen</string>
     <string name="duplicate_pages">Seiten duplizieren</string>
-    <string name="reading_mode">Lesemodus</string>
     <string name="page_no_text">Kein Text auf dieser Seite</string>
     <string name="text_options">Textoptionen</string>
     <string name="text_size">Textgröße</string>
@@ -151,6 +150,8 @@
     <string name="as_on_page">Wie auf der Seite</string>
     <string name="show_on_page">Auf der Seite zeigen</string>
     <string name="no_headings">Keine Überschriften gefunden</string>
+    <string name="reading_mode">Lesemodus</string>
+    <string name="page_form">Diese Seite ist ein Formular: auf der Seite ausfüllen</string>
     <string name="insert_blank_page">Leere Seite einfügen</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Stempel hinzufügen</string>

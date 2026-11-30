@@ -136,7 +136,6 @@
     <string name="extract_pages">Sayfaları çıkar…</string>
     <string name="delete_pages">Sayfaları sil</string>
     <string name="duplicate_pages">Sayfaları çoğalt</string>
-    <string name="reading_mode">Okuma modu</string>
     <string name="page_no_text">Bu sayfada metin yok</string>
     <string name="text_options">Metin seçenekleri</string>
     <string name="text_size">Metin boyutu</string>
@@ -151,6 +150,8 @@
     <string name="as_on_page">Sayfadaki gibi</string>
     <string name="show_on_page">Sayfada göster</string>
     <string name="no_headings">Başlık bulunamadı</string>
+    <string name="reading_mode">Okuma modu</string>
+    <string name="page_form">Bu sayfa bir form: sayfada doldurun</string>
     <string name="insert_blank_page">Boş sayfa ekle</string>
     <string name="stamp">Kaşe</string>
     <string name="add_stamp">Kaşe ekle</string>

@@ -134,7 +134,6 @@
     <string name="extract_pages">페이지 추출…</string>
     <string name="delete_pages">페이지 삭제</string>
     <string name="duplicate_pages">페이지 복제</string>
-    <string name="reading_mode">읽기 모드</string>
     <string name="page_no_text">이 페이지에는 텍스트가 없습니다</string>
     <string name="text_options">텍스트 옵션</string>
     <string name="text_size">텍스트 크기</string>
@@ -149,6 +148,8 @@
     <string name="as_on_page">페이지 그대로</string>
     <string name="show_on_page">페이지에서 보기</string>
     <string name="no_headings">제목을 찾지 못했습니다</string>
+    <string name="reading_mode">읽기 모드</string>
+    <string name="page_form">이 페이지는 양식입니다. 페이지에서 작성하세요</string>
     <string name="insert_blank_page">빈 페이지 삽입</string>
     <string name="stamp">스탬프</string>
     <string name="add_stamp">스탬프 추가</string>

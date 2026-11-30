@@ -138,7 +138,6 @@
     <string name="extract_pages">Extraer páginas…</string>
     <string name="delete_pages">Eliminar páginas</string>
     <string name="duplicate_pages">Duplicar páginas</string>
-    <string name="reading_mode">Modo de lectura</string>
     <string name="page_no_text">No hay texto en esta página</string>
     <string name="text_options">Opciones de texto</string>
     <string name="text_size">Tamaño del texto</string>
@@ -153,6 +152,8 @@
     <string name="as_on_page">Como en la página</string>
     <string name="show_on_page">Mostrar en la página</string>
     <string name="no_headings">No se encontraron encabezados</string>
+    <string name="reading_mode">Modo de lectura</string>
+    <string name="page_form">Esta página es un formulario: rellénalo en la página</string>
     <string name="insert_blank_page">Insertar página en blanco</string>
     <string name="stamp">Sello</string>
     <string name="add_stamp">Añadir sello</string>

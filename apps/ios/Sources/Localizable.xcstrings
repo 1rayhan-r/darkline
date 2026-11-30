@@ -18697,6 +18697,102 @@
         }
       }
     },
+    "mobile-page-form" : {
+      "comment" : "Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه الصفحة نموذج: املأه في الصفحة"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Seite ist ein Formular: auf der Seite ausfüllen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This page is a form: fill it in on the page"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página es un formulario: rellénalo en la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette page est un formulaire : remplissez-le sur la page"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह पृष्ठ एक फ़ॉर्म है: इसे पृष्ठ पर भरें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halaman ini formulir: isi di halaman"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa pagina è un modulo: compilalo nella pagina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このページはフォームです。ページ上で入力してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 페이지는 양식입니다. 페이지에서 작성하세요"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página é um formulário: preencha-o na página"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта страница — форма: заполните её на странице"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sayfa bir form: sayfada doldurun"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此页是表单，请在页面中填写"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此頁是表單，請在頁面中填寫"
+          }
+        }
+      }
+    },
     "mobile-page-found" : {
       "comment" : "Android, the camera's guidance when the page is held steady and can be taken.",
       "extractionState" : "manual",
@@ -22082,7 +22178,7 @@
       }
     },
     "mobile-reading-mode" : {
-      "comment" : "Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus.",
+      "comment" : "Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -22118,7 +22214,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "रीडिंग मोड"
+            "value" : "पठन मोड"
           }
         },
         "id" : {

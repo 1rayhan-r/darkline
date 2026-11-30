@@ -370,8 +370,6 @@ enum Strings {
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
     static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
-    /// Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus.
-    static var readingMode: String { NSLocalizedString("mobile-reading-mode", comment: "") }
     /// Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
     static var pageNoText: String { NSLocalizedString("mobile-page-no-text", comment: "") }
     /// Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.
@@ -404,6 +402,10 @@ enum Strings {
     static var showOnPage: String { NSLocalizedString("mobile-show-on-page", comment: "") }
     /// Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
     static var noHeadings: String { NSLocalizedString("mobile-no-headings", comment: "") }
+    /// Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.
+    static var readingMode: String { NSLocalizedString("mobile-reading-mode", comment: "") }
+    /// Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there).
+    static var pageForm: String { NSLocalizedString("mobile-page-form", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
     static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
     /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

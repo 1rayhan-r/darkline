@@ -265,8 +265,6 @@
     <string name="delete_pages">Delete pages</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages). -->
     <string name="duplicate_pages">Duplicate pages</string>
-    <!-- Both apps, reading mode's switch (the same on every platform): one toggle with the reader's icon, on or off; its name for screen readers and in menus. -->
-    <string name="reading_mode">Reading mode</string>
     <!-- Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text). -->
     <string name="page_no_text">No text on this page</string>
     <!-- Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme. -->
@@ -295,6 +293,10 @@
     <string name="show_on_page">Show on page</string>
     <!-- Both apps, reading mode's Contents for a document with no outline when no headings were found in it. -->
     <string name="no_headings">No headings found</string>
+    <!-- Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item. -->
+    <string name="reading_mode">Reading mode</string>
+    <!-- Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there). -->
+    <string name="page_form">This page is a form: fill it in on the page</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page). -->
     <string name="insert_blank_page">Insert blank page</string>
     <!-- Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice. -->
