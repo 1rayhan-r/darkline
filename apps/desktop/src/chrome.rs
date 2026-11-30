@@ -315,8 +315,8 @@ fn tab_menu(s: &mut App, id: u64, p: PointerPress, _tx: &mut Tx) {
 ///
 /// Every button in the window's chrome is built with `preserve_focus_on_press(true)`: as on
 /// macOS, a click doesn't move keyboard focus to it (so Space still pages and pans, and a find
-/// field keeps its caret), while Tab still reaches it as the system's keyboard navigation setting
-/// asks (Rune follows it).
+/// field keeps its caret), while Tab still reaches it, on macOS whatever its Keyboard navigation
+/// setting (`App::tab_visits_controls` in main.rs).
 fn tool(glyph: &'static Icon, help: &str, keys: String) -> IconButton {
     IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(help.to_string()).shortcut(keys)
 }
