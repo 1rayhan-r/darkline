@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +64,9 @@ import reader.engine.Edit
 // The Stamp sheet (the desktop's Stamp, as iOS has it): a watermark across the pages, or a stamp
 // at an edge or a corner; its text ({page}, {pages} and {file} filled in), colour, size and opacity, on
 // every page or the ones picked in the Pages sheet.
+
+/** The font scale from which the sheet's top row stacks (Add stamp under the styles). */
+private const val LARGE_TEXT = 1.5f
 
 /** What the sheet keeps while the reader is: the text, the style and the place (size, colour and opacity go back to each style's own). */
 internal class StampChoice {
@@ -114,8 +119,9 @@ internal fun StampSheet(choice: StampChoice, picked: List<Int>?, onStamp: (pages
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // The style, and the one thing the sheet is for (up here, so the grid coming and going moves nothing above it).
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            // At a large font size Add stamp goes under the styles, each with the width it needs.
+            val styles: @Composable (Modifier) -> Unit = { m ->
+                SingleChoiceSegmentedButtonRow(m) {
                     listOf(true to R.string.watermark, false to R.string.stamp).forEachIndexed { i, (w, label) ->
                         SegmentedButton(
                             selected = choice.watermark == w,
@@ -128,12 +134,25 @@ internal fun StampSheet(choice: StampChoice, picked: List<Int>?, onStamp: (pages
                                 }
                             },
                             shape = SegmentedButtonDefaults.itemShape(i, 2, MaterialTheme.shapes.small), icon = {}, colors = segments,
-                        ) { Text(stringResource(label), maxLines = 1) }
+                        ) { Text(stringResource(label), maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp)) }
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).background(t.contrast).clickable(role = Role.Button, onClick = stamp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            }
+            val add: @Composable (Modifier) -> Unit = { m ->
+                Box(m.height(40.dp).clip(RoundedCornerShape(10.dp)).background(t.contrast).clickable(role = Role.Button, onClick = stamp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.add_stamp), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+            }
+            if (LocalDensity.current.fontScale >= LARGE_TEXT) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    styles(Modifier.fillMaxWidth())
+                    add(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    styles(Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    add(Modifier)
                 }
             }
             OutlinedTextField(

@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
@@ -93,7 +96,15 @@ private val DRAW_TOOLS = listOf(
 private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, tint: Color? = null, named: Boolean = true, onClick: () -> Unit) {
     val t = LocalTokens.current
     Column(
-        Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = role, onClick = onClick).semantics { contentDescription = label },
+        // A switch says on or off, one of a choice whether it's the one; a button only acts (a
+        // selected state would be read out on it).
+        Modifier.weight(1f).heightIn(min = 64.dp).then(
+            when (role) {
+                Role.Switch -> Modifier.toggleable(on, role = role) { onClick() }
+                Role.RadioButton -> Modifier.selectable(on, role = role, onClick = onClick)
+                else -> Modifier.clickable(role = role, onClick = onClick)
+            },
+        ).semantics { contentDescription = label },
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
@@ -204,7 +215,7 @@ internal fun ToolRow(
             }
         }
         RowTool(R.drawable.ic_r_text_box, stringResource(R.string.text_box), mode == ON_TEXT_BOX, labels) { toggle(ON_TEXT_BOX) }
-        RowTool(R.drawable.ic_r_sign, stringResource(R.string.sign), false, labels, onClick = onSign)
+        RowTool(R.drawable.ic_r_sign, stringResource(R.string.sign), false, labels, toggle = false, onClick = onSign)
     }
 }
 
@@ -213,17 +224,20 @@ private fun markDefault(kind: Int) = if (kind == Edit.HIGHLIGHT) YELLOW else RED
 
 /** A tool in the row: its icon (and name), lit while it's on. */
 @Composable
-private fun RowTool(icon: Int, label: String, on: Boolean, labels: Boolean, onClick: () -> Unit) {
+private fun RowTool(icon: Int, label: String, on: Boolean, labels: Boolean, toggle: Boolean = true, onClick: () -> Unit) {
     val t = LocalTokens.current
-    Row(
-        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent)
-            .selectable(on, role = Role.Switch, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = if (labels) 12.dp else 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (on) t.text else t.icon)
-        if (labels) {
-            Spacer(Modifier.width(6.dp))
-            Text(label, Modifier.clearAndSetSemantics {}, color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    // The pill, 40 high, in a target of at least 48 x 48; a tool that stays on is a switch, Sign a button.
+    val act = if (toggle) Modifier.toggleable(on, role = Role.Switch) { onClick() } else Modifier.clickable(role = Role.Button, onClick = onClick)
+    Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(24.dp)).then(act).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent).padding(horizontal = if (labels) 12.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (on) t.text else t.icon)
+            if (labels) {
+                Spacer(Modifier.width(6.dp))
+                Text(label, Modifier.clearAndSetSemantics {}, color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
         }
     }
 }
@@ -235,7 +249,8 @@ private fun ToolMenu(name: String, items: @Composable ColumnScope.(close: () -> 
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.tool_options, name)
     Box {
-        Box(Modifier.size(28.dp, 40.dp).clip(RoundedCornerShape(14.dp)).selectable(open, role = Role.Button) { open = true }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        // Its target 48 x 48 (the chevron drawn as before, in the middle).
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { open = true }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(16.dp), tint = t.icon)
         }
         Menu(open, onDismissRequest = { open = false }) { items { open = false } }
@@ -323,12 +338,16 @@ internal fun pageRuns(pages: List<Int>): String {
 internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var colours by remember { mutableStateOf(false) }
+    // Its names fit their cells beside Done (about 100 dp), or it's icons only, as the dock is.
+    val names = DRAW_TOOLS.map { stringResource(it.third) } + listOf(stringResource(R.string.colour), stringResource(R.string.undo))
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val named = labelsFit(names, min(window - 32.dp, 480.dp) - 112.dp)
     Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = t.layer02, shadowElevation = 3.dp) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton) { onTool(id) }
+            for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton, named = named) { onTool(id) }
             Box(Modifier.weight(1f)) {
                 Row {
-                    Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }) { colours = true }
+                    Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }, named = named) { colours = true }
                 }
                 Menu(colours, onDismissRequest = { colours = false }) {
                     SWATCHES.forEachIndexed { i, s ->
@@ -339,8 +358,8 @@ internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (
                     }
                 }
             }
-            Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, onClick = onUndo)
-            Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).selectable(false, role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, named = named, onClick = onUndo)
+            Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).clickable(role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.done), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
