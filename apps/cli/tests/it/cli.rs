@@ -519,6 +519,46 @@ fn a_drawing_of_marks_between_rules_is_a_figure() {
     assert!(flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "table" && b.to_string().contains("DecodeParms")), "{flow}");
 }
 
+/// A few ruled cells of short labels, half of them empty, over a figure's caption with the
+/// drawing's loose labels between, is a figure: ISO 32000's Figure 86 (a page's boxes and crop
+/// marks, a 3x2 lattice "table"), and its alt is the caption past those labels. A small ruled
+/// table with every cell filled stays a table, over a figure's caption too.
+#[test]
+fn a_few_ruled_cells_of_labels_over_a_figure_caption_are_a_figure() {
+    let grid = |cells: [&str; 6], caption: &str| {
+        let mut c = String::from("0.5 w\n");
+        for y in [700, 660, 620, 580] {
+            c.push_str(&format!("150 {y} m 450 {y} l S\n"));
+        }
+        for x in [150, 300, 450] {
+            c.push_str(&format!("{x} 580 m {x} 700 l S\n"));
+        }
+        for (k, w) in cells.iter().enumerate() {
+            if !w.is_empty() {
+                c.push_str(&format!("BT /F1 9 Tf {} {} Td ({w}) Tj ET\n", 160 + 150 * (k % 2), 685 - 40 * (k / 2)));
+            }
+        }
+        c.push_str("BT /F1 8 Tf 320 562 Td (Bleed box) Tj ET\nBT /F1 8 Tf 180 550 Td (Media box) Tj ET\n");
+        c.push_str(&format!("BT /F2 9 Tf 220 520 Td ({caption}) Tj ET\n"));
+        for k in 0..6 {
+            c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of the standard runs on this line, a sentence or two of it.) Tj ET\n", 480 - 14 * k));
+        }
+        c
+    };
+    let f = pages_pdf(&tmp("labels-figure"), &[grid(["", "Headline", "", "Bleed: 10.75x8.25", "Printer marks", ""], "Figure 86. Page boundaries")]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default();
+    assert!(!blocks.iter().any(|b| b["kind"] == "table"), "{blocks:?}");
+    let fig = blocks.iter().find(|b| b["kind"] == "figure").unwrap_or_else(|| panic!("no figure: {blocks:?}"));
+    assert_eq!(fig["alt"], "Figure 86. Page boundaries", "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "para" && text(b) == "Media box"), "the loose labels stay text: {blocks:?}");
+
+    let f = pages_pdf(&tmp("labels-table"), &[grid(["Box", "Meaning", "Media", "The page's paper", "Crop", "What shows"], "Figure 3. Boxes")]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "table" && b.to_string().contains("Meaning")), "{flow}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
