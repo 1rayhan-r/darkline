@@ -30,6 +30,7 @@ class ReaderActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The core's library loads beside the window's first frame and the file's opening.
         thread(name = "load core") { Document.preload() }
+        Feedback.warm(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val uris = documents(intent)

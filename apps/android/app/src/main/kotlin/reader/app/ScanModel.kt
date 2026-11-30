@@ -192,8 +192,8 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         _busy.value = false
     }
 
-    /** A still taken: into the draft (synced), then shown, then made and read. */
-    fun keep(jpeg: ByteArray, rotation: Int, corners: FloatArray?, failed: () -> Unit) {
+    /** A still taken: into the draft (synced), then shown ([kept]), then made and read. */
+    fun keep(jpeg: ByteArray, rotation: Int, corners: FloatArray?, kept: () -> Unit = {}, failed: () -> Unit) {
         val replace = retaking
         retaking = null
         viewModelScope.launch(disk) {
@@ -219,6 +219,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 if (replace != null && replace in list.indices) list[replace] = p else list += p
                 _pages.value = list
                 if (replace == null) _added.value = p
+                kept()
             }
             made(p, jpeg)
         }

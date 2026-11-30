@@ -70,6 +70,20 @@
     </plurals>
     <!-- Both apps, under that row with none kept. -->
     <string name="no_signatures">None yet. Signatures you save while signing appear here.</string>
+    <!-- Both apps, a Settings group: the app's sounds, and the taps it makes that are felt. -->
+    <string name="sounds">Sounds and haptics</string>
+    <!-- Both apps, a Settings switch: off, the app makes no sound at all. -->
+    <string name="play_sounds">Play sounds</string>
+    <!-- Both apps, under that switch. -->
+    <string name="play_sounds_about">Short, quiet sounds. Silent mode mutes them.</string>
+    <!-- Both apps, a Settings switch: a sound when the scanner's Auto-capture takes a page. -->
+    <string name="sound_page_added">Page added by Auto-capture</string>
+    <!-- Both apps, under that switch. -->
+    <string name="sound_page_added_about">A soft note when a page is taken without a tap.</string>
+    <!-- Both apps, a Settings switch: the taps the phone makes, felt. -->
+    <string name="haptics">Haptics</string>
+    <!-- Both apps, under that switch. -->
+    <string name="haptics_about">Taps you feel when a page is scanned or moved.</string>
     <!-- Android, a Settings group: space the app uses. -->
     <string name="storage">Storage</string>
     <!-- Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows. -->

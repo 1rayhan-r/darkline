@@ -29,8 +29,9 @@ protocol ScanSource: AnyObject {
     func stop()
     /// A page taken: the detector waits for the next (a page turned, or the camera moved).
     func taken()
-    /// A photo (JPEG, its orientation in it, near 12 MP); nil if it failed.
-    func capture(_ done: @escaping @MainActor (Data?) -> Void)
+    /// A photo (JPEG, its orientation in it, near 12 MP); nil if it failed. `silent`: without the
+    /// shutter's click, where iOS allows it.
+    func capture(silent: Bool, _ done: @escaping @MainActor (Data?) -> Void)
 }
 
 /// Finding the page: the core's detector (the apps' one live detector) on the camera's frames, or
@@ -140,7 +141,7 @@ final class CameraSource: NSObject, ScanSource {
         }
     }
 
-    func capture(_ done: @escaping @MainActor (Data?) -> Void) {
+    func capture(silent: Bool, _ done: @escaping @MainActor (Data?) -> Void) {
         let taker = PhotoTaker { [weak self] data, taker in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -151,7 +152,7 @@ final class CameraSource: NSObject, ScanSource {
         }
         takers.append(taker)
         let rig = self.rig
-        rig.queue.async { rig.capture(taker) }
+        rig.queue.async { rig.capture(taker, silent: silent) }
     }
 }
 
@@ -216,9 +217,10 @@ final class CameraRig: @unchecked Sendable {
         device.unlockForConfiguration()
     }
 
-    func capture(_ delegate: AVCapturePhotoCaptureDelegate) {
+    func capture(_ delegate: AVCapturePhotoCaptureDelegate, silent: Bool) {
         dispatchPrecondition(condition: .onQueue(queue))
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+        if silent, photos.isShutterSoundSuppressionSupported { settings.isShutterSoundSuppressionEnabled = true }
         settings.maxPhotoDimensions = photos.maxPhotoDimensions
         settings.photoQualityPrioritization = .balanced
         photos.capturePhoto(with: settings, delegate: delegate)
@@ -377,7 +379,7 @@ final class StillSource: ScanSource {
         timer = nil
     }
 
-    func capture(_ done: @escaping @MainActor (Data?) -> Void) {
+    func capture(silent _: Bool, _ done: @escaping @MainActor (Data?) -> Void) {
         let data = try? Data(contentsOf: stills[index % stills.count])
         index += 1
         swapUntil = CACurrentMediaTime() + 0.5

@@ -98,6 +98,13 @@ struct WindowRoot: View {
             } else if let ref {
                 window.open(entry: ref.entry, animated: false)
             }
+            #if DEBUG
+            // The device checks (no UI test runner there): the scanner, as Scan a document opens it, once
+            // Home's first look at the drafts is done (it lets go of drafts with no page, a new scan's too).
+            if ProcessInfo.processInfo.arguments.contains("-ScanOnLaunch") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { window.scan(ScanTarget()) }
+            }
+            #endif
         }
         .onChange(of: window.session?.entry) { _, entry in ref = entry.map { DocumentRef(entry: $0) } }
         .onChange(of: phase) { _, p in
