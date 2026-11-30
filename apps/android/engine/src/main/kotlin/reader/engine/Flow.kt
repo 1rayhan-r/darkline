@@ -23,6 +23,8 @@ class FlowBlock(
     val alt: String? = null,
     val rows: List<List<String>> = emptyList(),
     val headerRows: Int = 0,
+    /** A table's cells over several rows or columns: each its row, column, rows and columns. */
+    val merged: List<IntArray> = emptyList(),
     /** A table found by its rules (lattice, hybrid): its cells read well as text. */
     val ruled: Boolean = false,
     /** A heading's level (1-6). */
@@ -142,7 +144,9 @@ object Flow {
         return FlowBlock(
             kind, page, source, spans, items, lines, region,
             alt = if (b.has("alt") && !b.isNull("alt")) b.getString("alt") else null,
-            rows = rows, headerRows = b.optInt("header_rows"), ruled = b.optString("method") in RULED,
+            rows = rows, headerRows = b.optInt("header_rows"),
+            merged = b.optJSONArray("merged")?.let { a -> (0 until a.length()).map { i -> a.getJSONArray(i).let { m -> IntArray(4) { m.optInt(it) } } } } ?: emptyList(),
+            ruled = b.optString("method") in RULED,
             level = b.optInt("level", 2).coerceIn(1, 6), ordered = b.optBoolean("ordered"),
             empty = b.optBoolean("empty"), reflows = b.optBoolean("reflows", true),
             note = n, mark = if (b.has("mark")) b.getString("mark") else n.toString(),
