@@ -16,7 +16,8 @@ import kotlin.concurrent.thread
 
 /**
  * What Settings keeps, and where: the reader's defaults in "reader" (the keys the reader reads),
- * and the app's own in "app". Read and written off the main thread.
+ * and the app's own in "app" (the sounds and haptics are [Feedback]'s). Read and written off the
+ * main thread.
  */
 object Prefs {
     const val READER = "reader"
