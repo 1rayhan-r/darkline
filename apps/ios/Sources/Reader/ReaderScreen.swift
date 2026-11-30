@@ -340,6 +340,7 @@ private struct ToolGroup: ViewModifier {
                     if !session.readingText {
                         ToolbarItem(id: "highlight", placement: .secondaryAction) {
                             tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
+                                .accessibilityIdentifier("tool-highlight")
                         }
                         ToolbarItem(id: "note", placement: .secondaryAction) {
                             tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
