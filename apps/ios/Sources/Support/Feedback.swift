@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 import UIKit
 
 /// The app's one sound and its haptics (Settings ▸ Sounds and haptics). The sound is a quiet boop
@@ -19,6 +20,7 @@ enum Feedback {
     private static var pageAddedSound: Bool { sounds && on(pageAddedSoundKey) }
     private static var haptics: Bool { on(hapticsKey) }
 
+    private static let log = Logger(subsystem: Perf.subsystem, category: "feedback")
     private static var player: AVAudioPlayer?
     private static var last: CFTimeInterval = -.infinity
 
@@ -47,6 +49,7 @@ enum Feedback {
 
     /// Auto-capture added a page: the success haptic, and the boop.
     static func pageAdded() {
+        log.info("page added by Auto-capture")
         notify(.success)
         guard pageAddedSound, UIApplication.shared.applicationState == .active else { return }
         let now = CACurrentMediaTime()
@@ -55,6 +58,6 @@ enum Feedback {
         guard let player else { return }
         last = now
         player.currentTime = 0
-        player.play()
+        log.info("sound: page added (\(player.play() ? "played" : "didn't play"))")
     }
 }
