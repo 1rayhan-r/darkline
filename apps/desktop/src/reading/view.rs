@@ -166,7 +166,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 return el().w_full().a11y_hidden();
             }
             let first = if *empty { p } else { at.map_or(p, |i| (0..i).rev().map_while(bare).last().unwrap_or(p)) };
-            let number = if first < p { format!("{}–{}", first + 1, p + 1) } else { (p + 1).to_string() };
+            let number = if first < p { crate::i18n::range(first + 1, p + 1) } else { (p + 1).to_string() };
             let marker = row()
                 .w_full()
                 .gap(8.0)

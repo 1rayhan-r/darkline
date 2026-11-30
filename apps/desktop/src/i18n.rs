@@ -65,6 +65,12 @@ fn apply(l: Language) {
     rune::labels::set_direction(direction());
 }
 
+/// A range of numbers, "1–15", kept left to right in every language (an isolate): in a
+/// right-to-left line the bidi algorithm turned it to "15–1". Every range shown goes through here.
+pub fn range(first: impl std::fmt::Display, last: impl std::fmt::Display) -> String {
+    format!("\u{2066}{first}–{last}\u{2069}")
+}
+
 /// The way the interface's language reads: the window lays out in it (the pages keep theirs).
 pub fn direction() -> Direction {
     if Language::current().rtl() { Direction::Rtl } else { Direction::Ltr }

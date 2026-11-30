@@ -246,13 +246,21 @@ fn menu_button(k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help(t::menu())
-        .on_press(|s: &mut App| {
-            let rows = crate::menu::popup(s);
-            crate::own_menu::open(s, t::menu(), rows, crate::own_menu::At::Under("app-menu".into()), crate::menu::pick);
-        })
+        .shortcut(crate::keymap::label("menu"))
+        .on_press_tx(|s: &mut App, tx: &mut Tx| open_menu(s, tx, false))
         .build(k)
         .key("app-menu")
         .preserve_focus_on_press(true)
+}
+
+/// The ≡ menu under its button. From F10 or a tap of Alt (`keys`), the button takes focus first,
+/// as a menu bar does on Windows: Esc gives it back there.
+pub fn open_menu(s: &mut App, tx: &mut Tx, keys: bool) {
+    if keys {
+        tx.focus("app-menu", true);
+    }
+    let rows = crate::menu::popup(s);
+    crate::own_menu::open(s, t::menu(), rows, crate::own_menu::At::Under("app-menu".into()), crate::menu::pick);
 }
 
 fn tab_menu(s: &mut App, id: u64, p: PointerPress, _tx: &mut Tx) {
@@ -333,7 +341,7 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
     row()
         .center_y()
         .child(
-            field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
+            field("goto", &s.goto_edit, &crate::i18n::range(1, n), 64.0, k)
                 .label(t::go_to_page_help().to_string())
                 .on_edit(|s: &mut App| &mut s.goto_edit),
         )

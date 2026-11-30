@@ -153,6 +153,10 @@ pub struct App {
     pub style: Option<crate::reading::Style>,
     /// Reading mode's Aa popover is open.
     pub aa_open: bool,
+    /// The modifiers down at the last change, and whether Alt went down alone and nothing has
+    /// come since (`keymap::alt_tap`).
+    pub last_mods: rune::Mods,
+    pub alt_tap: bool,
     /// The renderer's byte budget now: `RENDER_BUDGET`, or in the grid what it shows (`tiles::sync`).
     pub render_budget: usize,
     /// The document and zoom (quantized scale) the view was last sharp at, once the renderer let
@@ -290,6 +294,8 @@ pub fn init() -> App {
         layout_open: false,
         style: None,
         aa_open: false,
+        last_mods: rune::Mods::default(),
+        alt_tap: false,
         render_budget: RENDER_BUDGET,
         sharp_scale: None,
         zoom_since: None,
