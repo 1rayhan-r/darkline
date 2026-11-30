@@ -286,6 +286,10 @@ impl Backend for HayroBackend {
         (!self.edited).then(|| self.pdf.data().as_ref())
     }
 
+    fn engine_pdf(&self) -> Option<Arc<hayro_interpret::hayro_syntax::Pdf>> {
+        Some(self.pdf.clone())
+    }
+
     fn with_overlay(&self, o: crate::backend::Overlay) -> Option<Result<Box<dyn Backend>>> {
         use hayro_interpret::hayro_syntax::object::ObjectIdentifier;
         let objects = o.objects.into_iter().map(|(n, g, at)| (ObjectIdentifier::new(n, g as i32), at)).collect();

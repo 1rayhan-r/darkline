@@ -635,7 +635,7 @@ pub unsafe extern "C" fn reader_edit_document(edit: *const ReaderEdit, document:
     call(|| unsafe {
         let d = session(edit, std::ptr::null_mut(), |s| s.preview())?;
         memory::opened(&d);
-        out(document, Box::into_raw(Box::new(ReaderDocument { doc: d, origin: Origin::Memory, pass: Default::default() })))
+        out(document, Box::into_raw(Box::new(ReaderDocument::new(d, Origin::Memory))))
     })
 }
 

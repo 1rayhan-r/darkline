@@ -1747,3 +1747,24 @@ fn a_line_drawn_in_pieces_reads_whole() {
         assert!(lines.contains(&"and Native Hawaiian and Other Pacific Islander origin were first collected."), "{k}: {text}");
     }
 }
+
+/// The flow's root has the document's body text size in points (reader.flow/1's `body_size`),
+/// for the apps to draw a figure at its page's scale to the text, and leaves it out when there's
+/// no text; attention.pdf's is 10 pt (checked when `corpus/` is there).
+#[test]
+fn the_flow_says_its_body_size() {
+    let d = tmp("body-size");
+    let mut c = String::from("BT /F2 14 Tf 72 720 Td (A heading above the text) Tj ET\n");
+    for k in 0..20 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text set at ten points, one line after another.) Tj ET\n", 690 - 12 * k));
+    }
+    let flow = json(&["export", "--to", "json", s(&pages_pdf(&d, &[c]))]);
+    assert_eq!(flow["body_size"], 10.0, "{flow}");
+    let drawn = json(&["export", "--to", "json", s(&pages_pdf(&tmp("body-size-none"), &["0 0 m 300 300 l S".to_string()]))]);
+    assert!(drawn.get("body_size").is_none(), "{drawn}");
+    let attention = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/attention.pdf");
+    if attention.exists() {
+        let flow = json(&["export", "--to", "json", s(&attention)]);
+        assert_eq!(flow["body_size"], 10.0, "attention.pdf: {}", flow["body_size"]);
+    }
+}

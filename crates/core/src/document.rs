@@ -266,6 +266,14 @@ impl Document {
     pub fn seed_page_sizes(&self, sizes: Vec<Size>) -> bool {
         self.inner.backend.seed_page_sizes(sizes)
     }
+    /// The engine's open file, for a crate that reads it with the engine itself (reader-ops'
+    /// Inspector): what's been read and decrypted shared, the same objects the pages are drawn
+    /// from, edits included. None from an engine that isn't hayro.
+    #[doc(hidden)]
+    pub fn engine_pdf(&self) -> Option<std::sync::Arc<hayro_interpret::hayro_syntax::Pdf>> {
+        self.inner.backend.engine_pdf()
+    }
+
     pub fn info(&self) -> DocInfo {
         self.inner.backend.info()
     }

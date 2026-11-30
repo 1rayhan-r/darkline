@@ -8,6 +8,7 @@
 
 mod content;
 mod edit;
+mod figures;
 mod header;
 mod scan;
 

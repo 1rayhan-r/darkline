@@ -631,6 +631,48 @@ extern "system" fn flow(env: *mut JNIEnv, _: jclass, doc: jlong, first: jint, co
     })
 }
 
+extern "system" fn figures(env: *mut JNIEnv, _: jclass, doc: jlong, cancel: jlong) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let mut t = ptr::null_mut();
+        let s = reader_figures(doc as *const ReaderDocument, cancel as *const ReaderCancel, &mut t);
+        if handle(s, t) == 0 {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_string_utf8(t, &mut n);
+        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+        reader_string_free(t);
+        out
+    })
+}
+
+/// The figure's image file, or null: lastStatus OK when the figure isn't one image. format[0]: its
+/// READER_IMAGE_* (0 with no image).
+extern "system" fn figure_image(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, cancel: jlong, format: jintArray) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        if format.is_null() || len(env, format) < 1 {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        }
+        let (mut b, mut f) = (ptr::null_mut(), 0u32);
+        let s = reader_figure_image(doc as *const ReaderDocument, page.max(0) as u32, ReaderRect { x0, y0, x1, y1 }, cancel as *const ReaderCancel, &mut b, &mut f);
+        status(s);
+        let kind = [f as jint];
+        (**env).SetIntArrayRegion.unwrap()(env, format, 0, 1, kind.as_ptr());
+        if s != ReaderStatus::Ok || b.is_null() {
+            return ptr::null_mut();
+        }
+        let mut n = 0;
+        let p = reader_bytes_data(b, &mut n);
+        let a = (**env).NewByteArray.unwrap()(env, n as jint);
+        if !a.is_null() {
+            (**env).SetByteArrayRegion.unwrap()(env, a, 0, n as jint, p.cast());
+        }
+        reader_bytes_free(b);
+        a
+    })
+}
+
 extern "system" fn export(env: *mut JNIEnv, _: jclass, doc: jlong, format: jint, fd: jint, cancel: jlong, report: jlongArray) -> jint {
     guard(ReaderStatus::Internal as jint, || unsafe {
         let mut r = ReaderExportReport::default();
@@ -1480,6 +1522,8 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
             method(c"flow", c"(JIIJ)Ljava/lang/String;", flow as *mut c_void),
+            method(c"figures", c"(JJ)Ljava/lang/String;", figures as *mut c_void),
+            method(c"figureImage", c"(JIFFFFJ[I)[B", figure_image as *mut c_void),
             method(c"export", c"(JIIJ[J)I", export as *mut c_void),
             method(c"editBegin", c"(J[BLjava/lang/String;Ljava/lang/String;)J", edit_begin as *mut c_void),
             method(c"editEnd", c"(J)V", edit_end as *mut c_void),
