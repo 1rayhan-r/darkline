@@ -11,12 +11,15 @@
 //!    headings (the tags, or the outline generator's heuristic), footnotes, then each block as
 //!    headings, paragraphs, lists, code, captions; paragraphs joined across blocks and pages;
 //!    a word broken at a line's end joined, keeping its hyphen when the document spells it so.
-//! 3. **Writers**: Markdown (CommonMark plus GFM tables and footnotes, `markdown.rs`) and plain
-//!    text (`text.rs`; paragraphs, lines as on the page, or the page's layout).
+//! 3. **Writers**: Markdown (CommonMark plus GFM tables and footnotes, `markdown.rs`), plain
+//!    text (`text.rs`; paragraphs, lines as on the page, or the page's layout) and Word
+//!    (`docx.rs`, flowing text with Word's own styles).
 //!
 //! No models: everything is geometry and the fonts' own information.
 
 mod doc;
+#[cfg(feature = "docx")]
+mod docx;
 #[cfg(feature = "files")]
 pub mod files;
 mod layout;
@@ -40,6 +43,9 @@ pub enum Format {
     #[default]
     Markdown,
     Text,
+    /// Word (.docx): binary, figures drawn from their page regions.
+    #[cfg(feature = "docx")]
+    Docx,
 }
 
 /// How plain text is laid out.
@@ -280,11 +286,28 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
             s.push('\n');
             (s, Report { pages: pages.iter().map(|p| p + 1).collect(), ..Default::default() })
         }
+        #[cfg(feature = "docx")]
+        (Format::Docx, _) => {
+            // The flow reading mode shows, so both read a document alike; figures are drawn from
+            // their regions.
+            let f = flow(doc, pages, &Pass::sample(doc, cancel)?, cancel)?;
+            let (bytes, media, chars) = docx::write(&f, doc, opts, cancel)?;
+            out.write_all(&bytes)?;
+            let mut report = Report { pages: pages.iter().map(|p| p + 1).collect(), images: media, chars, ..Default::default() };
+            for b in &f.blocks {
+                if let (Block::Table { rows, method, .. }, Some((page, _))) = (&b.block, b.region) {
+                    report.tables.push(TableInfo { page: page + 1, rows: rows.len(), columns: rows.first().map_or(0, |r| r.len()), method: *method });
+                }
+            }
+            count(&f.blocks.iter().map(|b| b.block.clone()).collect::<Vec<_>>(), &mut report.blocks);
+            report.ms = t0.elapsed().as_secs_f64() * 1000.0;
+            return Ok(report);
+        }
         _ => {
             let (blocks, report) = convert(doc, pages, opts, images, cancel)?;
             let s = match opts.format {
                 Format::Markdown => markdown::write(&blocks, opts, &doc.info()),
-                Format::Text => text::write(&blocks, opts),
+                _ => text::write(&blocks, opts),
             };
             (s, report)
         }
