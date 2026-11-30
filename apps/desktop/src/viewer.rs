@@ -327,6 +327,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     // Stacked, the link under the pointer on top.
     notes.extend(crate::print::pill(app));
     notes.extend(crate::edit::picture::pill(app));
+    notes.extend(crate::edit::crop::pill(app));
     notes.extend(crate::edit::sign::hint(app));
     notes.extend(crate::edit::text_edit::hint(app));
     notes.extend(crate::nav::pill(app));
