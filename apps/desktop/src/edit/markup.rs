@@ -771,7 +771,17 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .border(1.0, k.c.border_base)
             .color(k.c.text_base)
             .caret(k.c.text_base, k.selection())
-            .on_edit(|s: &mut App| &mut s.edit.mk.note);
+            .on_edit(|s: &mut App| &mut s.edit.mk.note)
+            // Esc closes it as Done does (its text kept; a text box left empty goes), as Esc closes
+            // the app's other fields; the field alone only let go of the focus, the editor still open.
+            .on_key_preview(|s: &mut App, e: &KeyEvent, tx: &mut rune::Tx| {
+                if e.key != Key::Escape {
+                    return false;
+                }
+                close_note(s);
+                tx.blur();
+                true
+            });
         let actions = row()
             .w_full()
             .pt(8.0)
