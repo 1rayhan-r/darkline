@@ -39,15 +39,6 @@ the features planned but deferred by the owner, their plans kept. Research notes
 - **Order:** after Word (the zip, the export sheet and the C call are shared).
 - **Ready when:** hand-labelled tables (ruled, booktabs, unruled, a statement over several pages) match cell for cell; the files open in Excel, Numbers, LibreOffice and Google Sheets without repair; a numeric column sums.
 
-### PDFs from Office files
-- **Goal:** .docx, .xlsx, .pptx, .odt, .ods, .odp, .rtf and .doc to PDF, offline, as their own apps would print them.
-- **Approach:** use the converter the device already has; never bundle one. Why: fidelity is the whole job. Word's layout took LibreOffice decades to match, the fonts documents name (Calibri, Cambria, Aptos) aren't on Linux or Android, a bundled LibreOffice is 200–300 MB, and a minimal docx/xlsx renderer of ours would take months and still get floats, text boxes, fields and charts wrong, each wrong page reading as our bug.
-- **Desktop and CLI:** LibreOffice (`soffice --headless --convert-to pdf`) when installed, on all three systems; Microsoft Word when installed (AppleScript on macOS, COM's ExportAsFixedFormat on Windows); Pages on macOS. A converter backend in reader-ops, desktop targets only; `derringer from-office` uses it. The result says which app converted; with none, the step is to install one.
-- **iOS:** Apple's own Office rendering (what Quick Look and Files show), loaded in a WKWebView and paginated by its print formatter, if a two-day spike on real files says it's good enough; macOS's NSAttributedString readers lose headers, footers and floats, so they aren't used.
-- **Android:** the system has no converter: Open in… the user's office app, whose Print ▸ Save as PDF does it.
-- **Risks:** a sandboxed build can't launch soffice; Word's automation asks for macOS's Automation permission; LibreOffice takes 2–5 s to start; WebKit's Office rendering can change between iOS versions.
-- **Order:** LibreOffice and the CLI; Word and Pages; the iOS spike, then iOS if it passes.
-- **Ready when:** 30 real files (letters, reports with tables and headers, spreadsheets with print areas, slide decks, ODF) convert with each backend with the suite's own page count, and open, search and print; a missing suite gives the install step, not an error.
 
 ## Deferred
 
@@ -55,7 +46,6 @@ What we chose not to do yet, why, and what would bring it back: one line each. A
 whenever something is deferred on purpose, and remove it when it's done. Plans only: how
 something works is the code's to say.
 
-- **Office files to PDF without an installed office suite** (our own layout engine, or a bundled LibreOffice): months of work for pages that would still come out wrong, or 200–300 MB; Android gets no converter in the app. Deferred 2026-11-30. Back when: many users without a suite ask, or a small engine with Word's fidelity exists.
 What we chose not to do yet, why, and what would bring it back: one line each. Add a line
 whenever something is deferred on purpose, and remove it when it's done. Plans only: how
 something works is the code's to say.
@@ -192,7 +182,7 @@ Investigated and planned on 2026-11-30, not built until the owner schedules them
 their entries.
 
 #### Read aloud
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** listen to a document with the spoken word highlighted, page after page, skipping running heads, page numbers and footnote marks, at a chosen speed and voice, in the background on phones.
 - **Approach:** the system's offline voices only: AVSpeechSynthesizer (macOS, iOS), Android's TextToSpeech, speech-dispatcher on Linux, WinRT's SpeechSynthesizer with the Windows port; a small backend in each app, since each platform reports word ranges its own way. The text is reflow's blocks, so order and skipping are the export pipeline's, and their sources put each spoken word on the page.
 - **Scope:** in: play from the page shown or a selection, pause, speed, the system's voices, on into the next page, lock-screen and headphone controls, a sleep timer on mobile. Out: voices of our own, saving audio, cloud voices.
@@ -212,7 +202,7 @@ their entries.
 - **Ready when:** pyHanko's and Acrobat-made test files (valid, changed after signing, untrusted, expired, a change the document forbids) get Acrobat's verdict; ours validate in Acrobat, pyHanko and Okular; sign, validate, edit, validate ("changed after signing") becomes a critical-path CLI test.
 
 #### Headers and footers
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** Acrobat's Add, Update and Remove Header & Footer.
 - **Have:** most of it: `edit/stamp.rs` sets text at an edge or across the page with {page}, {pages} and {file}; `number` does page and Bates numbers; the desktop's Stamp… and Page numbers…; the CLI's and MCP's `stamp` and `number`.
 - **Add:** six slots (left, centre and right, top and bottom) in one dialog, margins, page ranges, odd or even pages, {date}, {title} and page labels; text beyond Windows-1252 set through `edit/scripts.rs`, as edited text is; saved presets.
@@ -222,7 +212,7 @@ their entries.
 - **Ready when:** add, update and remove on corpus files leave pages drawn as before; Japanese and Arabic headers read back with `derringer text`; export leaves them out.
 
 #### Comments panel, and exporting comments
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** one list of a document's comments and markups to work through on every platform (kind, colour, author, date, page, the note and the marked text), which is also the phones' screen-reader way to annotations.
 - **Have:** `inspect/annots.rs` (contents, author, date, colour, quads, the text under them), `derringer annotations`, the C interface's annotation calls, and the desktop sidebar's panels (Pages, Outline, Changes).
 - **Add:** the listing with each markup's text in ops (`text_under` moves there from the CLI) for the apps, CLI and C interface; a Comments panel on desktop and a Comments tab beside Contents on mobile: sort by page or date, filter by kind, author or colour, jump and select, edit the note, delete; replies (/IRT) shown under their comment.
@@ -232,7 +222,7 @@ their entries.
 - **Ready when:** the panel's count matches `derringer annotations` across the corpus; an edit in the panel is the same undo step as on the page; VoiceOver and TalkBack reach every comment; the Markdown pastes cleanly into Obsidian and Notion.
 
 #### Handwriting in form fields (Apple Pencil, Android stylus)
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** write into a form's text fields with the Pencil or a stylus, without tapping first.
 - **Have:** iOS opens a real UITextField or UITextView over a field when it's tapped (`FormViews.swift`), so Scribble works once a field is open; while reading, the Pencil draws (`MarkupDriver.swift`), so writing on a closed field makes ink today. Android types in place with a Compose BasicTextField over the page.
 - **iOS:** a UIIndirectScribbleInteraction on the page view lists the text fields under the Pencil, opens the one written on and hands it the strokes; the Pencil writes over text fields and draws elsewhere; the system's Scribble switch is respected.
@@ -242,7 +232,7 @@ their entries.
 - **Ready when:** on an iPad with a Pencil and an Android 14 stylus tablet, a tax form's text fields fill by writing alone, scratch-out deletes, and no ink lands on a field.
 
 #### OCR and search for scanned PDFs on iOS and Android
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** a scanned PDF opened on a phone selects, copies and searches like a born-digital one, on the device, with nothing to buy.
 - **Have:** the desktop's path in the core (`ocr::plan` picks the pages; `Document::recognize_cached` and `OcrCache`; `TextPage::with_ocr` merges the words); reader-ocr with Vision (iOS too) and PP-OCR. The C interface recognises scan sessions' pages only, and `reader_edit_add_text_layer` writes words into a file.
 - **Approach:** the desktop's: the page shown and the next recognised when the plan says they're scans, cached per file; a search on a scanned document recognises the rest with progress; Make searchable writes the text layer. One engine path in the library: Vision on iOS (instead of the app's own call), PP-OCR on Android.
@@ -252,7 +242,7 @@ their entries.
 - **Ready when:** on a 100-page scan, the page shown selects within about a second on a mid-range phone, search finds words on every page with progress, a reopen is instant from the cache, and a searchable copy reads back with `derringer text`; the OCR text layer stays a critical-path test.
 
 #### Night mode
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** dark pages with light text for reading at night, photos and figures natural. Dim pages only darkens white paper, and Android's pages stay white in dark mode.
 - **Approach:** colours mapped where pages are painted, in the rasteriser's paint stage and render-gpu's: fills, strokes, text and gradients get their lightness inverted and their hue kept, images stay as they are, and scanned pages, which are their text, are inverted. Why: one implementation for every platform, exact at edges, with none of the image masks a filter over finished tiles would need.
 - **Scope:** in: Night as a page theme (beside reading mode's Sepia and Dark), off per document for maps and photo books, tiles cached per theme. Out: printing, exporting or saving in night colours.
@@ -261,7 +251,7 @@ their entries.
 - **Ready when:** a switch re-renders the visible tiles within 150 ms with no white flash on scrolling or turning pages; photos look as by day; a scanned book page goes dark; memory as before.
 
 #### Flatten annotations and form values into a copy
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** one file that shows the same everywhere: comments, markups, form values and visual signatures drawn into the pages.
 - **Have:** printing flattens already (`print/mod.rs`: annotations drawn by the print rules, form values through `forms::ensure_appearances`), and `derringer print -o` writes that file, but it also drops the outline, links, tags and attachments, as a print job should.
 - **Approach:** an `Op::Flatten` sharing print's annotation drawing: the chosen annotations drawn into the content and removed, fields removed, the rest kept (outline, links, metadata, tags, attachments); written as a copy. Options: comments and markups, form fields, visual signatures, or all.
@@ -270,7 +260,7 @@ their entries.
 - **Ready when:** flattened corpus copies look as the originals did in our renderer, Preview, Chrome and Acrobat, keep their outline, and list no fields and no annotations but links; fill, flatten, then `derringer text` finds the value (a form-filling critical-path test).
 
 #### Layers and attachments panels (desktop)
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** see and switch a document's layers; see, open, save, add and remove its attachments; both in the sidebar.
 - **Have:** `derringer layers` and `derringer attachments --extract` (`inspect/resources.rs`, `inspect/files.rs`), print's layer print states, hayro-interpret's `OcgState` (the default configuration only).
 - **Layers:** a Layers panel from the document's /Order tree (nesting, locked groups) with show and hide; the renderer takes a visibility override (a small patch to `OcgState`) that's part of the tile and scene keys; per view, not saved; print and export follow the view.
@@ -279,7 +269,7 @@ their entries.
 - **Ready when:** a layered map or drawing hides a layer in one re-render of the visible pages and prints as shown; add, save and extract gives back the same bytes; an attachment's name can't write outside the chosen folder (the security test stays).
 
 #### Image and custom stamps
-- **Deferred 2026-11-30 by the owner** (only the four in Next are next). Back when: the owner schedules it.
+- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** Approved, Received and Draft stamps, image stamps (a company seal) and one's own, from a small library, on every platform.
 - **Have:** visual signatures are /Stamp annotations with their own appearance (`edit/sign.rs`: strokes, text as glyph outlines, images with the paper taken out), moved and resized like any stamp, saved per device and in the C interface; text stamps in the content (`edit/stamp.rs`) stay for watermarks and headers.
 - **Approach:** stamps on sign.rs's appearances: built-in ones (Approved, Draft, Confidential, Received…) drawn as vectors, with a date and name filled in when placed; image stamps; text stamps of one's own (colour, border); a library kept as signatures are; flattening bakes them in.
