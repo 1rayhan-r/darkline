@@ -1153,7 +1153,8 @@ private fun Contents(model: ReaderModel, pages: Pages, count: Int, current: IntS
 private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
-    // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
+    // Bumped when a preview lands (not a tile): each cell reads it, so a page edited (its preview
+    // stale, redrawn) shows its new one when it lands, not only a page that had none.
     var landed by remember { mutableIntStateOf(0) }
     var selecting by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<Int>()) }
@@ -1263,7 +1264,8 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                         Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
                             .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.text else t.border),
                     ) {
-                        val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                        // Read again whenever a preview lands: one shown may be from before an edit (stale), its new one on its way.
+                        val bmp = landed.let { pages.preview(i) }
                         bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                         // Selecting: each page's check, filled in the accent when it's picked.
                         if (selecting) {
