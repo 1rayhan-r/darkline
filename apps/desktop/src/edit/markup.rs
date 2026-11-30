@@ -55,6 +55,7 @@ impl Tool {
 /// The six colours: the theme's light scales, since annotations sit on paper in both modes.
 /// Each colour's name (in the current language when asked) and its theme scale.
 pub const COLORS: [(Msg, &str); 6] = [(msg::COLOUR_YELLOW, "solaris"), (msg::COLOUR_GREEN, "apple"), (msg::COLOUR_BLUE, "blue"), (msg::COLOUR_PURPLE, "lilac"), (msg::COLOUR_RED, "ember"), (msg::COLOUR_BLACK, "ink")];
+const YELLOW: usize = 0;
 const BLACK: usize = 5;
 /// Ink, rectangles and arrows, in points.
 const WIDTH: f64 = 2.0;
@@ -117,8 +118,12 @@ impl Default for State {
     }
 }
 
+/// Colour `i`: a highlight's at the scale's step 9; ink, shapes and stamps a step darker (11),
+/// to read as lines on paper, except Yellow, whose 11 is olive: it's the highlight's yellow too,
+/// so a colour is one colour whatever draws with it.
 pub fn color(i: usize, highlight: bool) -> Color {
-    rune_theme_opencode::scale(COLORS[i % COLORS.len()].1, false, if highlight { 9 } else { 11 })
+    let i = i % COLORS.len();
+    rune_theme_opencode::scale(COLORS[i].1, false, if highlight || i == YELLOW { 9 } else { 11 })
 }
 
 fn rgb(c: Color) -> [f64; 3] {

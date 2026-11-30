@@ -874,6 +874,8 @@ pub fn empty_with(s: &App, k: &Kit, top: Option<El>) -> El {
     let gap = top.is_some().then(|| el().h(28.0));
     let mut e = col()
         .key("empty")
+        // The interface's direction (it sits in the pages' viewport, which keeps left to right).
+        .dir(crate::i18n::direction())
         .w_full()
         .h_full()
         .center()

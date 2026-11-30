@@ -41,15 +41,12 @@ pub(super) fn view(s: &App, k: &Kit) -> El {
     if shown == 0 {
         list = list.child(text(t::shortcuts_no_match()).font(k.ty.small).color(c.text_faint).py(12.0));
     }
-    let search = TextInput::new(&s.settings.search)
-        .placeholder(t::shortcuts_search())
-        .label(t::shortcuts_search())
-        .leading_icon(k.glyph.search)
-        .clear_button()
-        .width(None)
-        .on_edit(|s: &mut App| &mut s.settings.search)
-        .build(k)
-        .key("shortcuts-search");
+    let mut search = TextInput::new(&s.settings.search).placeholder(t::shortcuts_search()).label(t::shortcuts_search()).leading_icon(k.glyph.search);
+    // The × only with something to clear.
+    if !s.settings.search.text.is_empty() {
+        search = search.clear_button();
+    }
+    let search = search.width(None).on_edit(|s: &mut App| &mut s.settings.search).build(k).key("shortcuts-search");
     let reset_all = Button::new(t::shortcuts_reset_all())
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Regular)
