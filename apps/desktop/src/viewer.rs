@@ -443,7 +443,11 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
         return body.child(crate::chrome::empty(app, k));
     };
     if let Some(err) = &tab.error {
-        return body.child(crate::chrome::failed(&tab.title, err, k));
+        // A locked file: its password dialog says so, over nothing.
+        if crate::edit::document::needs_password(err) {
+            return body;
+        }
+        return body.child(crate::chrome::failed(tab, err, k));
     }
     if tab.doc.is_none() {
         return body;

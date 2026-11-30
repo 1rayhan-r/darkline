@@ -315,6 +315,9 @@ pub struct Tab {
     pub title: String,
     pub doc: Option<Document>,
     pub error: Option<String>,
+    /// `error` in words (`chrome::Failure`), and whether its Details are open.
+    pub failure: Option<crate::chrome::Failure>,
+    pub details: bool,
     /// The file's own `/PageLayout` and `/Direction` (cover page alone, right to left), read the
     /// first time a layout needs them.
     pub hints: Option<(bool, bool)>,
@@ -344,6 +347,8 @@ impl Tab {
             title,
             doc: None,
             error: None,
+            failure: None,
+            details: false,
             hints: None,
             search: Search::default(),
             outline: Vec::new(),

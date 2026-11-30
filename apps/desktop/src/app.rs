@@ -678,7 +678,10 @@ impl App {
         let other = crate::split::other(self).filter(|(i, second)| *second && self.tabs[*i].id == id).map(|_| crate::split::pane_viewport(self, false));
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
         match result {
-            Err(e) => tab.error = Some(e),
+            Err(e) => {
+                tab.failure = Some(crate::chrome::Failure::of(&tab.path, &e));
+                tab.error = Some(e);
+            }
             Ok(doc) => {
                 if trace {
                     eprintln!("trace: opened {} ({} pages) in {ms:.1} ms ({:.1} ms since asked)", tab.title, doc.page_count(), tab.opened_at.elapsed().as_secs_f32() * 1000.0);
