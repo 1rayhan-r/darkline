@@ -252,7 +252,7 @@ pub fn taken(sc: &Shortcut, except: &str) -> Option<Taken> {
         return Some(Taken::Fixed(what));
     }
     if palette_alias().as_ref() == Some(sc) {
-        return Some(Taken::Fixed(t::all_commands().trim_end_matches('…').to_string()));
+        return Some(Taken::Fixed(t::all_commands().trim_end_matches('…').trim_end().to_string()));
     }
     menu::entries().iter().filter(|e| e.is_command() && e.id() != except).find(|e| of(e.id()).as_ref() == Some(sc)).map(|e| Taken::Command(e.id(), e.name()))
 }

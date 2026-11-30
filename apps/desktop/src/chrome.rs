@@ -292,6 +292,7 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
         .center_y()
         .child(
             field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
+                .label(t::go_to_page_help().to_string())
                 .on_edit(|s: &mut App| &mut s.goto_edit)
                 .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
                     Key::Enter => {
@@ -311,6 +312,8 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
                 }),
         )
         .child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(k.c.text_muted).ml(6.0))
+        // Closed, focus goes back to the page number in its place (else on to Read).
+        .focus_return("page")
 }
 
 /// A frame too narrow for the toolbar's zoom − and + and Reading mode's button (in ⋯ then).
@@ -534,6 +537,7 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
     let input = text_input(&s.search_edit, k.ty.ui)
         .key("search")
         .single_line()
+        .label(t::find().to_string())
         .placeholder(t::find().to_string(), c.text_faint)
         .w(176.0)
         // The kit's 20 pt line centred in the box, so the text shares the card's centre line
@@ -561,6 +565,8 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
     let bar = row()
         .key("find-bar")
         .role("search")
+        // Closed, focus goes back to Find (it fell to the window's last control).
+        .focus_return("find")
         .pin(None, Some(INSET), Some(INSET), None)
         .h(32.0)
         .pl(10.0)

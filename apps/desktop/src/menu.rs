@@ -93,7 +93,8 @@ impl Entry {
     pub fn name(&self) -> &'static str {
         match self.long {
             Some(l) => l.text(),
-            None => self.title().trim_end_matches('…'),
+            // German sets a space before it ("Signieren …").
+            None => self.title().trim_end_matches('…').trim_end(),
         }
     }
     pub fn id(&self) -> &'static str {

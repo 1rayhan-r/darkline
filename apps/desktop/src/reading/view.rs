@@ -173,8 +173,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .center_y()
                 .my(em * 0.9)
                 .child(rule())
-                .child(text(number).font(sans(10.0, 400.0)).color(i.faint))
-                .children(empty.then(|| text(t::reading_page_no_text()).font(sans(10.0, 400.0)).color(i.faint)))
+                // Its label says them: a screen reader hears "Page 3", not "Page 3, 3".
+                .child(text(number).font(sans(10.0, 400.0)).color(i.faint).a11y_hidden())
+                .children(empty.then(|| text(t::reading_page_no_text()).font(sans(10.0, 400.0)).color(i.faint).a11y_hidden()))
                 .child(rule())
                 // A heading, as the iOS and Android readers make a page's number: a screen
                 // reader's way from page to page.
@@ -209,14 +210,16 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 col().w_full().child(marker).child(note)
             }
         }
-        Block::Title(t_) => para(t_, sans(em * 1.55, 650.0), i.text).mt(em * 0.2).mb(em * 0.5).role("heading"),
+        // The title is the top heading, the document's at their own levels (the core's sections
+        // start at 2): VoiceOver said "heading level 2" for every one.
+        Block::Title(t_) => para(t_, sans(em * 1.55, 650.0), i.text).mt(em * 0.2).mb(em * 0.5).role("heading").level(1),
         Block::Heading { level, text: t_ } => {
             let size = match level {
                 1 => 1.35,
                 2 => 1.18,
                 _ => 1.04,
             };
-            para(t_, sans(em * size, 650.0), i.text).mt(em).mb(em * 0.3).role("heading")
+            para(t_, sans(em * size, 650.0), i.text).mt(em).mb(em * 0.3).role("heading").level((*level as u32).clamp(1, 6))
         }
         Block::Para(t_) => {
             // A run of short lines, as a title block's names and affiliations (attention.pdf's
@@ -404,7 +407,7 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header
     let page = row_.block.region.map_or(0, |(p, _)| p) + 1;
     let f = sans(st.size * 0.74, 400.0);
     let shown = if as_text || row_.block.region.is_none() {
-        let mut grid = col().role("table");
+        let mut grid = col().role("table").label(t::reading_table_page(page).to_string());
         for (n, cells) in rows.iter().enumerate() {
             let mut line = row().role("row");
             for c in cells {
@@ -486,9 +489,10 @@ fn aa(s: &App, k: &Kit) -> Popover {
         .expanded(s.aa_open)
         .on_press_tx(|s: &mut App, tx: &mut Tx| {
             s.aa_open = !s.aa_open;
-            // Opened from the keyboard: focus goes in. Its content is in the window's layer, last
-            // in the Tab order, so Tab from here went on through the toolbar and the column.
-            if s.aa_open && tx.by_keys() {
+            // Opened from the keyboard or by a screen reader (VoiceOver's press isn't a key): focus
+            // goes in. Its content is in the window's layer, last in the Tab order, so Tab from
+            // here went on through the toolbar and the column.
+            if s.aa_open && (tx.by_keys() || tx.assistive_technology()) {
                 tx.focus("reading-smaller", true);
             }
         })
@@ -509,7 +513,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if s.aa_open {
         let st = super::style(s);
         let c = &k.c;
-        let step = |label: &str, help: &str, f: fn(&mut App), key: &'static str, keys: String| Button::new(label.to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help(help.to_string()).shortcut(keys).on_press(f).build(k).key(key);
+        let step = |label: &str, help: &str, f: fn(&mut App), key: &'static str, keys: String| Button::new(label.to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help(help.to_string()).shortcut(keys).on_press(f).build(k).key(key).label(help.to_string());
         let size = row()
             .gap(8.0)
             .center_y()

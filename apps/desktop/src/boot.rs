@@ -85,13 +85,23 @@ pub fn scale_guess() -> f32 {
 }
 
 /// The files the command line names. Rune's own flags and their values (`--window-script FILE`)
-/// and other options aren't, but after `--` every argument is a file: Windows' open command
-/// passes it so (`"…exe" -- "%1"`), and a file may be named like an option.
+/// and other options aren't, nor AppKit's defaults and their values (`-AppleLanguages "(de)"`,
+/// `-NSRequiresAquaSystemAppearance YES`: a capital after one dash), which were opened as files.
+/// After `--` every argument is a file: Windows' open command passes it so (`"…exe" -- "%1"`),
+/// and a file may be named like an option.
 pub fn file_args(extra: &[String]) -> Vec<&str> {
-    match extra.iter().position(|a| a == "--") {
-        Some(end) => extra[..end].iter().filter(|a| !a.starts_with("--")).chain(&extra[end + 1..]).map(String::as_str).collect(),
-        None => extra.iter().filter(|a| !a.starts_with("--")).map(String::as_str).collect(),
+    let end = extra.iter().position(|a| a == "--").unwrap_or(extra.len());
+    let mut files = Vec::new();
+    let mut args = extra[..end].iter();
+    while let Some(a) = args.next() {
+        if a.strip_prefix('-').is_some_and(|f| f.starts_with(|c: char| c.is_ascii_uppercase())) {
+            args.next();
+        } else if !a.starts_with("--") {
+            files.push(a.as_str());
+        }
     }
+    files.extend(extra.iter().skip(end + 1).map(String::as_str));
+    files
 }
 
 /// Called first thing in `main` (not for headless runs, which open synchronously).
@@ -228,5 +238,13 @@ mod tests {
     fn after_a_double_dash_every_argument_is_a_file() {
         let args = ["--flag", "a.pdf", "--", "--window-script", "-b.pdf"].map(String::from);
         assert_eq!(super::file_args(&args), ["a.pdf", "--window-script", "-b.pdf"]);
+    }
+
+    /// AppKit's defaults on the command line (Xcode's scheme, a translator's
+    /// `-AppleLanguages "(de)"`) and their values aren't files.
+    #[test]
+    fn appkit_defaults_are_not_files() {
+        let args = ["-AppleLanguages", "(de)", "a.pdf", "-NSRequiresAquaSystemAppearance", "YES", "b.pdf", "--", "-C.pdf"].map(String::from);
+        assert_eq!(super::file_args(&args), ["a.pdf", "b.pdf", "-C.pdf"]);
     }
 }
