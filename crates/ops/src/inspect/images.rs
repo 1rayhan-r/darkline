@@ -277,6 +277,27 @@ impl<'a> Device<'a> for Collect<'_> {
 }
 
 impl Inspector {
+    /// The image a figure is, when it's exactly one: the one image drawn over `rect` (`[x0, y0,
+    /// x1, y1]` in page space) on `page`, covering nine tenths of it and lying mostly inside it,
+    /// with its pixels as stored when they're a standalone file (JPEG, JPEG 2000), else decoded.
+    /// None for a figure that's drawn, or two images, or part of a bigger one: a viewer saves
+    /// the image itself, or else the region rendered.
+    pub fn figure_image(&self, page: usize, rect: [f32; 4]) -> Result<Option<(ImageInfo, PixelData)>> {
+        let area = |b: [f32; 4]| (b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0);
+        let common = |a: [f32; 4], b: [f32; 4]| area([a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]);
+        let none = Mutex::new(HashSet::new());
+        let drawn = self.page_images(page, None, &none)?;
+        let over: Vec<&ImagePlacement> = drawn.placements.iter().filter(|p| common(p.bbox, rect) > 0.05 * area(rect)).collect();
+        let [p] = over.as_slice() else { return Ok(None) };
+        if common(p.bbox, rect) < 0.9 * area(rect) || common(p.bbox, rect) < 0.6 * area(p.bbox) {
+            return Ok(None);
+        }
+        let (id, info) = (p.image.clone(), drawn.images.iter().find(|i| i.id == p.image).cloned());
+        let mut got = self.page_images(page, Some(ExtractMode::Original), &none)?;
+        let px = got.pixels.iter().position(|(i, _)| *i == id).map(|k| got.pixels.swap_remove(k).1);
+        Ok(info.zip(px))
+    }
+
     /// The images `page` (0-based) draws, by interpreting its content. With `extract`, also
     /// their pixels, except for ids already in `already` (shared across pages so an image
     /// repeated on every page is decoded once; ids decoded here are added).

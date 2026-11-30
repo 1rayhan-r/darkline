@@ -95,6 +95,8 @@ pub struct App {
     pub custom: crate::tools::Custom,
     /// The command palette (`palette.rs`).
     pub palette: crate::palette::Palette,
+    /// Reading mode's image viewer.
+    pub viewer: crate::reading::images::Viewer,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
     /// The pages have the keyboard (F6): the frame draws the focus ring over them.
@@ -298,6 +300,7 @@ pub fn init() -> App {
         reading_docs: Vec::new(),
         custom: Default::default(),
         palette: Default::default(),
+        viewer: Default::default(),
         drop_hover: false,
         document_focused: false,
         popup: None,
@@ -518,6 +521,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= crate::default_app::news();
     changed |= crate::agents::poll(s, tx);
     changed |= crate::reading::poll(s, tx);
+    changed |= crate::reading::images::poll(s, tx);
     #[cfg(windows)]
     {
         changed |= crate::ocr_models::news();
