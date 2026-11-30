@@ -287,9 +287,12 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap().selectable(true))
         }
         Block::Figure { alt, .. } => {
-            // As the phones name it: "Figure, page 3", then its alt text.
+            // "Figure, page 3", as on every platform. Its alt text only when no caption shows
+            // under it (past the figures beside it, as Figure 2's two halves share one): else
+            // a screen reader heard the caption twice.
             let page = rw.block.region.map_or(0, |(p, _)| p) + 1;
-            let name = if alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
+            let captioned = r.rows.iter().skip_while(|x| x.key != rw.key).skip(1).find(|x| !matches!(x.block.block, Block::Figure { .. })).is_some_and(|x| matches!(x.block.block, Block::Caption(_)));
+            let name = if captioned || alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
             region(r, &key, rw, i).label(name).role("img").mb(em * 0.4)
         }
         Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
