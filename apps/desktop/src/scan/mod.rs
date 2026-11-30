@@ -219,6 +219,11 @@ pub struct Scan {
     looked: bool,
     /// Scan was pressed while the scanner connected: the run starts once it has.
     start_when_ready: bool,
+    /// Runs that have ended (an agent's scan call waits for the next).
+    ended: u32,
+    /// The tab whose new file holds the scan's first page, until that page lands (it isn't put
+    /// in again).
+    file_page: Option<u64>,
 }
 
 // ---- Opening and closing ----
@@ -550,8 +555,11 @@ fn flush(s: &mut App) {
 /// being rescanned.
 fn place(s: &mut App, i: usize, w: Waiting) -> Result<(), String> {
     let id = s.tabs[i].id;
-    // A new scan's first page is its file's: it has a key already.
-    if s.scan.tab == Some(id) && s.scan.at == 0 && keys(s, i).len() == 1 && s.scan.count == 1 && s.scan.newest.is_none() && s.scan.blanks.iter().all(|b| b.tab != id) && s.tabs[i].edit.untitled && history_len(s, i) == 0 {
+    // A new scan's first page is its file's: it has a key already. (Not judged by the row's page
+    // count: a run into another document before it, the row still open, counted those too, and
+    // the first page went in twice.)
+    if s.scan.file_page == Some(id) && keys(s, i).len() == 1 && history_len(s, i) == 0 {
+        s.scan.file_page = None;
         let key = keys(s, i)[0];
         s.scan.at = 1;
         landed(s, id, key, (w.side, w.sheet));
@@ -660,6 +668,7 @@ fn new_file(s: &mut App, page: &ScanPage) -> Result<(), String> {
         let id = tab.id;
         s.scan.tab = Some(id);
         s.scan.at = 0;
+        s.scan.file_page = Some(id);
     }
     Ok(())
 }
@@ -714,6 +723,7 @@ fn local(secs: u64) -> (i32, u32, u32, u32, u32) {
 
 /// A run ended: what the row says and offers next.
 fn ended(s: &mut App, r: Result<u32, reader_scan::Error>) {
+    s.scan.ended += 1;
     let run = s.scan.run.take();
     let sides = run.as_ref().map_or(0, |r| r.sides);
     let kind = work::kind(&r);
@@ -896,6 +906,11 @@ pub fn wait_to_save(s: &mut App, i: usize, to: &Option<PathBuf>) -> bool {
         s.scan.save_after = Some((id, to.clone()));
     }
     busy
+}
+
+/// A save of tab `tab` waits for its scan (its pages still coming, or their text being read).
+pub(crate) fn save_waits(s: &App, tab: u64) -> bool {
+    s.scan.save_after.as_ref().is_some_and(|(t, _)| *t == tab)
 }
 
 /// Just before tab `i` is written: the scanned pages' recognised text laid over them, invisible.
@@ -1311,6 +1326,93 @@ fn problem_words(s: &App, p: &Problem) -> String {
         Problem::Failed(why) => t::scan_failed(why),
         Problem::Count(f, b) => t::scan_count(*f as u64, *b as u64),
     }
+}
+
+// ---- An agent's scan (agents::live's scan tool) ----
+
+/// What an agent's scan asks for beyond the scanner's remembered settings (for this run only).
+pub(crate) struct AgentScan {
+    /// A scanner the app knows (found, or added by the person), by id or name.
+    pub device: Option<String>,
+    pub source: Option<Source>,
+    pub duplex: Option<bool>,
+    pub colour: Option<&'static str>,
+    pub dpi: Option<u32>,
+}
+
+/// The row opened for an agent: its pages into tab `into` before page `at`, or a new document.
+pub(crate) fn agent_open(s: &mut App, into: Option<(u64, usize)>) {
+    open(s, into);
+}
+
+/// Stop: the agent's run stops, its pages kept (the row's own Stop).
+pub(crate) fn agent_stop(s: &mut App) {
+    s.scan.start_when_ready = false;
+    if let Some(w) = &s.scan.worker {
+        w.stop();
+    }
+}
+
+/// The row as an agent's call follows it: the scanners, the run, what stopped it.
+pub(crate) fn agent_state(s: &App) -> serde_json::Value {
+    serde_json::json!({
+        "open": s.scan.open,
+        "devices": s.scan.devices.iter().map(|d| serde_json::json!({"id": d.id.as_str(), "name": d.name})).collect::<Vec<_>>(),
+        "device": s.scan.device.as_ref().map(|d| d.id.as_str().to_string()),
+        "looked": s.scan.looked,
+        "running": s.scan.run.is_some() || s.scan.start_when_ready,
+        "ended": s.scan.ended,
+        "pages": s.scan.count,
+        "doc": s.scan.tab,
+        "problem": s.scan.problem.as_ref().map(|p| problem_words(s, p)),
+    })
+}
+
+/// Start an agent's run: on a scanner the app knows, with its settings for this run; once the
+/// scanner has connected, if it hasn't yet.
+pub(crate) fn agent_start(s: &mut App, a: AgentScan) -> Result<(), String> {
+    if s.scan.run.is_some() || s.scan.start_when_ready {
+        return Err("a scan is already running in the app".into());
+    }
+    let known = || s.scan.devices.iter().map(|d| format!("{} ({})", d.name, d.id.as_str())).collect::<Vec<_>>().join(", ");
+    match &a.device {
+        Some(want) => {
+            let d = s.scan.devices.iter().find(|d| d.id.as_str() == want || d.name == *want).cloned().ok_or_else(|| format!("no scanner {want} among those the app knows ({}); the person can add one by address in the scan row", known()))?;
+            if s.scan.device.as_ref().is_none_or(|x| x.id != d.id) {
+                pick(s, d);
+            }
+        }
+        None if s.scan.device.is_none() => match s.scan.devices.first().cloned() {
+            Some(d) => pick(s, d),
+            None => return Err("no scanner found: none on the network or connected, and none added by the person; ask them to turn one on, or add it by address in the scan row".into()),
+        },
+        None => {}
+    }
+    let set = &mut s.scan.set;
+    if let Some(d) = a.duplex {
+        set.duplex = d;
+    }
+    if let Some(dpi) = a.dpi {
+        set.dpi = dpi.clamp(75, 1200);
+    }
+    if let Some(c) = a.colour {
+        set.colour = match c {
+            "colour" | "color" => Tone::Colour,
+            "grey" | "gray" => Tone::Grey,
+            "bw" => Tone::BlackAndWhite,
+            _ => Tone::Auto,
+        };
+    }
+    if let Some(src) = a.source {
+        (s.scan.source, s.scan.by_hand) = (src, true);
+    }
+    s.scan.problem = None;
+    if can_scan(s) {
+        start(s, None);
+    } else {
+        s.scan.start_when_ready = true;
+    }
+    Ok(())
 }
 
 /// The scan row, in the slot Crop and Markup use.
