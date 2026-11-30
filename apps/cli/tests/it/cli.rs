@@ -771,6 +771,56 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// A statement's transactions: each a row, its details wrapped over the lines under it in their
+/// column; a deposit in the header's Deposit column though only one row has one; amounts set
+/// right-aligned in one column whatever their widths; after the heading above, with the
+/// watermark across the rows (at an angle, it chained them into one) left out of the table, once.
+#[test]
+fn a_statements_wrapped_rows_are_one_row_each() {
+    let d = tmp("statement-rows");
+    // The watermark first, as the statement draws it.
+    let mut c = String::from("BT /F2 28 Tf 0.866 0.5 -0.5 0.866 120 470 Tm (SAMPLE STATEMENT) Tj ET\nBT /F2 14 Tf 40 740 Td (Account Activities) Tj ET\n");
+    for (x, h) in [(40, "Date"), (90, "Transaction Details"), (300, "Deposit"), (380, "Withdrawal"), (500, "Balance")] {
+        c.push_str(&format!("BT /F2 9 Tf {x} 715 Td ({h}) Tj ET\n"));
+    }
+    let rows = [
+        ("1 Sep", "Faster payment", "FASTER PAYMENT 8742522", "TO: Deliveroo", "", "12,345.00", "42,426.99"),
+        ("2 Sep", "Fps payment", "FPS TRANSFER 4317616", "TO: Watsons HK", "", "8.50", "42,418.49"),
+        ("3 Sep", "Fps transfer", "FASTER PAYMENT 1105321", "TO: Deliveroo", "", "23,456.00", "40,486.49"),
+        ("5 Sep", "Fps received", "FPS TRANSFER 4035786", "TO: MPF", "298.25", "", "40,784.74"),
+        ("6 Sep", "Chats payment", "FPS PAYMENT 4665823", "TO: MTR", "", "9.99", "40,774.75"),
+        ("7 Sep", "Chats payment", "FPS PAYMENT 4342274", "TO: Fortress", "", "10,000.00", "38,674.75"),
+        ("9 Sep", "Fps payment", "FPS TRANSFER 5098032", "TO: Deliveroo", "", "7.25", "38,667.50"),
+    ];
+    let mut y = 695;
+    for (date, what, more, to, deposit, withdrawal, balance) in rows {
+        c.push_str(&format!("BT /F1 9 Tf 40 {y} Td ({date}) Tj ET\nBT /F1 9 Tf 90 {y} Td ({what}) Tj ET\n"));
+        c.push_str(&format!("BT /F1 9 Tf 90 {} Td ({more}) Tj ET\nBT /F1 9 Tf 90 {} Td ({to}) Tj ET\n", y - 11, y - 22));
+        // Each amount ends at its column's right edge (Helvetica's figures are 0.556 em wide, its
+        // point and comma 0.278).
+        for (right, amount) in [(350.0, deposit), (440.0, withdrawal), (560.0, balance)] {
+            let width: f32 = amount.chars().map(|ch| if ch.is_ascii_digit() { 0.556 * 9.0 } else { 0.278 * 9.0 }).sum();
+            if !amount.is_empty() {
+                c.push_str(&format!("BT /F1 9 Tf {:.2} {y} Td ({amount}) Tj ET\n", right - width));
+            }
+        }
+        y -= 37;
+    }
+    let f = pages_pdf(&d, &[c]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    for row in [
+        "| Date | Transaction Details | Deposit | Withdrawal | Balance |",
+        "| 1 Sep | Faster payment FASTER PAYMENT 8742522 TO: Deliveroo |  | 12,345.00 | 42,426.99 |",
+        "| 2 Sep | Fps payment FPS TRANSFER 4317616 TO: Watsons HK |  | 8.50 | 42,418.49 |",
+        "| 5 Sep | Fps received FPS TRANSFER 4035786 TO: MPF | 298.25 |  | 40,784.74 |",
+        "| 9 Sep | Fps payment FPS TRANSFER 5098032 TO: Deliveroo |  | 7.25 | 38,667.50 |",
+    ] {
+        assert!(md.contains(row), "{row}\n{md}");
+    }
+    assert!(md.find("Account Activities") < md.find("| Date |"), "{md}");
+    assert!(md.matches("SAMPLE STATEMENT").count() == 1 && md.lines().all(|l| !(l.starts_with('|') && l.contains("SAMPLE"))), "{md}");
+}
+
 /// Figures' images are named by the image, not by whichever page (read in parallel) got to it
 /// first: the same names each run, one file for an image on every page, and every page's figure
 /// linked to it (one could find it not yet saved and go without).
