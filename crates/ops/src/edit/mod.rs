@@ -97,6 +97,13 @@ pub fn open(bytes: Arc<Bytes>, password: Option<&str>, path: Option<&std::path::
     Ok(EditDoc::open(Arc::new(source(bytes, password, path, 0)?)))
 }
 
+/// Editing the file reader-core has open (`Document::engine_file`), without reading it again.
+pub fn open_engine(pdf: Arc<hayro_interpret::hayro_syntax::Pdf>, password: Option<&str>, path: Option<&std::path::Path>) -> Result<EditDoc> {
+    let mut s = Source::from_engine(pdf, password, 0)?;
+    s.path = path.map(|p| p.to_path_buf());
+    Ok(EditDoc::open(Arc::new(s)))
+}
+
 pub fn source(bytes: Arc<Bytes>, password: Option<&str>, path: Option<&std::path::Path>, index: u16) -> Result<Source> {
     let mut s = Source::open(bytes, password, index)?;
     s.path = path.map(|p| p.to_path_buf());
