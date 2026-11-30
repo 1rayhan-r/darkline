@@ -508,6 +508,12 @@ final class ReaderSession: Hashable, Identifiable {
     var exportProblem: ExportProblem?
     var exportToSave: ExportedFile?
     var exportNote: ExportProblem?
+    /// Share: the system sheet shows; what one of the app's own actions in it does once it's gone.
+    var shareShown = false
+    @ObservationIgnored var afterShare: (() -> Void)?
+    /// Share pages…: the pages picked to share, and the file made of them.
+    var sharePagesShown = false
+    var sharedPages: ExportedFile?
 
     /// The pages a page command acts on: those selected, else the page in view.
     var targetPages: [Int] { selectedPages.isEmpty ? [currentPage] : selectedPages.sorted() }

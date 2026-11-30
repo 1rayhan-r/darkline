@@ -77,7 +77,12 @@ struct ReaderScreen: View {
             // On the phone Share is in ⋯, so the title keeps its room beside Page ⇄ text.
             if regular {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+                    Button(Strings.share, systemImage: "square.and.arrow.up") { session.shareShown = true }
+                        .accessibilityIdentifier("share")
+                        .popover(isPresented: Binding(get: { regular && session.shareShown }, set: { session.shareShown = $0 })) {
+                            ShareFile(url: session.url, activities: session.shareActivities) { session.shareShown = false }
+                                .frame(minWidth: 340, idealWidth: 380, minHeight: 520)
+                        }
                 }
             }
             // Undo beside Search wherever the document can be edited: always there (it says so
@@ -174,6 +179,14 @@ struct ReaderScreen: View {
         // Share's export: its progress over the reader (the Export sheet's is in its button).
         .overlay { if let job = session.exporting, !job.toFiles { ExportProgress(job: job) { session.cancelExport() } } }
         .sheet(isPresented: $exportShown) { ExportSheet(session: session) }
+        // Share on the phone (the iPad's is a popover by its button).
+        .sheet(isPresented: Binding(get: { !regular && session.shareShown }, set: { session.shareShown = $0 })) {
+            ShareFile(url: session.url, activities: session.shareActivities) { session.shareShown = false }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+        .onChange(of: session.shareShown) { _, shown in if !shown { session.shareClosed() } }
+        .sheet(isPresented: $session.sharePagesShown) { PagesSheet(session: session) }
         .sheet(item: $session.exported, onDismiss: { session.exportShared() }) { f in
             ShareFile(url: f.url) { session.exportShared() }
                 .presentationDetents([.medium, .large])
@@ -266,7 +279,7 @@ struct ReaderScreen: View {
             Section {
                 // The iPad's Share is in the top bar.
                 if !regular {
-                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+                    Button(Strings.share, systemImage: "square.and.arrow.up") { session.shareShown = true }
                 }
                 Button(Strings.printDialog, systemImage: "printer") { session.print() }
             }

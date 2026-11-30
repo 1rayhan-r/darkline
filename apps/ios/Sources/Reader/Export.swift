@@ -208,13 +208,14 @@ struct ExportProgress: View {
     }
 }
 
-/// The system share sheet for an exported file.
+/// The system share sheet for a file, with `activities` of the app's own in it.
 struct ShareFile: UIViewControllerRepresentable {
     let url: URL
+    var activities: [UIActivity] = []
     let done: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: activities.isEmpty ? nil : activities)
         vc.completionWithItemsHandler = { _, _, _, _ in done() }
         return vc
     }
