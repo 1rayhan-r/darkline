@@ -456,7 +456,14 @@ fn aa(s: &App, k: &Kit) -> Popover {
         .control_size(ControlSize::Large)
         .help(t::reading_text_and_theme())
         .expanded(s.aa_open)
-        .on_press(|s: &mut App| s.aa_open = !s.aa_open)
+        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+            s.aa_open = !s.aa_open;
+            // Opened from the keyboard: focus goes in. Its content is in the window's layer, last
+            // in the Tab order, so Tab from here went on through the toolbar and the column.
+            if s.aa_open && tx.by_keys() {
+                tx.focus("reading-smaller", true);
+            }
+        })
         .build(k)
         .key("reading-aa")
         .preserve_focus_on_press(true);
