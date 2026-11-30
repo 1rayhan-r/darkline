@@ -802,6 +802,35 @@ fn word_keeps_the_bodys_font_and_size() {
     }
 }
 
+/// Running heads and feet, left out of the text, are Word's own header and footer: the head every
+/// page repeats, and its page number a PAGE field and the count a NUMPAGES one, not "Page 1 of 3".
+#[test]
+fn word_writes_running_heads_and_feet_as_header_and_footer() {
+    let d = tmp("word-furniture");
+    let pages: Vec<String> = (1..=3)
+        .map(|p| {
+            let mut c = String::from("BT /F1 9 Tf 72 760 Td (Acme Quarterly Report) Tj ET\n");
+            for k in 0..20 {
+                c.push_str(&format!("BT /F1 11 Tf 72 {} Td (Page {p} of the report goes on with its findings, line {k} of twenty.) Tj ET\n", 700 - 16 * k));
+            }
+            c + &format!("BT /F1 9 Tf 280 40 Td (Page {p} of 3) Tj ET\n")
+        })
+        .collect();
+    let f = pages_pdf(&d, &pages);
+    let out = d.join("furniture.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (doc, header, footer, rels) = (part("word/document.xml"), part("word/header1.xml"), part("word/footer1.xml"), part("word/_rels/document.xml.rels"));
+    assert!(header.contains(">Acme Quarterly Report<") && !doc.contains("Acme Quarterly"), "{header}");
+    assert!(footer.contains(r#"<w:fldSimple w:instr=" PAGE ">"#) && footer.contains(r#"<w:fldSimple w:instr=" NUMPAGES ">"#) && footer.contains(">Page <"), "{footer}");
+    assert!(doc.contains(r#"<w:headerReference w:type="default" r:id="rIdHeader"/>"#) && rels.contains(r#"Target="footer1.xml""#), "{rels}");
+}
+
 /// A soft hyphen drawn inside a line is a hyphen the reader sees (TeX's fonts map theirs to
 /// U+00AD): "high-impact", not "highimpact".
 #[test]

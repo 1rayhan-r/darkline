@@ -107,9 +107,12 @@ pub(crate) fn write(flow: &Flow, doc: &Document, opts: &Options, cancel: &Cancel
             }
         }
     }
+    [w.header, w.footer] = furniture(doc, flow, w.width);
     let _ = write!(
         body,
-        r#"<w:sectPr><w:pgSz w:w="{}" w:h="{}"{}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#,
+        r#"<w:sectPr>{}{}<w:pgSz w:w="{}" w:h="{}"{}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#,
+        if w.header.is_some() { r#"<w:headerReference w:type="default" r:id="rIdHeader"/>"# } else { "" },
+        if w.footer.is_some() { r#"<w:footerReference w:type="default" r:id="rIdFooter"/>"# } else { "" },
         (size.0 * TWIPS).round(),
         (size.1 * TWIPS).round(),
         if size.0 > size.1 { r#" w:orient="landscape""# } else { "" }
@@ -136,6 +139,9 @@ struct Writer {
     note_links: Vec<String>,
     media: Vec<(String, Vec<u8>)>,
     chars: usize,
+    /// The running heads and feet, as the header's and footer's paragraphs.
+    header: Option<String>,
+    footer: Option<String>,
 }
 
 impl Writer {
@@ -388,6 +394,114 @@ fn w3c(pdf: &str) -> Option<String> {
     Some(format!("{y}-{mo}-{da}T{}:{}:{}{zone}", part(8, 10, "00"), part(10, 12, "00"), part(12, 14, "00")))
 }
 
+/// The running heads and feet the flow leaves out, as Word's header and footer: the lines most
+/// pages repeat (digits aside), as the first page with them sets them, top and bottom. A row is a
+/// paragraph, its parts at the left, centre or right as on the page; a number rising with the page
+/// is a PAGE field, the page count beside it NUMPAGES. None for a band nothing repeats in.
+fn furniture(doc: &Document, flow: &Flow, width: f32) -> [Option<String>; 2] {
+    // The lines left out: page, box, text, size (vertical text, boxless, is in no band).
+    let mut lines: Vec<(usize, Rect, String, f32)> = Vec::new();
+    for s in flow.left_out.iter().filter(|s| s.rect.width() > 0.0) {
+        let Ok(tp) = doc.text_page(s.page) else { continue };
+        let text = tp.text_range(s.chars.clone());
+        let size = tp.chars.get(s.chars.start).map_or(10.0, |c| c.size);
+        match lines.last_mut() {
+            Some(l) if l.0 == s.page && l.1 == s.rect => l.2.push_str(&text),
+            _ => lines.push((s.page, s.rect, text, size)),
+        }
+    }
+    let key = |t: &str| t.chars().filter(|c| !c.is_whitespace()).map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).collect::<String>();
+    let n = flow.pages.len();
+    let need = if n == 1 { 1 } else { n.div_ceil(2).max(2) };
+    let numbers = |t: &str| {
+        let mut v: Vec<(usize, usize)> = Vec::new();
+        for (i, c) in t.char_indices() {
+            match v.last_mut() {
+                Some(r) if c.is_ascii_digit() && r.1 == i => r.1 = i + 1,
+                _ if c.is_ascii_digit() => v.push((i, i + 1)),
+                _ => {}
+            }
+        }
+        v
+    };
+    let mut bands = [None, None];
+    for (b, band) in bands.iter_mut().enumerate() {
+        let bottom = |l: &(usize, Rect, String, f32)| doc.page_size(l.0).is_ok_and(|p| l.1.center().y > p.h / 2.0);
+        let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+        for (i, l) in lines.iter().enumerate().filter(|(_, l)| bottom(l) == (b == 1) && !l.2.trim().is_empty()) {
+            let k = key(&l.2);
+            match groups.iter_mut().find(|g| g.0 == k) {
+                Some(g) if !g.1.iter().any(|&j| lines[j].0 == l.0) => g.1.push(i),
+                Some(_) => {}
+                None => groups.push((k, vec![i])),
+            }
+        }
+        groups.retain(|g| g.1.len() >= need);
+        if groups.is_empty() {
+            continue;
+        }
+        // Each kept line's runs: its first occurrence's text, a number every occurrence has as
+        // its page's own a PAGE field, one that is the page count there NUMPAGES.
+        let mut items: Vec<(Rect, String)> = Vec::new();
+        for (_, occ) in &groups {
+            let first = &lines[occ[0]];
+            let rpr = format!(r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#, (first.3 * 2.0).round().clamp(8.0, 48.0));
+            let nums: Vec<Vec<u64>> = occ.iter().map(|&j| numbers(&lines[j].2).iter().map(|&(a, z)| lines[j].2[a..z].parse().unwrap_or(0)).collect()).collect();
+            // Rising with the page (numbered from its first page or not: Word numbers its own).
+            let offset = |k: usize, i: usize| nums[i].get(k).map(|&v| v as i64 - lines[occ[i]].0 as i64);
+            let own = |k: usize| match occ.len() {
+                1 => crate::doc::page_number(&first.2) && offset(k, 0) == Some(1),
+                _ => offset(k, 0).is_some() && (1..occ.len()).all(|i| offset(k, i) == offset(k, 0)),
+            };
+            let pages = numbers(&first.2).iter().enumerate().any(|(k, _)| own(k));
+            let (mut runs, mut at) = (String::new(), 0);
+            for (k, &(a, z)) in numbers(&first.2).iter().enumerate() {
+                let field = if own(k) {
+                    "PAGE"
+                } else if pages && nums.iter().all(|v| v.get(k) == Some(&(doc.page_count() as u64))) {
+                    "NUMPAGES"
+                } else {
+                    continue;
+                };
+                runs.push_str(&run(&first.2[at..a], &rpr, false));
+                let _ = write!(runs, r#"<w:fldSimple w:instr=" {field} ">{}</w:fldSimple>"#, run(&first.2[a..z], &rpr, false));
+                at = z;
+            }
+            runs.push_str(&run(&first.2[at..], &rpr, false));
+            items.push((first.1, runs));
+        }
+        items.sort_by(|a, c| a.0.y0.total_cmp(&c.0.y0).then(a.0.x0.total_cmp(&c.0.x0)));
+        let page_w = width + 2.0 * MARGIN;
+        let (centre, right) = ((width / 2.0 * TWIPS).round(), (width * TWIPS).round());
+        let mut xml = String::new();
+        let mut k = 0;
+        while k < items.len() {
+            let f = items[k].0;
+            let row: Vec<&(Rect, String)> = items[k..].iter().take_while(|(r, _)| r.y1.min(f.y1) - r.y0.max(f.y0) > 0.5 * r.height().min(f.height())).collect();
+            k += row.len();
+            let slot = |r: &Rect| if r.center().x < 0.4 * page_w { 0 } else if r.center().x > 0.6 * page_w { 2 } else { 1 };
+            if let [(r, runs)] = row[..] {
+                let _ = write!(xml, r#"<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="{}"/></w:pPr>{runs}</w:p>"#, ["left", "center", "right"][slot(r)]);
+                continue;
+            }
+            let _ = write!(xml, r#"<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="{centre}"/><w:tab w:val="right" w:pos="{right}"/></w:tabs><w:spacing w:after="0"/></w:pPr>"#);
+            let mut at = None;
+            for (r, runs) in row {
+                let s = slot(r);
+                match at {
+                    Some(a) if s <= a => xml.push_str(r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#),
+                    _ => xml.push_str(&"<w:r><w:tab/></w:r>".repeat(s - at.map_or(0, |a| a + 1) + usize::from(at.is_some()))),
+                }
+                at = Some(at.map_or(s, |a: usize| a.max(s)));
+                xml.push_str(runs);
+            }
+            xml.push_str("</w:p>");
+        }
+        *band = Some(xml);
+    }
+    bands
+}
+
 fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<u8>> {
     let numbering = !w.nums.is_empty();
     let footnotes = !w.footnotes.is_empty();
@@ -400,6 +514,12 @@ fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<
     if footnotes {
         types.push_str(r#"<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>"#);
         let _ = write!(rels, r#"<Relationship Id="rIdFootnotes" Type="{REL}/footnotes" Target="footnotes.xml"/>"#);
+    }
+    for (part, kind, id, have) in [("header1.xml", "header", "rIdHeader", w.header.is_some()), ("footer1.xml", "footer", "rIdFooter", w.footer.is_some())] {
+        if have {
+            let _ = write!(types, r#"<Override PartName="/word/{part}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#);
+            let _ = write!(rels, r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{part}"/>"#);
+        }
     }
     types.push_str("</Types>");
     for (k, u) in w.links.iter().enumerate() {
@@ -437,6 +557,12 @@ fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<
     ];
     if numbering {
         parts.push(("word/numbering.xml", numbering_xml(&w.nums).into_bytes()));
+    }
+    if let Some(h) = &w.header {
+        parts.push(("word/header1.xml", format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {NS}>{h}</w:hdr>"#).into_bytes()));
+    }
+    if let Some(f) = &w.footer {
+        parts.push(("word/footer1.xml", format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr {NS}>{f}</w:ftr>"#).into_bytes()));
     }
     if footnotes {
         let mut f = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes {NS}><w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"#);

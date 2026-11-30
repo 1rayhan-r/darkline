@@ -139,7 +139,7 @@ fn median(mut v: Vec<f32>) -> f32 {
 }
 
 /// A page number on its own: "12", "- 12 -", "Page 3 of 9", "iv".
-fn page_number(t: &str) -> bool {
+pub(crate) fn page_number(t: &str) -> bool {
     let t = t.trim().trim_matches(|c: char| c == '-' || c == '–' || c == '—' || c.is_whitespace()).to_lowercase();
     let t = t.strip_prefix("page").map(|s| s.trim()).unwrap_or(&t);
     let num = |s: &str| !s.is_empty() && (s.chars().all(|c| c.is_ascii_digit()) && s.len() <= 4 || s.len() <= 6 && s.chars().all(|c| "ivxlcdm".contains(c)));
