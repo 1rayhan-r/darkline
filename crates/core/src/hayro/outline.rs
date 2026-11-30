@@ -12,7 +12,12 @@ const MAX_ITEMS: usize = 20_000;
 struct Ctx<'a> {
     pdf: &'a Pdf,
     root: Dict<'a>,
-    pages: std::sync::Arc<HashMap<ObjRef, usize>>,
+    /// Each page's object and number, when they're known; else each page asked for is found
+    /// from its own object (`page_index`) and kept here.
+    pages: Option<std::sync::Arc<HashMap<ObjRef, usize>>>,
+    found: std::cell::RefCell<HashMap<ObjRef, Option<usize>>>,
+    /// Every page's object, read once a tree's counts were found wrong.
+    all: std::cell::OnceCell<HashMap<ObjRef, usize>>,
     seen: HashSet<ObjRef>,
     count: usize,
     /// Name tree nodes read this pass.
@@ -25,14 +30,61 @@ pub(crate) fn page_refs(pdf: &Pdf) -> HashMap<ObjRef, usize> {
     pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (ObjRef::from(id), i))).collect()
 }
 
-fn context(pdf: &Pdf, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Option<Ctx<'_>> {
+/// The number of the page whose object is `r`, read up its tree: the pages under each earlier kid
+/// of each node above it (`/Count`, or 1 for a page). Checked against the page found at that number
+/// (a tree whose counts lie gives None, and `Ctx::page_of` reads every page instead). A link's target
+/// costs a few nodes, not the whole tree (the Arm manual's 17,150 pages took 130 ms: its first page
+/// of contents waited on them).
+fn page_index(pdf: &Pdf, r: ObjRef) -> Option<usize> {
+    let xref = pdf.xref();
+    let (mut child, mut dict, mut index) = (r, xref.get::<Dict<'_>>(r.into())?, 0usize);
+    for _ in 0..64 {
+        let Some(MaybeRef::Ref(up)) = dict.get_raw::<Dict<'_>>(b"Parent") else {
+            let page = pdf.pages().get(index)?;
+            return (page.raw().obj_id().map(ObjRef::from) == Some(r)).then_some(index);
+        };
+        let parent = xref.get::<Dict<'_>>(up.into())?;
+        let mut kids = parent.get::<Array<'_>>(b"Kids")?.raw_iter();
+        loop {
+            let size = match kids.next()? {
+                MaybeRef::Ref(k) if k == child => break,
+                MaybeRef::Ref(k) => xref.get::<Dict<'_>>(k.into()).map(|d| pages_under(&d)),
+                MaybeRef::NotRef(Object::Dict(d)) => Some(pages_under(&d)),
+                MaybeRef::NotRef(_) => Some(0),
+            };
+            index += size?;
+        }
+        (child, dict) = (up, parent);
+    }
+    None
+}
+
+/// How many pages a page-tree node holds: its `/Count`, or 1 for a page.
+fn pages_under(d: &Dict<'_>) -> usize {
+    match d.get::<Name<'_>>(b"Type").as_ref().map(|n| n.as_str()) {
+        Some("Pages") => d.get::<i64>(b"Count").map_or(0, |c| c.max(0) as usize),
+        _ => 1,
+    }
+}
+
+fn context(pdf: &Pdf, pages: Option<std::sync::Arc<HashMap<ObjRef, usize>>>) -> Option<Ctx<'_>> {
     let xref = pdf.xref();
     let root = xref.get::<Dict<'_>>(xref.root_id())?;
-    Some(Ctx { pdf, root, pages, seen: HashSet::new(), count: 0, nodes: Default::default() })
+    Some(Ctx { pdf, root, pages, found: Default::default(), all: Default::default(), seen: HashSet::new(), count: 0, nodes: Default::default() })
+}
+
+impl Ctx<'_> {
+    /// The number of the page whose object is `r`.
+    fn page_of(&self, r: ObjRef) -> Option<usize> {
+        if let Some(m) = &self.pages {
+            return m.get(&r).copied();
+        }
+        *self.found.borrow_mut().entry(r).or_insert_with(|| page_index(self.pdf, r).or_else(|| self.all.get_or_init(|| page_refs(self.pdf)).get(&r).copied()))
+    }
 }
 
 pub(crate) fn read(pdf: &Pdf, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Vec<OutlineItem> {
-    let Some(mut ctx) = context(pdf, pages) else { return Vec::new() };
+    let Some(mut ctx) = context(pdf, Some(pages)) else { return Vec::new() };
     let Some(outlines) = ctx.root.get::<Dict<'_>>(b"Outlines") else { return Vec::new() };
     children(&mut ctx, &outlines, 0)
 }
@@ -88,7 +140,8 @@ pub(crate) fn form_fields(pdf: &Pdf, page: usize) -> usize {
 }
 
 /// Page `page`'s links to places in the document and to URIs.
-pub(crate) fn links(pdf: &Pdf, page: usize, pages: std::sync::Arc<HashMap<ObjRef, usize>>) -> Vec<PageLink> {
+/// Page `page`'s links; `pages` each page's object and number when they're known already.
+pub(crate) fn links(pdf: &Pdf, page: usize, pages: Option<std::sync::Arc<HashMap<ObjRef, usize>>>) -> Vec<PageLink> {
     let Some(p) = pdf.pages().get(page) else { return Vec::new() };
     let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return Vec::new() };
     let Some(ctx) = context(pdf, pages) else { return Vec::new() };
@@ -166,11 +219,11 @@ fn resolve(ctx: &Ctx<'_>, dest: Object<'_>, depth: u8) -> Option<(Option<usize>,
 fn explicit(ctx: &Ctx<'_>, a: &Array<'_>) -> (Option<usize>, Option<f32>) {
     let mut it = a.raw_iter();
     let page = match it.next() {
-        Some(MaybeRef::Ref(r)) => ctx.pages.get(&r).copied(),
+        Some(MaybeRef::Ref(r)) => ctx.page_of(r),
         Some(MaybeRef::NotRef(Object::Number(n))) => Some(n.as_f64().max(0.0) as usize),
         _ => None,
     };
-    let page = page.filter(|p| *p < ctx.pages.len().max(1));
+    let page = page.filter(|p| *p < ctx.pdf.pages().len().max(1));
     let mut flex = a.flex_iter();
     let _ = flex.next::<Object<'_>>();
     let kind = flex.next::<Name<'_>>();

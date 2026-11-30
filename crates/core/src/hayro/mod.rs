@@ -249,7 +249,7 @@ impl Backend for HayroBackend {
     }
 
     fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
-        outline::links(&self.pdf, page, self.page_refs())
+        outline::links(&self.pdf, page, self.page_refs.get().cloned())
     }
 
     fn annots(&self, page: usize) -> Vec<crate::outline::PageAnnot> {
