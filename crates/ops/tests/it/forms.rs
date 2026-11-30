@@ -309,6 +309,53 @@ fn editing_the_open_file_saves_it() {
     assert_eq!(back.annots(0).iter().map(|a| a.subtype.as_str()).collect::<Vec<_>>(), ["FreeText"]);
 }
 
+/// A text box typed in place (its preview, `annots::text_box_preview`) is drawn as the saved
+/// file draws it: the same lines, wrapped at the same words, where they land on the page.
+fn text_boxes_draw_as_typed() {
+    let r = [20.0, 100.0, 150.0, 200.0];
+    let text = "Typed in place, wrapped where the file wraps it\nand a second paragraph";
+    let saved = drawn(
+        |d: &mut EditDoc| {
+            let m = Markup { shape: Shape::FreeText { rect: r, size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some(text.into()) };
+            d.apply(Op::AddMarkup { page: 0, markup: m, id: "reader-0".into(), date: "D:20261130".into() }).unwrap();
+        },
+        r,
+    );
+    let p = edit::annots::text_box_preview(text, r, 12.0).unwrap();
+    let (w, h) = (((r[2] - r[0]) * 2.0) as u16, ((r[3] - r[1]) * 2.0) as u16);
+    let to_px = kurbo::Affine::scale(2.0) * kurbo::Affine::translate((-r[0], -r[1]));
+    let glyphs: Vec<kurbo::BezPath> = p.glyphs.iter().map(|g| to_px * g.clone()).collect();
+    let typed = reader_core::fill_paths(&glyphs, [0, 0, 0, 255], [255; 4], w, h);
+    // Each row band of ink (a line of text) and how far it reaches, in pixels.
+    let bands = |px: &[u8]| {
+        let ink = |x: usize, y: usize| px[(y * w as usize + x) * 4] < 128;
+        let rows: Vec<Option<(usize, usize)>> = (0..h as usize).map(|y| {
+            let xs: Vec<usize> = (0..w as usize).filter(|&x| ink(x, y)).collect();
+            Some((*xs.first()?, *xs.last()?))
+        }).collect();
+        let mut out: Vec<[usize; 4]> = Vec::new();
+        for (y, row) in rows.iter().enumerate() {
+            match (row, out.last_mut()) {
+                (Some((a, b)), Some(last)) if last[3] + 1 >= y => *last = [last[0].min(*a), last[1], last[2].max(*b), y],
+                (Some((a, b)), _) => out.push([*a, y, *b, y]),
+                _ => {}
+            }
+        }
+        out
+    };
+    let (s, t) = (bands(&saved), bands(&typed));
+    // Wrapped (two paragraphs, three lines or more), as the file wraps it.
+    assert!(p.lines.len() > 2, "{:?}", p.lines);
+    assert_eq!(s.len(), t.len(), "lines saved {s:?}, typed {t:?}");
+    for (a, b) in s.iter().zip(&t) {
+        assert!(a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 2), "a line lands elsewhere: saved {a:?}, typed {b:?}");
+    }
+    // The caret after the last character is where the last line's ink ends.
+    let last = p.lines.last().unwrap();
+    assert_eq!(last.end, text.chars().count());
+    assert!(((last.carets.last().unwrap() - r[0]) * 2.0 - t.last().unwrap()[2] as f64).abs() <= 3.0);
+}
+
 /// Typed signatures draw letters their font lacks in a font that has them (two missing glyphs
 /// drew alike: 山田 and 田山 were the same).
 fn typed_signatures_take_other_scripts() {
@@ -326,6 +373,7 @@ fn other_scripts_are_drawn() {
         ("other_scripts_are_drawn_in_fields", other_scripts_are_drawn_in_fields),
         ("latin_appearances_are_unchanged", latin_appearances_are_unchanged),
         ("text_boxes_take_other_scripts", text_boxes_take_other_scripts),
+        ("text_boxes_draw_as_typed", text_boxes_draw_as_typed),
         ("typed_signatures_take_other_scripts", typed_signatures_take_other_scripts),
     ];
     let mut failed = Vec::new();

@@ -232,6 +232,35 @@ enum Run {
     Set(usize, Vec<Glyph>),
 }
 
+/// A glyph of a line as drawn: its outline (thousandths of an em, y up, from the line's start on
+/// its baseline), where it starts (thousandths of an em), and how many of the line's characters
+/// it stands for (0 for a cluster's later glyphs).
+pub(crate) struct Placed {
+    pub outline: Option<kurbo::BezPath>,
+    pub x: f64,
+    pub chars: usize,
+}
+
+struct BezPen(kurbo::BezPath);
+
+impl skrifa::outline::OutlinePen for BezPen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.0.move_to((x as f64, y as f64));
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.0.line_to((x as f64, y as f64));
+    }
+    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+        self.0.quad_to((cx as f64, cy as f64), (x as f64, y as f64));
+    }
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        self.0.curve_to((cx0 as f64, cy0 as f64), (cx1 as f64, cy1 as f64), (x as f64, y as f64));
+    }
+    fn close(&mut self) {
+        self.0.close_path();
+    }
+}
+
 /// A face's glyphs a PDF appearance uses: their subset's ids, widths (thousandths of an em) and
 /// text.
 #[derive(Default)]
@@ -413,6 +442,43 @@ impl<'a> Setter<'a> {
             let _ = write!(s, " /{base} {size:.2} Tf");
         }
         s
+    }
+
+    /// `line`'s glyphs as `show` draws them, left to right; `base` gives a standard font code's
+    /// outline (thousandths of an em, y up).
+    pub fn placed(&self, line: &Line, base: &dyn Fn(u8) -> Option<kurbo::BezPath>) -> Vec<Placed> {
+        use skrifa::instance::{LocationRef, Size};
+        let mut out = Vec::new();
+        let mut x = 0.0;
+        for r in &line.runs {
+            match r {
+                Run::Base(codes) => {
+                    for &c in codes {
+                        let adv = (self.width)(c);
+                        out.push(Placed { outline: base(c).map(|o| kurbo::Affine::translate((x, 0.0)) * o), x, chars: 1 });
+                        x += adv;
+                    }
+                }
+                Run::Set(f, glyphs) => {
+                    let face = &self.faces.list[*f];
+                    // The face's glyph id for each subset id.
+                    let old: Vec<u16> = self.used[*f].remap.remapped_gids().collect();
+                    let font = face.font();
+                    let outlines = font.as_ref().map(|f| f.outline_glyphs());
+                    let k = 1000.0 / face.upem;
+                    for g in glyphs {
+                        let outline = old.get(g.gid as usize).and_then(|&gid| outlines.as_ref()?.get(skrifa::GlyphId::new(gid as u32))).map(|o| {
+                            let mut pen = BezPen(kurbo::BezPath::new());
+                            let _ = o.draw(skrifa::outline::DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen);
+                            kurbo::Affine::translate((x + g.dx, g.dy)) * kurbo::Affine::scale(k) * pen.0
+                        });
+                        out.push(Placed { outline, x, chars: g.text.chars().count() });
+                        x += g.adv;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The fallback faces' fonts, as resources (name, font), added to `d`.
