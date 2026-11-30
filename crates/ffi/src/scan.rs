@@ -105,6 +105,12 @@ pub struct ReaderSeen {
     /// What would help when there's no page (READER_TIP_*): held a moment before it changes,
     /// so it can be shown as it is. READER_TIP_FOUND while there's a page.
     pub tip: u32,
+    /// Progress towards `steady` (0 to 1) as the page is held still: it fills, and leaks
+    /// rather than starting again over a frame of jitter or one where the page was missed, so a
+    /// countdown shown by it doesn't restart for those. 0 after reader_detector_taken until a
+    /// page turns or the camera moves. Take the page on `steady` (only ever a frame that found
+    /// the page, still and sharp).
+    pub progress: f32,
 }
 
 /// A page is found: no tip (a ReaderSeen's `tip`).
@@ -955,6 +961,16 @@ pub unsafe extern "C" fn reader_detector_reset(detector: *mut ReaderDetector) {
     }
 }
 
+/// A page was just taken (by Auto or the shutter): `steady` waits until a page turns or the
+/// camera moves, so a page held still isn't taken twice. (A hand's jolt can count as a turn.)
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_taken(detector: *mut ReaderDetector) {
+    // SAFETY: from reader_detector_new (may be null).
+    if let Some(d) = unsafe { detector.as_ref() } {
+        d.d.lock().unwrap_or_else(|e| e.into_inner()).taken();
+    }
+}
+
 /// Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart
 /// (`len` bytes in all, CameraX's plane 0), `rotation` the degrees the frame is turned from
 /// upright. About 640 × 480 is what it's made for (bigger frames are sampled down). Timed as it's
@@ -971,7 +987,10 @@ pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, lum
         // SAFETY: `len` bytes at `luma`, the caller's.
         let plane = unsafe { std::slice::from_raw_parts(luma, len) };
         let t = std::time::Instant::now();
-        let s = d.d.lock().unwrap_or_else(|e| e.into_inner()).look(plane, width as usize, height as usize, row_stride as usize, rotation, d.start.elapsed().as_secs_f64()).ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let mut det = d.d.lock().unwrap_or_else(|e| e.into_inner());
+        let s = det.look(plane, width as usize, height as usize, row_stride as usize, rotation, d.start.elapsed().as_secs_f64()).ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let progress = det.progress();
+        drop(det);
         use reader_scan::detect::Tip;
         let tip = match s.tip {
             Tip::Found => READER_TIP_FOUND,
@@ -981,7 +1000,7 @@ pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, lum
             Tip::PartlyOut => READER_TIP_PARTLY_OUT,
             Tip::NoPage => READER_TIP_NO_PAGE,
         };
-        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32, tip };
+        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32, tip, progress };
         unsafe { out(seen, r) }
     })
 }

@@ -1161,6 +1161,10 @@ extern "system" fn detector_reset(_: *mut JNIEnv, _: jclass, d: jlong) {
     guard((), || unsafe { reader_detector_reset(d as *mut ReaderDetector) })
 }
 
+extern "system" fn detector_taken(_: *mut JNIEnv, _: jclass, d: jlong) {
+    guard((), || unsafe { reader_detector_taken(d as *mut ReaderDetector) })
+}
+
 #[allow(clippy::too_many_arguments)]
 extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jobject, w: jint, h: jint, stride: jint, rotation: jint, q: jfloatArray) -> jint {
     guard(-1, || unsafe {
@@ -1177,7 +1181,8 @@ extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jo
             return -1;
         }
         (**env).SetFloatArrayRegion.unwrap()(env, q, 0, 8, seen.quad.as_ptr());
-        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3 | seen.tip << 8) as jint
+        let progress = (seen.progress.clamp(0.0, 1.0) * 255.0).round() as u32;
+        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3 | seen.tip << 8 | progress << 16) as jint
     })
 }
 
@@ -1483,6 +1488,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"detectorNew", c"()J", detector_new as *mut c_void),
             method(c"detectorFree", c"(J)V", detector_free as *mut c_void),
             method(c"detectorReset", c"(J)V", detector_reset as *mut c_void),
+            method(c"detectorTaken", c"(J)V", detector_taken as *mut c_void),
             method(c"detectorLook", c"(JLjava/nio/ByteBuffer;IIII[F)I", detector_look as *mut c_void),
             method(c"ocrModelCount", c"()I", ocr_model_count as *mut c_void),
             method(c"ocrModel", c"(I)[Ljava/lang/String;", ocr_model as *mut c_void),

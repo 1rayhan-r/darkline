@@ -793,6 +793,14 @@ typedef struct ReaderSeen {
    * so it can be shown as it is. READER_TIP_FOUND while there's a page.
    */
   uint32_t tip;
+  /**
+   * Progress towards `steady` (0 to 1) as the page is held still: it fills, and leaks
+   * rather than starting again over a frame of jitter or one where the page was missed, so a
+   * countdown shown by it doesn't restart for those. 0 after reader_detector_taken until a
+   * page turns or the camera moves. Take the page on `steady` (only ever a frame that found
+   * the page, still and sharp).
+   */
+  float progress;
 } ReaderSeen;
 
 /**
@@ -1775,6 +1783,12 @@ void reader_detector_free(struct ReaderDetector *detector);
  * Forget what it saw (the camera moved to another page, or came back).
  */
 void reader_detector_reset(struct ReaderDetector *detector);
+
+/**
+ * A page was just taken (by Auto or the shutter): `steady` waits until a page turns or the
+ * camera moves, so a page held still isn't taken twice. (A hand's jolt can count as a turn.)
+ */
+void reader_detector_taken(struct ReaderDetector *detector);
 
 /**
  * Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart

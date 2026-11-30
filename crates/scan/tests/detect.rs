@@ -108,19 +108,58 @@ fn a_page_running_off_the_frame_is_not_outlined() {
     assert!(s.quad.is_none(), "{s:?}");
 }
 
+/// `frames[i % len]` at 30 a second, what the detector made of each.
+fn run(frames: &[&[u8]], n: usize, d: &mut Detector, from: usize) -> Vec<reader_scan::detect::Seen> {
+    (from..from + n).map(|i| d.look(frames[i % frames.len()], W, H, W, 0, i as f64 / 30.0).unwrap()).collect()
+}
+
 #[test]
-fn a_page_missed_every_other_frame_still_gets_steady() {
-    // Found, missed (an even frame: held), found, ...: as an open book's page was, never steady
-    // before. Steady comes, and only ever on a frame that found the page itself.
-    let (page, none) = (frame(70, 220, PAGE), vec![128u8; W * H]);
+fn a_page_missed_now_and_then_still_gets_steady() {
+    // Missed every other frame with the scene the same (a shade darker: too dark to look at):
+    // progress leaks over a missed frame rather than starting again, and steady is only ever a
+    // frame that found the page.
+    let (seen, missed) = (frame(31, 60, PAGE), frame(28, 60, PAGE));
+    assert!(Detector::new().look(&seen, W, H, W, 0, 0.0).unwrap().quad.is_some());
+    assert!(Detector::new().look(&missed, W, H, W, 0, 0.0).unwrap().dark);
+    let s = run(&[&seen, &missed], 40, &mut Detector::new(), 0);
+    assert!(s.iter().any(|s| s.steady), "never steady");
+    assert!(s.iter().enumerate().all(|(i, s)| !s.steady || i % 2 == 0), "steady on a held frame");
+}
+
+#[test]
+fn a_frame_of_jitter_now_and_then_doesnt_start_steady_again() {
+    // Every fifth frame the page found 15 px off (a faint spine found elsewhere): it was never
+    // steady, the count starting again each time.
+    let (here, off) = (frame(70, 220, PAGE), frame(70, 220, (PAGE.0 + 15, PAGE.1 + 15, PAGE.2, PAGE.3)));
+    let s = run(&[&here, &here, &here, &here, &off], 30, &mut Detector::new(), 0);
+    assert!(s.iter().any(|s| s.steady), "never steady");
+}
+
+#[test]
+fn a_moving_page_is_never_steady() {
+    let pages: Vec<Vec<u8>> = (0..30).map(|i| frame(70, 220, (100 + i * 4, 400 + i * 4, PAGE.2, PAGE.3))).collect();
+    let refs: Vec<&[u8]> = pages.iter().map(|p| p.as_slice()).collect();
+    assert!(run(&refs, 30, &mut Detector::new(), 0).iter().all(|s| !s.steady));
+}
+
+#[test]
+fn an_outline_goes_at_once_when_the_page_turns() {
+    // Held half a second when lost: during a page turn, it stayed on the next page.
+    let (page, turning) = (frame(70, 220, PAGE), frame(150, 160, (0, 640, 0, 480)));
     let mut d = Detector::new();
-    let seen: Vec<_> = (0..40).map(|i| (i % 2 == 0, d.look(if i % 2 == 0 { &page } else { &none }, W, H, W, 0, i as f64 / 30.0).unwrap())).collect();
-    assert!(seen.iter().any(|(_, s)| s.steady), "never steady");
-    assert!(seen.iter().all(|(found, s)| !s.steady || *found), "steady on a held frame");
-    // Two missed in a row start it again.
+    run(&[&page], 10, &mut d, 0);
+    assert!(run(&[&turning], 1, &mut d, 10)[0].quad.is_none());
+}
+
+#[test]
+fn a_page_taken_isnt_taken_again_until_another_is_there() {
+    let (page, turning) = (frame(70, 220, PAGE), frame(150, 160, (0, 640, 0, 480)));
     let mut d = Detector::new();
-    let steady: Vec<bool> = (0..30).map(|i| d.look(if i % 3 == 0 { &page } else { &none }, W, H, W, 0, i as f64 / 30.0).unwrap().steady).collect();
-    assert!(!steady.contains(&true), "{steady:?}");
+    assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
+    d.taken();
+    assert!(run(&[&page], 60, &mut d, 15).iter().all(|s| !s.steady), "the same page again");
+    run(&[&turning], 3, &mut d, 75);
+    assert!(run(&[&page], 15, &mut d, 78).iter().any(|s| s.steady), "the page after a turn");
 }
 
 /// When a detector shown `f` at `hz` frames a second is first steady, and first tips `tip`
