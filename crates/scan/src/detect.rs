@@ -364,7 +364,9 @@ impl Detector {
     /// whose levels are hardly apart at all, is no page), paper past an edge (a good part of one
     /// side of the border light), else the lines that were there were too weak, or there were none.
     fn why(&self, miss: Miss, w: usize, h: usize, paper: u8, split: f32) -> Tip {
-        if split >= 40.0 && detail(&self.small, w, h) < 60.0 {
+        // Blurred: light and dark apart, no fine detail in the middle, but something there (a
+        // smeared page's print and edges vary it; an even desk under a dark monitor doesn't).
+        if split >= 40.0 && detail(&self.small, w, h) < 60.0 && self.middle(w, h) >= 800.0 {
             return Tip::Blurry;
         }
         if split < 10.0 {
@@ -377,8 +379,10 @@ impl Detector {
         let left = share((0..h).map(|y| light(0, y)).sum(), h);
         let right = share((0..h).map(|y| light(w - 1, y)).sum(), h);
         let all = (top + bottom) * w as f32 / (2 * (w + h)) as f32 + (left + right) * h as f32 / (2 * (w + h)) as f32;
+        // A page about as light as what's round it: only with a page's sides in view, faint (most
+        // of four candidate sides, no quad); an even desk has none.
         if split < 40.0 || all > 0.8 {
-            return Tip::LowContrast;
+            return if matches!(miss, Miss::Weak) { Tip::LowContrast } else { Tip::NoPage };
         }
         // Light along an edge of the frame is a page running off it only with a page's side in
         // view, print just inside it (a light desk under a dark monitor, with a mug, isn't).
@@ -389,6 +393,18 @@ impl Detector {
             Miss::Weak => Tip::LowContrast,
             Miss::Nothing => Tip::NoPage,
         }
+    }
+
+    /// The light's variance over the frame's middle (its central 60%).
+    fn middle(&self, w: usize, h: usize) -> f32 {
+        let (mut s, mut s2, mut n) = (0f32, 0f32, 0f32);
+        for y in (h / 5..h * 4 / 5).step_by(2) {
+            for x in (w / 5..w * 4 / 5).step_by(2) {
+                let v = self.blur[y * w + x] as f32;
+                (s, s2, n) = (s + v, s2 + v * v, n + 1.0);
+            }
+        }
+        if n == 0.0 { 0.0 } else { s2 / n - (s / n).powi(2) }
     }
 
     /// How much of `line` within the frame is a page's side: an edge with paper 6 px to one side,

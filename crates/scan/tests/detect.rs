@@ -68,7 +68,7 @@ fn no_page_found_says_what_would_help() {
 }
 
 #[test]
-fn a_plain_desk_isnt_a_page_running_off() {
+fn a_plain_desk_says_no_page() {
     // A light desk under a dark monitor (a long straight edge along the top) with a mug on it:
     // light along three edges of the frame, but no page's side with print inside it.
     let mut f = vec![190u8; W * H];
@@ -79,7 +79,14 @@ fn a_plain_desk_isnt_a_page_running_off() {
             f[y * W + x] = if y < 120 { 25 } else if r < 0.8 { 150 } else if r < 1.0 { 60 } else { 190 };
         }
     }
-    assert_ne!(tip(&f), Tip::PartlyOut);
+    assert_eq!(tip(&f), Tip::NoPage);
+    // Without the mug, the monitor's edge above the middle: no detail there at all, light and
+    // dark far apart, yet not a blurred page.
+    let f: Vec<u8> = (0..W * H).map(|i| if i / W < 80 { 25 } else { 190 }).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
+    // Lit from one side, nothing on it: not a page as light as the desk.
+    let f: Vec<u8> = (0..W * H).map(|i| (160 + (i % W) * 50 / W) as u8).collect();
+    assert_eq!(tip(&f), Tip::NoPage);
 }
 
 #[test]
