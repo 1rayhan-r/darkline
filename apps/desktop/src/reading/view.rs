@@ -1,0 +1,496 @@
+//! Reading mode's view: the column (a virtual list of the flow's blocks in a centred measure),
+//! the toolbar's Page | Text and Aa, the Aa popover, a footnote's pop-up, Contents in the
+//! sidebar, and the mark a switch leaves in the page view's margin.
+
+use super::{Block, Reading, Style, Theme};
+use crate::app::App;
+use reader_export::{Link as FlowLink, Span as FlowSpan, TableMethod};
+use reader_i18n::t;
+use rune::{Color, El, Family, GrowthSpec, Link, ScrollSpec, Span, TextHighlight, TextStyle, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl};
+
+/// The reader's colours. Auto, Light and Dark are the theme's own; Sepia is paper and ink of its
+/// own (no theme has one), as iOS and Android draw it.
+pub struct Ink {
+    pub bg: Color,
+    pub text: Color,
+    pub muted: Color,
+    pub faint: Color,
+    pub line: Color,
+    pub layer: Color,
+    pub accent: Color,
+    pub hit: Color,
+    pub current: Color,
+    pub dark: bool,
+}
+
+pub fn ink(st: &Style, app_dark: bool) -> Ink {
+    let dark = match st.theme {
+        Theme::Auto => app_dark,
+        Theme::Light | Theme::Sepia => false,
+        Theme::Dark => true,
+    };
+    let c = &crate::chrome::kit(dark).c;
+    let mut i = Ink {
+        bg: c.bg_base,
+        text: c.text_base,
+        muted: c.text_muted,
+        faint: c.text_faint,
+        line: c.border_muted,
+        layer: c.layer_01,
+        accent: c.text_accent,
+        hit: rune_theme_opencode::scale("amber", dark, 9).alpha(0.40),
+        current: rune_theme_opencode::ember(dark, 9).alpha(0.55),
+        dark,
+    };
+    if st.theme == Theme::Sepia {
+        let fallback = i.text;
+        let hex = |h: &str| rune::color::hex(h).unwrap_or(fallback);
+        i.bg = hex("#f6eedb");
+        i.text = hex("#3c2f1d");
+        i.muted = hex("#6b5a40");
+        i.faint = hex("#9a8768");
+        i.line = hex("#3c2f1d").alpha(0.16);
+        i.layer = hex("#ece2c8");
+        i.accent = hex("#9a5b16");
+    }
+    i
+}
+
+/// Serif, as the iOS and Android readers set it (Charter, then the platform's own book faces).
+const SERIF: Family = Family::Named("Charter, Iowan Old Style, Palatino Linotype, Georgia, Noto Serif, DejaVu Serif, Liberation Serif");
+
+fn body(st: &Style) -> TextStyle {
+    let mut f = TextStyle::new(st.size, 400.0);
+    f.family = if st.sans { Family::Sans } else { SERIF };
+    f.line_height = (st.size * 1.55).round();
+    f
+}
+
+fn sans(size: f32, weight: f32) -> TextStyle {
+    let mut f = TextStyle::new(size, weight);
+    f.line_height = (size * 1.25).round();
+    f
+}
+
+/// The measure: about 34 ems, as books and the mobile readers set it.
+fn measure(st: &Style) -> f32 {
+    (st.size * 34.0).round()
+}
+
+/// The column, in the pane where the pages were.
+pub fn column(app: &App, k: &Kit, dark: bool) -> El {
+    let st = super::style(app);
+    let i = ink(&st, dark);
+    let Some(tab) = app.tab() else { return el() };
+    let r = &tab.reading;
+    let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).fill(i.bg).role("document").label(t::reading_mode().to_string());
+    if r.rows.is_empty() {
+        // Read longer than the page view stays up: a loader where the column will be.
+        return pane.center().child(rune_kit::Loader::new().size(16.0).color(i.faint).build(k));
+    }
+    let list = col()
+        .key("reading-rows")
+        .w_full()
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            r.rows.len(),
+            st.size * 4.0,
+            |s: &App, n| s.tab().and_then(|t| t.reading.rows.get(n)).map_or("".into(), |row| row.key.as_str().into()),
+            move |s: &App, n| {
+                let Some(tab) = s.tab() else { return el() };
+                let Some(row) = tab.reading.rows.get(n) else { return el() };
+                let st = super::style(s);
+                let i = ink(&st, dark);
+                block(s, &tab.reading, row, &st, &i, crate::chrome::kit(dark)).key(row.key.clone())
+            },
+        )
+        .virtual_rows_version((r.lo, r.hi, r.doc, st.size.to_bits(), st.sans, r.regions.len(), r.flipped.len(), tab.search.query.clone(), r.landed.as_ref().map(|l| l.0.clone()), tab.search.current))
+        .on_visible_rows(|s: &mut App, v| {
+            let Some(tab) = s.tab_mut() else { return false };
+            tab.reading.visible = v;
+            false
+        });
+    let colw = measure(&st);
+    pane.child(
+        col()
+            .key("reading")
+            .grow(1.0)
+            .w_full()
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .scroll_anchor()
+            .child(row().w_full().justify_center().child(col().w(colw).max_w(colw).shrink().min_w(0.0).px(18.0).pt(16.0).pb(72.0).child(list))),
+    )
+}
+
+/// One block as the column sets it.
+fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) -> El {
+    let em = st.size;
+    let key = rw.key.clone();
+    let tab = s.tab();
+    let query = tab.map_or("", |t| t.search.query.as_str());
+    let current = tab.and_then(|t| t.search.current).and_then(|(p, n)| super::hit_row(r, query, p, n));
+    let landed = r.landed.as_ref().is_some_and(|(k, _)| *k == key);
+    let para = |spans: &[FlowSpan], font: TextStyle, ink: Color| inline(spans, font, ink, i, &key, &rw.text, query, current.as_ref());
+    let e = match &rw.block.block {
+        Block::Page { page, .. } => {
+            let rule = || el().h(1.0).grow(1.0).fill(i.line);
+            let p = *page;
+            return row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .my(em * 0.9)
+                .child(rule())
+                .child(text((p + 1).to_string()).font(sans(10.0, 400.0)).color(i.faint))
+                .child(rule())
+                .role("separator")
+                .label(t::page_n(p + 1))
+                .cursor(rune::Cursor::Pointer)
+                .on_press({
+                    let key = key.clone();
+                    move |s: &mut App| super::show_on_page(s, &key)
+                });
+        }
+        Block::Title(t_) => para(t_, sans(em * 1.55, 650.0), i.text).mt(em * 0.2).mb(em * 0.5).role("heading"),
+        Block::Heading { level, text: t_ } => {
+            let size = match level {
+                1 => 1.35,
+                2 => 1.18,
+                _ => 1.04,
+            };
+            para(t_, sans(em * size, 650.0), i.text).mt(em).mb(em * 0.3).role("heading")
+        }
+        Block::Para(t_) => para(t_, body(st), i.text).mb(em * 0.7),
+        Block::Caption(t_) => {
+            let mut f = sans(em * 0.78, 400.0);
+            f.italic = true;
+            para(t_, f, i.muted).mb(em)
+        }
+        Block::Footnote { mark, text: t_, n, .. } => {
+            let f = sans(em * 0.78, 400.0);
+            row()
+                .w_full()
+                .gap(6.0)
+                .mb(em * 0.6)
+                .child(el().w(2.0).h_full().fill(i.line).a11y_hidden())
+                .child(text(mark.clone()).font(sans(em * 0.78, 650.0)).color(i.accent))
+                .child(para(t_, f, i.muted).grow(1.0).shrink().min_w(0.0))
+                .key(format!("fn{n}"))
+        }
+        Block::List { ordered, items } => {
+            let mut c = col().w_full().gap(em * 0.15).mb(em * 0.7).role("list");
+            for (n, (depth, number, t_)) in items.iter().enumerate() {
+                let marker = match (ordered, number) {
+                    (true, Some(m)) => format!("{m}."),
+                    _ => "•".to_string(),
+                };
+                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap().grow(1.0).shrink().min_w(0.0);
+                c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
+            }
+            c
+        }
+        Block::Code(lines) => {
+            let mut f = TextStyle::new(em * 0.82, 400.0);
+            f.family = Family::SystemMono;
+            f.line_height = (em * 0.82 * 1.45).round();
+            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap().selectable(true))
+        }
+        Block::Figure { alt, .. } => region(r, &key, rw, i).label(if alt.trim().is_empty() { t::reading_figure().to_string() } else { alt.clone() }).role("img").mb(em * 0.4),
+        Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
+    };
+    // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
+    let mut e = e.w_full();
+    if landed {
+        e = row().w_full().child(el().key("landed").absolute(-12.0, 2.0).w(3.0).h(em * 1.2).radius(1.5).fill(i.accent).a11y_hidden()).child(e);
+    }
+    e
+}
+
+/// Inline spans as one text: bold, italic, code, raised marks, links (a footnote mark opens its
+/// note; a page link goes there in the column; a web link opens), and the search's hits.
+#[allow(clippy::too_many_arguments)]
+fn inline(spans: &[FlowSpan], font: TextStyle, ink: Color, i: &Ink, key: &str, plain: &str, query: &str, current: Option<&(String, std::ops::Range<usize>)>) -> El {
+    let mut s = String::new();
+    let mut styled = Vec::new();
+    let mut links = Vec::new();
+    for sp in spans {
+        let a = s.len();
+        s.push_str(&sp.text);
+        let b = s.len();
+        if a == b {
+            continue;
+        }
+        let mut st = Span::new(a, b);
+        if sp.bold {
+            st = st.weight(650.0);
+        }
+        if sp.italic && !sp.sup {
+            st = st.italic();
+        }
+        if sp.code {
+            st = st.mono().bg(i.layer, 2.0);
+        }
+        if sp.sup {
+            st = st.size(font.size * 0.72);
+        }
+        let id = match (&sp.note, &sp.link) {
+            (Some(n), _) => Some(format!("note:{n}")),
+            (None, Some(FlowLink::Page(p, top))) => Some(format!("page:{p}:{}", top.unwrap_or(0.0))),
+            (None, Some(FlowLink::Uri(u))) => Some(format!("uri:{u}")),
+            _ => None,
+        };
+        if let Some(id) = id {
+            st = st.color(i.accent);
+            links.push(Link::new(a..b, id).label(if sp.note.is_some() { t::reading_footnote(sp.text.trim().to_string()) } else { sp.text.clone() }));
+        }
+        styled.push(st);
+    }
+    debug_assert_eq!(s, plain);
+    let hits: Vec<TextHighlight> = super::matches(&s, query)
+        .into_iter()
+        .map(|m| {
+            let cur = current.is_some_and(|(k, c)| k == key && *c == m);
+            let h = TextHighlight::new(m, if cur { i.current } else { i.hit });
+            if cur { h.key("hit") } else { h }
+        })
+        .collect();
+    let mut e = text(s).font(font).color(ink).wrap().selectable(true).spans(styled).text_highlights(hits);
+    if !links.is_empty() {
+        for l in links {
+            e = e.link(l);
+        }
+        e = e.on_link(|s: &mut App, id: &str, tx: &mut Tx| on_link(s, id, tx));
+    }
+    e
+}
+
+fn on_link(s: &mut App, id: &str, tx: &mut Tx) {
+    if let Some(n) = id.strip_prefix("note:").and_then(|n| n.parse::<u32>().ok()) {
+        let at = tx.link_rect().unwrap_or([0.0; 4]);
+        if let Some(tab) = s.tab_mut() {
+            tab.reading.note = Some((n, at));
+        }
+        s.mark_dirty();
+    } else if let Some(rest) = id.strip_prefix("page:") {
+        let mut it = rest.split(':');
+        let page = it.next().and_then(|p| p.parse::<usize>().ok());
+        let top = it.next().and_then(|t| t.parse::<f32>().ok());
+        if let Some(p) = page {
+            crate::nav::jump(s, |s| super::go(s, p, top));
+        }
+    } else if let Some(u) = id.strip_prefix("uri:") {
+        let _ = tx.open_url(u);
+    }
+}
+
+/// A figure's or table's page region, at the column's width: its box from its size before its
+/// pixels (DESIGN.md: nothing moves as it loads). A press shows it on the page.
+fn region(r: &Reading, key: &str, row: &super::Row, i: &Ink) -> El {
+    let Some((_, rect)) = row.block.region else { return el() };
+    let aspect = rect.width().max(1.0) / rect.height().max(1.0);
+    let k2 = key.to_string();
+    let mut e = el().w_full().aspect_ratio(aspect).radius(4.0).border(1.0, i.line).fill(Color::WHITE).cursor(rune::Cursor::Pointer).on_press(move |s: &mut App| super::show_on_page(s, &k2)).help(t::reading_show_on_page().to_string());
+    if let Some(reg) = r.regions.get(key) {
+        e = e.pixels(&reg.px);
+        if i.dark {
+            // Paper is white: a touch dimmer in the dark, as the pages are.
+            e = e.opacity(0.92);
+        }
+    }
+    e
+}
+
+/// A table: ruled ones as text (they read well), unruled ones as their page region (the cells
+/// a guess), each with the other way a press away.
+#[allow(clippy::too_many_arguments)]
+fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header: usize, method: TableMethod, st: &Style, i: &Ink, k: &Kit) -> El {
+    let ruled = matches!(method, TableMethod::Lattice | TableMethod::Hybrid);
+    let as_text = ruled != r.flipped.contains(key);
+    let page = row_.block.region.map_or(0, |(p, _)| p) + 1;
+    let f = sans(st.size * 0.74, 400.0);
+    let shown = if as_text || row_.block.region.is_none() {
+        let mut grid = col().role("table");
+        for (n, cells) in rows.iter().enumerate() {
+            let mut line = row().role("row");
+            for c in cells {
+                let mut cf = f;
+                if n < header {
+                    cf.weight = 650.0;
+                }
+                line = line.child(text(c.clone()).font(cf).color(i.text).wrap().w(120.0).shrink().min_w(48.0).pr(10.0).py(3.0).role(if n < header { "columnheader" } else { "cell" }));
+            }
+            grid = grid.child(line).child(el().h(1.0).w_full().fill(i.line).a11y_hidden());
+        }
+        col().w_full().scroll_x().child(grid)
+    } else {
+        region(r, key, row_, i)
+    };
+    let link = |words: &str, f2: fn(&mut App, &str), key: String| Button::new(words.to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| f2(s, &key)).build(k);
+    let note = row()
+        .gap(8.0)
+        .center_y()
+        .child(text(t::reading_table_on_page(page)).font(f).color(i.faint))
+        .children(row_.block.region.is_some().then(|| link(if as_text { t::reading_as_on_page() } else { t::reading_as_text() }, flip, key.to_string())))
+        .child(link(t::reading_show_on_page(), super::show_on_page, key.to_string()));
+    col().w_full().gap(4.0).mb(st.size * 0.9).child(shown).child(note)
+}
+
+fn flip(s: &mut App, key: &str) {
+    if let Some(tab) = s.tab_mut() {
+        let f = &mut tab.reading.flipped;
+        if !f.remove(key) {
+            f.insert(key.to_string());
+        }
+    }
+    s.mark_dirty();
+}
+
+// ---- The toolbar ----
+
+/// Page | Text, the middle of the toolbar.
+pub fn segment(s: &App, k: &Kit) -> El {
+    let on = super::active(s);
+    let labels = [t::reading_page_view(), t::reading_text_view()];
+    SegmentedControl::new(&labels, Some(on as usize))
+        .label(t::reading_mode().to_string())
+        .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+            if (i == 1) != super::active(s) {
+                crate::nav::jump(s, super::toggle);
+            }
+        })
+        .build(k)
+        .key("reading-segment")
+}
+
+/// Aa: the text's size, face and theme.
+fn aa(s: &App, k: &Kit) -> Popover {
+    let trigger = IconButton::new(&AA)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Large)
+        .help(t::reading_text_and_theme())
+        .expanded(s.aa_open)
+        .on_press(|s: &mut App| s.aa_open = !s.aa_open)
+        .build(k)
+        .key("reading-aa")
+        .preserve_focus_on_press(true);
+    Popover::new("reading-aa-pop").label(t::reading_text_and_theme()).trigger(trigger).open(s.aa_open).placement(Placement::BottomEnd).on_close(|s: &mut App| s.aa_open = false)
+}
+
+pub fn aa_button(s: &App, k: &Kit) -> El {
+    aa(s, k).build(k, &mut Vec::new())
+}
+
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    if !super::active(s) {
+        return;
+    }
+    if s.aa_open {
+        let st = super::style(s);
+        let c = &k.c;
+        let step = |label: &str, help: &str, f: fn(&mut App), key: &'static str, keys: String| Button::new(label.to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help(help.to_string()).shortcut(keys).on_press(f).build(k).key(key);
+        let size = row()
+            .gap(8.0)
+            .center_y()
+            .child(step("A−", t::reading_smaller(), super::smaller, "reading-smaller", crate::shortcuts::label("zoom-out")))
+            .child(text(t::reading_points(format!("{:.0}", st.size))).font(k.ty.small.features("'tnum' 1")).color(c.text_muted).grow(1.0).align(rune::Align::Center))
+            .child(step("A+", t::reading_bigger(), super::bigger, "reading-bigger", crate::shortcuts::label("zoom-in")));
+        let faces = [t::reading_serif(), t::reading_sans()];
+        let face = SegmentedControl::new(&faces, Some(st.sans as usize)).width(Some(232.0)).label(t::reading_face().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_sans(s, i == 1));
+        let themes = [t::reading_theme_auto(), t::reading_theme_light(), t::reading_theme_sepia(), t::reading_theme_dark()];
+        let at = Theme::ALL.iter().position(|t_| *t_ == st.theme).unwrap_or(0);
+        let theme = SegmentedControl::new(&themes, Some(at)).width(Some(232.0)).label(t::reading_theme().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_theme(s, Theme::ALL[i.min(3)]));
+        let body = col().w(232.0).gap(10.0).child(size).child(face.build(k)).child(theme.build(k)).on_press(|_: &mut App| {}).role("group");
+        let _ = aa(s, k).padding(12.0).child(body).build(k, layer);
+    }
+    note(s, k, layer);
+}
+
+/// A footnote's pop-up under its mark (above it near the window's foot).
+fn note(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some(tab) = s.tab() else { return };
+    let r = &tab.reading;
+    let Some((n, at)) = r.note else { return };
+    let Some(fb) = r.rows.iter().find(|row| matches!(row.block.block, Block::Footnote { n: m, .. } if m == n)) else { return };
+    let Block::Footnote { mark, text: t_, .. } = &fb.block.block else { return };
+    let c = &k.c;
+    let w = 300.0_f32;
+    // The window's frame, in window points.
+    let (right, bottom) = (s.canvas_at[0] + s.canvas[0], s.canvas_at[1] + s.canvas[1]);
+    let x = at[0].min(right - w - 12.0).max(12.0);
+    let below = at[1] + at[3] + 6.0;
+    let words = text(format!("{mark} {}", super::plain(&Block::Para(t_.clone())))).font(k.ty.small).color(c.text_base).wrap().selectable(true);
+    let card = col().key("reading-note").w(w).max_h((bottom * 0.6).max(80.0)).scroll(ScrollSpec::default()).padding(10.0).radius(k.radius.md).fill(c.surface_float).border(1.0, c.border_base).role("dialog").label(t::reading_footnote(mark.clone())).child(words);
+    let card = k.elevate(card, &k.elevation.floating);
+    layer.push(
+        el()
+            .key("reading-note-scrim")
+            .absolute(0.0, 0.0)
+            .size(right, bottom)
+            .on_press(|s: &mut App| {
+                if let Some(t) = s.tab_mut() {
+                    t.reading.note = None;
+                }
+                s.mark_dirty();
+            })
+            .child(card.absolute(x, if below + 120.0 < bottom { below } else { (at[1] - 126.0).max(12.0) }).on_press(|_: &mut App| {})),
+    );
+}
+
+/// Aa: two letters, a big and a small (the readers' own sign for type settings).
+pub static AA: rune::Icon = rune::Icon {
+    name: "reading-aa",
+    view: 16.0,
+    body: r#"<path d="M1.5 13L5 4l3.5 9M2.8 10h4.4M10 13l2.2-6 2.3 6M10.7 11.2h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>"#,
+};
+
+// ---- Contents ----
+
+/// The sidebar in reading mode: the outline, or the headings found when there is none; an
+/// entry goes to its place in the column.
+pub fn contents(s: &App, k: &Kit, dark: bool) -> Option<El> {
+    let tab = s.tab()?;
+    if !s.sidebar || !tab.reading.on || tab.doc.is_none() {
+        return None;
+    }
+    let n = if tab.outline.is_empty() { tab.reading.contents.as_ref().map_or(0, |c| c.len()) } else { tab.outline.len() };
+    let list = rune_kit::Sidebar::new().label(t::reading_contents()).virtual_rows(
+        n,
+        |_: &App, i| format!("c{i}").into(),
+        move |s: &App, i| {
+            let Some(tab) = s.tab() else { return el() };
+            let rows = if tab.outline.is_empty() { tab.reading.contents.as_deref().unwrap_or(&[]) } else { &tab.outline[..] };
+            let Some(item) = rows.get(i) else { return el() };
+            let (page, top) = (item.page, item.top);
+            let mut r = rune_kit::SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).on_select(move |s: &mut App, _tx: &mut Tx| {
+                if let Some(p) = page {
+                    crate::nav::jump(s, |s| super::go(s, p, top));
+                }
+            });
+            if let Some(p) = page {
+                r = r.detail((p + 1).to_string());
+            }
+            r.build(crate::chrome::kit(dark)).key(format!("c{i}"))
+        },
+    );
+    let note = (n == 0).then(|| {
+        let words = if tab.reading.contents.is_some() { t::reading_no_headings() } else { t::reading_finding_headings() };
+        text(words).font(k.ty.small).color(k.c.text_muted).wrap().w_full().px(12.0).py(8.0)
+    });
+    let head = text(t::reading_contents()).font(k.ty.text_xsmall_medium).color(k.c.text_muted).w_full().px(12.0).pt(12.0).pb(4.0).role("heading");
+    Some(col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0).child(head).children(note).child(col().w_full().grow(1.0).min_h(0.0).child(list.build(k))))
+}
+
+// ---- The page view ----
+
+/// Back on the pages: the paragraph the column was on, marked in the margin for a moment.
+pub fn page_mark(s: &App, i: usize, z: f32, _k: &Kit, e: El) -> El {
+    let Some(tab) = s.tab() else { return e };
+    let Some((page, r, _)) = tab.reading.page_mark else { return e };
+    if page != i {
+        return e;
+    }
+    let accent = crate::chrome::kit(false).c.text_accent;
+    e.child(el().key("reading-page-mark").absolute((r[0] * z - 10.0).max(2.0), r[1] * z).w(3.0).h(((r[3] - r[1]) * z).max(12.0)).radius(1.5).fill(accent).a11y_hidden())
+}

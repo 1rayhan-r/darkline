@@ -137,6 +137,10 @@ pub struct App {
     pub print: crate::print::Printing,
     /// The toolbar's Page Layout popover is open.
     pub layout_open: bool,
+    /// Reading mode's type (its size, face and theme), read from the prefs the first time it opens.
+    pub style: Option<crate::reading::Style>,
+    /// Reading mode's Aa popover is open.
+    pub aa_open: bool,
     /// The renderer's byte budget now: `RENDER_BUDGET`, or in the grid what it shows (`tiles::sync`).
     pub render_budget: usize,
     /// The document and zoom (quantized scale) the view was last sharp at, once the renderer let
@@ -237,6 +241,8 @@ pub fn init() -> App {
         recovery: Default::default(),
         print: Default::default(),
         layout_open: false,
+        style: None,
+        aa_open: false,
         render_budget: RENDER_BUDGET,
         sharp_scale: None,
         zoom_since: None,
@@ -464,6 +470,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= crate::scan::poll(s, tx);
     changed |= crate::default_app::news();
     changed |= crate::agents::poll(s, tx);
+    changed |= crate::reading::poll(s, tx);
     #[cfg(windows)]
     {
         changed |= crate::ocr_models::news();
@@ -1009,6 +1016,11 @@ impl App {
     }
 
     pub fn zoom_step(&mut self, up: bool) {
+        // Reading mode: ⌘+ and ⌘− set the text's size.
+        if crate::reading::active(self) {
+            if up { crate::reading::bigger(self) } else { crate::reading::smaller(self) }
+            return;
+        }
         let Some(z) = self.tab().map(|t| t.view.zoom()) else { return };
         if crate::arrange::zoom_step(self, up) {
             return;

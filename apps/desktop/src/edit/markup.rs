@@ -842,6 +842,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     }
     // What an agent is working on, over everything on the page but the strips.
     e = crate::agents::view::pointers(s, i, z, k, e);
+    e = crate::reading::view::page_mark(s, i, z, k, e);
     e.children(text_strip(s, i, z, k)).children(annot_strip(s, i, z, k))
 }
 

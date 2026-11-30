@@ -35,6 +35,7 @@ mod ocr_models;
 mod outline;
 mod palette;
 mod print;
+mod reading;
 mod recovery;
 mod repair;
 mod rest;
@@ -112,6 +113,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     tools::layers(s, k, &mut layer);
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
+    reading::view::layers(s, k, &mut layer);
     scan::layers(s, k, &mut layer);
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);

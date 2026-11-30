@@ -343,7 +343,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         } else if s.goto_open {
             lead = lead.child(goto_field(s, k));
         } else {
-            let label = format!("{} / {n}", tab.view.vis.current + 1);
+            let label = format!("{} / {n}", crate::reading::current_page(s).unwrap_or(tab.view.vis.current) + 1);
             lead = lead.child(
                 Button::new(label.clone())
                     .variant(ButtonVariant::GhostMuted)
@@ -356,10 +356,17 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("page").preserve_focus_on_press(true),
             );
         }
+        // Page | Text, beside where the pages are.
+        lead = lead.child(crate::reading::view::segment(s, k));
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
-        group = Some(crate::tools::group(s, k));
+        // Reading mode: no tools, no page layout or zoom: Aa, Find and ⋯.
+        let reading = tab.reading.on;
+        group = (!reading).then(|| crate::tools::group(s, k));
         let pct = t::zoom_percent(format_args!("{:.0}", tab.view.zoom() * 100.0));
+        if reading {
+            trail = trail.child(crate::reading::view::aa_button(s, k));
+        } else {
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
             trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
@@ -376,7 +383,9 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("zoom").preserve_focus_on_press(true)
                     .min_w(56.0),
             )
-            .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)))
+            .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)));
+        }
+        trail = trail
             .child(
                 tool(&ic::MAGNIFYING_GLASS, t::find(), crate::shortcuts::label("find"))
                     .expanded(s.search_open)
@@ -584,6 +593,10 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let tab = s.tab()?;
     if !s.sidebar || tab.doc.is_none() {
         return None;
+    }
+    // Reading mode: Contents.
+    if tab.reading.on {
+        return crate::reading::view::contents(s, k, dark);
     }
     // Comparing: the Changes list.
     if s.edit.panel == crate::edit::Panel::Changes && crate::compare::active(s) {
