@@ -119,8 +119,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private var size = 0f
     private var setWidth = 0
 
-    /** Figures and tables drawn from their pages, the most recent kept. */
-    private val regions = object : LruCache<String, Bitmap>(24) {}
+    /** Figures and tables drawn from their pages, the most recent kept: 32 MB of pixels (a screen-wide table is several). */
+    private val regions = object : LruCache<String, Bitmap>(32 shl 20) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
     private val rendering = HashMap<String, Cancel>()
 
     var padTop = 0
@@ -182,6 +184,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         rendering.values.forEach { it.cancel() }
         flowing.shutdown()
         drawing.shutdown()
+        // Done with (its threads are): its rows, views and pictures let go now, not when the last
+        // reference goes (an accessibility service's snapshot of the screen can keep the view a while).
+        list.adapter = null
+        rows = ArrayList()
+        regions.evictAll()
     }
 
     // ---- Style
@@ -809,8 +816,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             when (type) {
                 PAGE -> MarkerRow(context)
                 REGION -> RegionRow(context)
+                // Selectable only while attached (see onViewAttachedToWindow).
                 else -> TextView(context).apply {
-                    setTextIsSelectable(true)
                     movementMethod = TapLinks
                     highlightColor = 0x553B5CF6
                 }
@@ -847,6 +854,20 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         // A row laid out ahead (kept in the list's cache, not bound again) takes its region drawn meanwhile as it comes on.
         override fun onViewAttachedToWindow(h: RecyclerView.ViewHolder) {
             (h.itemView as? RegionRow)?.let { v -> if (v.waiting) v.key?.let { regions.get(it) }?.let(v::set) }
+            (h.itemView as? TextView)?.let { v -> selectable(v, true) }
+        }
+
+        // A text row is selectable only while attached: rebound while detached (the pool, a prefetch),
+        // a selectable one's Editor drops its selection controller without taking it off the window's
+        // touch-mode listeners, which then hold the row, and through it the whole flow, for good.
+        override fun onViewDetachedFromWindow(h: RecyclerView.ViewHolder) {
+            (h.itemView as? TextView)?.let { v -> selectable(v, false) }
+        }
+
+        private fun selectable(v: TextView, on: Boolean) {
+            if (v.isTextSelectable == on) return
+            v.setTextIsSelectable(on)
+            v.movementMethod = TapLinks
         }
 
         override fun onViewRecycled(h: RecyclerView.ViewHolder) {
