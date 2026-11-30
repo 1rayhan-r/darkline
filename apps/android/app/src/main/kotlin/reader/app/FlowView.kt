@@ -1004,12 +1004,29 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             var placeholder = 0
             private val to = android.graphics.Rect()
+            private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            private var downX = 0f
+            private var downY = 0f
+            private var swiped = false
 
             override fun onDraw(c: Canvas) {
                 val b = bitmap
                 to.set(0, 0, width, height)
                 if (b == null) c.drawColor(placeholder) else c.drawBitmap(b, null, to, paint)
             }
+
+            // A tap, not a swipe across it: the list takes only up and down, so a sideways swipe that stays
+            // on the picture would otherwise end as a click and open the page.
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiped = false }
+                    MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) swiped = true
+                    MotionEvent.ACTION_UP -> if (!swiped) performClick()
+                }
+                return true
+            }
+
+            override fun performClick() = super.performClick()
         }
         private val grid = HorizontalScrollView(context)
         private val buttons = LinearLayout(context)
