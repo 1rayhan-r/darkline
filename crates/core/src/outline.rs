@@ -24,6 +24,35 @@ pub struct PageLink {
     pub target: LinkTarget,
 }
 
+/// An annotation a click could pick (not a link, form field or popup, nor a hidden one): what it
+/// is, where it is, and its place in the page's `/Annots`, which the editor finds it by (an
+/// edit shows the editor's list in its order, so the place holds where object numbers don't).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageAnnot {
+    /// Its `/Subtype` (`Highlight`, `FreeText`, `Stamp` …).
+    pub subtype: String,
+    pub index: usize,
+    /// `[x0, y0, x1, y1]` in page space.
+    pub rect: [f32; 4],
+    /// A text mark's lines (highlight, underline, strike-through, squiggly), page space; empty
+    /// for anything else.
+    pub lines: Vec<[f32; 4]>,
+}
+
+impl PageAnnot {
+    /// A mark on text: it belongs to its text, so it's picked by its lines and doesn't move.
+    pub fn text_mark(&self) -> bool {
+        matches!(self.subtype.as_str(), "Highlight" | "Underline" | "StrikeOut" | "Squiggly")
+    }
+
+    /// The topmost of `list` under page point `pt`: a text mark by its lines, anything else by
+    /// its rectangle, with a little slack (the editor's pick, `reader_ops::edit::annots::pick`).
+    pub fn under(list: &[PageAnnot], pt: [f32; 2]) -> Option<&PageAnnot> {
+        let inside = |r: &[f32; 4], pad: f32| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
+        list.iter().rev().find(|a| if a.text_mark() && !a.lines.is_empty() { a.lines.iter().any(|r| inside(r, 1.0)) } else { inside(&a.rect, 2.0) })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum LinkTarget {
     /// A 0-based page, and the destination's top in page space when it names one.

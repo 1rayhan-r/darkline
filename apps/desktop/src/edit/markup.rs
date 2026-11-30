@@ -371,10 +371,17 @@ fn place_note(s: &mut App, page: usize, at: [f64; 2]) {
     place(s, page, m);
 }
 
-/// The annotation under a page point, topmost first (reader-ops' pick, the mobile apps' too).
-pub(super) fn pick(s: &App, page: usize, pt: [f64; 2]) -> Option<Ref> {
-    let ed = s.tab()?.edit.editor.as_ref()?;
-    annots::pick(&ed.doc, page, pt)
+/// The annotation under a page point, topmost first, from the shown document's own listing:
+/// microseconds, no editor (`Document::annot_at`, the phones' `reader_document_hit`).
+pub(super) fn hit(s: &App, page: usize, pt: [f64; 2]) -> Option<reader_core::outline::PageAnnot> {
+    s.tab()?.doc.as_ref()?.annot_at(page, [pt[0] as f32, pt[1] as f32])
+}
+
+/// The annotation under a page point as the editor's object: the editor is opened for it, as
+/// something is there to move, recolour or delete.
+fn pick(s: &mut App, page: usize, pt: [f64; 2]) -> Option<Ref> {
+    let a = hit(s, page, pt)?;
+    annots::at(&super::editor(s)?.doc, page, a.index)
 }
 
 /// A click on the pages that selected nothing (the viewer's): an annotation there is picked, so
@@ -404,12 +411,12 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
     if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.pinch != 1.0 || tab.view.layout.arrange.grid() {
         return false;
     }
-    // Picking reads the annotations through the editor, opened by a press on a page that has some
-    // (or with a tool): opening it takes 20–30 ms on a 1,000-page document, which a press that
-    // only selects text shouldn't pay. A save closes it.
+    // The editor opens for a tool, or a press on an annotation (found in the shown document's
+    // listing, `hit`): opening it reads the file again, 17–49 ms on a 756- to 1,310-page document,
+    // which a press that only selects text shouldn't pay. A save closes it.
     let under = tab.view.layout.to_page(Point::new(tab.view.scroll[0] + d.x, tab.view.scroll[1] + d.y)).0;
     if d.phase == Phase::Down && tab.edit.editor.is_none() {
-        if !busy(s) && !tab.doc.as_ref().is_some_and(|doc| doc.has_markup(under)) {
+        if !busy(s) && page_point(s, under, d).and_then(|pt| hit(s, under, pt)).is_none() {
             return false;
         }
         if super::editor(s).is_none() {

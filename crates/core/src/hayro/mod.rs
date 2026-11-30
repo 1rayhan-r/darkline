@@ -252,6 +252,10 @@ impl Backend for HayroBackend {
         outline::links(&self.pdf, page, self.page_refs())
     }
 
+    fn annots(&self, page: usize) -> Vec<crate::outline::PageAnnot> {
+        outline::annots(&self.pdf, page)
+    }
+
     fn has_markup(&self, page: usize) -> bool {
         outline::has_markup(&self.pdf, page)
     }

@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 16;
+pub const READER_ABI_VERSION: u32 = 17;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1062,6 +1062,64 @@ pub unsafe extern "C" fn reader_outline_free(outline: *mut ReaderOutline) {
         // SAFETY: from reader_outline_open, freed once.
         drop(unsafe { Box::from_raw(outline) });
     }
+}
+
+/// An annotation a tap could pick: its place in the page's `/Annots` (`reader_edit_annot_id`
+/// gives an edit session's id for it), what it is by its subtype (a READER_MARKUP_ kind; what can
+/// be changed comes from `reader_edit_annots`), and its rectangle.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderPageAnnot {
+    pub index: u32,
+    pub kind: u32,
+    pub rect: ReaderRect,
+}
+
+fn page_annot(a: &reader_core::outline::PageAnnot) -> ReaderPageAnnot {
+    use edit::*;
+    let kind = match a.subtype.as_str() {
+        "Highlight" => READER_MARKUP_HIGHLIGHT,
+        "Underline" => READER_MARKUP_UNDERLINE,
+        "StrikeOut" => READER_MARKUP_STRIKE,
+        "Text" => READER_MARKUP_NOTE,
+        "Ink" => READER_MARKUP_INK,
+        "Square" => READER_MARKUP_SQUARE,
+        "FreeText" => READER_MARKUP_TEXT_BOX,
+        _ => READER_MARKUP_OTHER,
+    };
+    let [x0, y0, x1, y1] = a.rect;
+    ReaderPageAnnot { index: a.index.min(u32::MAX as usize) as u32, kind, rect: ReaderRect { x0, y0, x1, y1 } }
+}
+
+/// Page `page`'s annotations a tap could pick (not links, form fields or popups), bottom to top,
+/// with no edit session: read from the page once and kept, a few microseconds after that.
+/// Returns how many there are and writes up to `capacity` of them into `annots` (null with 0:
+/// just the count).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_document_annots(document: *const ReaderDocument, page: u32, annots: *mut ReaderPageAnnot, capacity: usize) -> usize {
+    get(0, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
+        let Ok(p) = page_of(d, page) else { return 0 };
+        let list: Vec<ReaderPageAnnot> = d.annots(p).iter().map(page_annot).collect();
+        unsafe { edit::copy_out(&list, annots, capacity) };
+        list.len()
+    })
+}
+
+/// The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a
+/// text mark by its lines, the rest by their rectangles, a little slack around (as
+/// `reader_edit_hit`). Writes it to `annot` and returns true, or false when there's none.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_document_hit(document: *const ReaderDocument, page: u32, x: f32, y: f32, annot: *mut ReaderPageAnnot) -> bool {
+    get(false, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return false };
+        let Ok(p) = page_of(d, page) else { return false };
+        let Some(a) = d.annot_at(p, [x, y]).filter(|_| x.is_finite() && y.is_finite()) else { return false };
+        if let Some(out) = unsafe { annot.as_mut() } {
+            *out = page_annot(&a);
+        }
+        true
+    })
 }
 
 /// Page `page`'s links (free them with reader_links_free).

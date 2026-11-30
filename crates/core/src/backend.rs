@@ -202,6 +202,10 @@ pub trait Backend: Send + Sync {
     fn links(&self, _page: usize) -> Vec<crate::outline::PageLink> {
         Vec::new()
     }
+    /// The page's annotations a click could pick, bottom to top.
+    fn annots(&self, _page: usize) -> Vec<crate::outline::PageAnnot> {
+        Vec::new()
+    }
     /// Whether the page has annotations other than links, form fields and popups.
     fn has_markup(&self, _page: usize) -> bool {
         false

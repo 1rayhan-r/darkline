@@ -234,7 +234,7 @@ pub fn on_drag(s: &mut App, page: usize, pt: [f64; 2], d: &rune::Drag) -> bool {
             }
             // Annotations are over the page's drawing; the page's own images are the Edit text
             // tool's (it changes the page itself), so a press on a scan selects its text.
-            if tool != Tool::Text || super::markup::pick(s, page, pt).is_some() {
+            if tool != Tool::Text || super::markup::hit(s, page, pt).is_some() {
                 s.edit.pi.picked = None;
                 return false;
             }

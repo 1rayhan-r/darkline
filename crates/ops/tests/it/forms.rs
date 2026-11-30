@@ -276,6 +276,24 @@ fn text_boxes_take_other_scripts() {
     assert!(drawn(add("山田 太郎"), r) != drawn(add("?? ??"), r));
 }
 
+/// What the shown document lists under a point (no editor: `Document::annot_at`, the phones'
+/// `reader_document_hit`) is the editor's annotation, a new one too (the shown document gives it
+/// another object number), and form fields aren't in it.
+#[test]
+fn annotations_are_found_where_shown() {
+    let bytes = doc();
+    let base = Document::from_bytes(bytes.clone(), None).unwrap();
+    assert!(base.annots(0).is_empty(), "form fields are listed: {:?}", base.annots(0));
+    let mut d = open(&bytes);
+    let m = Markup { shape: Shape::FreeText { rect: [20.0, 100.0, 200.0, 130.0], size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some("Hi".into()) };
+    let edit::OpResult::Annot(added) = d.apply(Op::AddMarkup { page: 0, markup: m, id: "reader-0".into(), date: "D:20261201".into() }).unwrap() else { panic!("no annotation") };
+    let shown = base.with_overlay(d.overlay().unwrap()).unwrap();
+    let a = shown.annot_at(0, [100.0, 115.0]).expect("the text box is listed where it is");
+    assert_eq!(a.subtype, "FreeText");
+    assert_eq!(edit::annots::at(&d, 0, a.index), Some(added));
+    assert!(shown.annot_at(0, [100.0, 300.0]).is_none());
+}
+
 /// Typed signatures draw letters their font lacks in a font that has them (two missing glyphs
 /// drew alike: 山田 and 田山 were the same).
 fn typed_signatures_take_other_scripts() {
