@@ -274,6 +274,9 @@ fn page_menu(s: &mut App, i: usize, at: Option<(f32, f32)>) {
     s.mark_dirty();
 }
 
+/// What a page menu item does.
+type Act = Box<dyn Fn(&mut App, &mut Tx)>;
+
 /// The page menu, open or (for the strip's ⋯ to anchor it) closed. What the strip shows (Rotate,
 /// Extract, Delete) isn't repeated, as the toolbar's ⋯ doesn't repeat the toolbar; Interleave and
 /// Deinterleave show for two pages or more, what they act on (DESIGN.md: no greyed items).
@@ -283,7 +286,7 @@ pub fn menu(s: &App, trigger: Option<El>) -> rune_kit::Menu {
     let open = s.edit.page_menu;
     let page = open.map_or(0, |m| m.page);
     let several = s.tab().is_some_and(|t| t.edit.selected.len() >= 2);
-    let item = |key: &str, label: &str, icon: &'static rune::Icon, f: Box<dyn Fn(&mut App, &mut Tx)>| {
+    let item = |key: &str, label: &str, icon: &'static rune::Icon, f: Act| {
         MenuItem::new(label).key(format!("pages-menu-{key}")).icon(icon).on_select_tx(move |s: &mut App, tx: &mut Tx| {
             s.edit.page_menu = None;
             f(s, tx);
