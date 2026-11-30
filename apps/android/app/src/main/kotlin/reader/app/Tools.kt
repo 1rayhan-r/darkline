@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,8 +48,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -83,7 +90,7 @@ private val DRAW_TOOLS = listOf(
 
 /** One of the dock's or the pill's places: its icon in an indicator lit while it's on, its name under it. */
 @Composable
-private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, tint: Color? = null, onClick: () -> Unit) {
+private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, tint: Color? = null, named: Boolean = true, onClick: () -> Unit) {
     val t = LocalTokens.current
     Column(
         Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = role, onClick = onClick).semantics { contentDescription = label },
@@ -92,9 +99,27 @@ private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, co
         Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
             if (content != null) content() else Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (on) t.text else tint ?: t.icon)
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, Modifier.clearAndSetSemantics {}, color = tint ?: t.text, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        if (named) {
+            Spacer(Modifier.height(4.dp))
+            Text(label, Modifier.clearAndSetSemantics {}, color = tint ?: t.text, fontSize = LABEL, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
+}
+
+/** The dock's labels' size (Material's navigation bar's). */
+private val LABEL = 12.sp
+
+/**
+ * Whether [labels] all fit the dock's cells of [width] (the dock's five, 4 dp in each side), at the
+ * reader's font size and the weight a tool that's on shows: past that the dock is icons only, as
+ * Material's navigation bar is, its names still there for a screen reader.
+ */
+@Composable
+private fun labelsFit(labels: List<String>, width: Dp): Boolean {
+    val measurer = rememberTextMeasurer()
+    val room = with(LocalDensity.current) { ((width - 8.dp) / labels.size - 8.dp).roundToPx() }
+    val style = TextStyle(fontSize = LABEL, fontWeight = FontWeight.SemiBold)
+    return labels.all { measurer.measure(it, style, maxLines = 1).size.width <= room }
 }
 
 /**
@@ -105,15 +130,19 @@ private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, co
 internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var adding by remember { mutableStateOf(false) }
+    // The dock spans the window: its names fit its cells, or it's icons only.
+    val names = listOf(stringResource(R.string.pages), stringResource(R.string.highlight), stringResource(R.string.draw), stringResource(R.string.sign), stringResource(R.string.add))
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val named = labelsFit(names, min(window, 560.dp))
     Column(modifier.fillMaxWidth().background(t.bgBase)) {
         HorizontalDivider(color = t.border, thickness = 1.dp)
         Row(Modifier.fillMaxWidth().height(DOCK).widthIn(max = 560.dp).align(Alignment.CenterHorizontally).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Place(R.drawable.ic_r_pages, stringResource(R.string.pages), false, Role.Button, onClick = onPages)
-            Place(R.drawable.ic_r_highlight, stringResource(R.string.highlight), tool == ON_HIGHLIGHT, Role.Switch) { onTool(if (tool == ON_HIGHLIGHT) ON_NONE else ON_HIGHLIGHT) }
-            Place(R.drawable.ic_r_draw, stringResource(R.string.draw), tool == ON_DRAW, Role.Switch) { onTool(ON_DRAW) }
-            Place(R.drawable.ic_r_sign, stringResource(R.string.sign), false, Role.Button, onClick = onSign)
+            Place(R.drawable.ic_r_pages, names[0], false, Role.Button, named = named, onClick = onPages)
+            Place(R.drawable.ic_r_highlight, names[1], tool == ON_HIGHLIGHT, Role.Switch, named = named) { onTool(if (tool == ON_HIGHLIGHT) ON_NONE else ON_HIGHLIGHT) }
+            Place(R.drawable.ic_r_draw, names[2], tool == ON_DRAW, Role.Switch, named = named) { onTool(ON_DRAW) }
+            Place(R.drawable.ic_r_sign, names[3], false, Role.Button, named = named, onClick = onSign)
             Box(Modifier.weight(1f)) {
-                Row { Place(R.drawable.ic_r_add, stringResource(R.string.add), tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button) { adding = true } }
+                Row { Place(R.drawable.ic_r_add, names[4], tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button, named = named) { adding = true } }
                 Box(Modifier.align(Alignment.TopEnd)) {
                     Menu(adding, onDismissRequest = { adding = false }) {
                         val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
