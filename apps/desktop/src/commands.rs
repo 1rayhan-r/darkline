@@ -31,6 +31,9 @@ pub struct Command {
     layer: Layer,
     /// Its default chords on macOS, Windows and Linux (`keymap.rs`).
     keys: Keys,
+    /// Chords the system runs it by itself (macOS's app menu ⌘Q, Windows' Alt+F4): shown in the
+    /// palette, the ≡ menu and Settings, read-only there, never heard by the keymap.
+    system: Keys,
     action: Option<fn(&mut App, &mut Tx)>,
     /// Commands in lower layers it stands in for while its layer is open (the thumbnails' ⌘A for
     /// Select all): the conflict test lets them share a key.
@@ -72,6 +75,7 @@ fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Comma
         id: "",
         layer: Layer::Global,
         keys: Keys::NONE,
+        system: Keys::NONE,
         action: Some(action),
         instead_of: &[],
         always: false,
@@ -110,9 +114,10 @@ impl Command {
     fn when(self, f: fn(&App) -> bool) -> Self {
         Self { enabled: Some(f), ..self }
     }
-    /// Its keys work while a document is open.
+    /// Its keys work while a document is open, and it can run only then (the palette and the ≡
+    /// menu leave it out without one), unless `when` says more.
     fn doc(self) -> Self {
-        Self { layer: Layer::Document, ..self }
+        Self { layer: Layer::Document, enabled: self.enabled.or(Some(has_document)), ..self }
     }
     fn layer_(self, layer: Layer) -> Self {
         Self { layer, ..self }
@@ -177,6 +182,13 @@ impl Command {
     }
     pub fn default_keys(&self) -> Keys {
         self.keys
+    }
+    pub fn system_keys(&self) -> Keys {
+        self.system
+    }
+    /// The system's to run on this platform: shown read-only, never set here.
+    fn system_(self, keys: Keys) -> Self {
+        Self { system: keys, ..self }
     }
     pub fn menu(&self) -> &'static str {
         self.menu
@@ -347,6 +359,11 @@ fn step_tab(s: &mut App, by: usize) {
     }
 }
 
+/// Another tab, or another pane of a split, to go to.
+fn more_than_one(s: &App) -> bool {
+    s.tabs.len() > 1 || crate::split::shown(s)
+}
+
 /// Tab `i` by its place, `usize::MAX` for the last.
 fn show_tab(s: &mut App, i: usize) {
     let i = i.min(s.tabs.len().saturating_sub(1));
@@ -413,7 +430,8 @@ fn table() -> Vec<Command> {
             }
             let i = s.active;
             s.close_tab(i);
-        }),
+        })
+        .when(|s| !s.tabs.is_empty()),
         separator("File"),
         item("File", msg::SAVE, same("mod+s"), crate::edit::save_command).doc(),
         item("File", msg::SAVE_AS, same("mod+shift+s"), crate::edit::save_as_dialog).doc(),
@@ -437,13 +455,13 @@ fn table() -> Vec<Command> {
         item("File", msg::SETTINGS_MENU, same("mod+comma"), crate::settings::open).app_menu_().always_(),
         separator("File").app_menu_(),
         // macOS: the app menu's own ⌘Q; Windows: Alt+F4, the window's.
-        item("File", if cfg!(target_os = "windows") { msg::EXIT } else { msg::QUIT }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only_().always_(),
-        item("Edit", msg::UNDO, same("mod+z"), |s, _| crate::edit::undo(s)).popup_only_(),
-        item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only_(),
+        item("File", if cfg!(target_os = "windows") { msg::EXIT } else { msg::QUIT }, per("", "", "ctrl+q"), |_, tx| tx.quit()).popup_only_().always_().system_(per("cmd+q", "alt+f4", "")),
+        item("Edit", msg::UNDO, same("mod+z"), |s, _| crate::edit::undo(s)).popup_only_().when(crate::edit::can_undo),
+        item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only_().when(crate::edit::can_redo),
         separator("Edit").popup_only_(),
-        item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_(),
+        item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_().when(crate::export::has_selection),
         item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after_("copy:").when(crate::export::has_selection).doc(),
-        item("Edit", msg::SELECT_ALL, same("mod+a"), |s, _| s.select_all()).popup_only_(),
+        item("Edit", msg::SELECT_ALL, same("mod+a"), |s, _| s.select_all()).popup_only_().when(has_document),
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
@@ -510,7 +528,7 @@ fn table() -> Vec<Command> {
         item("View", msg::TOGGLE_SIDEBAR, per("mod+alt+1", "f4", "f9"), |s, _| crate::edit::toggle_sidebar(s)).doc(),
         item("View", msg::PAGES, per("mod+alt+2", "", "ctrl+alt+2"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Pages)).doc(),
         item("View", msg::OUTLINE, per("mod+alt+3", "f12", "ctrl+alt+3"), |s, _| crate::edit::show_panel(s, crate::edit::Panel::Outline)).doc(),
-        plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)),
+        plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)).when(has_document),
         // VS Code's chord first (the one shown), then ⌘K (Ctrl+K), as web apps and SumatraPDF.
         item("View", msg::ALL_COMMANDS, same("mod+shift+p, mod+k"), crate::palette::open).always_(),
         separator("View"),
@@ -557,8 +575,8 @@ fn table() -> Vec<Command> {
         separator("Bookmarks"),
         item("Bookmarks", msg::DELETE_BOOKMARK, same("backspace, delete"), |s, _| bookmarks::delete(s)).when(bookmarks::has_bookmark).layer_(Outline),
         separator("Window"),
-        item("Window", msg::SHOW_NEXT_TAB, same("ctrl+tab"), |s, _| step_tab(s, 1)),
-        item("Window", msg::SHOW_PREVIOUS_TAB, same("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))),
+        item("Window", msg::SHOW_NEXT_TAB, same("ctrl+tab"), |s, _| step_tab(s, 1)).when(more_than_one),
+        item("Window", msg::SHOW_PREVIOUS_TAB, same("ctrl+shift+tab"), |s, _| step_tab(s, s.tabs.len().saturating_sub(1))).when(more_than_one),
         // ---- In no menu: the keys that move around and work in a part of the window ----
         // A tab by its place: ⌘1–8 and ⌘9 for the last, as browsers; Alt on Windows, as
         // SumatraPDF, where Ctrl+0 and Ctrl+2 fit the page.
@@ -657,6 +675,7 @@ fn table() -> Vec<Command> {
         key(Palette, msg::PREVIOUS_COMMAND, same("up"), |s, tx| crate::palette::step(s, tx, false)).id_("palette-previous"),
         key(Palette, msg::NEXT_COMMAND, same("down"), |s, tx| crate::palette::step(s, tx, true)).id_("palette-next"),
         key(Palette, msg::RUN_COMMAND, same("enter"), crate::palette::run_current).id_("palette-run"),
+        key(ShortcutList, msg::SWAP_SHORTCUTS, same("enter"), |s, _| crate::settings::swap(s)).when(crate::settings::swap_offered),
         key(ShortcutList, msg::PREVIOUS_SHORTCUT, same("up"), |s, tx| crate::settings::step_shortcut(s, tx, false)),
         key(ShortcutList, msg::NEXT_SHORTCUT, same("down"), |s, tx| crate::settings::step_shortcut(s, tx, true)),
         key(Settings, msg::PREVIOUS_SETTINGS_PAGE, same("up"), |s, tx| crate::settings::step(s, tx, false)).id_("settings-previous-page"),

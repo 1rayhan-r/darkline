@@ -2419,3 +2419,13 @@ image-file-name = { $name } image { $n }
 image-saved = Saved
 image-copied = Copied
 image-save-failed = Couldn’t save the image
+# Settings ▸ Keyboard shortcuts: between a command's two shortcuts (Ctrl+Shift+P or Ctrl+K).
+shortcuts-or = or
+# Windows: a shortcut refused because Ctrl+Alt is AltGr there.
+shortcuts-altgr = Ctrl+Alt types characters on many keyboards (AltGr): use Ctrl+Shift, or Alt alone.
+# macOS: a shortcut refused because Option alone types a character (the symbols are keys: Option, Command, Control).
+shortcuts-option-types = ⌥ alone types a character: add ⌘ or ⌃.
+# Tooltip of a shortcut Windows keeps (Alt+F4 for Exit).
+shortcuts-set-by-windows = Set by Windows
+# Return in Keyboard shortcuts' notice: the two commands trade shortcuts (its name in the list).
+swap-shortcuts = Swap shortcuts

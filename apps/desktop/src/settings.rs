@@ -109,7 +109,17 @@ pub fn open(s: &mut App, tx: &mut Tx) {
     crate::default_app::refresh();
     crate::agents::opencode::refresh();
     s.sounds.load();
-    tx.focus(nav_key(current(s)), false);
+    focus_page(s, tx);
+}
+
+/// Where the keyboard goes as a page opens: Keyboard shortcuts' search (type to filter, ↓ into
+/// the list), else the page's rail item.
+fn focus_page(s: &App, tx: &mut Tx) {
+    if current(s).id == keys::PAGE.id {
+        tx.focus_when_shown("shortcuts-search", false);
+    } else {
+        tx.focus(nav_key(current(s)), false);
+    }
 }
 
 /// Esc, Back or ⌘, again: back to the document with nothing focused, its keys the document's,
@@ -142,6 +152,15 @@ pub fn notice_open(s: &App) -> bool {
 
 pub fn cancel_notice(s: &mut App) {
     s.settings.notice = None;
+}
+
+/// Return while a shortcut's notice offers Swap: swap (the notice's default).
+pub fn swap_offered(s: &App) -> bool {
+    keys::swap_offered(s)
+}
+
+pub fn swap(s: &mut App) {
+    keys::swap_now(s);
 }
 
 /// ↑ and ↓ in the shortcuts' list (`keys::step`).
@@ -194,7 +213,10 @@ fn nav_item(s: &App, k: &Kit, p: &'static Page) -> El {
         .fill(if on { k.c.layer_03 } else { Color::TRANSPARENT })
         .hover_fill(if on { k.c.layer_03 } else { k.c.hover })
         .cursor(rune::Cursor::Pointer)
-        .on_press_tx(move |s: &mut App, tx: &mut Tx| go(s, id, tx))
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| {
+            go(s, id, tx);
+            focus_page(s, tx);
+        })
         .child(icon(p.icon, 16.0).color(ink))
         .child(text((p.title)()).font(TAB).color(ink).truncate())
 }

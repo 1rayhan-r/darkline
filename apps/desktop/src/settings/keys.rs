@@ -17,9 +17,34 @@ use super::{Notice, Page};
 pub(super) const PAGE: Page = Page { id: "shortcuts", title: t::shortcuts_title, icon: &rune_theme_opencode::icons::KEYBOARD, shown: |_| true, view };
 
 /// On macOS the pop-up's own items (Undo, Redo, Copy, Select All, Quit) are AppKit's standard
-/// Edit and app menu items, with their chords there, so they show but don't change.
+/// Edit and app menu items, with their chords there; and a command the system runs by a chord of
+/// its own (Quit's ⌘Q, Exit's Alt+F4) shows it. Both show but don't change.
 fn locked(c: &Command) -> bool {
-    cfg!(target_os = "macos") && c.is_popup_only()
+    (cfg!(target_os = "macos") && c.is_popup_only()) || keymap::system_owned(c.id())
+}
+
+/// Who sets a locked row's chord, for its tooltip.
+fn set_by() -> &'static str {
+    if cfg!(target_os = "macos") { t::shortcuts_set_by_macos() } else if cfg!(windows) { t::shortcuts_set_by_windows() } else { "" }
+}
+
+/// Swap (a notice's default, Return): command `id` takes `sc` from `other`, which takes `id`'s.
+fn swap(s: &mut App, id: &'static str, other: &'static str, sc: rune::Chord) {
+    let mine = keymap::chords(id);
+    keymap::set(other, &mine);
+    keymap::set(id, &[sc]);
+    s.settings.notice = None;
+}
+
+/// Return while a notice offers Swap (`keymap.rs`'s ShortcutList layer).
+pub(super) fn swap_offered(s: &App) -> bool {
+    s.settings.notice.as_ref().is_some_and(|n| n.swap.is_some())
+}
+
+pub(super) fn swap_now(s: &mut App) {
+    if let Some(Notice { id, swap: Some((other, sc)), .. }) = s.settings.notice.take() {
+        swap(s, id, other, sc);
+    }
 }
 
 /// The commands the search lists, scope by scope: by name, scope or any of their chords.
@@ -109,16 +134,24 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static Command) -> El {
     let id = e.id();
     let recording = s.settings.recording == Some(id);
     let noticed = s.settings.notice.as_ref().is_some_and(|n| n.id == id);
-    let current = keymap::chords(id);
+    let current = keymap::shown(id);
     let shown: El = if recording {
         text(t::shortcuts_type()).font(k.ty.small_medium).color(c.text_accent)
     } else if current.is_empty() {
         text(t::shortcuts_none()).font(k.ty.small).color(c.text_faint)
     } else {
-        // Every chord it has (All commands: ⇧⌘P and ⌘K), each left to right in every language,
-        // as Windows writes them in Arabic.
-        row().gap(6.0).center_y().children(current.iter().map(|sc| Keybind::new(&keymap::keycaps(sc)).build(k).dir(rune::Direction::Ltr)))
+        // Every chord it has (All commands: ⇧⌘P or ⌘K), each left to right in every language, as
+        // Windows writes them in Arabic, with "or" between them.
+        let mut chips = row().gap(6.0).center_y();
+        for (i, sc) in current.iter().enumerate() {
+            if i > 0 {
+                chips = chips.child(text(t::shortcuts_or()).font(k.ty.small).color(c.text_faint));
+            }
+            chips = chips.child(Keybind::new(&keymap::keycaps(sc)).build(k).dir(rune::Direction::Ltr));
+        }
+        chips
     };
+    let said = if current.is_empty() { t::shortcuts_none().to_string() } else { current.iter().map(keymap::caps).collect::<Vec<_>>().join(&format!(" {} ", t::shortcuts_or())) };
     let mut chord = row()
         .key(format!("sc-{id}"))
         .min_w(96.0)
@@ -129,9 +162,9 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static Command) -> El {
         .border(1.0, if recording { c.border_focus } else { c.border_muted })
         .child(shown)
         .role("button")
-        .label(t::shortcuts_row_label(e.name(), current.first().map(keymap::caps).unwrap_or_else(|| t::shortcuts_none().into())));
+        .label(t::shortcuts_row_label(e.name(), said));
     if locked(e) {
-        chord = chord.opacity(0.6).help(if cfg!(target_os = "macos") { t::shortcuts_set_by_macos() } else { "" });
+        chord = chord.opacity(0.6).help(set_by());
     } else {
         chord = chord
             .focusable(true)
@@ -177,12 +210,8 @@ fn shortcut_row(s: &App, k: &Kit, e: &'static Command) -> El {
             let mut note = row().key(format!("sc-note-{id}")).w_full().gap(8.0).pb(6.0).center_y().child(text(n.text.clone()).font(k.ty.small).color(c.text_muted).grow(1.0).wrap());
             if let Some((other, sc)) = n.swap {
                 note = note
-                    .child(Button::new(t::shortcuts_swap()).variant(ButtonVariant::Neutral).control_size(ControlSize::Small).on_press(move |s: &mut App| {
-                        let mine = keymap::chords(id);
-                        keymap::set(other, &mine);
-                        keymap::set(id, &[sc]);
-                        s.settings.notice = None;
-                    }).build(k).key("sc-swap"))
+                    // Swap is the notice's default: Return (`swap_now`), Esc is Cancel.
+                    .child(Button::new(t::shortcuts_swap()).variant(ButtonVariant::Neutral).control_size(ControlSize::Small).shortcut("↩").on_press(move |s: &mut App| swap(s, id, other, sc)).build(k).key("sc-swap"))
                     .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(|s: &mut App| s.settings.notice = None).build(k).key("sc-cancel"));
             }
             col().w_full().child(line).child(note)
@@ -213,8 +242,11 @@ pub(super) fn record(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let notice = |text: String, swap| Some(Notice { id, text, swap });
     let mac = cfg!(target_os = "macos");
     let held = ev.mods.cmd || ev.mods.ctrl || ev.mods.alt;
+    let typing = |sc: &rune::Chord| keymap::types_instead(sc, rune::KeyPlatform::current());
     match keymap::chord_of(ev, tx) {
         None => s.settings.notice = notice(t::shortcuts_bad_key().into(), None),
+        // Ctrl+Alt (AltGr) on Windows, Option alone on macOS: it would type, not run.
+        Some(sc) if typing(&sc).is_some() => s.settings.notice = notice(typing(&sc).unwrap_or_default().into(), None),
         // What works everywhere needs ⌘, ⌃ or ⌥ (Ctrl or Alt), or an F-key: a bare key would be
         // taken from the page.
         Some(sc) if cmd.layer() == Layer::Global && !held && !matches!(sc.key(), rune::ChordKey::Function(_)) => {
