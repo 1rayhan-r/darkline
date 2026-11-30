@@ -152,8 +152,22 @@ fn fast(page: &[u8]) -> Vec<(usize, usize)> {
     for y in m..H - m {
         for x in m..W - m {
             let c = page[y * W + x] as i32;
+            // Nine in a row round the circle take in at least two of its four compass points and four
+            // of its eight even ones: with fewer of those past STEP either way, no corner (most of a
+            // page, paper or a stroke), and its ring isn't looked round.
+            let compass = [page[(y - 3) * W + x], page[y * W + x + 3], page[(y + 3) * W + x], page[y * W + x - 3]].map(|p| p as i32 - c);
+            let past = |sign: i32| compass.iter().filter(|&&d| d * sign > STEP).count() >= 2;
+            let signs = [past(1), past(-1)];
+            if signs == [false, false] {
+                continue;
+            }
             let ring: [i32; 16] = std::array::from_fn(|k| page[(y as i32 + CIRCLE[k].1) as usize * W + (x as i32 + CIRCLE[k].0) as usize] as i32 - c);
-            for sign in [1, -1] {
+            let even = |sign: i32| (0..8).filter(|&k| ring[2 * k] * sign > STEP).count() >= 4;
+            let signs = [signs[0] && even(1), signs[1] && even(-1)];
+            if signs == [false, false] {
+                continue;
+            }
+            for (sign, _) in [1, -1].into_iter().zip(signs).filter(|s| s.1) {
                 // The longest run round the circle (twice round, so one across the start counts).
                 let (mut run, mut best, mut sum) = (0, 0, 0);
                 for k in 0..32 {
