@@ -160,6 +160,7 @@ final class TextEditor: NSObject, UITextFieldDelegate {
             e.working = false
             switch r {
             case .success: self.retire(until: self.session.revision(of: page))
+            case .failure(is ReaderSession.RestoredFirst): break
             case let .failure(f as DocumentEdit.Failure) where f.status == READER_STATUS_UNSUPPORTED:
                 e.refused = max(e.refused, 1)
             case .failure:

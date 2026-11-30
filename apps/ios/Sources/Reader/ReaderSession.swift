@@ -343,14 +343,34 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Makes an edit on the edits' queue, then shows it: the pages it redrew are drawn again, what
     /// they showed staying until the new tiles are in.
-    func edit(_ change: @escaping @Sendable (DocumentEdit) throws -> DocumentEdit.Change, then: (@MainActor (Result<Void, Error>) -> Void)? = nil) {
+    ///
+    /// While the offer of last time's unsaved edits is unanswered, an edit brings them back instead
+    /// and isn't made: made first, it would be journaled over them (lost at the next crash), and a
+    /// Restore after it would replay their page order over it; made after them, its page numbers
+    /// could name other pages by now. It says so until dismissed, and `then` gets
+    /// `RestoredFirst`. Restore and Discard answer the offer (`answering`).
+    func edit(_ change: @escaping @Sendable (DocumentEdit) throws -> DocumentEdit.Change, answering: Bool = false, then: (@MainActor (Result<Void, Error>) -> Void)? = nil) {
         guard let editing else { return }
-        editing.run(change) { [weak self] r in
+        editing.run({ e -> (DocumentEdit.Change, Bool) in
+            if !answering, e.recoverable > 0 { return (try e.recover(), true) }
+            return (try change(e), false)
+        }) { [weak self] r in
             guard let self else { return }
-            if case let .success(c) = r { self.show(c) }
-            then?(r.map { _ in })
+            switch r {
+            case let .success((c, restored)):
+                self.show(c)
+                guard restored else { return then?(.success(())) ?? () }
+                self.recoverable = 0
+                self.surface?.sayRestoredFirst()
+                then?(.failure(RestoredFirst()))
+            case let .failure(e):
+                then?(.failure(e))
+            }
         }
     }
+
+    /// An edit brought last time's unsaved edits back instead of being made (`edit`).
+    struct RestoredFirst: Error {}
 
     private func show(_ c: DocumentEdit.Change) {
         if let map = c.pageMap { return pagesMoved(c, map) }
@@ -449,6 +469,7 @@ final class ReaderSession: Hashable, Identifiable {
             s.working = false
             switch r {
             case .success: self?.stamping = nil
+            case .failure(is RestoredFirst): break
             case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_INVALID_ARGUMENT: s.problem = Strings.stampCantSet
             case let .failure(e): s.problem = Strings.errorOther((e as? DocumentEdit.Failure)?.detail ?? "")
             }
@@ -666,12 +687,12 @@ final class ReaderSession: Hashable, Identifiable {
     /// The journaled edits back, unsaved, each a step to undo.
     func restoreRecovered() {
         recoverable = 0
-        edit { try $0.recover() }
+        edit({ try $0.recover() }, answering: true)
     }
 
     func discardRecovered() {
         recoverable = 0
-        edit { try $0.discard() }
+        edit({ try $0.discard() }, answering: true)
     }
 
     /// Saves the edits into the file where it is (the app going to the background): given the time
@@ -961,6 +982,8 @@ extension ReaderSession {
             case .success:
                 self?.textEntry = nil
                 self?.surface?.annotationChanged()
+            case .failure(is RestoredFirst):
+                break
             case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_UNSUPPORTED:
                 entry.problem = Strings.textUnsupported
             case .failure:

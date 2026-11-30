@@ -22754,7 +22754,7 @@
       }
     },
     "mobile-restored-first" : {
-      "comment" : "Android, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).",
+      "comment" : "Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
