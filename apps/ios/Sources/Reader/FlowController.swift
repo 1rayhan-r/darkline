@@ -1,0 +1,1219 @@
+import SwiftUI
+import UIKit
+
+/// Reading mode: the document's text flowed to the screen's width, the core's blocks in reading
+/// order (`Flow`), in the reading style (size, serif or sans, theme). Pages are flowed a window at a
+/// time off the main thread as the reader nears either end, a window still to come cancelled when
+/// the reader scrolls away from it. Every row's height is measured, not estimated, so nothing moves
+/// as rows come into view, and a window put in above the reader moves the view down by its height
+/// in the same frame: the text under the reader stays where it is. Far windows go again past a
+/// limit, so a long read keeps a bounded number of rows.
+@MainActor
+final class FlowController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching, UITextViewDelegate, UIPopoverPresentationControllerDelegate {
+    let session: ReaderSession
+    private let table = UITableView(frame: .zero, style: .plain)
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    /// A block as shown: its text in the reading style and its height at the current width.
+    private struct Row {
+        let block: FlowBlock
+        var text: NSAttributedString?
+        var height: CGFloat = 0
+        /// A table shown as text (its cells), not as its page region: a ruled one to begin with
+        /// (the design's and the desktop's choice), an unruled one when the reader asks.
+        var asText = false
+
+        init(block: FlowBlock) {
+            self.block = block
+            asText = block.kind == .table && block.ruled && !block.rows.isEmpty
+        }
+    }
+
+    /// Figures and tables drawn from their pages, the most recent kept.
+    private let regions = NSCache<NSString, RegionImage>()
+    private var rendering: [String: (cancel: Cancel, op: Operation)] = [:]
+    private var screenScale: CGFloat { view.window?.screen.scale ?? traitCollection.displayScale }
+
+    private var rows: [Row] = []
+    /// The pages flowed, `lo..<hi`.
+    private var lo = 0, hi = 0
+    private var above: Cancel?, below: Cancel?
+    /// Bumped when the flow starts again elsewhere: windows asked for before are dropped.
+    private var generation = 0
+    private var style = ReadingStyle.saved
+    private var colors = ReadingStyle.Colors.light
+    private var measuredWidth: CGFloat = 0
+    private let sizer = Sizer()
+    private var startedAt: CFTimeInterval = 0
+    private var shown = false
+    /// A place the view couldn't reach yet (too little text above it): put there exactly as more
+    /// comes in above, until the reader moves the view.
+    private var pending: (page: Int, y: CGFloat)?
+    /// Where the reader came in from the pages, marked in the margin for a moment: the row and how
+    /// far down it.
+    private var marked: (key: String, fraction: CGFloat)?
+    private let marker = UIView()
+    private let hitches = HitchMeter()
+    /// How fast the view moves, points a second (down the flow positive), and where it was last.
+    private var speed: CGFloat = 0
+    private var lastScroll: (y: CGFloat, t: CFTimeInterval)?
+    private var renderedAheadAt: CFTimeInterval = 0
+    /// The view moved by the flow itself (rows put in or taken away above): not the reader's scroll.
+    private var adjusting = false
+    /// Figures and tables are drawn two at a time, the most recently asked for first.
+    private let renderQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 2
+        q.qualityOfService = .userInitiated
+        return q
+    }()
+
+    /// Pages a window flows: a small first one (to show soon), then larger ones.
+    private static let firstWindow = 3, window = 6
+    /// Past this many pages flowed, the farthest windows go again.
+    private static let keptPages = 48
+
+    init(session: ReaderSession) {
+        self.session = session
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        table.frame = view.bounds
+        table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        table.dataSource = self
+        table.delegate = self
+        table.separatorStyle = .none
+        table.allowsSelection = false
+        // Exact heights only (no estimates, which make rows jump as they're measured).
+        table.estimatedRowHeight = 0
+        table.estimatedSectionHeaderHeight = 0
+        table.estimatedSectionFooterHeight = 0
+        table.register(TextCell.self, forCellReuseIdentifier: "t")
+        table.register(MarkerCell.self, forCellReuseIdentifier: "m")
+        table.register(RegionCell.self, forCellReuseIdentifier: "r")
+        table.prefetchDataSource = self
+        regions.countLimit = 24
+        view.addSubview(table)
+        marker.backgroundColor = Palette.accent
+        marker.layer.cornerRadius = 1.5
+        marker.layer.zPosition = 10
+        marker.isHidden = true
+        marker.isAccessibilityElement = false
+        table.addSubview(marker)
+        spinner.hidesWhenStopped = true
+        view.addSubview(spinner)
+        // The page shows until the flow is ready (up to 150 ms; then the flow, with progress).
+        view.isHidden = true
+        applyStyle()
+        NotificationCenter.default.addObserver(self, selector: #selector(textSizeChanged), name: UIContentSizeCategory.didChangeNotification, object: nil)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in self.appearanceChanged() }
+        session.flow = self
+        let place = session.flowStart ?? (session.currentPage, 0)
+        start(page: place.page, y: place.y, mark: session.markFlowPlace)
+        session.markFlowPlace = false
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        guard abs(textWidth - measuredWidth) > 0.5 else { return }
+        // A new width (rotation, Split View): measured again, the place kept.
+        let place = topPlace()
+        remeasure()
+        if let place { scroll(toRow: place.row, fraction: place.fraction) }
+    }
+
+    deinit {
+        MainActor.assumeIsolated {
+            above?.cancel()
+            below?.cancel()
+        }
+    }
+
+    // MARK: Style
+
+    /// The text's width: the view's less its margins, at most a comfortable line's.
+    private var textWidth: CGFloat {
+        let margin: CGFloat = view.bounds.width > 500 ? 32 : 20
+        return max(80, min(view.bounds.width - 2 * margin, style.maxLineWidth))
+    }
+
+    private var leftMargin: CGFloat { (view.bounds.width - textWidth) / 2 }
+
+    /// The reading style changed (Aa): every row set again, the place kept.
+    func setStyle(_ s: ReadingStyle) {
+        guard s != style else { return }
+        let place = topPlace()
+        style = s
+        applyStyle()
+        for i in rows.indices { rows[i].text = nil }
+        remeasure()
+        if let place { scroll(toRow: place.row, fraction: place.fraction) }
+    }
+
+    @objc private func textSizeChanged() {
+        let place = topPlace()
+        for i in rows.indices { rows[i].text = nil }
+        remeasure()
+        if let place { scroll(toRow: place.row, fraction: place.fraction) }
+    }
+
+    /// Light or dark changed: the Auto theme follows.
+    private func appearanceChanged() {
+        guard style.theme == .auto else { return }
+        applyStyle()
+        for i in rows.indices { rows[i].text = nil }
+        for i in rows.indices { _ = text(at: i) }
+        table.reloadData()
+    }
+
+    private func applyStyle() {
+        let dark: Bool
+        switch style.theme {
+        case .auto: dark = traitCollection.userInterfaceStyle == .dark
+        case .dark: dark = true
+        case .light, .sepia: dark = false
+        }
+        colors = style.theme == .sepia ? .sepia : dark ? .dark : .light
+        // The text's own menus and selection follow the theme, not the system.
+        overrideUserInterfaceStyle = style.theme == .auto ? .unspecified : dark ? .dark : .light
+        view.backgroundColor = colors.background
+        table.backgroundColor = colors.background
+        table.indicatorStyle = dark ? .white : .black
+    }
+
+    // MARK: Rows
+
+    private func text(at i: Int) -> NSAttributedString? {
+        if let t = rows[i].text { return t }
+        let t = style.attributed(rows[i].block, colors: colors, traits: traitCollection)
+        rows[i].text = t
+        return t
+    }
+
+    private func measure(_ i: Int) {
+        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText)
+    }
+
+    /// A region's size on screen: the text's width, at most 1.6 times its size on the page (a small
+    /// picture isn't blown up), its shape kept.
+    private func regionSize(_ r: CGRect) -> CGSize { Self.regionSize(r, width: textWidth) }
+
+    nonisolated private static func regionSize(_ r: CGRect, width: CGFloat) -> CGSize {
+        let w = min(width, r.width * 1.6)
+        return CGSize(width: w.rounded(), height: (w * r.height / max(r.width, 1)).rounded())
+    }
+
+    private var gridFont: UIFont { .systemFont(ofSize: (style.size(traitCollection) * 0.8).rounded()) }
+
+    private func regionKey(_ b: FlowBlock, draft: Bool = false) -> String? {
+        guard let r = b.region else { return nil }
+        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(regionSize(r.rect).width))" + (draft ? ":d" : "")
+    }
+
+    /// The region's best pixels at hand: sharp, else the draft drawn during a fast scroll.
+    private func regionImage(_ b: FlowBlock) -> RegionImage? {
+        guard let key = regionKey(b) else { return nil }
+        return regions.object(forKey: key as NSString) ?? regionKey(b, draft: true).flatMap { regions.object(forKey: $0 as NSString) }
+    }
+
+    /// The region drawn from its page at the screen's pixels, off the main thread (or, as a
+    /// `draft` while the view flies past, at one pixel a point, drawn again sharp when it settles).
+    /// `priority`: very high for a row coming into view, high prefetched, normal drawn ahead; a
+    /// render already waiting is moved up when asked for more urgently.
+    private func render(_ b: FlowBlock, draft: Bool = false, priority: Operation.QueuePriority = .veryHigh) {
+        guard let r = b.region, let key = regionKey(b, draft: draft), let doc = session.pagesDocument as? FfiDocument else { return }
+        if regions.object(forKey: key as NSString) != nil || (draft && regionImage(b) != nil) { return }
+        if let waiting = rendering[key] {
+            if priority.rawValue > waiting.op.queuePriority.rawValue, !waiting.op.isExecuting { waiting.op.queuePriority = priority }
+            return
+        }
+        let size = regionSize(r.rect)
+        // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
+        let scale = min(size.width * (draft ? 1 : screenScale) / max(r.rect.width, 1), 2048 / max(r.rect.height, 1))
+        let px = CGRect(x: r.rect.minX * scale, y: r.rect.minY * scale, width: r.rect.width * scale, height: r.rect.height * scale).integral
+        let cancel = Cancel()
+        let op = BlockOperation {
+            guard !cancel.isCancelled else { return }
+            let image = doc.render(page: r.page, scale: scale, rect: px, cancel: cancel)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if self.rendering[key]?.cancel === cancel { self.rendering[key] = nil }
+                    guard let image, !cancel.isCancelled else { return }
+                    let img = RegionImage(image, draft: draft)
+                    self.regions.setObject(img, forKey: key as NSString)
+                    // On screen: put in its cell, at once (a draft never over the sharp one).
+                    let sharp = self.regionKey(b) ?? ""
+                    for case let c as RegionCell in self.table.visibleCells where c.key == sharp && (!draft || c.waiting) { c.set(img) }
+                }
+            }
+        }
+        op.queuePriority = priority
+        rendering[key] = (cancel, op)
+        renderQueue.addOperation(op)
+    }
+
+    /// Figures and tables about to come into view drawn ahead, farther the faster the view moves
+    /// (drafts while it flies); those left far behind are let go.
+    private func renderAhead() {
+        let now = CACurrentMediaTime()
+        guard now - renderedAheadAt > 0.08, !rows.isEmpty else { return }
+        renderedAheadAt = now
+        let screen = max(table.bounds.height, 1), y0 = table.contentOffset.y
+        let from = y0 - (speed < 0 ? max(screen, -speed * 0.6) : screen / 2)
+        let to = y0 + screen + (speed > 0 ? max(screen, speed * 0.6) : screen / 2)
+        let draft = abs(speed) > 2500
+        var y: CGFloat = 0, wanted = Set<String>()
+        for r in rows {
+            defer { y += r.height }
+            guard y + r.height > from - 2 * screen, y < to + 2 * screen, r.block.region != nil, !r.asText else { continue }
+            if let k = regionKey(r.block) { wanted.insert(k); wanted.insert(k + ":d") }
+            if y + r.height > from, y < to { render(r.block, draft: draft, priority: .normal) }
+        }
+        for (k, w) in rendering where !wanted.contains(k) {
+            w.cancel.cancel()
+            w.op.cancel()
+            rendering[k] = nil
+        }
+    }
+
+    /// Settled: what's on screen drawn sharp where it's still a draft.
+    private func sharpenVisible() {
+        for c in table.visibleCells {
+            guard let ip = table.indexPath(for: c), rows.indices.contains(ip.row), let k = regionKey(rows[ip.row].block), regions.object(forKey: k as NSString) == nil, !rows[ip.row].asText else { continue }
+            render(rows[ip.row].block)
+        }
+    }
+
+    private func height(of b: FlowBlock, text: NSAttributedString?, asText: Bool = false) -> CGFloat {
+        if case let .page(_, form) = b.kind { return MarkerCell.height(style, traits: traitCollection, form: form, width: textWidth) }
+        if let r = b.region {
+            let pad = style.padding(b.kind, traits: traitCollection)
+            let shown = asText && b.kind == .table ? TableGrid.size(b, font: gridFont).height : regionSize(r.rect).height
+            return pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
+        }
+        guard let text else { return 0 }
+        let pad = style.padding(b.kind, traits: traitCollection)
+        return pad.top + sizer.height(text, width: textWidth) + pad.bottom
+    }
+
+    private func remeasure() {
+        measuredWidth = textWidth
+        for i in rows.indices { measure(i) }
+        table.reloadData()
+        table.layoutIfNeeded()
+    }
+
+    /// What a window's rows are set for: off the main thread they're made for these, and made
+    /// again on it if they've changed meanwhile (a turn, Aa, light or dark, the text size).
+    private struct Setting: Sendable, Equatable {
+        let style: ReadingStyle
+        let width: CGFloat
+        let dark: Bool
+        let size: UIContentSizeCategory
+    }
+
+    private var setting: Setting {
+        Setting(style: style, width: textWidth, dark: traitCollection.userInterfaceStyle == .dark, size: traitCollection.preferredContentSizeCategory)
+    }
+
+    /// A window's rows, set and measured on the thread that flowed it.
+    nonisolated private static func rows(_ blocks: [FlowBlock], _ s: Setting, colors: ReadingStyle.Colors, traits: UITraitCollection) -> [Row] {
+        let sizer = Sizer()
+        return blocks.map { b in
+            var r = Row(block: b)
+            let pad = s.style.padding(b.kind, traits: traits)
+            r.text = s.style.attributed(b, colors: colors, traits: traits)
+            if case let .page(_, form) = b.kind {
+                r.height = MarkerCell.height(s.style, traits: traits, form: form, width: s.width)
+            } else if let reg = b.region {
+                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded())).height : regionSize(reg.rect, width: s.width).height
+                r.height = pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
+            } else if let t = r.text {
+                r.height = pad.top + sizer.height(t, width: s.width) + pad.bottom
+            }
+            return r
+        }
+    }
+
+    private func make(_ blocks: [FlowBlock]) -> [Row] {
+        var out = blocks.map { Row(block: $0) }
+        for i in out.indices {
+            let t = style.attributed(out[i].block, colors: colors, traits: traitCollection)
+            out[i].text = t
+            out[i].height = height(of: out[i].block, text: t)
+        }
+        return out
+    }
+
+    // MARK: Loading
+
+    /// The flow begins again at page `page`, at `y` (page points) on it: the window there first.
+    func start(page: Int, y: CGFloat, mark: Bool = false) {
+        let n = session.document.pageCount
+        let page = min(max(page, 0), max(n - 1, 0))
+        generation += 1
+        above?.cancel()
+        below?.cancel()
+        above = nil
+        below = nil
+        startedAt = CACurrentMediaTime()
+        let setting = self.setting, colors = self.colors, traits = traitCollection
+        // From the page before, so there's text above the place to put at the view's top.
+        let from = max(0, page - 1)
+        let gen = generation, count = min(Self.firstWindow + page - from, n - from)
+        guard let doc = session.pagesDocument as? FfiDocument, count > 0 else { return }
+        let cancel = Cancel()
+        below = cancel
+        if !shown {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self, !self.shown, self.generation == gen else { return }
+                self.view.isHidden = false
+                self.spinner.startAnimating()
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let t0 = CACurrentMediaTime()
+            let blocks = Flow.blocks(doc, first: from, count: count, cancel: cancel)
+            let ms = (CACurrentMediaTime() - t0) * 1000
+            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard self.generation == gen, let blocks, let made else { return }
+                    self.below = nil
+                    self.rows = setting == self.setting ? made : self.make(blocks)
+                    self.lo = from
+                    self.hi = from + count
+                    self.measuredWidth = self.textWidth
+                    self.table.reloadData()
+                    self.table.layoutIfNeeded()
+                    let target = self.row(page: page, y: y)
+                    self.pending = self.scroll(toRow: target.row, fraction: target.fraction) ? nil : (page, y)
+                    self.spinner.stopAnimating()
+                    self.view.isHidden = false
+                    if mark, self.rows.indices.contains(target.row) { self.mark(row: target.row, fraction: target.fraction) }
+                    if !self.shown {
+                        self.shown = true
+                        // VoiceOver goes on from the paragraph the page showed.
+                        UIAccessibility.post(notification: .screenChanged, argument: self.table.cellForRow(at: IndexPath(row: target.row, section: 0)))
+                    }
+                    Perf.report("reading window-ms=\(String(format: "%.1f", ms)) shown-ms=\(String(format: "%.1f", (CACurrentMediaTime() - self.startedAt) * 1000)) pages=\(count) blocks=\(blocks.count)")
+                    self.session.flowShown(self.pagePlace()?.page ?? page)
+                    self.loadMore()
+                    if self.session.searched { self.searchChanged(reveal: self.session.currentHitRects?.0 == page) }
+                }
+            }
+        }
+    }
+
+    /// Windows asked for where the reader is near an end; one far from the reader cancelled.
+    private func loadMore() {
+        guard !rows.isEmpty, measuredWidth > 0 else { return }
+        let top = table.contentOffset.y + table.adjustedContentInset.top
+        let bottom = table.contentOffset.y + table.bounds.height
+        let screen = max(table.bounds.height, 1)
+        let n = session.document.pageCount
+        // Three screens ahead, or as far as the view goes in 0.8 s, whichever is more.
+        let aheadBelow = max(3 * screen, speed * 0.8), aheadAbove = max(3 * screen, -speed * 0.8)
+        if hi < n, below == nil, table.contentSize.height - bottom < aheadBelow { load(from: hi, count: min(Self.window, n - hi), above: false) }
+        if lo > 0, above == nil, top < aheadAbove { load(from: max(0, lo - Self.window), count: lo - max(0, lo - Self.window), above: true) }
+        // Scrolled away from a window still to come: it's let go, and asked for again on return.
+        if let c = below, table.contentSize.height - bottom > max(6 * screen, 2 * aheadBelow) { c.cancel(); below = nil }
+        if let c = above, top > max(6 * screen, 2 * aheadAbove) { c.cancel(); above = nil }
+    }
+
+    private func load(from first: Int, count: Int, above isAbove: Bool) {
+        guard count > 0, let doc = session.pagesDocument as? FfiDocument else { return }
+        let cancel = Cancel(), gen = generation
+        let setting = self.setting, colors = self.colors, traits = traitCollection
+        if isAbove { above = cancel } else { below = cancel }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let blocks = Flow.blocks(doc, first: first, count: count, cancel: cancel)
+            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    // A window no longer wanted (cancelled, or the flow moved on) gives up its place, so the
+                    // next one can be asked for.
+                    guard self.generation == gen, !cancel.isCancelled, let blocks, let made, isAbove ? first + count == self.lo : first == self.hi else {
+                        if isAbove, self.above === cancel { self.above = nil }
+                        if !isAbove, self.below === cancel { self.below = nil }
+                        return
+                    }
+                    let rows = setting == self.setting ? made : self.make(blocks)
+                    let t0 = CACurrentMediaTime()
+                    var t1 = t0, t2 = t0
+                    defer {
+                        let main = CACurrentMediaTime() - t0
+                        Perf.busy += main
+                        Perf.busiest = max(Perf.busiest, main)
+                        let f = { (d: CFTimeInterval) in String(format: "%.1f", d * 1000) }
+                        Perf.report("reading window above=\(isAbove) pages=\(count) blocks=\(blocks.count) main-ms=\(f(main)) insert-ms=\(f(t1 - t0)) trim-ms=\(f(t2 - t1)) rows=\(self.rows.count)")
+                    }
+                    if isAbove {
+                        self.above = nil
+                        self.insertAbove(rows)
+                        self.lo = first
+                    } else {
+                        self.below = nil
+                        let start = self.rows.count
+                        self.rows += rows
+                        UIView.performWithoutAnimation {
+                            self.table.insertRows(at: (start..<self.rows.count).map { IndexPath(row: $0, section: 0) }, with: .none)
+                        }
+                        self.hi = first + count
+                    }
+                    t1 = CACurrentMediaTime()
+                    self.trim()
+                    t2 = CACurrentMediaTime()
+                    self.loadMore()
+                    self.searchChanged()
+                }
+            }
+        }
+    }
+
+    /// Rows put in above the reader: the view moves down by their height in the same frame (its
+    /// bounds, so a scroll in flight goes on).
+    private func insertAbove(_ new: [Row]) {
+        guard !new.isEmpty else { return }
+        let added = new.reduce(0) { $0 + $1.height }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        adjusting = true
+        defer { adjusting = false }
+        UIView.performWithoutAnimation {
+            rows.insert(contentsOf: new, at: 0)
+            // Reloaded, not inserted: an insert sets up every row moving past the view (its text set,
+            // new text views made, ~10-25 ms on an iPhone 17e); a reload sets only the rows in view,
+            // and the view's rows are the same ones.
+            table.reloadData()
+            table.bounds.origin.y += added
+            lastScroll?.y += added
+            table.layoutIfNeeded()
+            if let p = pending {
+                let t = row(page: p.page, y: p.y)
+                if scroll(toRow: t.row, fraction: t.fraction) { pending = nil }
+            }
+            layoutMarker()
+        }
+        CATransaction.commit()
+    }
+
+    /// Past `keptPages` flowed, the windows farthest from the reader go (above: the view moves up
+    /// by their height in the same frame).
+    private func trim() {
+        guard hi - lo > Self.keptPages, let top = topPlace() else { return }
+        let page = rows[top.row].block.page
+        if page - lo > hi - page {
+            let cut = lo + Self.window
+            let n = rows.prefix { $0.block.page < cut }.count
+            guard n > 0, n < top.row else { return }
+            let removed = rows[..<n].reduce(0) { $0 + $1.height }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            adjusting = true
+            defer { adjusting = false }
+            UIView.performWithoutAnimation {
+                rows.removeFirst(n)
+                // Reloaded, not deleted (as above: 30-60 ms a delete).
+                table.reloadData()
+                table.bounds.origin.y -= removed
+                lastScroll?.y -= removed
+                table.layoutIfNeeded()
+                layoutMarker()
+            }
+            CATransaction.commit()
+            lo = cut
+        } else {
+            let cut = hi - Self.window
+            guard let first = rows.firstIndex(where: { $0.block.page >= cut }), first > top.row + 1 else { return }
+            UIView.performWithoutAnimation {
+                let gone = (first..<rows.count).map { IndexPath(row: $0, section: 0) }
+                rows.removeSubrange(first...)
+                table.deleteRows(at: gone, with: .none)
+            }
+            hi = cut
+        }
+    }
+
+    // MARK: Places
+
+    /// Row `i`, `fraction` down it, marked in the margin for 2 s (shown at once, then faded).
+    private func mark(row i: Int, fraction: CGFloat) {
+        marked = (rows[i].block.key, fraction)
+        marker.layer.removeAllAnimations()
+        marker.alpha = 1
+        layoutMarker()
+        let key = rows[i].block.key
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.marked?.key == key else { return }
+            UIView.animate(withDuration: 0.3, animations: { self.marker.alpha = 0 }) { _ in
+                guard self.marked?.key == key, self.marker.alpha == 0 else { return }
+                self.marked = nil
+                self.marker.isHidden = true
+            }
+        }
+    }
+
+    /// The marker beside its lines (up to three, from the one at the place), wherever its row is now.
+    private func layoutMarker() {
+        guard let m = marked, let i = rows.firstIndex(where: { $0.block.key == m.key }) else {
+            marker.isHidden = true
+            return
+        }
+        let pad = style.padding(rows[i].block.kind, traits: traitCollection)
+        let textHeight = max(rows[i].height - pad.top - pad.bottom, 1)
+        let at = max(0, m.fraction * rows[i].height - pad.top)
+        var top = at, line = (style.size(traitCollection) * 1.2).rounded()
+        // The line there, as the text view laid it out.
+        if let c = table.cellForRow(at: IndexPath(row: i, section: 0)) as? TextCell, c.textView.textStorage.length > 0 {
+            let lm = c.textView.layoutManager
+            let g = lm.glyphIndex(for: CGPoint(x: 1, y: min(at, textHeight - 1)), in: c.textView.textContainer)
+            let frag = lm.lineFragmentUsedRect(forGlyphAt: g, effectiveRange: nil)
+            top = frag.minY
+            line = frag.height
+        }
+        let height = max(min(textHeight - top, line * 3), min(line, textHeight))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        marker.frame = CGRect(x: max(4, leftMargin - 14), y: rowTop(i) + pad.top + top, width: 3, height: height)
+        marker.isHidden = false
+        CATransaction.commit()
+    }
+
+    /// The lines the top of the view shows on their page (up to three, page points), to mark there
+    /// when going back to the pages.
+    func pageMark() -> (page: Int, rect: CGRect)? {
+        guard let (i, f) = topPlace() else { return nil }
+        let b = rows[i].block
+        let lines = b.source.flatMap { s in s.rects.map { (s.page, $0) } }
+        guard !lines.isEmpty else {
+            return b.region.map { ($0.page, CGRect(x: $0.rect.minX, y: $0.rect.minY, width: $0.rect.width, height: min($0.rect.height, 40))) }
+        }
+        let at = min(Int(f * CGFloat(lines.count)), lines.count - 1)
+        let page = lines[at].0
+        let shown = lines[at...].prefix { $0.0 == page }.prefix(3).map(\.1)
+        return (page, shown.dropFirst().reduce(shown[0]) { $0.union($1) })
+    }
+
+    /// The row at the top of the view and how far down it the top is (0...1).
+    func topPlace() -> (row: Int, fraction: CGFloat)? {
+        guard !rows.isEmpty else { return nil }
+        let top = table.contentOffset.y + table.adjustedContentInset.top
+        var y: CGFloat = 0
+        for (i, r) in rows.enumerated() {
+            if y + r.height > top || i == rows.count - 1 { return (i, r.height > 0 ? min(max((top - y) / r.height, 0), 1) : 0) }
+            y += r.height
+        }
+        return nil
+    }
+
+    /// The row holding page `page` at `y` (page points), and how far down it: the first block on
+    /// the page whose lines reach `y`, the line there.
+    private func row(page: Int, y: CGFloat) -> (row: Int, fraction: CGFloat) {
+        let onPage = rows.indices.filter { i in rows[i].block.source.contains { $0.page == page } }
+        for i in onPage {
+            let lines = rows[i].block.source.flatMap(\.rects)
+            guard let at = rows[i].block.source.firstIndex(where: { $0.page == page }) else { continue }
+            let before = rows[i].block.source[..<at].reduce(0) { $0 + $1.rects.count }
+            let here = rows[i].block.source[at].rects
+            if let line = here.firstIndex(where: { $0.maxY > y }) {
+                // A form's first lines: from its page's number, so its note shows.
+                if i == onPage.first, before + line == 0, i > 0, case .page(_, true) = rows[i - 1].block.kind, rows[i - 1].block.page == page { return (i - 1, 0) }
+                return (i, lines.isEmpty ? 0 : CGFloat(before + line) / CGFloat(lines.count))
+            }
+        }
+        if let last = onPage.last { return (last, 0) }
+        return (rows.firstIndex { $0.block.page >= page } ?? 0, 0)
+    }
+
+    private func rowTop(_ i: Int) -> CGFloat { rows[..<i].reduce(0) { $0 + $1.height } }
+
+    /// Puts row `i` (`fraction` down it) at the top of the view, at once; false when the view's
+    /// top couldn't go there (too little text above or below it).
+    @discardableResult
+    private func scroll(toRow i: Int, fraction: CGFloat) -> Bool {
+        guard rows.indices.contains(i) else { return true }
+        let inset = table.adjustedContentInset
+        let y = rowTop(i) + fraction * rows[i].height - inset.top
+        let maxY = max(-inset.top, table.contentSize.height - table.bounds.height + inset.bottom)
+        let to = min(max(y, -inset.top), maxY)
+        table.contentOffset = CGPoint(x: 0, y: to)
+        return abs(to - y) < 1
+    }
+
+    /// The page and point the top of the view shows (page points), from the top row's lines.
+    /// The page of the line at the middle of the view; at the end of the document, its last page
+    /// (one shorter than half a screen never reaches the middle).
+    private func middlePage() -> Int? {
+        guard !rows.isEmpty else { return nil }
+        let inset = table.adjustedContentInset
+        let maxY = table.contentSize.height - table.bounds.height + inset.bottom
+        if hi >= session.document.pageCount, table.contentOffset.y >= maxY - 2, let last = rows.last { return last.block.source.last?.page ?? last.block.page }
+        let mid = table.contentOffset.y + inset.top + (table.bounds.height - inset.top - inset.bottom) / 2
+        var y: CGFloat = 0
+        for r in rows {
+            defer { y += r.height }
+            guard y + r.height > mid else { continue }
+            let lines = r.block.source.flatMap { s in s.rects.map { _ in s.page } }
+            guard !lines.isEmpty else { return r.block.page }
+            let f = r.height > 0 ? min(max((mid - y) / r.height, 0), 1) : 0
+            return lines[min(Int(f * CGFloat(lines.count)), lines.count - 1)]
+        }
+        return rows.last?.block.page
+    }
+
+    func pagePlace() -> (page: Int, point: CGPoint)? {
+        guard let (i, f) = topPlace() else { return nil }
+        let b = rows[i].block
+        let lines = b.source.flatMap { s in s.rects.map { (s.page, $0) } }
+        guard !lines.isEmpty else { return (b.page, CGPoint(x: 0, y: 0)) }
+        let (page, rect) = lines[min(Int(f * CGFloat(lines.count)), lines.count - 1)]
+        return (page, rect.origin)
+    }
+
+    /// Goes to page `page` (at `point` when given): scrolled there if it's flowed, else flowed there.
+    func show(page: Int, point: CGPoint?) {
+        let y = point?.y ?? 0
+        if page >= lo, page < hi, rows.contains(where: { $0.block.page == page }) {
+            let t = row(page: page, y: y)
+            pending = scroll(toRow: t.row, fraction: t.fraction) ? nil : (page, y)
+            loadMore()
+        } else {
+            start(page: page, y: y)
+        }
+    }
+
+    /// Pages moved (an edit, an undo): flowed again from the document as it is, at the same page.
+    func pagesMoved() {
+        let place = pagePlace()
+        start(page: place?.page ?? session.currentPage, y: place?.point.y ?? 0)
+    }
+
+    // MARK: Search
+
+    /// What's searched for (none: no highlights), and the current hit: its block and which of the
+    /// query's occurrences in it.
+    private var query = ""
+    private var current: (key: String, occurrence: Int)?
+
+    /// The session's search changed: every occurrence in the flow highlighted, the current hit
+    /// more; with `reveal`, the current hit brought into view (its pages flowed first if need be).
+    func searchChanged(reveal: Bool = false) {
+        let was = query
+        query = session.searched ? session.query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        // Nothing searched before or now: the rows are as they are.
+        if was.isEmpty, query.isEmpty, current == nil { return }
+        current = nil
+        if !query.isEmpty, let (page, rects) = session.currentHitRects, let first = rects.first {
+            let all = session.hits(on: page).hits
+            // The block the hit is in (its lines meet the hit's), and which of its occurrences it is.
+            let meets = { (b: FlowBlock, r: CGRect) in b.source.contains { $0.page == page && $0.rects.contains { $0.insetBy(dx: -1, dy: -1).intersects(r) } } }
+            if let i = rows.firstIndex(where: { meets($0.block, first) }) {
+                let before = all.prefix { $0.first != first }.filter { h in h.first.map { meets(rows[i].block, $0) } ?? false }.count
+                current = (rows[i].block.key, before)
+                if reveal { revealRow(i) }
+            } else if reveal {
+                // Not flowed yet: flowed from its page, then shown.
+                start(page: page, y: first.minY)
+                return
+            }
+        }
+        for c in table.visibleCells {
+            guard let tc = c as? TextCell, let ip = table.indexPath(for: c), rows.indices.contains(ip.row) else { continue }
+            tc.set(highlighted(ip.row))
+        }
+    }
+
+    /// The row's text with the query's occurrences marked (the current one more).
+    private func highlighted(_ i: Int) -> NSAttributedString? {
+        guard let t = text(at: i), !query.isEmpty else { return text(at: i) }
+        let ranges = Self.occurrences(of: query, in: t.string)
+        guard !ranges.isEmpty else { return t }
+        let out = NSMutableAttributedString(attributedString: t)
+        let isCurrent = current?.key == rows[i].block.key
+        for (k, r) in ranges.enumerated() {
+            out.addAttribute(.backgroundColor, value: isCurrent && k == current?.occurrence ? Palette.currentHit : Palette.hit, range: r)
+        }
+        return out
+    }
+
+    private static func occurrences(of q: String, in s: String) -> [NSRange] {
+        let ns = s as NSString
+        var out: [NSRange] = [], from = 0
+        while from < ns.length {
+            let r = ns.range(of: q, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: from, length: ns.length - from))
+            guard r.location != NSNotFound else { break }
+            out.append(r)
+            from = r.location + max(r.length, 1)
+        }
+        return out
+    }
+
+    /// Row `i`'s current hit in view (a third of the way down), unless it's in view already.
+    private func revealRow(_ i: Int) {
+        guard let t = text(at: i) else {
+            scroll(toRow: i, fraction: 0)
+            return
+        }
+        let ranges = Self.occurrences(of: query, in: t.string)
+        let at = ranges.indices.contains(current?.occurrence ?? -1) ? ranges[current!.occurrence].location : 0
+        let fraction = t.length > 0 ? CGFloat(at) / CGFloat(t.length) : 0
+        let y = rowTop(i) + fraction * rows[i].height
+        let top = table.contentOffset.y + table.adjustedContentInset.top, bottom = table.contentOffset.y + table.bounds.height - table.adjustedContentInset.bottom
+        guard y < top + 20 || y > bottom - 60 else { return }
+        let inset = table.adjustedContentInset
+        let visible = table.bounds.height - inset.top - inset.bottom
+        let maxY = max(-inset.top, table.contentSize.height - table.bounds.height + inset.bottom)
+        table.contentOffset.y = min(max(y - inset.top - visible / 3, -inset.top), maxY)
+        loadMore()
+    }
+
+    // MARK: UITableView
+
+    func tableView(_ t: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+
+    func tableView(_ t: UITableView, heightForRowAt ip: IndexPath) -> CGFloat { rows[ip.row].height }
+
+    func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
+        let b = rows[ip.row].block
+        if case let .page(empty, form) = b.kind {
+            let c = t.dequeueReusableCell(withIdentifier: "m", for: ip) as! MarkerCell
+            c.show(page: b.page, empty: empty, form: form, width: textWidth, colors: colors, style: style, traits: traitCollection)
+            c.onPage = { [weak self] in self?.session.showPage(b.page, point: .zero) }
+            return c
+        }
+        let pad = style.padding(b.kind, traits: traitCollection)
+        if let r = b.region {
+            let c = t.dequeueReusableCell(withIdentifier: "r", for: ip) as! RegionCell
+            let row = ip.row
+            let grid = rows[row].asText && b.kind == .table
+            let size = grid ? TableGrid.size(b, font: gridFont) : regionSize(r.rect)
+            c.show(b, key: regionKey(b), frame: CGRect(x: grid ? leftMargin : leftMargin + (textWidth - size.width) / 2, y: pad.top, width: grid ? textWidth : size.width, height: size.height),
+                   asText: grid, gridFont: gridFont, colors: colors)
+            c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
+            c.onAsText = { [weak self] in self?.toggleAsText(b) }
+            if !grid, let img = regionImage(b) { c.set(img) } else if !grid { render(b, draft: abs(speed) > 2500) }
+            return c
+        }
+        let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
+        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors)
+        c.textView.delegate = self
+        return c
+    }
+
+    func tableView(_ t: UITableView, prefetchRowsAt ips: [IndexPath]) {
+        for ip in ips where rows.indices.contains(ip.row) && rows[ip.row].block.region != nil && !rows[ip.row].asText { render(rows[ip.row].block, draft: abs(speed) > 2500, priority: .high) }
+    }
+
+    /// A table between its page region and its cells as text: measured again, the place kept.
+    private func toggleAsText(_ b: FlowBlock) {
+        guard let i = rows.firstIndex(where: { $0.block.region?.page == b.region?.page && $0.block.region?.rect == b.region?.rect }) else { return }
+        let place = topPlace()
+        rows[i].asText.toggle()
+        measure(i)
+        UIView.performWithoutAnimation { table.reloadRows(at: [IndexPath(row: i, section: 0)], with: .none) }
+        if let place, place.row != i { scroll(toRow: place.row, fraction: place.fraction) }
+    }
+
+    /// A figure or table opened on its page (back to the pages, there).
+    private func openPage(_ page: Int, rect: CGRect) {
+        session.showPage(page, point: rect.origin)
+    }
+
+    // MARK: Links and footnotes
+
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content else { return defaultAction }
+        switch url.scheme {
+        case "note":
+            let range = textItem.range
+            return UIAction { [weak self, weak textView] _ in
+                guard let self, let textView, let n = Int(url.absoluteString.dropFirst(5)) else { return }
+                self.showNote(n, from: textView, range: range)
+            }
+        case "page":
+            let parts = url.absoluteString.split(separator: ":")
+            guard parts.count == 3, let p = Int(parts[1]) else { return nil }
+            let top = CGFloat(Int(parts[2]) ?? 0)
+            return UIAction { [weak self] _ in self?.session.go(to: .page(p, CGPoint(x: 0, y: top))) }
+        default:
+            // Checked again as it's opened (links are checked as they're read).
+            return LinkPolicy.allowed(url.absoluteString) ? defaultAction : nil
+        }
+    }
+
+    /// Footnote `n` in a popover by its mark: the note as the flow sets it.
+    private func showNote(_ n: Int, from textView: UITextView, range: NSRange) {
+        guard let i = rows.firstIndex(where: { if case let .footnote(m, _) = $0.block.kind { return m == n } else { return false } }), let text = text(at: i) else { return }
+        let glyphs = textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = textView.layoutManager.boundingRect(forGlyphRange: glyphs, in: textView.textContainer)
+        let note = NoteController(text: text, colors: colors, width: min(textWidth, 360))
+        note.modalPresentationStyle = .popover
+        note.overrideUserInterfaceStyle = overrideUserInterfaceStyle
+        if let p = note.popoverPresentationController {
+            p.sourceView = textView
+            p.sourceRect = rect.insetBy(dx: -6, dy: -6)
+            p.permittedArrowDirections = [.up, .down]
+            p.delegate = self
+        }
+        present(note, animated: false)
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
+
+    func scrollViewDidScroll(_ s: UIScrollView) {
+        guard shown, !adjusting else { return }
+        let now = CACurrentMediaTime(), y = table.contentOffset.y
+        if let l = lastScroll, now - l.t > 0.004 { speed = min(max(speed * 0.5 + (y - l.y) / CGFloat(now - l.t) * 0.5, -20000), 20000) }
+        lastScroll = (y, now)
+        renderAhead()
+        if marked != nil { layoutMarker() }
+        // A figure or table on screen still waiting for its pixels.
+        if table.visibleCells.contains(where: { ($0 as? RegionCell)?.waiting ?? false }) { Perf.blankFrames += 1 }
+        // The title's page: the page at the middle of the view, as the pages' title has it (the
+        // place kept is still the top line's).
+        if let p = middlePage(), p != session.currentPage { session.currentPage = p }
+        loadMore()
+    }
+
+    func scrollViewWillBeginDragging(_ s: UIScrollView) {
+        pending = nil
+        hitches.start()
+    }
+
+    func scrollViewDidEndDecelerating(_ s: UIScrollView) { scrollEnded() }
+    func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { scrollEnded() } }
+
+    private func scrollEnded() {
+        speed = 0
+        lastScroll = nil
+        sharpenVisible()
+        hitches.stop("flow \(hi - lo)p \(rows.count)r")
+        Perf.memory("flow")
+        session.pageSettled()
+    }
+}
+
+/// Measures text as the cells' text views lay it out (TextKit 1, no padding, no insets); one a
+/// thread (a window's rows are measured off the main thread with their own).
+private final class Sizer {
+    private let storage = NSTextStorage()
+    private let layout = NSLayoutManager()
+    private let container = NSTextContainer(size: .zero)
+
+    init() {
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+    }
+
+    func height(_ s: NSAttributedString, width: CGFloat) -> CGFloat {
+        container.size = CGSize(width: width, height: .greatestFiniteMagnitude)
+        storage.setAttributedString(s)
+        layout.ensureLayout(for: container)
+        return ceil(layout.usedRect(for: container).height)
+    }
+}
+
+/// A block's text: a text view (selectable, its links and footnote marks tappable, read by
+/// VoiceOver), laid out as the sizer measured it.
+final class TextCell: UITableViewCell {
+    let textView = UITextView(usingTextLayoutManager: false)
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isScrollEnabled = false
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.backgroundColor = .clear
+        textView.dataDetectorTypes = []
+        contentView.addSubview(textView)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private weak var shown: NSAttributedString?
+
+    func set(_ text: NSAttributedString?) {
+        textView.attributedText = text
+        shown = text
+    }
+
+    func show(_ text: NSAttributedString?, frame: CGRect, colors: ReadingStyle.Colors) {
+        // The same text at the same size (a reload): left as it's laid out.
+        if text == nil || text !== shown || textView.frame.size != frame.size { set(text) }
+        textView.frame = frame
+        textView.linkTextAttributes = [.foregroundColor: colors.ink, .underlineStyle: NSUnderlineStyle.single.rawValue]
+    }
+}
+
+/// Between pages: the next page's number, small, between two hairlines.
+final class MarkerCell: UITableViewCell {
+    private let label = UILabel()
+    private let left = UIView(), right = UIView()
+    /// A page that's mostly a form: a note under its number, and Show on page.
+    private let banner = UIView()
+    private let bannerText = UILabel()
+    private let pageButton = UIButton(type: .system)
+    private var width: CGFloat = 0
+    var onPage: (() -> Void)?
+
+    nonisolated static func font(_ traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .regular), compatibleWith: traits)
+    }
+
+    nonisolated static func bannerFont(_ traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: traits)
+    }
+
+    nonisolated private static func lineHeight(_ traits: UITraitCollection) -> CGFloat { ceil(font(traits).lineHeight) + 28 }
+    nonisolated private static let inset: CGFloat = 12
+
+    /// The row's height: the page's number between its rules, and for a form the note (the text's
+    /// `width`) with Show on page under it.
+    nonisolated static func height(_ style: ReadingStyle, traits: UITraitCollection, form: Bool = false, width: CGFloat = 0) -> CGFloat {
+        guard form else { return lineHeight(traits) }
+        let text = (Strings.pageForm as NSString).boundingRect(with: CGSize(width: max(width - 2 * inset, 1), height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: bannerFont(traits)], context: nil)
+        return lineHeight(traits) + inset + ceil(text.height) + RegionCell.controls + inset
+    }
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        label.textAlignment = .center
+        banner.layer.cornerRadius = 10
+        bannerText.numberOfLines = 0
+        pageButton.contentHorizontalAlignment = .leading
+        pageButton.addAction(UIAction { [weak self] _ in self?.onPage?() }, for: .primaryActionTriggered)
+        banner.addSubview(bannerText)
+        banner.addSubview(pageButton)
+        for v in [left, right, label, banner] { contentView.addSubview(v) }
+        isAccessibilityElement = true
+        accessibilityTraits = .header
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(page: Int, empty: Bool, form: Bool = false, width: CGFloat = 0, colors: ReadingStyle.Colors, style: ReadingStyle, traits: UITraitCollection) {
+        label.font = Self.font(traits)
+        label.textColor = colors.faint
+        label.text = empty ? "\(page + 1) · " + Strings.pageNoText : "\(page + 1)"
+        left.backgroundColor = colors.line
+        right.backgroundColor = colors.line
+        let name = empty ? Strings.page(page + 1) + ", " + Strings.pageNoText : Strings.page(page + 1)
+        accessibilityLabel = name
+        banner.isHidden = !form
+        self.width = width
+        // A form's row: VoiceOver reads the number (a header), the note, then Show on page.
+        isAccessibilityElement = !form
+        label.isAccessibilityElement = form
+        label.accessibilityLabel = name
+        label.accessibilityTraits = .header
+        if form {
+            banner.backgroundColor = colors.line.withAlphaComponent(0.08)
+            bannerText.font = Self.bannerFont(traits)
+            bannerText.textColor = colors.muted
+            bannerText.text = Strings.pageForm
+            let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium), compatibleWith: traits)
+            pageButton.setAttributedTitle(NSAttributedString(string: Strings.showOnPage, attributes: [.font: font, .foregroundColor: colors.ink, .underlineStyle: NSUnderlineStyle.single.rawValue]), for: .normal)
+        }
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let b = contentView.bounds
+        let w = min(b.width - 40, 680)
+        let x = (b.width - w) / 2
+        let top = CGRect(x: 0, y: 0, width: b.width, height: banner.isHidden ? b.height : Self.lineHeight(traitCollection))
+        let size = label.sizeThatFits(CGSize(width: w, height: top.height))
+        label.frame = CGRect(x: (b.width - size.width) / 2, y: (top.height - size.height) / 2, width: size.width, height: size.height)
+        if !banner.isHidden {
+            let i = Self.inset, bw = width > 0 ? width : w
+            banner.frame = CGRect(x: (b.width - bw) / 2, y: top.height, width: bw, height: b.height - top.height - i)
+            let t = bannerText.sizeThatFits(CGSize(width: bw - 2 * i, height: .greatestFiniteMagnitude))
+            bannerText.frame = CGRect(x: i, y: i, width: bw - 2 * i, height: ceil(t.height))
+            pageButton.frame = CGRect(x: i, y: bannerText.frame.maxY, width: max(pageButton.sizeThatFits(.zero).width, 44), height: RegionCell.controls)
+        }
+        let scale = window?.screen.scale ?? 2
+        left.frame = CGRect(x: x, y: top.midY, width: max(0, label.frame.minX - 8 - x), height: 1 / scale)
+        right.frame = CGRect(x: label.frame.maxX + 8, y: top.midY, width: max(0, x + w - label.frame.maxX - 8), height: 1 / scale)
+    }
+}
+
+/// A region's pixels, for the cache.
+final class RegionImage {
+    let image: RenderedImage
+    /// Drawn at one pixel a point while the view flew past.
+    let draft: Bool
+    init(_ image: RenderedImage, draft: Bool = false) {
+        self.image = image
+        self.draft = draft
+    }
+}
+
+/// A figure or a table: its page region drawn at screen size (a tap opens the page there), or a
+/// table's cells as text; a table's `As text` (or `As on the page`) and `Show on page` under it.
+final class RegionCell: UITableViewCell {
+    nonisolated static let controls: CGFloat = 44
+    private let picture = UIView()
+    private var grid: TableGrid?
+    private let asTextButton = UIButton(type: .system), pageButton = UIButton(type: .system)
+    private(set) var key: String?
+    /// Shown as its page region with no pixels yet.
+    var waiting: Bool { !picture.isHidden && picture.layer.contents == nil }
+    var onPage: (() -> Void)?
+    var onAsText: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        picture.layer.contentsGravity = .resize
+        picture.isAccessibilityElement = true
+        picture.accessibilityTraits = [.image, .button]
+        picture.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        contentView.addSubview(picture)
+        for b in [asTextButton, pageButton] {
+            b.titleLabel?.adjustsFontForContentSizeCategory = true
+            contentView.addSubview(b)
+        }
+        asTextButton.addAction(UIAction { [weak self] _ in self?.onAsText?() }, for: .primaryActionTriggered)
+        pageButton.addAction(UIAction { [weak self] _ in self?.onPage?() }, for: .primaryActionTriggered)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func tapped() { onPage?() }
+
+    func show(_ b: FlowBlock, key: String?, frame: CGRect, asText: Bool, gridFont: UIFont, colors: ReadingStyle.Colors) {
+        self.key = key
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.layer.contents = nil
+        picture.backgroundColor = colors.line
+        picture.frame = frame
+        picture.isHidden = asText
+        CATransaction.commit()
+        let page = (b.region?.page ?? b.page) + 1
+        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + ((b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
+        picture.accessibilityHint = Strings.showOnPage
+        grid?.removeFromSuperview()
+        grid = nil
+        if asText {
+            let g = TableGrid(b, font: gridFont, colors: colors)
+            g.frame = frame
+            contentView.addSubview(g)
+            grid = g
+        }
+        let isTable = b.kind == .table
+        asTextButton.isHidden = !isTable
+        pageButton.isHidden = !isTable
+        guard isTable else { return }
+        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium))
+        for (btn, title) in [(asTextButton, asText ? Strings.asOnPage : Strings.asText), (pageButton, Strings.showOnPage)] {
+            btn.setAttributedTitle(NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: colors.muted, .underlineStyle: NSUnderlineStyle.single.rawValue]), for: .normal)
+        }
+        let y = frame.maxY
+        let w1 = asTextButton.sizeThatFits(.zero).width, w2 = pageButton.sizeThatFits(.zero).width
+        asTextButton.frame = CGRect(x: frame.minX, y: y, width: max(w1, 44), height: Self.controls)
+        pageButton.frame = CGRect(x: asTextButton.frame.maxX + 16, y: y, width: max(w2, 44), height: Self.controls)
+    }
+
+    /// The region's pixels, at once.
+    func set(_ img: RegionImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.layer.contents = img.image.image
+        picture.backgroundColor = img.image.solid.map { UIColor(cgColor: $0) } ?? .white
+        CATransaction.commit()
+    }
+}
+
+/// A table's cells as text: a grid, one line a cell, scrolling sideways when it's wider than the
+/// text; header rows in bold.
+final class TableGrid: UIScrollView {
+    nonisolated private static func widths(_ b: FlowBlock, font: UIFont) -> [CGFloat] {
+        let cols = b.rows.map(\.count).max() ?? 0
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+        return (0..<cols).map { c in
+            b.rows.enumerated().map { r, row in c < row.count ? ceil((row[c] as NSString).size(withAttributes: [.font: r < b.headerRows ? bold : font]).width) : 0 }.max() ?? 0
+        }
+    }
+
+    nonisolated static func rowHeight(_ font: UIFont) -> CGFloat { ceil(font.lineHeight) + 10 }
+
+    nonisolated static func size(_ b: FlowBlock, font: UIFont) -> CGSize {
+        CGSize(width: widths(b, font: font).reduce(0) { $0 + $1 + 16 }, height: CGFloat(b.rows.count) * rowHeight(font))
+    }
+
+    init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors) {
+        super.init(frame: .zero)
+        showsHorizontalScrollIndicator = true
+        let widths = Self.widths(b, font: font), h = Self.rowHeight(font)
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+        var y: CGFloat = 0
+        for (r, row) in b.rows.enumerated() {
+            var x: CGFloat = 0
+            for (c, cell) in row.enumerated() where c < widths.count {
+                let l = UILabel(frame: CGRect(x: x, y: y, width: widths[c] + 16, height: h))
+                l.text = cell
+                l.font = r < b.headerRows ? bold : font
+                l.textColor = colors.ink
+                addSubview(l)
+                x += widths[c] + 16
+            }
+            let line = UIView(frame: CGRect(x: 0, y: y + h - 0.5, width: max(x, 1), height: 0.5))
+            line.backgroundColor = colors.line
+            addSubview(line)
+            y += h
+        }
+        contentSize = CGSize(width: widths.reduce(0) { $0 + $1 + 16 }, height: y)
+        accessibilityContainerType = .dataTable
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A footnote by its mark, in a popover: the note as the flow sets it.
+final class NoteController: UIViewController {
+    private let textView = UITextView(usingTextLayoutManager: false)
+
+    init(text: NSAttributedString, colors: ReadingStyle.Colors, width: CGFloat) {
+        super.init(nibName: nil, bundle: nil)
+        textView.attributedText = text
+        textView.isEditable = false
+        textView.backgroundColor = .clear
+        textView.textContainerInset = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        let fits = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        preferredContentSize = CGSize(width: width, height: min(fits.height, 360))
+        view.backgroundColor = colors.background
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        textView.frame = view.bounds
+        textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(textView)
+    }
+}
+
+/// The flow in SwiftUI, over the pages.
+struct FlowSurface: UIViewControllerRepresentable {
+    let session: ReaderSession
+    let style: ReadingStyle
+    func makeUIViewController(context: Context) -> FlowController { FlowController(session: session) }
+    func updateUIViewController(_ c: FlowController, context: Context) { c.setStyle(style) }
+}

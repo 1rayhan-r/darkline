@@ -138,6 +138,22 @@
     <string name="extract_pages">Extraer páginas…</string>
     <string name="delete_pages">Eliminar páginas</string>
     <string name="duplicate_pages">Duplicar páginas</string>
+    <string name="page_no_text">No hay texto en esta página</string>
+    <string name="text_options">Opciones de texto</string>
+    <string name="text_size">Tamaño del texto</string>
+    <string name="size_from_system">El tamaño parte del tamaño de texto del sistema</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Sepia</string>
+    <string name="figure_page">Figura, página %1$d</string>
+    <string name="table_page">Tabla, página %1$d</string>
+    <string name="as_text">Como texto</string>
+    <string name="as_on_page">Como en la página</string>
+    <string name="show_on_page">Mostrar en la página</string>
+    <string name="no_headings">No se encontraron encabezados</string>
+    <string name="reading_mode">Modo de lectura</string>
+    <string name="page_form">Esta página es un formulario: rellénalo en la página</string>
     <string name="insert_blank_page">Insertar página en blanco</string>
     <string name="stamp">Sello</string>
     <string name="add_stamp">Añadir sello</string>
@@ -167,6 +183,7 @@
     <string name="go_to_page_number">Ir a la página %1$d</string>
     <string name="save">Guardar</string>
     <string name="save_copy">Guardar una copia…</string>
+    <string name="repaired_notice">Este archivo estaba dañado. %1$s lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado.</string>
     <string name="edited">Editado</string>
     <string name="save_failed">No se pudo guardar “%1$s”</string>
     <string name="save_failed_about">El archivo está como estaba y tus cambios siguen aquí (y se conservan por si la aplicación se cierra). Vuelve a intentarlo o guarda una copia en otro lugar.</string>
@@ -324,5 +341,4 @@
     <string name="export_failed">No se pudo exportar: %1$s</string>
     <string name="export_cant_write">No se pudo exportar: no se pudo escribir el archivo.</string>
     <string name="export_no_tables">No se encontraron tablas en este documento.</string>
-    <string name="repaired_notice">Este archivo estaba dañado. %1$s lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado.</string>
 </resources>

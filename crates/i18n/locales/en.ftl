@@ -1434,7 +1434,7 @@ mobile-no-matches = No matches
 mobile-searching = Searching…
 # iOS, while a search runs.
 mobile-finding = Finding…
-# Both apps, the sheet with the document's outline and page thumbnails, and its button.
+# Both apps, the sheet with the document's outline and page thumbnails, and its button; also reading mode's Contents (the outline, or the headings found).
 mobile-contents = Contents
 # Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
 mobile-pages = Pages
@@ -1631,6 +1631,38 @@ mobile-extract-pages = Extract pages…
 mobile-delete-pages = Delete pages
 # Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
 mobile-duplicate-pages = Duplicate pages
+# Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
+mobile-page-no-text = No text on this page
+# Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.
+mobile-text-options = Text options
+# Both apps, reading mode's Aa panel: the slider that makes the text smaller or larger (screen reader).
+mobile-text-size = Text size
+# Both apps, under reading mode's Aa panel: the text's size begins at the system's text size (Dynamic Type, font size), then follows the slider.
+mobile-size-from-system = Size starts from the system text size
+# Both apps, reading mode's Aa panel: text set in a typeface with serifs (one short word).
+mobile-serif = Serif
+# Both apps, reading mode's Aa panel: text set in a typeface without serifs (one short word).
+mobile-sans = Sans
+# Both apps, reading mode's theme: light or dark as the system is (one short word).
+mobile-theme-auto = Auto
+# Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word).
+mobile-sepia = Sepia
+# Both apps, reading mode: a figure drawn from its page, as a screen reader names it; $page is the page's number.
+mobile-figure-page = Figure, page { $page }
+# Both apps, reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number.
+mobile-table-page = Table, page { $page }
+# Both apps, reading mode, under a table drawn from its page: shows its cells as text instead.
+mobile-as-text = As text
+# Both apps, reading mode, under a table shown as text: shows it drawn as it is on its page again.
+mobile-as-on-page = As on the page
+# Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
+mobile-show-on-page = Show on page
+# Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
+mobile-no-headings = No headings found
+# Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.
+mobile-reading-mode = Reading mode
+# Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there).
+mobile-page-form = This page is a form: fill it in on the page
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
 # Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
@@ -1684,6 +1716,8 @@ mobile-go-to-page-number = Go to page { $page }
 mobile-save = Save
 # Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
 mobile-save-copy = Save a copy…
+# Both apps, the notice when a damaged file was read repaired (Android: under the reader's bar; iOS: over the pages, with Save a copy…), the desktop's words; $app is the app's name.
+mobile-repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.
 # Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
 mobile-edited = Edited
 # Both apps, the title of the alert after saving a document's changes failed; $name is its file name.
@@ -2176,5 +2210,3 @@ mobile-export-failed = Couldn’t export: { $error }
 mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
 # Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
 mobile-export-no-tables = No tables found in this document.
-# Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
-mobile-repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.

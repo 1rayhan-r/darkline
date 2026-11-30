@@ -136,6 +136,22 @@
     <string name="extract_pages">Seiten extrahieren …</string>
     <string name="delete_pages">Seiten löschen</string>
     <string name="duplicate_pages">Seiten duplizieren</string>
+    <string name="page_no_text">Kein Text auf dieser Seite</string>
+    <string name="text_options">Textoptionen</string>
+    <string name="text_size">Textgröße</string>
+    <string name="size_from_system">Die Größe geht von der Textgröße des Systems aus</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Sepia</string>
+    <string name="figure_page">Abbildung, Seite %1$d</string>
+    <string name="table_page">Tabelle, Seite %1$d</string>
+    <string name="as_text">Als Text</string>
+    <string name="as_on_page">Wie auf der Seite</string>
+    <string name="show_on_page">Auf der Seite zeigen</string>
+    <string name="no_headings">Keine Überschriften gefunden</string>
+    <string name="reading_mode">Lesemodus</string>
+    <string name="page_form">Diese Seite ist ein Formular: auf der Seite ausfüllen</string>
     <string name="insert_blank_page">Leere Seite einfügen</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Stempel hinzufügen</string>
@@ -164,6 +180,7 @@
     <string name="go_to_page_number">Gehe zu Seite %1$d</string>
     <string name="save">Sichern</string>
     <string name="save_copy">Kopie sichern …</string>
+    <string name="repaired_notice">Diese Datei war beschädigt. %1$s hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.</string>
     <string name="edited">Bearbeitet</string>
     <string name="save_failed">„%1$s“ konnte nicht gesichert werden</string>
     <string name="save_failed_about">Die Datei ist unverändert, und die Änderungen sind weiterhin vorhanden (und bleiben erhalten, falls die App beendet wird). Erneut versuchen oder eine Kopie an einem anderen Ort sichern.</string>
@@ -311,5 +328,4 @@
     <string name="export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="export_cant_write">Export fehlgeschlagen: Die Datei konnte nicht geschrieben werden.</string>
     <string name="export_no_tables">In diesem Dokument wurden keine Tabellen gefunden.</string>
-    <string name="repaired_notice">Diese Datei war beschädigt. %1$s hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.</string>
 </resources>

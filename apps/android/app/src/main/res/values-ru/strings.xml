@@ -140,6 +140,22 @@
     <string name="extract_pages">Извлечь страницы…</string>
     <string name="delete_pages">Удалить страницы</string>
     <string name="duplicate_pages">Дублировать страницы</string>
+    <string name="page_no_text">На этой странице нет текста</string>
+    <string name="text_options">Параметры текста</string>
+    <string name="text_size">Размер текста</string>
+    <string name="size_from_system">Размер отсчитывается от системного размера текста</string>
+    <string name="serif">С засечками</string>
+    <string name="sans">Без засечек</string>
+    <string name="theme_auto">Авто</string>
+    <string name="sepia">Сепия</string>
+    <string name="figure_page">Рисунок, страница %1$d</string>
+    <string name="table_page">Таблица, страница %1$d</string>
+    <string name="as_text">Текстом</string>
+    <string name="as_on_page">Как на странице</string>
+    <string name="show_on_page">Показать на странице</string>
+    <string name="no_headings">Заголовки не найдены</string>
+    <string name="reading_mode">Режим чтения</string>
+    <string name="page_form">Эта страница — форма: заполните её на странице</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>
@@ -170,6 +186,7 @@
     <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>
+    <string name="repaired_notice">Этот файл был повреждён. Для просмотра он восстановлен в %1$s; файл на диске не изменён.</string>
     <string name="edited">Изменён</string>
     <string name="save_failed">Не удалось сохранить «%1$s»</string>
     <string name="save_failed_about">Файл остался как был, а ваши изменения не потеряны (они не пропадут, даже если приложение закроется). Попробуйте ещё раз или сохраните копию в другом месте.</string>
@@ -337,5 +354,4 @@
     <string name="export_failed">Не удалось экспортировать: %1$s</string>
     <string name="export_cant_write">Не удалось экспортировать: не удалось записать файл.</string>
     <string name="export_no_tables">В этом документе нет таблиц.</string>
-    <string name="repaired_notice">Этот файл был повреждён. Для просмотра он восстановлен в %1$s; файл на диске не изменён.</string>
 </resources>

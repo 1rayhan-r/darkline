@@ -136,6 +136,22 @@
     <string name="extract_pages">Sayfaları çıkar…</string>
     <string name="delete_pages">Sayfaları sil</string>
     <string name="duplicate_pages">Sayfaları çoğalt</string>
+    <string name="page_no_text">Bu sayfada metin yok</string>
+    <string name="text_options">Metin seçenekleri</string>
+    <string name="text_size">Metin boyutu</string>
+    <string name="size_from_system">Boyut, sistemin metin boyutundan başlar</string>
+    <string name="serif">Serifli</string>
+    <string name="sans">Serifsiz</string>
+    <string name="theme_auto">Otomatik</string>
+    <string name="sepia">Sepya</string>
+    <string name="figure_page">Şekil, sayfa %1$d</string>
+    <string name="table_page">Tablo, sayfa %1$d</string>
+    <string name="as_text">Metin olarak</string>
+    <string name="as_on_page">Sayfadaki gibi</string>
+    <string name="show_on_page">Sayfada göster</string>
+    <string name="no_headings">Başlık bulunamadı</string>
+    <string name="reading_mode">Okuma modu</string>
+    <string name="page_form">Bu sayfa bir form: sayfada doldurun</string>
     <string name="insert_blank_page">Boş sayfa ekle</string>
     <string name="stamp">Kaşe</string>
     <string name="add_stamp">Kaşe ekle</string>
@@ -164,6 +180,7 @@
     <string name="go_to_page_number">%1$d. sayfaya git</string>
     <string name="save">Kaydet</string>
     <string name="save_copy">Kopyasını kaydet…</string>
+    <string name="repaired_notice">Bu dosya hasarlıydı. %1$s dosyayı görüntüleme için onardı; diskteki dosya değişmedi.</string>
     <string name="edited">Düzenlendi</string>
     <string name="save_failed">“%1$s” kaydedilemedi</string>
     <string name="save_failed_about">Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.</string>
@@ -311,5 +328,4 @@
     <string name="export_failed">Dışa aktarılamadı: %1$s</string>
     <string name="export_cant_write">Dışa aktarılamadı: Dosya yazılamadı.</string>
     <string name="export_no_tables">Bu belgede tablo bulunamadı.</string>
-    <string name="repaired_notice">Bu dosya hasarlıydı. %1$s dosyayı görüntüleme için onardı; diskteki dosya değişmedi.</string>
 </resources>

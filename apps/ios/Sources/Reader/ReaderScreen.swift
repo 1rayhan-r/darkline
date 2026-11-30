@@ -19,6 +19,11 @@ struct ReaderScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
+    /// Reading mode's size, font and theme (Aa), for every document.
+    @State private var readingStyle = ReadingStyle.saved
+    @State private var readingPanelShown = false
+    @State private var readingPanelHeight: CGFloat = 300
+    @State private var contentsShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -34,8 +39,16 @@ struct ReaderScreen: View {
                     .frame(width: DocumentSidebar.width)
                 Divider().ignoresSafeArea()
             }
-            PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
-                .ignoresSafeArea()
+            // Reading mode's flow lies over the pages, which keep their place under it.
+            ZStack {
+                PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
+                if session.readingText {
+                    FlowSurface(session: session, style: readingStyle)
+                        // Aa's sheet leaves the flow live, to see each change; a tap on it closes the sheet.
+                        .simultaneousGesture(TapGesture().onEnded { if readingPanelShown { readingPanelShown = false } })
+                }
+            }
+            .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
         // The page number is read only by this small view, so a page change while scrolling
@@ -56,15 +69,39 @@ struct ReaderScreen: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            // Page ⇄ text in the phone's top bar (the iPad's is in ⋯ and its tool group).
+            if !regular {
+                ToolbarItem(placement: .topBarTrailing) { readingToggle }
+            }
+            // On the phone Share is in ⋯, so the title keeps its room beside Page ⇄ text.
+            if regular {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+                }
             }
             // Undo beside Search wherever the document can be edited: always there (it says so
             // when there's nothing to undo), never greyed. Redo is in ⋯.
-            if session.editing != nil {
+            if session.editing != nil, !session.readingText {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Strings.undo, systemImage: "arrow.uturn.backward") { session.undoOrSay() }
                         .accessibilityIdentifier("undo")
+                }
+            }
+            // Aa while reading: size, font, theme.
+            if session.readingText {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(Strings.textOptions, systemImage: "textformat") { readingPanelShown = true }
+                        .accessibilityLabel(Strings.textOptions)
+                        .accessibilityIdentifier("reading-options")
+                        .popover(isPresented: $readingPanelShown) {
+                            ReadingPanel(style: $readingStyle)
+                                // As tall as what it holds (the text size changes it).
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { readingPanelHeight = max($0, 200) }
+                                .presentationCompactAdaptation(.sheet)
+                                .presentationDetents([.height(readingPanelHeight)])
+                                // The flow stays clear above it, to see each change.
+                                .presentationBackgroundInteraction(.enabled(upThrough: .height(readingPanelHeight)))
+                        }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -86,7 +123,7 @@ struct ReaderScreen: View {
                     if !session.chromeHidden {
                         if session.drawing {
                             DrawPill(session: session).frame(maxWidth: regular ? 480 : .infinity)
-                        } else if !regular, !session.searchShown {
+                        } else if !regular, !session.searchShown, !session.readingText {
                             // Search's own bar takes its place (not riding up on the keyboard).
                             ToolBar(session: session) { pagesShown = true }
                         }
@@ -113,6 +150,7 @@ struct ReaderScreen: View {
             VStack(spacing: 8) {
                 if session.searchShown, !session.chromeHidden { SearchPanel(session: session).frame(maxWidth: 560) }
                 if session.recoverable > 0 { RecoveryBanner(session: session) }
+                else if session.repaired, !session.chromeHidden { RepairedBanner(session: session) }
                 if session.certifiedNotice, session.certification > 0, !session.chromeHidden { CertifiedPill(level: session.certification) }
                 if let h = session.hint, !session.chromeHidden { HintPill(text: h) }
             }
@@ -132,12 +170,21 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
+        .sheet(isPresented: $contentsShown) { ContentsSheet(session: session) }
         .photosPicker(isPresented: $session.imagePicking, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             photo = nil
             Task { if let data = try? await item.loadTransferable(type: Data.self) { session.addImage(data) } }
         }
+        .onChange(of: readingStyle) { _, s in s.save() }
+        .onChange(of: session.readingSizeNudge) { _, n in
+            readingStyle.step = min(max(readingStyle.step + n.by, ReadingStyle.steps.lowerBound), ReadingStyle.steps.upperBound)
+        }
+
+        // A reading theme other than Auto: the bars over the flow take its light or dark, so their
+        // words stay legible over its paper (Sepia under a dark system's white words otherwise).
+        .toolbarColorScheme(session.readingText && readingStyle.theme != .auto ? (readingStyle.theme == .dark ? .dark : .light) : nil, for: .navigationBar)
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }
@@ -149,6 +196,18 @@ struct ReaderScreen: View {
         let room = width - 380 - (sidebarShown ? DocumentSidebar.width : 0)
         let words = [Strings.highlight, Strings.note, Strings.draw, Strings.textBox, Strings.sign]
         return room >= words.reduce(0) { $0 + 44 + CGFloat($1.count) * 8.5 }
+    }
+
+    /// Reading mode on or off, the same on every platform: one toggle with the reader's icon (a page
+    /// of text lines, as Safari's Reader), the bar's selected state while on; Aa only while on.
+    private var readingOn: Binding<Bool> {
+        Binding(get: { session.readingText }, set: { session.setReadingText($0) })
+    }
+
+    private var readingToggle: some View {
+        Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
+            .toggleStyle(.button)
+            .accessibilityIdentifier("reading-toggle")
     }
 
     /// The page typed (in the app's language's digits too), within the document.
@@ -181,10 +240,18 @@ struct ReaderScreen: View {
                     }
                 }
             }
+            if session.readingText {
+                Button(Strings.contents, systemImage: "list.bullet") { contentsShown = true }
+            }
+            if regular {
+                Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
+            } else {
+                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
             // The iPad's tool group has no Add: what it holds is here.
-            if regular { Section(Strings.add) { AddItems(session: session) } }
+            if regular, !session.readingText { Section(Strings.add) { AddItems(session: session) } }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)
@@ -212,29 +279,46 @@ private struct ToolGroup: ViewModifier {
         if regular {
             content
                 .toolbar(id: "tools") {
-                    ToolbarItem(id: "highlight", placement: .secondaryAction) {
-                        tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
+                    // While reading, the page tools step aside (the design's bar: Page, Aa, Search, ⋯); Text
+                    // stays where the reader put it, to go back.
+                    if !session.readingText {
+                        ToolbarItem(id: "highlight", placement: .secondaryAction) {
+                            tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
+                        }
+                        ToolbarItem(id: "note", placement: .secondaryAction) {
+                            tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
+                        }
+                        ToolbarItem(id: "draw", placement: .secondaryAction) {
+                            tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
+                        }
+                        ToolbarItem(id: "text-box", placement: .secondaryAction) {
+                            tool(Strings.textBox, "character.textbox", on: session.tool == .textBox) { session.place(.textBox) }
+                        }
+                        ToolbarItem(id: "sign", placement: .secondaryAction) {
+                            tool(Strings.sign, "signature") { session.sign() }
+                        }
+                        ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.image, "photo") { session.imagePicking = true }
+                        }
+                        ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
+                        }
                     }
-                    ToolbarItem(id: "note", placement: .secondaryAction) {
-                        tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
+                    ToolbarItem(id: "reading", placement: .secondaryAction, showsByDefault: false) {
+                        Toggle(isOn: Binding(get: { session.readingText }, set: { session.setReadingText($0) })) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.plaintext")
+                                if labels { Text(Strings.readingMode).lineLimit(1) }
+                            }
+                            .padding(.horizontal, labels ? 4 : 0)
+                        }
+                        .toggleStyle(.button)
+                        .accessibilityLabel(Strings.readingMode)
                     }
-                    ToolbarItem(id: "draw", placement: .secondaryAction) {
-                        tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
-                    }
-                    ToolbarItem(id: "text-box", placement: .secondaryAction) {
-                        tool(Strings.textBox, "textformat", on: session.tool == .textBox) { session.place(.textBox) }
-                    }
-                    ToolbarItem(id: "sign", placement: .secondaryAction) {
-                        tool(Strings.sign, "signature") { session.sign() }
-                    }
-                    ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.image, "photo") { session.imagePicking = true }
-                    }
-                    ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
-                    }
-                    ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
+                    if !session.readingText {
+                        ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
+                        }
                     }
                 }
                 .toolbarRole(.editor)
@@ -349,7 +433,12 @@ private struct SearchBar: View {
         HStack(spacing: 4) {
             Group {
                 if let n = session.currentNumber {
-                    Text(verbatim: Strings.matchCount(n, session.hitCount))
+                    // The hit's page beside it (the design's search decision): "3 of 27 · Page 7";
+                    // the count alone where both don't fit.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: Strings.matchCount(n, session.hitCount) + (session.currentHitRects.map { " · " + Strings.page($0.0 + 1) } ?? "")).lineLimit(1)
+                        Text(verbatim: Strings.matchCount(n, session.hitCount)).lineLimit(1)
+                    }
                 } else if session.searching {
                     Text(verbatim: Strings.finding)
                 } else {
@@ -423,6 +512,48 @@ private struct RecoveryBanner: View {
         .accessibilityElement(children: .contain)
     }
 }
+/// A damaged file, repaired for viewing (the desktop's notice): Save a copy… keeps the repaired one;
+/// Close puts the notice away for this time.
+private struct RepairedBanner: View {
+    let session: ReaderSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(Strings.repairedNotice(About.name))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            // Side by side, or one above the other where they don't fit (a large text size).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Spacer()
+                    repairedButtons(stacked: false)
+                }
+                VStack(spacing: 8) { repairedButtons(stacked: true) }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 520)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Side by side each on one line; stacked, each the card's width, its words wrapping.
+    @ViewBuilder private func repairedButtons(stacked: Bool) -> some View {
+        Button { session.repaired = false } label: {
+            Text(Strings.close).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil)
+        }
+        .buttonStyle(.glass)
+        if session.editing != nil {
+            Button { session.repaired = false; session.saveCopy() } label: {
+                Text(Strings.saveCopy).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil).foregroundStyle(Color(Palette.onContrast))
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color(Palette.contrast))
+        }
+    }
+}
+
 /// Over the reader after scanned pages went in: how many, and the way back (Undo takes them all out).
 private struct AddedPill: View {
     let count: Int

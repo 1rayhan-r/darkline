@@ -215,6 +215,9 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
         return String(decoding: UnsafeBufferPointer(start: bytes + offset, count: len), as: UTF8.self)
     }
 
+    /// How many repairs reading the file has needed so far (none for a sound file).
+    var repairs: Int { reader_document_repairs(doc, nil, 0) }
+
     static var lastError: String { String(cString: reader_last_error()) }
 }
 

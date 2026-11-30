@@ -138,6 +138,22 @@
     <string name="extract_pages">Extraire les pages…</string>
     <string name="delete_pages">Supprimer les pages</string>
     <string name="duplicate_pages">Dupliquer les pages</string>
+    <string name="page_no_text">Aucun texte sur cette page</string>
+    <string name="text_options">Options du texte</string>
+    <string name="text_size">Taille du texte</string>
+    <string name="size_from_system">La taille part de la taille du texte du système</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Sépia</string>
+    <string name="figure_page">Figure, page %1$d</string>
+    <string name="table_page">Tableau, page %1$d</string>
+    <string name="as_text">En texte</string>
+    <string name="as_on_page">Comme sur la page</string>
+    <string name="show_on_page">Afficher sur la page</string>
+    <string name="no_headings">Aucun titre trouvé</string>
+    <string name="reading_mode">Mode lecture</string>
+    <string name="page_form">Cette page est un formulaire : remplissez-le sur la page</string>
     <string name="insert_blank_page">Insérer une page vierge</string>
     <string name="stamp">Tampon</string>
     <string name="add_stamp">Ajouter un tampon</string>
@@ -167,6 +183,7 @@
     <string name="go_to_page_number">Aller à la page %1$d</string>
     <string name="save">Enregistrer</string>
     <string name="save_copy">Enregistrer une copie…</string>
+    <string name="repaired_notice">Ce fichier était endommagé. %1$s l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié.</string>
     <string name="edited">Modifié</string>
     <string name="save_failed">Impossible d’enregistrer « %1$s »</string>
     <string name="save_failed_about">Le fichier est dans son état d’origine, et vos modifications sont toujours là (et conservées au cas où l’application se fermerait). Réessayez ou enregistrez une copie ailleurs.</string>
@@ -324,5 +341,4 @@
     <string name="export_failed">Impossible d’exporter : %1$s</string>
     <string name="export_cant_write">Impossible d’exporter : le fichier n’a pas pu être écrit.</string>
     <string name="export_no_tables">Aucun tableau trouvé dans ce document.</string>
-    <string name="repaired_notice">Ce fichier était endommagé. %1$s l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié.</string>
 </resources>

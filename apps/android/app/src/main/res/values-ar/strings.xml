@@ -144,6 +144,22 @@
     <string name="extract_pages">استخراج الصفحات…</string>
     <string name="delete_pages">حذف الصفحات</string>
     <string name="duplicate_pages">تكرار الصفحات</string>
+    <string name="page_no_text">لا يوجد نص في هذه الصفحة</string>
+    <string name="text_options">خيارات النص</string>
+    <string name="text_size">حجم النص</string>
+    <string name="size_from_system">يبدأ الحجم من حجم نص النظام</string>
+    <string name="serif">مذيّل</string>
+    <string name="sans">غير مذيّل</string>
+    <string name="theme_auto">تلقائي</string>
+    <string name="sepia">سيبيا</string>
+    <string name="figure_page">شكل، الصفحة ⁨%1$d⁩</string>
+    <string name="table_page">جدول، الصفحة ⁨%1$d⁩</string>
+    <string name="as_text">كنص</string>
+    <string name="as_on_page">كما في الصفحة</string>
+    <string name="show_on_page">عرض في الصفحة</string>
+    <string name="no_headings">لم يُعثر على عناوين</string>
+    <string name="reading_mode">وضع القراءة</string>
+    <string name="page_form">هذه الصفحة نموذج: املأه في الصفحة</string>
     <string name="insert_blank_page">إدراج صفحة فارغة</string>
     <string name="stamp">ختم</string>
     <string name="add_stamp">إضافة ختم</string>
@@ -176,6 +192,7 @@
     <string name="go_to_page_number">الانتقال إلى الصفحة ⁨%1$d⁩</string>
     <string name="save">حفظ</string>
     <string name="save_copy">حفظ نسخة…</string>
+    <string name="repaired_notice">هذا الملف كان تالفًا. أصلحه ⁨%1$s⁩ للعرض؛ ولم يتغير الملف على القرص.</string>
     <string name="edited">معدّل</string>
     <string name="save_failed">تعذر حفظ «⁨%1$s⁩»</string>
     <string name="save_failed_about">الملف كما كان، وتغييراتك لا تزال هنا (ويُحتفظ بها في حال إغلاق التطبيق). أعد المحاولة، أو احفظ نسخة في مكان آخر.</string>
@@ -363,5 +380,4 @@
     <string name="export_failed">تعذر التصدير: ⁨%1$s⁩</string>
     <string name="export_cant_write">تعذر التصدير: تعذرت كتابة الملف.</string>
     <string name="export_no_tables">لم يُعثر على جداول في هذا المستند.</string>
-    <string name="repaired_notice">هذا الملف كان تالفًا. أصلحه ⁨%1$s⁩ للعرض؛ ولم يتغير الملف على القرص.</string>
 </resources>

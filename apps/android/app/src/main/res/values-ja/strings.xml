@@ -134,6 +134,22 @@
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
     <string name="duplicate_pages">ページを複製</string>
+    <string name="page_no_text">このページにはテキストがありません</string>
+    <string name="text_options">テキストのオプション</string>
+    <string name="text_size">文字サイズ</string>
+    <string name="size_from_system">サイズはシステムの文字サイズを基準にします</string>
+    <string name="serif">セリフ</string>
+    <string name="sans">サンセリフ</string>
+    <string name="theme_auto">自動</string>
+    <string name="sepia">セピア</string>
+    <string name="figure_page">図、%1$d ページ</string>
+    <string name="table_page">表、%1$d ページ</string>
+    <string name="as_text">テキストで表示</string>
+    <string name="as_on_page">ページどおりに表示</string>
+    <string name="show_on_page">ページで表示</string>
+    <string name="no_headings">見出しが見つかりません</string>
+    <string name="reading_mode">リーディングモード</string>
+    <string name="page_form">このページはフォームです。ページ上で入力してください</string>
     <string name="insert_blank_page">白紙ページを挿入</string>
     <string name="stamp">スタンプ</string>
     <string name="add_stamp">スタンプを追加</string>
@@ -161,6 +177,7 @@
     <string name="go_to_page_number">ページ%1$dへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>
+    <string name="repaired_notice">このファイルは破損していました。表示できるよう%1$sが修復しましたが、ディスク上のファイルは変更されていません。</string>
     <string name="edited">編集済み</string>
     <string name="save_failed">「%1$s」を保存できませんでした</string>
     <string name="save_failed_about">ファイルは元のままで、変更内容はここに残っています（アプリが終了した場合に備えて保持されます）。再試行するか、別の場所にコピーを保存してください。</string>
@@ -298,5 +315,4 @@
     <string name="export_failed">書き出せませんでした：%1$s</string>
     <string name="export_cant_write">書き出せませんでした：ファイルを書き込めませんでした。</string>
     <string name="export_no_tables">この書類に表が見つかりませんでした。</string>
-    <string name="repaired_notice">このファイルは破損していました。表示できるよう%1$sが修復しましたが、ディスク上のファイルは変更されていません。</string>
 </resources>

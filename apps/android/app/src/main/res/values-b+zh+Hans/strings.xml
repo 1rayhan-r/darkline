@@ -134,6 +134,22 @@
     <string name="extract_pages">提取页面…</string>
     <string name="delete_pages">删除页面</string>
     <string name="duplicate_pages">制作页面副本</string>
+    <string name="page_no_text">此页没有文本</string>
+    <string name="text_options">文本选项</string>
+    <string name="text_size">文字大小</string>
+    <string name="size_from_system">大小以系统文字大小为起点</string>
+    <string name="serif">衬线</string>
+    <string name="sans">无衬线</string>
+    <string name="theme_auto">自动</string>
+    <string name="sepia">棕褐色</string>
+    <string name="figure_page">图，第 %1$d 页</string>
+    <string name="table_page">表格，第 %1$d 页</string>
+    <string name="as_text">以文本显示</string>
+    <string name="as_on_page">按页面显示</string>
+    <string name="show_on_page">在页面中显示</string>
+    <string name="no_headings">未找到标题</string>
+    <string name="reading_mode">阅读模式</string>
+    <string name="page_form">此页是表单，请在页面中填写</string>
     <string name="insert_blank_page">插入空白页</string>
     <string name="stamp">图章</string>
     <string name="add_stamp">添加图章</string>
@@ -161,6 +177,7 @@
     <string name="go_to_page_number">转到第 %1$d 页</string>
     <string name="save">存储</string>
     <string name="save_copy">存储副本…</string>
+    <string name="repaired_notice">此文件已损坏。%1$s 已将其修复以供查看；磁盘上的文件未更改。</string>
     <string name="edited">已编辑</string>
     <string name="save_failed">无法存储“%1$s”</string>
     <string name="save_failed_about">文件保持原样，您的更改仍在此处（即使应用关闭也会保留）。请重试，或将副本存储到其他位置。</string>
@@ -298,5 +315,4 @@
     <string name="export_failed">无法导出：%1$s</string>
     <string name="export_cant_write">无法导出：无法写入文件。</string>
     <string name="export_no_tables">此文档中未找到表格。</string>
-    <string name="repaired_notice">此文件已损坏。%1$s 已将其修复以供查看；磁盘上的文件未更改。</string>
 </resources>

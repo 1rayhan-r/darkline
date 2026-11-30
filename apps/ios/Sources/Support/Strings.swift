@@ -146,7 +146,7 @@ enum Strings {
     static var searching: String { NSLocalizedString("mobile-searching", comment: "") }
     /// iOS, while a search runs.
     static var finding: String { NSLocalizedString("mobile-finding", comment: "") }
-    /// Both apps, the sheet with the document's outline and page thumbnails, and its button.
+    /// Both apps, the sheet with the document's outline and page thumbnails, and its button; also reading mode's Contents (the outline, or the headings found).
     static var contents: String { NSLocalizedString("mobile-contents", comment: "") }
     /// Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
     static var pages: String { NSLocalizedString("mobile-pages", comment: "") }
@@ -370,6 +370,42 @@ enum Strings {
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
     static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
+    /// Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
+    static var pageNoText: String { NSLocalizedString("mobile-page-no-text", comment: "") }
+    /// Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.
+    static var textOptions: String { NSLocalizedString("mobile-text-options", comment: "") }
+    /// Both apps, reading mode's Aa panel: the slider that makes the text smaller or larger (screen reader).
+    static var textSize: String { NSLocalizedString("mobile-text-size", comment: "") }
+    /// Both apps, under reading mode's Aa panel: the text's size begins at the system's text size (Dynamic Type, font size), then follows the slider.
+    static var sizeFromSystem: String { NSLocalizedString("mobile-size-from-system", comment: "") }
+    /// Both apps, reading mode's Aa panel: text set in a typeface with serifs (one short word).
+    static var serif: String { NSLocalizedString("mobile-serif", comment: "") }
+    /// Both apps, reading mode's Aa panel: text set in a typeface without serifs (one short word).
+    static var sans: String { NSLocalizedString("mobile-sans", comment: "") }
+    /// Both apps, reading mode's theme: light or dark as the system is (one short word).
+    static var themeAuto: String { NSLocalizedString("mobile-theme-auto", comment: "") }
+    /// Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word).
+    static var sepia: String { NSLocalizedString("mobile-sepia", comment: "") }
+    /// Both apps, reading mode: a figure drawn from its page, as a screen reader names it; $page is the page's number.
+    static func figurePage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-figure-page", comment: ""), locale: locale, page)
+    }
+    /// Both apps, reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number.
+    static func tablePage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-table-page", comment: ""), locale: locale, page)
+    }
+    /// Both apps, reading mode, under a table drawn from its page: shows its cells as text instead.
+    static var asText: String { NSLocalizedString("mobile-as-text", comment: "") }
+    /// Both apps, reading mode, under a table shown as text: shows it drawn as it is on its page again.
+    static var asOnPage: String { NSLocalizedString("mobile-as-on-page", comment: "") }
+    /// Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
+    static var showOnPage: String { NSLocalizedString("mobile-show-on-page", comment: "") }
+    /// Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
+    static var noHeadings: String { NSLocalizedString("mobile-no-headings", comment: "") }
+    /// Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.
+    static var readingMode: String { NSLocalizedString("mobile-reading-mode", comment: "") }
+    /// Both apps, reading mode, under a page's number when the page is mostly a form: it's read and filled in as the page (Show on page goes there).
+    static var pageForm: String { NSLocalizedString("mobile-page-form", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
     static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
     /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
@@ -426,6 +462,10 @@ enum Strings {
     static var save: String { NSLocalizedString("mobile-save", comment: "") }
     /// Both apps, the alert's button that saves the document with its changes somewhere else, chosen in Files.
     static var saveCopy: String { NSLocalizedString("mobile-save-copy", comment: "") }
+    /// Both apps, the notice when a damaged file was read repaired (Android: under the reader's bar; iOS: over the pages, with Save a copy…), the desktop's words; $app is the app's name.
+    static func repairedNotice(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-repaired-notice", comment: ""), locale: locale, app)
+    }
     /// Android, the dot after a document's name while it has unsaved changes (screen reader; one word).
     static var edited: String { NSLocalizedString("mobile-edited", comment: "") }
     /// Both apps, the title of the alert after saving a document's changes failed; $name is its file name.
@@ -766,8 +806,4 @@ enum Strings {
     static var exportCantWrite: String { NSLocalizedString("mobile-export-cant-write", comment: "") }
     /// Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
     static var exportNoTables: String { NSLocalizedString("mobile-export-no-tables", comment: "") }
-    /// Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
-    static func repairedNotice(_ app: String) -> String {
-        String(format: NSLocalizedString("mobile-repaired-notice", comment: ""), locale: locale, app)
-    }
 }

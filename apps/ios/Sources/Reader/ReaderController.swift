@@ -13,6 +13,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private var sizes: [CGSize]
     private let scroll = PageScrollView()
     private let content = UIView()
+    /// Where the reader came back from reading mode, marked in the margin for a moment.
+    private let placeMarker = UIView()
     private var pageLayout = PageLayout.empty
     /// Each page's frame in the content at zoom 1.
     private var frames: [CGRect] { pageLayout.frames }
@@ -515,6 +517,32 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     // MARK: Moving
 
     /// Puts page `page` (at `point`, page points, when given) at the top of the view, at once.
+    /// Lines `rect` (page points) on page `page` marked in the margin beside them for 2 s (shown
+    /// at once, then faded): where reading mode's view was.
+    func markPlace(page: Int, rect: CGRect) {
+        guard frames.indices.contains(page) else { return }
+        let f = frames[page], z = max(scroll.zoomScale, 0.01)
+        if placeMarker.superview == nil {
+            placeMarker.backgroundColor = Palette.accent
+            placeMarker.layer.zPosition = 10
+            placeMarker.isAccessibilityElement = false
+            content.addSubview(placeMarker)
+        }
+        placeMarker.layer.removeAllAnimations()
+        placeMarker.alpha = 1
+        placeMarker.isHidden = false
+        // In the page's margin, just left of the lines (the content view is zoomed: 3 points wide on screen).
+        placeMarker.frame = CGRect(x: max(f.minX + 2 / z, f.minX + rect.minX * fit - 9 / z), y: f.minY + rect.minY * fit, width: 3 / z, height: max(rect.height * fit, 12 / z))
+        placeMarker.layer.cornerRadius = 1.5 / z
+        let at = placeMarker.frame
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.placeMarker.frame == at else { return }
+            UIView.animate(withDuration: 0.3, animations: { self.placeMarker.alpha = 0 }) { _ in
+                if self.placeMarker.frame == at, self.placeMarker.alpha == 0 { self.placeMarker.isHidden = true }
+            }
+        }
+    }
+
     func show(page: Int, point: CGPoint?) {
         guard frames.indices.contains(page) else { return }
         let z = scroll.zoomScale
@@ -585,6 +613,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             selection.clear()
         } else if session.searchShown {
             session.searchShown = false
+        } else if session.readingText {
+            // Reading mode: back to the page (the desktop's key).
+            session.setReadingText(false)
         }
     }
 
@@ -692,6 +723,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// Makes the current search hit visible if it isn't.
     func revealCurrentHit() {
+        // While reading, the flow shows it.
+        if session.readingText, let flow = session.flow { return flow.searchChanged(reveal: true) }
         guard let (page, rects) = session.currentHitRects, let first = rects.first else { return }
         let r = first.applying(.init(scaleX: fit, y: fit)).offsetBy(dx: frames[page].minX, dy: frames[page].minY)
         if !visibleRect.insetBy(dx: 0, dy: 40).contains(r) { show(page: page, point: CGPoint(x: first.minX, y: max(0, first.minY - 60))) }
@@ -703,6 +736,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func updateHighlights() {
         for v in views.values { applyHighlights(v) }
+        session.flow?.searchChanged(reveal: false)
     }
 
     private func applyHighlights(_ v: PageView) {

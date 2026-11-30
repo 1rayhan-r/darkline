@@ -138,6 +138,22 @@
     <string name="extract_pages">Estrai pagine…</string>
     <string name="delete_pages">Elimina pagine</string>
     <string name="duplicate_pages">Duplica pagine</string>
+    <string name="page_no_text">Nessun testo in questa pagina</string>
+    <string name="text_options">Opzioni testo</string>
+    <string name="text_size">Dimensione testo</string>
+    <string name="size_from_system">La dimensione parte da quella del testo di sistema</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Seppia</string>
+    <string name="figure_page">Figura, pagina %1$d</string>
+    <string name="table_page">Tabella, pagina %1$d</string>
+    <string name="as_text">Come testo</string>
+    <string name="as_on_page">Come nella pagina</string>
+    <string name="show_on_page">Mostra nella pagina</string>
+    <string name="no_headings">Nessun titolo trovato</string>
+    <string name="reading_mode">Modalità lettura</string>
+    <string name="page_form">Questa pagina è un modulo: compilalo nella pagina</string>
     <string name="insert_blank_page">Inserisci pagina vuota</string>
     <string name="stamp">Timbro</string>
     <string name="add_stamp">Aggiungi timbro</string>
@@ -167,6 +183,7 @@
     <string name="go_to_page_number">Vai alla pagina %1$d</string>
     <string name="save">Salva</string>
     <string name="save_copy">Salva una copia…</string>
+    <string name="repaired_notice">Questo file era danneggiato. %1$s l\'ha riparato per la visualizzazione; il file sul disco non è stato modificato.</string>
     <string name="edited">Modificato</string>
     <string name="save_failed">Impossibile salvare “%1$s”</string>
     <string name="save_failed_about">Il file è com\'era e le tue modifiche sono ancora qui (e vengono conservate nel caso l\'app si chiuda). Riprova o salva una copia altrove.</string>
@@ -324,5 +341,4 @@
     <string name="export_failed">Impossibile esportare: %1$s</string>
     <string name="export_cant_write">Impossibile esportare: non è stato possibile scrivere il file.</string>
     <string name="export_no_tables">Nessuna tabella trovata in questo documento.</string>
-    <string name="repaired_notice">Questo file era danneggiato. %1$s l\'ha riparato per la visualizzazione; il file sul disco non è stato modificato.</string>
 </resources>

@@ -22,6 +22,13 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var editState = DocumentEdit.State()
     /// Edits a session that ended without saving left (a crash), offered back.
     private(set) var recoverable = 0
+    /// ⌘+ and ⌘− while reading: the text a step larger or smaller (Aa's size), for the screen to apply.
+    struct SizeNudge: Equatable { var id = 0; var by = 0 }
+    var readingSizeNudge = SizeNudge()
+    func nudgeReadingSize(_ by: Int) { readingSizeNudge = SizeNudge(id: readingSizeNudge.id + 1, by: by) }
+
+    /// The file was damaged and repaired for viewing (the file on disk unchanged): the notice shows.
+    var repaired = false
     /// The colour each tool's new marks take, its own (the last picked stays): to begin with,
     /// legible on white paper: red ink and shapes, yellow notes, black text boxes; and text marks
     /// (from the selection's menu) yellow.
@@ -52,6 +59,7 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Draw on (the pill), or off.
     func draw(_ on: Bool) {
+        if on { setReadingText(false) }
         highlighting = false
         tool = on ? drawTool : nil
     }
@@ -64,6 +72,7 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Highlight on or off; with text selected, it's highlighted instead.
     func toggleHighlight() {
+        setReadingText(false)
         if surface?.markSelection(.highlight) == true { return }
         tool = nil
         highlighting.toggle()
@@ -72,6 +81,7 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Add's note or text box: the next tap places it.
     func place(_ t: MarkupTool) {
+        setReadingText(false)
         highlighting = false
         tool = t
         show(hint: t == .note ? Strings.noteHint : Strings.textBoxHint)
@@ -90,8 +100,76 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// The signatures, for the page in view.
     func sign() {
+        setReadingText(false)
         endTools()
         signing = SignTarget(page: currentPage, rect: nil)
+    }
+
+    // MARK: Reading mode
+
+    /// Reading mode: the text flowed (FlowController) over the pages. Remembered per document (it
+    /// reopens in the mode it was left in), by its recent-documents entry.
+    private(set) var readingText = false
+    /// The flow on screen, while reading mode is.
+    @ObservationIgnored weak var flow: FlowController?
+    /// Where the flow begins: the page and point (page points) the pages showed.
+    @ObservationIgnored var flowStart: (page: Int, y: CGFloat)?
+    /// The flow marks its place as it shows (switched to from the pages, not reopened).
+    @ObservationIgnored var markFlowPlace = false
+    @ObservationIgnored private var switchedAt: CFTimeInterval = 0
+    /// The headings found for Contents (a document without an outline), kept for the session.
+    @ObservationIgnored private(set) lazy var headings = FlowHeadings()
+    private static let readingKey = "reading-text-documents"
+
+    private func remembersText() -> Bool {
+        (UserDefaults.standard.stringArray(forKey: Self.readingKey) ?? []).contains(entry.uuidString)
+    }
+
+    /// Page ⇄ text: into reading mode at the paragraph the pages show; back to the pages at the
+    /// one the flow shows.
+    func setReadingText(_ on: Bool) {
+        guard on != readingText else { return }
+        if on {
+            endTools()
+            endTyping()
+            flowStart = surface?.readingPosition.map { p in
+                // The view's top at a page's foot or in the gap below it (a page shown from its top
+                // leaves the page above's last point there) is the next page's top.
+                sizes.indices.contains(p.page + 1) && CGFloat(p.offset) > sizes[p.page].height - 4 ? (p.page + 1, 0) : (p.page, CGFloat(p.offset))
+            }
+            switchedAt = CACurrentMediaTime()
+            markFlowPlace = true
+        } else if let p = flow?.pagePlace() {
+            surface?.show(page: p.page, point: p.point)
+            if let m = flow?.pageMark() { surface?.markPlace(page: m.page, rect: m.rect) }
+        }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { readingText = on }
+        var all = Set(UserDefaults.standard.stringArray(forKey: Self.readingKey) ?? [])
+        if on { all.insert(entry.uuidString) } else { all.remove(entry.uuidString) }
+        UserDefaults.standard.set(Array(all), forKey: Self.readingKey)
+    }
+
+    /// Back to the pages at page `page`, `point` at the top (a figure or table opened there).
+    func showPage(_ page: Int, point: CGPoint) {
+        guard readingText else { return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { readingText = false }
+        surface?.show(page: page, point: point)
+        var all = Set(UserDefaults.standard.stringArray(forKey: Self.readingKey) ?? [])
+        all.remove(entry.uuidString)
+        UserDefaults.standard.set(Array(all), forKey: Self.readingKey)
+    }
+
+    /// The flow's first window is on screen, at page `page`.
+    func flowShown(_ page: Int) {
+        currentPage = page
+        if switchedAt > 0 {
+            Perf.report("reading switch-ms=\(String(format: "%.1f", (CACurrentMediaTime() - switchedAt) * 1000))")
+            switchedAt = 0
+        }
     }
 
     /// Asks which page to go to.
@@ -234,6 +312,8 @@ final class ReaderSession: Hashable, Identifiable {
         self.onPosition = onPosition
         startOffset = offset
         self.onClose = onClose
+        readingText = remembersText()
+        if readingText { flowStart = (currentPage, CGFloat(offset ?? 0)) }
         // In case the first page has nothing sharp to wait for.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.firstPageShown() }
     }
@@ -250,6 +330,7 @@ final class ReaderSession: Hashable, Identifiable {
         firstPageIn = true
         findFolderName()
         checkRecovery()
+        repaired = ((document as? FfiDocument)?.repairs ?? 0) > 0
         let doc = document
         DispatchQueue.global(qos: .utility).async {
             let o = doc.outline()
@@ -402,6 +483,7 @@ final class ReaderSession: Hashable, Identifiable {
         clearSearch()
         currentPage = map.firstIndex { $0 == was } ?? min(was, max(map.count - 1, 0))
         surface?.pagesMoved(map)
+        flow?.pagesMoved()
         NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices), "moved": true])
         let doc = document
         DispatchQueue.global(qos: .utility).async {
@@ -745,12 +827,14 @@ final class ReaderSession: Hashable, Identifiable {
     func pageSettled() { settle() }
 
     private func settle() {
+        if readingText, let p = flow?.pagePlace() { return onPosition(p.page, Double(p.point.y)) }
         if let p = surface?.readingPosition { onPosition(p.page, p.offset) } else { onPosition(currentPage, nil) }
     }
 
     func go(to d: Destination) {
         switch d {
-        case let .page(p, point): surface?.show(page: p, point: point)
+        case let .page(p, point):
+            if readingText, let flow { flow.show(page: p, point: point) } else { surface?.show(page: p, point: point) }
         // Checked again as it's opened (links are checked as they're read).
         case let .url(u): if LinkPolicy.allowed(u.absoluteString) { UIApplication.shared.open(u) }
         }
@@ -917,7 +1001,7 @@ enum MarkupTool: CaseIterable, Sendable {
         case .note: "note.text"
         case .rectangle: "rectangle"
         case .arrow: "arrow.up.right"
-        case .textBox: "textformat"
+        case .textBox: "character.textbox"
         }
     }
 }
