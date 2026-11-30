@@ -23,7 +23,7 @@ zeroize = "1"
 sha2 = "0.11"
 # Scanning (`scan`): loaded only when the command runs (discovery, SANE and the network start then).
 reader-scan = { path = "../../crates/scan", features = ["serde", "pdf"] }
-reader-export = { path = "../../crates/export", features = ["files", "serde", "json", "docx"] }
+reader-export = { path = "../../crates/export", features = ["files", "serde", "json", "docx", "xlsx"] }
 # `mcp`: the protocol, its limits and the framing of document content.
 reader-mcp = { path = "../../crates/mcp", features = ["pdf"] }
 # The log file and the panic hook.
@@ -42,7 +42,7 @@ lopdf = { version = "0.47", default-features = false }
 serde_json = "1"
 png = "0.18"
 jpeg-encoder = "0.6"
-# Reads back the .docx export.
+# Reads back the .docx and .xlsx exports.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [target.'cfg(unix)'.dependencies]

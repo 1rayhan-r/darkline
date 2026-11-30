@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 11
+#define READER_ABI_VERSION 12
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -136,14 +136,17 @@
 
 /**
  * reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
- * plain text (a paragraph a line), and Word (.docx: Word's own heading styles, lists, tables,
- * footnotes, links, figures drawn from the page).
+ * plain text (a paragraph a line), Word (.docx: Word's own heading styles, lists, tables,
+ * footnotes, links, figures drawn from the page), and Excel (.xlsx: a sheet per table, numbers as
+ * numbers; with no tables, the paragraphs).
  */
 #define READER_EXPORT_MARKDOWN 0
 
 #define READER_EXPORT_TEXT 1
 
 #define READER_EXPORT_DOCX 2
+
+#define READER_EXPORT_XLSX 3
 
 /**
  * Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
@@ -1188,8 +1191,8 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
 
 /**
  * Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
- * on a new, empty file (one to share; the caller closes its own). Word reads the document as
- * reader_flow does. Off the main thread: a long document takes a second or so.
+ * on a new, empty file (one to share; the caller closes its own). Word and Excel read the
+ * document as reader_flow does. Off the main thread: a long document takes a second or so.
  * READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
  */
 enum ReaderStatus reader_export(const struct ReaderDocument *document,

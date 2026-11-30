@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 11;
+pub const READER_ABI_VERSION: u32 = 12;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1298,15 +1298,17 @@ pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page
 }
 
 /// reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
-/// plain text (a paragraph a line), and Word (.docx: Word's own heading styles, lists, tables,
-/// footnotes, links, figures drawn from the page).
+/// plain text (a paragraph a line), Word (.docx: Word's own heading styles, lists, tables,
+/// footnotes, links, figures drawn from the page), and Excel (.xlsx: a sheet per table, numbers as
+/// numbers; with no tables, the paragraphs).
 pub const READER_EXPORT_MARKDOWN: u32 = 0;
 pub const READER_EXPORT_TEXT: u32 = 1;
 pub const READER_EXPORT_DOCX: u32 = 2;
+pub const READER_EXPORT_XLSX: u32 = 3;
 
 /// Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
-/// on a new, empty file (one to share; the caller closes its own). Word reads the document as
-/// reader_flow does. Off the main thread: a long document takes a second or so.
+/// on a new, empty file (one to share; the caller closes its own). Word and Excel read the
+/// document as reader_flow does. Off the main thread: a long document takes a second or so.
 /// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: u32, fd: c_int, cancel: *const ReaderCancel) -> ReaderStatus {
@@ -1316,7 +1318,8 @@ pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: 
             READER_EXPORT_MARKDOWN => reader_export::Format::Markdown,
             READER_EXPORT_TEXT => reader_export::Format::Text,
             READER_EXPORT_DOCX => reader_export::Format::Docx,
-            _ => return Err(bad("format: READER_EXPORT_MARKDOWN, _TEXT or _DOCX")),
+            READER_EXPORT_XLSX => reader_export::Format::Xlsx,
+            _ => return Err(bad("format: READER_EXPORT_MARKDOWN, _TEXT, _DOCX or _XLSX")),
         };
         let mut f = edit::dup(fd)?;
         let pages: Vec<usize> = (0..d.doc.page_count()).collect();

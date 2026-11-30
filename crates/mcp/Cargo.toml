@@ -19,5 +19,5 @@ serde_json = "1"
 base64 = { version = "0.22", optional = true }
 reader-core = { path = "../core", features = ["ocr"], optional = true }
 reader-ops = { path = "../ops", optional = true }
-reader-export = { path = "../export", features = ["docx", "json", "files"], optional = true }
+reader-export = { path = "../export", features = ["docx", "xlsx", "json", "files"], optional = true }
 zeroize = { version = "1", optional = true }
