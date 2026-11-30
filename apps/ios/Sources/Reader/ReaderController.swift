@@ -180,7 +180,12 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// Pages were added, removed or moved (an edit, or its undo): every page drawn again from the
     /// document as edited, its text and links read again, laid out at the session's page.
-    func pagesMoved() {
+    /// `map` says, for each page now, the page it was (nil: new); the reader stays where it was:
+    /// on the same page, as far down it, as a share of its height (a turned page's height
+    /// changes), the space above a page's top kept as it was.
+    func pagesMoved(_ map: [Int?]) {
+        let place = readingPlace()
+        let fallback = session.currentPage
         textEditor.close()
         textEditor.placeLeaving()
         markup.unpick()
@@ -193,8 +198,32 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         textOrder = []
         linkOrder = []
         sizes = session.sizes
+        // Laying out reads the page under the old offset in the new layout (another page now):
+        // the place is put back after it.
         layout()
-        show(page: session.currentPage, point: nil)
+        if let place, let now = map.firstIndex(where: { $0 == place.page }) {
+            restore(page: now, share: place.share, above: place.above)
+        } else {
+            show(page: fallback, point: nil)
+        }
+    }
+
+    /// The page under the top bar, how far down it as a share of its height, and how far above
+    /// its top (in the gap before it, content points), at zoom 1.
+    private func readingPlace() -> (page: Int, share: CGFloat, above: CGFloat)? {
+        guard !frames.isEmpty else { return nil }
+        let top = (scroll.contentOffset.y + scroll.adjustedContentInset.top) / scroll.zoomScale
+        let page = pageLayout.pageAt(y: top)
+        let f = frames[page]
+        return (page, max(0, top - f.minY) / max(f.height, 1), min(0, top - f.minY))
+    }
+
+    private func restore(page: Int, share: CGFloat, above: CGFloat) {
+        guard frames.indices.contains(page) else { return }
+        let f = frames[page], inset = scroll.adjustedContentInset
+        let y = f.minY + above + share * f.height - inset.top
+        scroll.contentOffset = CGPoint(x: 0, y: min(max(y, -inset.top), max(-inset.top, scroll.contentSize.height - scroll.bounds.height + inset.bottom)))
+        update()
     }
 
     /// The pages' exact sizes came (a long document's): laid out again, the reading place kept.

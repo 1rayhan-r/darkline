@@ -398,7 +398,7 @@ final class ReaderSession: Hashable, Identifiable {
         fieldsLoading = []
         clearSearch()
         currentPage = map.firstIndex { $0 == was } ?? min(was, max(map.count - 1, 0))
-        surface?.pagesMoved()
+        surface?.pagesMoved(map)
         NotificationCenter.default.post(name: .pagesRedrawn, object: self, userInfo: ["pages": Set(map.indices), "moved": true])
         let doc = document
         DispatchQueue.global(qos: .utility).async {
