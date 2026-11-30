@@ -457,6 +457,88 @@ impl Detector {
         if n == 0.0 { 0.0 } else { s2 / n - (s / n).powi(2) }
     }
 
+    /// Each side of the page `lines` but its spine side moved in onto the page's own edge, when
+    /// there's one a little inside it (`inner_of`).
+    fn inner(&self, w: usize, h: usize, paper: u8, mut lines: [Line; 4], spine: Option<usize>) -> [Line; 4] {
+        for i in (0..4).filter(|&i| spine != Some(i)) {
+            if let Some(l) = self.inner_of(w, h, paper, lines, i) {
+                lines[i] = l;
+            }
+        }
+        lines
+    }
+
+    /// Side `i` of the quad `lines` moved in onto the page's own edge (a book block's outer edge, a
+    /// page's beside it, is the stronger and the one voted for): of the lines whose ends lie
+    /// `INNER_NEAR` px to `INNER_FAR` of the quad's span inside the side's ends, the nearest with,
+    /// at 80% of 16 places along it, even paper 3 to 8 px inside it (not print) and what's halfway
+    /// back to the side `BAND` levels or more off that paper either way (stacked pages' edges, a
+    /// cover, the board; a fold within the page, the margin beside a text block, is paper; a line
+    /// within the block, block); an edge across it, either way (the block may be the lighter),
+    /// along `INNER_EDGED` of it; the quad's other sides still edged and its inside paper.
+    fn inner_of(&self, w: usize, h: usize, paper: u8, lines: [Line; 4], i: usize) -> Option<Line> {
+        let (q, _) = quad(w, h, lines)?;
+        let (a, b) = (q[i], q[(i + 1) % 4]);
+        let (c, d) = (q[(i + 2) % 4], q[(i + 3) % 4]);
+        let span = ((a[0] + b[0] - c[0] - d[0]).powi(2) + (a[1] + b[1] - c[1] - d[1]).powi(2)).sqrt() / 2.0;
+        let mid = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
+        // Inward, across the side.
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        let (mut nx, mut ny) = (-dy / len, dx / len);
+        if nx * (mid[0] - a[0]) + ny * (mid[1] - a[1]) < 0.0 {
+            (nx, ny) = (-nx, -ny);
+        }
+        let most = (INNER_FAR * span) as i32;
+        let px = |x: f32, y: f32| (x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32).then(|| self.blur[y as usize * w + x as usize] as f32);
+        // The lines through the side's ends moved in, every pixel, nearest first: the first that
+        // passes is the one taken. Along each, a line stops being looked at once it has missed
+        // more places than it may.
+        for sum in 2 * INNER_NEAR..=2 * most {
+            for ea in (sum - most).max(INNER_NEAR)..=(sum - INNER_NEAR).min(most) {
+                let eb = sum - ea;
+                let (pa, pb) = ([a[0] + nx * ea as f32, a[1] + ny * ea as f32], [b[0] + nx * eb as f32, b[1] + ny * eb as f32]);
+                let (fx, fy) = (pb[0] - pa[0], pb[1] - pa[1]);
+                let (mut inside, mut across, mut n) = (0, 0, 0);
+                for k in 0..16 {
+                    if n - inside > 3 || n - across > 2 {
+                        break;
+                    }
+                    let t = 0.1 + 0.8 * k as f32 / 15.0;
+                    let (x, y) = (pa[0] + fx * t, pa[1] + fy * t);
+                    let gap = ea as f32 + (eb - ea) as f32 * t;
+                    let at = |o: f32| px(x + nx * o, y + ny * o);
+                    let (Some(i3), Some(i5), Some(i8), Some(bm)) = (at(3.0), at(5.0), at(8.0), at(-gap / 2.0)) else { continue };
+                    n += 1;
+                    let lo = i3.min(i5).min(i8);
+                    inside += (lo >= paper as f32 && i3.max(i5).max(i8) - lo <= 15.0 && (i5 - bm).abs() >= BAND) as u32;
+                    // An edge across it, either way (the block beside it may be the lighter).
+                    across += (-1..=1).any(|o| {
+                        let (ex, ey) = (x + nx * o as f32, y + ny * o as f32);
+                        ex >= 1.0 && ey >= 1.0 && ex < (w - 1) as f32 && ey < (h - 1) as f32 && {
+                            let k = ey as usize * w + ex as usize;
+                            let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                            gx.abs() + gy.abs() >= EDGE && (gx * nx + gy * ny).abs() >= 0.8 * (gx * gx + gy * gy).sqrt()
+                        }
+                    }) as u32;
+                }
+                if n < 8 || (inside as f32) < 0.8 * n as f32 || (across as f32) < INNER_EDGED * n as f32 {
+                    continue;
+                }
+                let l = Line { c: -fy / (fx * fx + fy * fy).sqrt().max(1.0), s: fx / (fx * fx + fy * fy).sqrt().max(1.0), rho: 0.0 };
+                let l = Line { rho: l.c * pa[0] + l.s * pa[1], ..l };
+                let mut moved = lines;
+                moved[i] = l;
+                let Some((mq, _)) = quad(w, h, moved) else { continue };
+                if (0..4).any(|k| k != i && self.edged(w, h, mq[k], mq[(k + 1) % 4], &mq) < 0.35) || self.paper(w, &mq, paper) < 0.7 {
+                    continue;
+                }
+                return Some(l);
+            }
+        }
+        None
+    }
+
     /// How much of `line` within the frame is a page's side: an edge with paper 6 px to one side,
     /// 20 levels darker 6 px to the other, and print 10 to 34 px in on the paper's side (past a
     /// margin).
@@ -646,6 +728,12 @@ impl Detector {
                 self.halves = Some([flat(qa), flat(qb)]);
                 (found, spine) = if near(&qa) <= near(&qb) { (Some((score, first)), Some(sf)) } else { (Some((score, second)), Some(ss)) };
             }
+        }
+        // Of two near-parallel edges close together, the inner one: a page's edge before the book
+        // block's beside it (its stacked pages' edges, its cover) or the board it lies on; once the
+        // page is chosen (a spread split by its middle as it was seen), its spine side kept.
+        if let Some((score, lines)) = found {
+            found = Some((score, self.inner(w, h, paper, lines, spine)));
         }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
         // long side's end would be pixels off), then met again; a spine to its crease's (it was
@@ -1130,6 +1218,13 @@ const ANGLES: usize = 90;
 const EDGE: f32 = 60.0;
 const FAINT: f32 = 12.0;
 const CANDIDATES: usize = 5;
+/// A page's own edge inside a side (`inner_of`): how unlike the page's paper (levels) what lies
+/// between the two is, how near (px, past the side's own blur) and how far in (of the page's span)
+/// it may be, and how much of it an edge.
+const BAND: f32 = 20.0;
+const INNER_NEAR: i32 = 6;
+const INNER_FAR: f32 = 0.12;
+const INNER_EDGED: f32 = 0.85;
 const PI: f32 = std::f32::consts::PI;
 
 /// The Hough votes' peaks of at least `floor` (each the most voted of its neighbourhood: 3 angles

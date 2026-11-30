@@ -142,6 +142,31 @@ fn an_open_books_page_is_found_by_its_spine() {
     assert!(s.quad.is_some_and(|q| q.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02)), "{s:?}");
 }
 
+/// A book's page over `x0..x1` × `y0..y1` (a line of print every 28 px) with the book block's
+/// stacked page edges beside its right side: lighter than the page, 32 px wide at the top, 44 at
+/// the bottom (the page lying a little askew on it).
+fn page_on_block((x0, x1, y0, y1): (usize, usize, usize, usize), block: u8) -> Vec<u8> {
+    let mut f = vec![50u8; W * H];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let print = (y - y0) % 28 < 3 && y > y0 + 20 && x > x0 + 20 && x + 20 < x1 && (x / 5) % 4 != 0;
+            f[y * W + x] = if print { 40 } else { 205 };
+        }
+        for x in x1..x1 + 32 + 12 * (y - y0) / (y1 - y0) {
+            f[y * W + x] = block;
+        }
+    }
+    f
+}
+
+#[test]
+fn a_books_page_is_outlined_not_its_book_block() {
+    // The owner's book3 at 5.5 s: the outline took the block's outer edge for the page's side.
+    let want = [120.0 / 640.0, 40.0 / 480.0, 520.0 / 640.0, 40.0 / 480.0, 520.0 / 640.0, 440.0 / 480.0, 120.0 / 640.0, 440.0 / 480.0];
+    let s = Detector::new().look(&page_on_block((120, 520, 40, 440), 240), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| q.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.015)), "{s:?}");
+}
+
 #[test]
 fn a_page_far_off_is_found_a_strip_isnt() {
     // A sheet across a desk, 6% of the frame; a strip as large (a band of a page's text) is no page.
