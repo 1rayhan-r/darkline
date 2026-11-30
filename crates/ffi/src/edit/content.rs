@@ -429,6 +429,46 @@ pub unsafe extern "C" fn reader_edit_insert_blank_page(edit: *mut ReaderEdit, af
     })
 }
 
+/// Every page of a PDF file before page `at` (0: before the first; the page count: after the last),
+/// as the desktop's Insert pages from a file: `path` (UTF-8), or with `path` null `fd` (open for
+/// reading, read whole now; the caller closes its own), with `password` (`password_len` UTF-8
+/// bytes; null: none) for one that's encrypted. One undo step; reader_edit_page_map then has -1 for
+/// each page it added. The file is kept with the edits as its bytes (a recovery doesn't need it
+/// again); an encrypted one turns the journal off, as any encrypted document does.
+/// READER_STATUS_PASSWORD_NEEDED or _WRONG for an encrypted file without its password, nothing
+/// changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_insert_file(edit: *mut ReaderEdit, path: *const c_char, fd: c_int, password: *const u8, password_len: usize, at: u32, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        let password = password_arg(password, password_len)?;
+        let bytes = match text_arg(path, "the path")? {
+            Some(p) => std::fs::read(p).map_err(|e| Fail(ReaderStatus::Io, format!("{p}: {e}")))?,
+            None => read_fd(fd)?,
+        };
+        session(edit, state, |s| {
+            let n = s.doc.page_count();
+            if at as usize > n {
+                return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {at} is out of range (the document has {n} pages; {n} inserts after the last)")));
+            }
+            let (source, pages) = s.add_file(bytes, password)?;
+            let mut picks = s.doc.picks();
+            picks.splice(at as usize..at as usize, (0..pages).map(|page| Pick { source, page, rotate: 0 }));
+            s.apply(vec![Op::SetPages { picks, options: Default::default() }])
+        })
+    })
+}
+
+/// The whole of the caller's open descriptor `fd`, from its start (duplicated, read, closed here).
+fn read_fd(fd: c_int) -> Result<Vec<u8>, Fail> {
+    use std::io::{Read, Seek, SeekFrom};
+    let io = |e: std::io::Error| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}"));
+    let mut file = dup(fd)?;
+    file.seek(SeekFrom::Start(0)).map_err(io)?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(io)?;
+    Ok(bytes)
+}
+
 /// A new document of pages `pages` (`count` indices, in this order) as edited now: `path`
 /// (UTF-8), or with `path` null `fd` (open for writing, emptied first). The session's own document
 /// doesn't change.

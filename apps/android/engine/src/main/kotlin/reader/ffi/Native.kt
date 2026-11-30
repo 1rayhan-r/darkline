@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 13
+    const val ABI = 14
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -266,4 +266,10 @@ object Native {
     external fun editAddStamp(edit: Long, pages: IntArray, text: String, place: Int, style: FloatArray): Int
     /** After page after (-1: first); width and height 0: page after's size (the first page's for -1). */
     external fun editInsertBlankPage(edit: Long, after: Int, width: Float, height: Float): Int
+    /**
+     * Every page of a PDF file before page at (0: first; the page count: after the last), one step:
+     * path, or with it null fd (read whole now; the caller closes its own); password its UTF-8 bytes
+     * for an encrypted one (null: none). Kept with the edits as its bytes.
+     */
+    external fun editInsertFile(edit: Long, path: String?, fd: Int, password: ByteArray?, at: Int): Int
 }

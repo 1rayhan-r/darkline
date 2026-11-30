@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 13
+#define READER_ABI_VERSION 14
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1611,6 +1611,24 @@ enum ReaderStatus reader_edit_insert_blank_page(struct ReaderEdit *edit,
                                                 float width,
                                                 float height,
                                                 struct ReaderEditState *state);
+
+/**
+ * Every page of a PDF file before page `at` (0: before the first; the page count: after the last),
+ * as the desktop's Insert pages from a file: `path` (UTF-8), or with `path` null `fd` (open for
+ * reading, read whole now; the caller closes its own), with `password` (`password_len` UTF-8
+ * bytes; null: none) for one that's encrypted. One undo step; reader_edit_page_map then has -1 for
+ * each page it added. The file is kept with the edits as its bytes (a recovery doesn't need it
+ * again); an encrypted one turns the journal off, as any encrypted document does.
+ * READER_STATUS_PASSWORD_NEEDED or _WRONG for an encrypted file without its password, nothing
+ * changed.
+ */
+enum ReaderStatus reader_edit_insert_file(struct ReaderEdit *edit,
+                                          const char *path,
+                                          int fd,
+                                          const uint8_t *password,
+                                          size_t password_len,
+                                          uint32_t at,
+                                          struct ReaderEditState *state);
 
 /**
  * A new document of pages `pages` (`count` indices, in this order) as edited now: `path`
