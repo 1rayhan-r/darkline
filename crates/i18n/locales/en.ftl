@@ -1276,7 +1276,28 @@ scan-recognize = Recognise text
 scan-keep-images = Keep the scanner’s images
 # Under the options: they're kept for this scanner ($name).
 scan-remembered = Remembered for { $name }
-pages-rescan = Rescan page
+# Page thumbnails' menu and the selection strip's ⋯: the next pages scanned replace the selected pages, in order.
+rescan-pages = { $count ->
+    [one] Rescan page
+   *[other] Rescan { $count } pages
+}
+# The toolbar's ⋯: above Blank page, From file… and From scanner…, where they go (after page $page).
+insert-after-page = Insert after page { $page }
+# A gap's menu in the page sidebar: where its pages go, before the first page.
+insert-before-page = Insert before page { $page }
+# A gap's menu in the page sidebar: where its pages go, between pages $before and $after.
+insert-between = Insert between { $before } and { $after }
+# Under "Insert after page 5" and the like: an empty page goes there.
+insert-blank = Blank page
+# The same: the pages of another PDF go there.
+insert-file = From file…
+# The same: pages from the scanner go there.
+insert-scanner = From scanner…
+# Crop and Page size's page choice: the pages selected in the sidebar (a segmented control; very short).
+scope-selected = { $count ->
+    [one] Selected
+   *[other] { $count } selected
+}
 pages-interleave = Interleave
 pages-interleave-reversed = Interleave (backs reversed)
 pages-deinterleave = Deinterleave

@@ -803,7 +803,20 @@ scan-remove-blank = Supprimer les pages vierges
 scan-recognize = Reconnaître le texte
 scan-keep-images = Conserver les images du scanner
 scan-remembered = Mémorisé pour { $name }
-pages-rescan = Renumériser la page
+rescan-pages = { $count ->
+    [one] Renumériser la page
+   *[other] Renumériser { $count } pages
+}
+insert-after-page = Insérer après la page { $page }
+insert-before-page = Insérer avant la page { $page }
+insert-between = Insérer entre { $before } et { $after }
+insert-blank = Page vierge
+insert-file = Depuis un fichier…
+insert-scanner = Depuis le scanner…
+scope-selected = { $count ->
+    [one] Sélectionnée
+   *[other] { $count } sélectionnées
+}
 pages-interleave = Entrelacer
 pages-interleave-reversed = Entrelacer (versos inversés)
 pages-deinterleave = Désentrelacer

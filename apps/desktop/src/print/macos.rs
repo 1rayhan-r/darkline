@@ -752,6 +752,8 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     let title = job.title.clone();
     let pages = job.doc.page_count();
     // Print as Image starts off.
+    // Two pages selected or more (`print::source`): the panel starts on Selection.
+    let selection = !job.selected.is_empty();
     let state = State { job, pages, markups: true, as_image: false, made: HashMap::new(), rewrite: None, handed: false, events: events.clone(), over: Default::default() };
     let view = PrintView::new(mtm, state);
     // A copy of the app's print info: the panel's last choices (printer, paper) carry over.
@@ -766,6 +768,7 @@ fn run(job: Job, window: Option<&rune::WindowHandle>, events: &Events) -> Result
     info.setVerticallyCentered(false);
     info.setHorizontalPagination(NSPrintingPaginationMode::Clip);
     info.setVerticalPagination(NSPrintingPaginationMode::Clip);
+    info.setSelectionOnly(selection);
     let op = NSPrintOperation::printOperationWithView_printInfo(&view, &info);
     op.setJobTitle(Some(&NSString::from_str(&title)));
     let panel = op.printPanel();

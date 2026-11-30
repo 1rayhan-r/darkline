@@ -272,7 +272,7 @@ fn table() -> Vec<Entry> {
         item("Edit", msg::FIND_PREVIOUS, per("mod+shift+g", "shift+f3", "ctrl+shift+g"), |s, _| s.next_hit(false)).after_standard(),
         // Destructive items last, after a separator (DESIGN.md).
         separator("Edit").after_standard(),
-        plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard(),
+        plain("Edit", msg::DELETE_PAGES, |s, _| crate::edit::delete(s)).after_standard().when(crate::edit::page_commands::deletable),
         separator("Edit").after_standard(),
         item("Edit", msg::AGENTS_STOP_MENU, all("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
         plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),

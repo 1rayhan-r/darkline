@@ -115,7 +115,8 @@ fn dialog(job: &Job, owner: isize) -> Result<Option<Target>, String> {
     pd.hwndOwner = owner as HWND;
     pd.hDevMode = mode as HGLOBAL;
     pd.hDevNames = names as HGLOBAL;
-    pd.Flags = PD_RETURNDC | PD_USEDEVMODECOPIESANDCOLLATE | if job.selected.is_empty() { PD_NOSELECTION } else { 0 };
+    // Two pages selected or more (`print::source`): the dialog offers Selection and starts on it.
+    pd.Flags = PD_RETURNDC | PD_USEDEVMODECOPIESANDCOLLATE | if job.selected.is_empty() { PD_NOSELECTION } else { PD_SELECTION };
     pd.nMaxPageRanges = ranges.len() as u32;
     pd.lpPageRanges = ranges.as_mut_ptr();
     pd.nMinPage = 1;

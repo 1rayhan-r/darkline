@@ -50,6 +50,8 @@ What we chose not to do yet, why, and what would bring it back: one line each. A
 whenever something is deferred on purpose, and remove it when it's done. Plans only: how
 something works is the code's to say.
 
+- **Gaps between pages in the page grid**: the sidebar's gaps take inserts (a line and + under the pointer, a right-click), the grid's don't yet; the toolbar's ⋯ (Insert after page n) and the menu bar insert after the grid's selection. Deferred 2026-11-30. Back when: people insert from the grid.
+- **The outline's right-click menu on the desktop** (Select pages 12–18, Open in split view, Expand all, Collapse all, from the approved pages concept): the outline is editable there, and its menu should come with the outline editing's own commands. Deferred 2026-11-30. Back when: the outline's editing commands get a menu.
 - **OCR of figure and screenshot text in born-digital PDFs, on request (like Live Text)**: automatic OCR is scans only; the CLI has `derringer ocr --force`. Deferred 2026-11-27. Back when: someone asks for it in the app (a menu item).
 - **In-app pruning of half-written Vision (`e5bundlecache`) entries**: rejected for now; users rarely have them, the folder layout is Apple's private one, and the real fix is test harnesses not killing the app mid-compile. Deferred 2026-11-27. Back when: users hit stale entries.
 - **PP-OCR on Core ML or the GPU, or our own OCR engine**: Vision is faster and as accurate on macOS. Deferred 2026-11-27. Back when: Vision falls short, or PP-OCR's speed matters on Linux.

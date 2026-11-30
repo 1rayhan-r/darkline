@@ -793,7 +793,20 @@ scan-remove-blank = Leere Seiten entfernen
 scan-recognize = Text erkennen
 scan-keep-images = Bilder des Scanners behalten
 scan-remembered = Für { $name } gemerkt
-pages-rescan = Seite erneut scannen
+rescan-pages = { $count ->
+    [one] Seite erneut scannen
+   *[other] { $count } Seiten erneut scannen
+}
+insert-after-page = Nach Seite { $page } einfügen
+insert-before-page = Vor Seite { $page } einfügen
+insert-between = Zwischen { $before } und { $after } einfügen
+insert-blank = Leere Seite
+insert-file = Aus Datei …
+insert-scanner = Vom Scanner …
+scope-selected = { $count ->
+    [one] Ausgewählte
+   *[other] { $count } ausgewählt
+}
 pages-interleave = Verschachteln
 pages-interleave-reversed = Verschachteln (Rückseiten umgekehrt)
 pages-deinterleave = Entschachteln

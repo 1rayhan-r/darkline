@@ -113,7 +113,8 @@ pub fn open(s: &mut App, kind: Kind) {
     if s.tab().is_none_or(|t| t.doc.is_none()) || super::editor(s).is_none() {
         return;
     }
-    let selected = s.tab().is_some_and(|t| !t.edit.selected.is_empty() && t.edit.selected.len() < t.view.layout.len() && super::pages::open(s));
+    // Two pages selected or more: the dialog starts on them (`page_commands::for_dialog`).
+    let selected = super::page_commands::for_dialog(s).is_some();
     let st = &mut s.edit.st;
     if st.open != Some(kind) {
         // Each opens with its own defaults for what they share.
@@ -186,8 +187,10 @@ fn render(job: Job) -> Rendered {
 /// The pages the edit goes on.
 fn targets(s: &App) -> Vec<usize> {
     let Some(tab) = s.tab() else { return vec![] };
-    if s.edit.st.selected_only && !tab.edit.selected.is_empty() {
-        return tab.edit.selected.iter().copied().collect();
+    if s.edit.st.selected_only
+        && let Some(pages) = super::page_commands::for_dialog(s)
+    {
+        return pages;
     }
     (0..tab.view.layout.len()).collect()
 }
@@ -451,13 +454,9 @@ fn controls(s: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             c = c.child(slider("stamp-opacity", t::stamp_opacity(), st.opacity, 0.1..=1.0, t::zoom_percent(format_args!("{:.0}", st.opacity * 100.0)), |s, v| s.edit.st.opacity = v, k));
         }
     }
-    // Which pages, when some are selected in the sidebar.
-    if let Some(tab) = s.tab()
-        && !tab.edit.selected.is_empty()
-        && tab.edit.selected.len() < tab.view.layout.len()
-        && super::pages::open(s)
-    {
-        let n = tab.edit.selected.len();
+    // Which pages, when two or more are selected in the sidebar or the grid.
+    if let Some(pages) = super::page_commands::for_dialog(s) {
+        let n = pages.len();
         let selected = t::stamp_selected_pages(n as u64);
         let pick = SegmentedControl::new(&[t::stamp_all_pages().to_string(), selected], Some(st.selected_only as usize)).width(Some(296.0)).label(t::pages_field()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
             s.edit.st.selected_only = i == 1;

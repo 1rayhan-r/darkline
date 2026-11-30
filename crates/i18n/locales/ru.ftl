@@ -855,7 +855,24 @@ scan-remove-blank = Удалять пустые страницы
 scan-recognize = Распознавать текст
 scan-keep-images = Сохранять исходные изображения сканера
 scan-remembered = Запоминается для { $name }
-pages-rescan = Пересканировать страницу
+rescan-pages = { $count ->
+    [one] Пересканировать { $count } страницу
+    [few] Пересканировать { $count } страницы
+    [many] Пересканировать { $count } страниц
+   *[other] Пересканировать { $count } страницы
+}
+insert-after-page = Вставить после страницы { $page }
+insert-before-page = Вставить перед страницей { $page }
+insert-between = Вставить между { $before } и { $after }
+insert-blank = Пустая страница
+insert-file = Из файла…
+insert-scanner = Со сканера…
+scope-selected = { $count ->
+    [one] { $count } выбранная
+    [few] { $count } выбранные
+    [many] { $count } выбранных
+   *[other] { $count } выбранных
+}
 pages-interleave = Чередовать
 pages-interleave-reversed = Чередовать (обороты в обратном порядке)
 pages-deinterleave = Отменить чередование
