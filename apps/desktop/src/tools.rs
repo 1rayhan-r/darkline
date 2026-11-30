@@ -232,8 +232,11 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
         }
         m = m.separator();
     }
-    for e in ["customize-toolbar", "all-commands"].iter().filter_map(|id| menu::by_id(id)) {
-        m = m.item(item(e));
+    // These two have no tool icon: their own, so their words line up with the rows above.
+    for (id, glyph) in [("customize-toolbar", &ic::OUTLINE_SLIDERS), ("all-commands", &ic::MAGNIFYING_GLASS_MENU)] {
+        if let Some(e) = menu::by_id(id) {
+            m = m.item(item(e).icon(glyph));
+        }
     }
     m
 }
