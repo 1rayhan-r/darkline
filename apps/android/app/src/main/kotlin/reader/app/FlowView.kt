@@ -75,12 +75,36 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         fun onUri(uri: String)
         /** A scroll ended (where reading is is saved). */
         fun onSettled()
+        /** A figure or a tile tapped: the image viewer, at it. */
+        fun onOpenImage(o: Opened)
         val pageLabel: (Int) -> String
         val strings: Strings
     }
 
     /** The words the flow shows itself (the app's language). */
-    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String)
+    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String, val openImage: String)
+
+    /**
+     * A figure opened in the image viewer: its page (0-based) and region, and whether the document reads right to left there.
+     * (TalkBack's focus goes back to its tile as the viewer's window closes: it was the last focused in this one.)
+     */
+    class Opened(val page: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float, val rtl: Boolean)
+
+    /** Figure [b] opened in the image viewer. */
+    private fun open(b: FlowBlock, rtl: Boolean) {
+        val r = b.region ?: return
+        host.onOpenImage(Opened(r.page, r.x0, r.y0, r.x1, r.y1, rtl))
+    }
+
+    /** A figure's TalkBack action: Open image. */
+    private fun opens(v: View, label: String) {
+        v.accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, label))
+            }
+        }
+    }
 
     /** A block as shown: its text in the reading style (measured: [height] at the width it was set for), a table shown as its cells. */
     private class Row(val block: FlowBlock, var text: CharSequence?, var height: Int, var asText: Boolean = false) {
@@ -94,7 +118,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private class Tile(val block: FlowBlock, val x: Int, val y: Int, val w: Int, val h: Int, val caption: CharSequence?, val captionBlock: FlowBlock?, val captionH: Int)
 
     /** A run's tiles, a caption under them all, and the run's height; [blocks] its figures and captions in order (set again from them). */
-    private class Tiles(val tiles: List<Tile>, val shared: CharSequence?, val sharedBlock: FlowBlock?, val sharedY: Int, val sharedH: Int, val height: Int, val blocks: List<FlowBlock>)
+    private class Tiles(val tiles: List<Tile>, val shared: CharSequence?, val sharedBlock: FlowBlock?, val sharedY: Int, val sharedH: Int, val height: Int, val blocks: List<FlowBlock>, val rtl: Boolean)
 
     private val list = RecyclerView(context)
     private val layoutManager = object : LinearLayoutManager(context) {
@@ -454,7 +478,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val (top, figureBottom) = s.padding(FlowBlock.Kind.FIGURE, sz)
         val bottom = if (shared != null || figures.last().second != null) s.padding(FlowBlock.Kind.CAPTION, sz).second else figureBottom
         val blocks = figures.flatMap { (f, own) -> listOfNotNull(f, own) } + listOfNotNull(shared)
-        return Row(figures[0].first, null, top + height + bottom).also { it.tiles = Tiles(placed, sharedText, shared, sharedY, sharedH, height, blocks) }
+        return Row(figures[0].first, null, top + height + bottom).also { it.tiles = Tiles(placed, sharedText, shared, sharedY, sharedH, height, blocks, rtl) }
     }
 
     /** [text] measured (off the main thread) at a width of [tw] pixels: its height. */
@@ -1196,7 +1220,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     }
 
     /**
-     * A run of figures as rows of tiles: each its region at its tile's size (a tap opens the page there), named "Figure,
+     * A run of figures as rows of tiles: each its region at its tile's size (a tap opens the image viewer), named "Figure,
      * page 3" (its alt text only with no caption), its own caption under it, a shared caption under them all.
      */
     private inner class TilesRow(context: Context) : FrameLayout(context) {
@@ -1213,13 +1237,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 val alt = tile.block.alt?.takeIf { it.isNotBlank() && it != "Figure" && tile.caption == null && t.shared == null }
                 p.contentDescription = host.strings.figurePage(r.page + 1) + (alt?.let { ", $it" } ?: "")
                 p.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-                p.accessibilityDelegate = object : AccessibilityDelegate() {
-                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                        super.onInitializeAccessibilityNodeInfo(host, info)
-                        info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, this@FlowView.host.strings.showOnPage))
-                    }
-                }
-                p.setOnClickListener { host.onShowPage(r.page, r.y0) }
+                opens(p, host.strings.openImage)
+                p.setOnClickListener { open(tile.block, t.rtl) }
                 addView(p, LayoutParams(tile.w, tile.h).apply { leftMargin = tile.x; topMargin = tile.y })
                 pictures += p
                 p.key?.let { regions.get(it) }?.let { p.bitmap = it } ?: render(tile.block, tile.w)
@@ -1274,7 +1293,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
             addView(buttons)
             picture.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-            picture.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
+            picture.setOnClickListener {
+                val b = block ?: return@setOnClickListener
+                val r = b.region ?: return@setOnClickListener
+                if (b.kind == FlowBlock.Kind.TABLE) host.onShowPage(r.page, r.y0) else open(b, rtl(rows, max(0, rows.indexOfFirst { it.block === b })))
+            }
             asText.setOnClickListener { block?.let(::toggleAsText) }
             onPage.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
         }
@@ -1295,12 +1318,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             // TalkBack doesn't read the caption twice.
             val alt = b.alt?.takeIf { it.isNotBlank() && it != "Figure" && !captioned }
             picture.contentDescription = (if (table) host.strings.tablePage(page) else host.strings.figurePage(page)) + (alt?.let { ", $it" } ?: "")
-            picture.accessibilityDelegate = object : AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, this@FlowView.host.strings.showOnPage))
-                }
-            }
+            // A figure opens the image viewer; a table's region its page (Show on page).
+            opens(picture, if (table) host.strings.showOnPage else host.strings.openImage)
             grid.removeAllViews()
             grid.visibility = if (asGrid) VISIBLE else GONE
             if (asGrid) grid.addView(cellsView(cells(b, size, textWidth()), c))
