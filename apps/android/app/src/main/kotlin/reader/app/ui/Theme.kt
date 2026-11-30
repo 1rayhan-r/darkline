@@ -1,5 +1,6 @@
 package reader.app.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -21,6 +23,8 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import reader.app.AppAppearance
+import reader.app.Appearance
 import reader.app.R
 
 /**
@@ -126,7 +130,19 @@ private val shapes = Shapes(
 
 @Composable
 fun ReaderTheme(content: @Composable () -> Unit) {
-    val t = if (isSystemInDarkTheme()) DarkTokens else LightTokens
+    // Settings ▸ Appearance: from Android 12 the system applies it for the app (nothing to read
+    // here); before, it's read the first time a screen shows.
+    val system = isSystemInDarkTheme()
+    val dark = if (Build.VERSION.SDK_INT >= 31) {
+        system
+    } else {
+        when (AppAppearance.legacy(LocalContext.current)) {
+            Appearance.SYSTEM -> system
+            Appearance.LIGHT -> false
+            Appearance.DARK -> true
+        }
+    }
+    val t = if (dark) DarkTokens else LightTokens
     MaterialTheme(colorScheme = if (t === DarkTokens) darkScheme else lightScheme, typography = typography, shapes = shapes) {
         CompositionLocalProvider(LocalTokens provides t, content = content)
     }

@@ -1,0 +1,418 @@
+package reader.app
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.format.Formatter
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
+import reader.app.ui.NeutralButton
+import reader.app.ui.ReaderTheme
+
+/** Settings, from Home's Settings button: desktop's groups, in each platform's own controls and Rune's colours. */
+class SettingsActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent { ReaderTheme { SettingsScreen(onBack = ::finish) } }
+    }
+}
+
+private enum class Group(@StringRes val title: Int) {
+    GENERAL(R.string.general),
+    READING(R.string.reading),
+    SIGNATURES(R.string.signatures),
+    SOUNDS(R.string.sounds),
+    STORAGE(R.string.storage),
+    TROUBLESHOOTING(R.string.troubleshooting),
+    ABOUT(R.string.about),
+}
+
+/** A page under a group's row: the saved signatures, the licences. */
+private enum class Sub { SIGNATURES, LICENCES }
+
+/** Everything Settings shows, read off the main thread. */
+private data class Values(
+    val appearance: Appearance,
+    val language: String,
+    val reader: PdfReader,
+    val dim: Boolean,
+    val fitPage: Boolean,
+    val keepOn: Boolean,
+    val signatures: List<Signature>,
+    val sounds: Boolean,
+    val soundPageAdded: Boolean,
+    val haptics: Boolean,
+    val cacheBytes: Long,
+    val debugLogs: Boolean,
+    val version: String,
+)
+
+private fun read(context: Context): Values {
+    val reader = Prefs.prefs(context, Prefs.READER)
+    val feedback = Prefs.prefs(context, Prefs.FEEDBACK)
+    val app = Prefs.prefs(context, Prefs.APP)
+    val locale = if (Build.VERSION.SDK_INT >= 33) context.getSystemService(LocaleManager::class.java)?.applicationLocales?.get(0) else null
+    val shown = locale ?: Locale.getDefault()
+    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+    return Values(
+        appearance = AppAppearance.get(context),
+        language = shown.getDisplayName(shown).replaceFirstChar { it.titlecase(shown) },
+        reader = PdfReader.now(context),
+        dim = reader.getBoolean(Prefs.DIM, false),
+        fitPage = reader.getBoolean(Prefs.FIT_PAGE, false),
+        keepOn = reader.getBoolean(Prefs.KEEP_ON, false),
+        signatures = SignatureLibrary(File(context.filesDir, "signatures")).load(),
+        sounds = feedback.getBoolean(Prefs.SOUNDS, true),
+        soundPageAdded = feedback.getBoolean(Prefs.SOUND_PAGE_ADDED, true),
+        haptics = feedback.getBoolean(Prefs.HAPTICS, true),
+        cacheBytes = cacheSize(context),
+        debugLogs = app.getBoolean(Prefs.DEBUG_LOGS, false),
+        version = "${info.versionName} (${info.longVersionCode})",
+    )
+}
+
+/** Page images and thumbnails: the cache, the debug log apart. */
+private fun cacheSize(context: Context): Long = context.cacheDir.listFiles().orEmpty().filter { it.name != DebugLogs.dir(context).name }.sumOf { f -> f.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }
+
+private fun clearCache(context: Context) {
+    for (f in context.cacheDir.listFiles().orEmpty()) if (f.name != DebugLogs.dir(context).name) f.deleteRecursively()
+}
+
+@Composable
+private fun SettingsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val t = LocalTokens.current
+    val scope = rememberCoroutineScope()
+    var values by remember { mutableStateOf<Values?>(null) }
+    var sub by remember { mutableStateOf<Sub?>(null) }
+    var group by remember { mutableStateOf(Group.GENERAL) }
+    // Read again on return: the language and the default reader are the system's to change.
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch { values = withContext(Dispatchers.IO) { read(context) } }
+        onPauseOrDispose { job.cancel() }
+    }
+    BackHandler(sub != null) { sub = null }
+
+    /** Changes [v] at once and keeps it (off the main thread). */
+    fun change(v: Values, write: (Context) -> Unit) {
+        values = v
+        scope.launch(Dispatchers.IO) { write(context) }
+    }
+
+    val v = values
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    Box(Modifier.fillMaxSize().background(t.bgBase).windowInsetsPadding(WindowInsets.statusBars)) {
+        if (v == null) return@Box
+        val body: @Composable (Group) -> Unit = { g -> GroupRows(g, v, ::change, onSub = { sub = it }, refresh = { scope.launch { values = withContext(Dispatchers.IO) { read(context) } } }) }
+        if (wide) {
+            // Two panes, as Material's list-detail layout: the groups, and the group chosen.
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(300.dp).fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
+                    TopBar(stringResource(R.string.settings), onBack)
+                    for (g in Group.entries) {
+                        val on = g == group && sub == null || g == Group.SIGNATURES && sub == Sub.SIGNATURES
+                        Text(
+                            stringResource(g.title),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                                .background(if (on) t.layer02 else Color.Transparent, MaterialTheme.shapes.small)
+                                .selectable(selected = on, role = Role.Tab) { group = g; sub = null }
+                                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 14.dp),
+                            style = MaterialTheme.typography.bodyLarge, color = t.text,
+                        )
+                    }
+                }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(t.borderMuted))
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 24.dp)) {
+                    Box(Modifier.widthIn(max = 640.dp)) {
+                        when (val s = sub) {
+                            null -> Column {
+                                Text(stringResource(group.title), Modifier.semantics { heading() }.padding(start = 24.dp, top = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge, color = t.text)
+                                body(group)
+                            }
+                            else -> SubPage(s, v, onBack = { sub = null }, onChange = { values = it })
+                        }
+                    }
+                }
+            }
+        } else {
+            when (val s = sub) {
+                null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 24.dp)) {
+                    TopBar(stringResource(R.string.settings), onBack)
+                    for (g in Group.entries) {
+                        Header(stringResource(g.title))
+                        body(g)
+                    }
+                }
+                else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 24.dp)) {
+                    SubPage(s, v, onBack = { sub = null }, onChange = { values = it })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(title: String, onBack: () -> Unit) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back), Modifier.size(22.dp), tint = t.icon) }
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = t.text)
+    }
+}
+
+/** A group's title in the one list (a phone). */
+@Composable
+private fun Header(text: String) {
+    val t = LocalTokens.current
+    Text(text, Modifier.fillMaxWidth().semantics { heading() }.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = t.textMuted)
+}
+
+@Composable
+private fun GroupRows(g: Group, v: Values, change: (Values, (Context) -> Unit) -> Unit, onSub: (Sub) -> Unit, refresh: () -> Unit) {
+    val context = LocalContext.current
+    val app = stringResource(R.string.app_name)
+    when (g) {
+        Group.GENERAL -> {
+            val names = mapOf(Appearance.SYSTEM to R.string.appearance_system, Appearance.LIGHT to R.string.appearance_light, Appearance.DARK to R.string.appearance_dark)
+            ChoiceRow(stringResource(R.string.appearance), names.mapValues { stringResource(it.value) }, v.appearance) { a ->
+                change(v.copy(appearance = a)) { c -> AppAppearance.set(c, a) }
+                // Before Android 12 the app applies it itself: this screen again, in it.
+                if (Build.VERSION.SDK_INT < 31) (context as? ComponentActivity)?.recreate()
+            }
+            // The app's language is the system's per-app setting (Android 13 and up, from locales_config).
+            if (Build.VERSION.SDK_INT >= 33) {
+                ValueRow(stringResource(R.string.language), v.language) {
+                    context.startActivity(Intent(Settings.ACTION_APP_LOCALE_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+                }
+            }
+            val (about, pkg) = when (val r = v.reader) {
+                PdfReader.This -> stringResource(R.string.default_reader_is, app) to context.packageName
+                PdfReader.Asks -> stringResource(R.string.default_reader_ask) to context.packageName
+                is PdfReader.Other -> stringResource(R.string.default_reader_other) to r.pkg
+            }
+            ActionRow(stringResource(R.string.default_reader), about, stringResource(R.string.open)) { PdfReader.openDefaults(context, pkg) }
+        }
+        Group.READING -> {
+            SwitchRow(stringResource(R.string.dim_pages_dark), stringResource(R.string.dim_pages_about), v.dim) { on -> change(v.copy(dim = on)) { c -> Prefs.prefs(c, Prefs.READER).edit { putBoolean(Prefs.DIM, on) } } }
+            ChoiceRow(stringResource(R.string.fit), mapOf(false to stringResource(R.string.fit_width_choice), true to stringResource(R.string.fit_page_choice)), v.fitPage) { page ->
+                change(v.copy(fitPage = page)) { c -> Prefs.prefs(c, Prefs.READER).edit { putBoolean(Prefs.FIT_PAGE, page) } }
+            }
+            SwitchRow(stringResource(R.string.keep_screen_on), null, v.keepOn) { on -> change(v.copy(keepOn = on)) { c -> Prefs.prefs(c, Prefs.READER).edit { putBoolean(Prefs.KEEP_ON, on) } } }
+        }
+        Group.SIGNATURES -> {
+            val n = v.signatures.size
+            ValueRow(stringResource(R.string.saved_signatures), if (n == 0) stringResource(R.string.no_signatures) else pluralStringResource(R.plurals.signatures_kept, n, n)) { onSub(Sub.SIGNATURES) }
+        }
+        Group.SOUNDS -> {
+            SwitchRow(stringResource(R.string.play_sounds), stringResource(R.string.play_sounds_about), v.sounds) { on -> change(v.copy(sounds = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.SOUNDS, on) } } }
+            // Under Play sounds: shown while it's on (no greyed switches).
+            if (v.sounds) {
+                SwitchRow(stringResource(R.string.sound_page_added), stringResource(R.string.sound_page_added_about), v.soundPageAdded) { on ->
+                    change(v.copy(soundPageAdded = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.SOUND_PAGE_ADDED, on) } }
+                }
+            }
+            SwitchRow(stringResource(R.string.haptics), stringResource(R.string.haptics_about), v.haptics) { on -> change(v.copy(haptics = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.HAPTICS, on) } } }
+        }
+        Group.STORAGE -> {
+            ActionRow(stringResource(R.string.page_images), Formatter.formatShortFileSize(context, v.cacheBytes), stringResource(R.string.clear)) {
+                change(v.copy(cacheBytes = 0)) { c -> clearCache(c) }
+                refresh()
+            }
+        }
+        Group.TROUBLESHOOTING -> {
+            SwitchRow(stringResource(R.string.debug_logs), stringResource(R.string.debug_logs_about), v.debugLogs) { on ->
+                change(v.copy(debugLogs = on)) { c ->
+                    Prefs.prefs(c, Prefs.APP).edit { putBoolean(Prefs.DEBUG_LOGS, on) }
+                    if (on) DebugLogs.start(c) else DebugLogs.stop()
+                }
+            }
+            var empty by remember { mutableStateOf(false) }
+            ValueRow(stringResource(R.string.share_log), if (empty) stringResource(R.string.log_empty) else null) {
+                val f = DebugLogs.file(context)
+                empty = !f.exists() || f.length() == 0L
+                if (!empty) {
+                    val uri = FileProvider.getUriForFile(context, context.packageName + SCANS_AUTHORITY, f)
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, null))
+                }
+            }
+        }
+        Group.ABOUT -> {
+            ValueRow(stringResource(R.string.version), v.version, onClick = null)
+            ValueRow(stringResource(R.string.licences), null) { onSub(Sub.LICENCES) }
+        }
+    }
+}
+
+/** A row that opens something, or says something: its title and, below, its value. */
+@Composable
+private fun ValueRow(title: String, value: String?, onClick: (() -> Unit)?) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
+        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+    }
+}
+
+/** A switch that applies at once (DESIGN.md), the whole row its target; in the text colour. */
+@Composable
+private fun SwitchRow(title: String, about: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
+            if (about != null) Text(about, style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
+        }
+        Switch(checked, onCheckedChange = null)
+    }
+}
+
+/** A choice among a few: its title, the one chosen below, the others in a menu. */
+@Composable
+private fun <T> ChoiceRow(title: String, choices: Map<T, String>, chosen: T, onPick: (T) -> Unit) {
+    val t = LocalTokens.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ValueRow(title, choices[chosen]) { open = true }
+        Menu(open, onDismissRequest = { open = false }) {
+            for ((k, name) in choices) {
+                DropdownMenuItem(text = { Text(name, color = t.text) }, onClick = {
+                    open = false
+                    if (k != chosen) onPick(k)
+                }, trailingIcon = if (k == chosen) ({ Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(18.dp), tint = t.text) }) else null)
+            }
+        }
+    }
+}
+
+/** A row with what it is, a line about it, and its one action as a neutral button. */
+@Composable
+private fun ActionRow(title: String, about: String, action: String, onAction: () -> Unit) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
+            Text(about, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+        }
+        NeutralButton(action, onAction)
+    }
+}
+
+@Composable
+private fun SubPage(s: Sub, v: Values, onBack: () -> Unit, onChange: (Values) -> Unit) {
+    when (s) {
+        Sub.SIGNATURES -> SignaturesPage(v, onBack, onChange)
+        Sub.LICENCES -> LicencesPage(onBack)
+    }
+}
+
+/** The signatures kept on this device, each deleted with its button. */
+@Composable
+private fun SignaturesPage(v: Values, onBack: () -> Unit, onChange: (Values) -> Unit) {
+    val context = LocalContext.current
+    val t = LocalTokens.current
+    val scope = rememberCoroutineScope()
+    TopBar(stringResource(R.string.saved_signatures), onBack)
+    if (v.signatures.isEmpty()) {
+        Text(stringResource(R.string.no_signatures), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyLarge, color = t.textMuted)
+    }
+    for ((i, s) in v.signatures.withIndex()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(64.dp).background(Color.White, MaterialTheme.shapes.small).border(1.dp, t.border, MaterialTheme.shapes.small).padding(8.dp)) {
+                SignaturePreview(s, Modifier.fillMaxSize())
+            }
+            val name = stringResource(R.string.signature_n, i + 1)
+            IconButton(onClick = {
+                onChange(v.copy(signatures = v.signatures - s))
+                scope.launch(Dispatchers.IO) { SignatureLibrary(File(context.filesDir, "signatures")).remove(s.id) }
+            }) { Icon(painterResource(R.drawable.ic_trash), stringResource(R.string.delete_signature) + ", " + name, Modifier.size(22.dp), tint = t.danger) }
+        }
+    }
+}
+
+/** The licences of what the app ships: the type faces' (Inter, Dancing Script), as their files say. */
+@Composable
+private fun LicencesPage(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val t = LocalTokens.current
+    var texts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        texts = withContext(Dispatchers.IO) {
+            listOf("Inter" to "Inter-LICENSE.txt", "Dancing Script" to "DancingScript-OFL.txt").mapNotNull { (name, file) -> runCatching { name to context.assets.open(file).bufferedReader().readText() }.getOrNull() }
+        }
+    }
+    TopBar(stringResource(R.string.licences), onBack)
+    for ((name, text) in texts) {
+        Text(name, Modifier.semantics { heading() }.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = t.text)
+        Text(text, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
+        Spacer(Modifier.height(8.dp))
+    }
+}

@@ -174,7 +174,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val source = runCatching { source(uri) }.getOrNull() ?: known?.let { Source(it, null) }
                 _source.value = source
                 // Written once the document shows: nothing on screen waits for it.
-                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place, file.await()?.first, file.await()?.second ?: -1))
+                recents.put(Recent(uri, name, startPage, d.pageCount, System.currentTimeMillis(), offset, source?.place, file.await()?.first, file.await()?.second ?: -1, locked = password != null))
                 // An encrypted document's first page isn't kept on disk in the clear (one from before goes).
                 if (password == null) keepThumbnail(p) else recents.thumbnail(uri).delete()
                 // A long document opened with quick page sizes: the exact ones, once it shows.

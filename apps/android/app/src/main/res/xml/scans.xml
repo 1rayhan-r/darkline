@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the app's scans provider shares (with the reader, which opens content URIs only from the
-     app's own storage): the Scans folder, where scans made with no document open are kept. -->
+     app's own storage): the Scans folder, where scans made with no document open are kept; the
+     built-in sample's copy; and, with the person's Share log file, the debug log. -->
 <paths>
     <files-path name="scans" path="Scans/" />
+    <files-path name="sample" path="sample/" />
+    <cache-path name="logs" path="logs/" />
 </paths>
