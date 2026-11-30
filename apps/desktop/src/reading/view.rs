@@ -105,11 +105,30 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     }
     // One selection through the column's text in reading order, as a web page's: a drag from a
     // paragraph through a table into the next, Shift-click, Cmd+A (commands.rs routes it here) and
-    // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs).
+    // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs). Cmd+A's copy is
+    // the whole document's: built on a worker the first time (reading/mod.rs), the loaded windows'
+    // on the clipboard until it's in.
+    let (all, all_text, wanted) = (r.all.on, r.all.text.clone(), r.all.wanted.clone());
     let list = col()
         .key("reading-rows")
         .selection_group(true)
-        .selection_copy(super::copy::join)
+        .selection_copy(move |sel| {
+            if all && super::copy::is_all(sel) {
+                if let Some(t) = &all_text {
+                    return Some(t.to_string());
+                }
+                wanted.store(true, std::sync::atomic::Ordering::Relaxed);
+                crate::ocr::wake();
+            }
+            super::copy::join(sel)
+        })
+        .on_selection_change(|s: &mut App, change: &rune::SelectionChange, _: &mut Tx| {
+            if change.cleared()
+                && let Some(t) = s.tab_mut()
+            {
+                t.reading.all.on = false;
+            }
+        })
         .w_full()
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -257,14 +276,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             // A contents page's entries as the flow gives them (a title, " … ", its page number,
             // both linked): the title, its number at the right in even figures, no bullet; a
             // press goes there.
-            let entry = |t_: &[FlowSpan]| {
-                let [.., dots, num] = t_ else { return None };
-                let Some(FlowLink::Page(p, top)) = &num.link else { return None };
-                (dots.text.trim() == "…" && num.text.chars().count() <= 6).then(|| (reader_export::plain(&t_[..t_.len() - 2]), num.text.clone(), *p, *top))
-            };
             let mut c = col().w_full().gap(em * 0.15).mb(em * 0.7).role("list");
             for (n, (depth, number, t_)) in items.iter().enumerate() {
-                if let Some((title, num, p, top)) = entry(t_) {
+                if let Some((title, num, p, top)) = contents_entry(t_) {
                     let go = move |s: &mut App| crate::nav::jump(s, move |s| super::go(s, p, top));
                     c = c.child(
                         row()
@@ -285,7 +299,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     _ => "•".to_string(),
                 };
                 // Its marker isn't selectable: a copy that takes the item whole puts it back.
-                let prefix = if marker == "•" { "- ".to_string() } else { format!("{marker} ") };
+                let prefix = super::copy::item_prefix(*ordered, *number);
                 let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::item_key(&prefix)).grow(1.0).shrink().min_w(0.0);
                 c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
             }
@@ -578,12 +592,22 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
 
 fn flip(s: &mut App, key: &str) {
     if let Some(tab) = s.tab_mut() {
+        // The whole document's copy has the table the other way now.
+        tab.reading.all.text = None;
         let f = &mut tab.reading.flipped;
         if !f.remove(key) {
             f.insert(key.to_string());
         }
     }
     s.mark_dirty();
+}
+
+/// A contents page's entry as the flow gives it (a title, " … ", its page number, both linked):
+/// the title, the number, and where it goes.
+pub(super) fn contents_entry(t_: &[FlowSpan]) -> Option<(String, String, usize, Option<f32>)> {
+    let [.., dots, num] = t_ else { return None };
+    let Some(FlowLink::Page(p, top)) = &num.link else { return None };
+    (dots.text.trim() == "…" && num.text.chars().count() <= 6).then(|| (reader_export::plain(&t_[..t_.len() - 2]), num.text.clone(), *p, *top))
 }
 
 // ---- The toolbar ----

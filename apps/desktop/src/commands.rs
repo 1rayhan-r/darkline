@@ -124,6 +124,10 @@ fn copies_pages(s: &App) -> bool {
 /// While reading, all of the column's text (reading/view.rs's one selection), not the pages'.
 fn select_all(s: &mut App, tx: &mut Tx) {
     if reading(s) {
+        // Its copy is the whole document's (reading/copy.rs).
+        if let Some(t) = s.tab_mut() {
+            t.reading.all.on = true;
+        }
         tx.select_all_text("reading-rows");
     } else {
         s.select_all();
