@@ -425,8 +425,7 @@ final class ReaderSession: Hashable, Identifiable {
             let s = Unsendable(scan)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self.edit({ try $0.insertScan(s.value, at: at) }) { [weak self] r in
-                        guard let self else { return }
+                    self.edit({ try $0.insertScan(s.value, at: at) }) { r in
                         guard case .success = r else { return done(false) }
                         self.currentPage = at
                         self.surface?.show(page: at, point: nil)

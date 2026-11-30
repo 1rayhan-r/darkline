@@ -217,8 +217,8 @@ extension WindowModel {
                 self.open(url: url, page: 0)
             }
         }
-        let insert: (ReaderSession) -> Void = { s in
-            s.insertScan(m.draft, at: (target.after ?? s.document.pageCount - 1) + 1) { [weak self] ok in
+        let insert: (ReaderSession) -> Void = { [weak self] s in
+            s.insertScan(m.draft, at: (target.after ?? s.document.pageCount - 1) + 1) { ok in
                 done(ok)
                 guard ok, let self else { return }
                 // The draft stays till the document is saved (reader.h): then let go of.

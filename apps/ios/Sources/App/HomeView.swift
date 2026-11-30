@@ -124,7 +124,7 @@ private struct DraftRow: View {
         }
         .task {
             let dir = draft.dir
-            thumb = await Task.detached(priority: .utility) { ScanDraft.firstPage(dir, side: 120) }.value
+            thumb = await Task.detached(priority: .utility) { ScanDraft.thumbnail(dir) }.value
         }
     }
 }

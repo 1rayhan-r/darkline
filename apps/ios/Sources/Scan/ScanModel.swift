@@ -1,5 +1,6 @@
 import AVFoundation
 import ImageIO
+import ReaderFFI
 import SwiftUI
 import UIKit
 import Vision
@@ -44,67 +45,88 @@ enum ScanImages {
     }
 }
 
-/// The camera scanner: the source's frames to an outline, guidance and (Auto) a capture once the
-/// page is held steady; captures kept in the draft; the review and the corner editor's state.
+/// The camera scanner: the core's detections to the outline, the pill (guidance, tips, the page
+/// just added) and Auto (a page held steady is taken once the ring has filled, 0.8 s); captures
+/// kept in the draft; the review's and the corner editor's state. Frames are looked at only while
+/// the camera is in view, and the torch is off whenever it isn't.
 @MainActor
 @Observable
 final class ScanModel: Identifiable {
     enum Access { case asking, allowed, denied, failed }
-    enum Guidance {
-        case lineUp, holdSteady, found, closer, dark
 
-        var text: String {
-            switch self {
-            case .lineUp: Strings.lineUpPage
-            case .holdSteady: Strings.holdSteady
-            case .found: Strings.pageFound
-            case .closer: Strings.moveCloser
-            case .dark: Strings.tooDark
-            }
-        }
+    /// What the pill over the preview says, and the button beside it, if any.
+    struct Pill: Equatable {
+        enum Action: Equatable { case none, light, undo(UUID) }
+        var text: String
+        var action: Action = .none
     }
 
     let id = UUID()
     let draft: ScanDraft
     private(set) var access = Access.asking
-    /// The page found, as drawn; locked once it's been held steady.
+    /// The page found, as drawn (no fade: it follows the frames).
     private(set) var quad: Quad?
-    private(set) var locked = false
-    private(set) var guidance = Guidance.lineUp
-    /// Auto's ring round the shutter, closing as the page is held (0...1).
-    private(set) var ring: Double = 0
-    var auto = true
-    var torch = false {
-        didSet { source?.setTorch(torch) }
+    /// Auto has a steady page: the ring fills from this moment, and the page is taken when it's full.
+    private(set) var armedAt: Date?
+    private(set) var pill = Pill(text: Strings.lineUpPage)
+    var auto = UserDefaults.standard.object(forKey: "scanAuto") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(auto, forKey: "scanAuto")
+            arm()
+            evaluate()
+        }
     }
-    var reviewing = false
+    var torch = false {
+        didSet {
+            guard torch != oldValue else { return }
+            source?.setTorch(torch)
+            torchAt = torch ? CACurrentMediaTime() : nil
+            evaluate()
+        }
+    }
+    var reviewing = false {
+        didSet { lookingChanged() }
+    }
     /// The page whose corners are being moved.
-    var cropping: ScanPage?
+    var cropping: ScanPage? {
+        didSet { lookingChanged() }
+    }
     /// The page the next capture takes again.
     var retaking: Int?
     private(set) var capturing = false
-    /// Thumbnails, and the review's larger page, by page: as the core makes them.
+    /// Thumbnails of every page, and the review's larger pictures of the few last shown.
     private(set) var thumbs: [UUID: UIImage] = [:]
     private(set) var pictures: [UUID: UIImage] = [:]
-    /// Pages whose words are being recognised.
+    @ObservationIgnored private var pictureOrder: [UUID] = []
+    /// A page's photo, for one not yet made (the review shows it under "Straightening…").
+    private(set) var photos: [UUID: UIImage] = [:]
+    /// Pages being made, and pages whose words are being read.
+    private(set) var processing: Set<UUID> = []
     private(set) var recognising: Set<UUID> = []
     /// Saving: waiting for the last pages' words, then putting them in.
     private(set) var saving = false
     /// Saving failed: the pages are kept.
     var saveFailed = false
-    /// A page or a change couldn't be written to the device (said where the guidance is, and in the
-    /// review, for a few seconds).
-    private(set) var problem = false
+    /// A page or a change couldn't be written to the device (said in the pill and the review).
+    private(set) var problem: String?
     @ObservationIgnored private var problemAt: CFTimeInterval = 0
     @ObservationIgnored private var afterWords: (() -> Void)?
     @ObservationIgnored private let reading = DispatchQueue(label: "scan-words", qos: .utility)
     @ObservationIgnored private(set) var source: ScanSource?
-    @ObservationIgnored private var history: [(t: CFTimeInterval, q: Quad)] = []
-    @ObservationIgnored private var steadySince: CFTimeInterval?
-    @ObservationIgnored private var guidanceAt: CFTimeInterval = 0
-    /// Auto waits for another page (the one taken moved away) before it takes again.
-    @ObservationIgnored private var armed = true
-    @ObservationIgnored private var taken: Quad?
+    @ObservationIgnored private var detection = Detection()
+    @ObservationIgnored private var fire: DispatchWorkItem?
+    @ObservationIgnored private var active = true
+    @ObservationIgnored private var ticker: Timer?
+    // The tips' timing (the spec's): when the page was last seen, each reason as it came, the tip
+    // shown and since when, the reason that would replace it, the reason gone, the torch.
+    @ObservationIgnored private var noPageSince: CFTimeInterval?
+    @ObservationIgnored private var reasons: [(t: CFTimeInterval, tip: UInt32)] = []
+    @ObservationIgnored private var shownTip: UInt32?
+    @ObservationIgnored private var shownAt: CFTimeInterval = 0
+    @ObservationIgnored private var nextTip: (tip: UInt32, since: CFTimeInterval)?
+    @ObservationIgnored private var clearedSince: CFTimeInterval?
+    @ObservationIgnored private var torchAt: CFTimeInterval?
+    @ObservationIgnored private var added: (page: Int, id: UUID, until: CFTimeInterval)?
     @ObservationIgnored private let onClose: () -> Void
     @ObservationIgnored private let onSave: (ScanModel, @escaping @MainActor (Bool) -> Void) -> Void
 
@@ -114,7 +136,7 @@ final class ScanModel: Identifiable {
         self.draft = draft
         self.onClose = onClose
         self.onSave = onSave
-        draft.onFailure = { [weak self] in self?.report() }
+        draft.onFailure = { [weak self] in self?.report(Strings.scanWriteFailed) }
         for p in draft.pages { process(p, recognise: p.words == 0) }
         // Resumed with pages: the review first.
         reviewing = !draft.pages.isEmpty
@@ -138,17 +160,21 @@ final class ScanModel: Identifiable {
     private func run(_ s: ScanSource) {
         source = s
         access = .allowed
+        lookingChanged()
         s.start(frame: { [weak self] in self?.frame($0) }, failed: { [weak self] in self?.access = .failed })
     }
 
     /// The frames stop (the app in the background, the scanner closed); the draft stays.
     func pause() {
-        torch = false
+        active = false
+        lookingChanged()
         source?.stop()
     }
 
     func resume() {
+        active = true
         guard let source else { return }
+        lookingChanged()
         source.start(frame: { [weak self] in self?.frame($0) }, failed: { [weak self] in self?.access = .failed })
     }
 
@@ -158,69 +184,172 @@ final class ScanModel: Identifiable {
         onClose()
     }
 
+    /// The camera in view or not: frames looked at, the pill's clock running, the torch on only
+    /// while it is.
+    private func lookingChanged() {
+        let looking = access == .allowed && active && !reviewing && cropping == nil
+        source?.looking = looking
+        if !looking {
+            torch = false
+            disarm()
+            ticker?.invalidate()
+            ticker = nil
+        } else if ticker == nil {
+            ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.evaluate() } }
+        }
+    }
+
     // MARK: Frames
 
     private func frame(_ d: Detection) {
+        detection = d
+        // Set only when it changes: an empty frame after an empty frame redraws nothing.
+        if quad != d.quad { quad = d.quad }
         let now = CACurrentMediaTime()
-        guard let q = d.quad else {
-            withAnimation(.linear(duration: 0.1)) { quad = nil }
-            history.removeAll()
-            steady(nil)
-            armed = true
-            return guide(d.dark ? .dark : .lineUp, now)
+        if d.quad == nil {
+            noPageSince = noPageSince ?? now
+            reasons.append((now, d.tip))
+            reasons.removeAll { now - $0.t > 3 }
+        } else {
+            noPageSince = nil
+            reasons.removeAll()
         }
-        withAnimation(.linear(duration: 0.07)) { quad = q }
-        history.append((now, q))
-        history.removeAll { now - $0.t > 0.5 }
-        if let taken, q.distance(to: taken) > 0.12 { armed = true }
-        guard q.area > 0.3 else {
-            steady(nil)
-            return guide(.closer, now)
-        }
-        let held = history.count >= 4 && history.allSatisfy { $0.q.distance(to: q) < 0.02 }
-        steady(held ? (steadySince ?? now) : nil)
-        guide(locked ? .found : .holdSteady, now)
-        guard auto, armed, !capturing, reviewing == false, let since = steadySince else { return ring = 0 }
-        ring = min(1, (now - since) / 0.8)
-        if ring >= 1 { capture() }
+        arm()
+        evaluate()
     }
 
-    private func steady(_ since: CFTimeInterval?) {
-        steadySince = since
-        if since != nil, !locked {
-            locked = true
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } else if since == nil {
-            locked = false
-            ring = 0
+    /// Auto with a steady page: the ring starts, and the page is taken 0.8 s on unless it moves
+    /// (the ring then starts again from nothing).
+    private func arm() {
+        let ready = auto && detection.steady && detection.quad != nil && !capturing && !reviewing && cropping == nil
+        guard ready != (armedAt != nil) else { return }
+        guard ready else { return disarm() }
+        armedAt = .now
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.armedAt != nil else { return }
+            self.capture()
+        }
+        fire = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+    }
+
+    private func disarm() {
+        fire?.cancel()
+        fire = nil
+        if armedAt != nil { armedAt = nil }
+    }
+
+    // MARK: The pill
+
+    /// The pill as it should be now: the page just added, a problem, the page found, or (no page)
+    /// the line-up line or a tip, by the spec's timing.
+    private func evaluate() {
+        let now = CACurrentMediaTime()
+        var next: Pill
+        if let a = added, now < a.until {
+            next = Pill(text: Strings.scanPageAdded(a.page), action: .undo(a.id))
+        } else if let problem, now - problemAt < 4 {
+            next = Pill(text: problem)
+        } else if detection.quad != nil {
+            shownTip = nil
+            nextTip = nil
+            clearedSince = nil
+            next = Pill(text: auto ? Strings.holdSteady : Strings.pageFound)
+        } else {
+            next = tipPill(now)
+        }
+        if added.map({ now >= $0.until }) == true { added = nil }
+        if next != pill {
+            pill = next
+            UIAccessibility.post(notification: .announcement, argument: next.text)
         }
     }
 
-    /// One line of guidance, changed at most every 0.7 s, said to VoiceOver as it changes.
-    private func guide(_ g: Guidance, _ now: CFTimeInterval) {
-        guard g != guidance, now - guidanceAt > 0.7 else { return }
-        guidance = g
-        guidanceAt = now
-        UIAccessibility.post(notification: .announcement, argument: g.text)
+    /// A reason reported for at least 1.0 s of the last 1.2 s (frames come only when something
+    /// changes, so each reason counts until the next).
+    private func reason(_ now: CFTimeInterval) -> UInt32? {
+        var held: [UInt32: CFTimeInterval] = [:]
+        for (i, r) in reasons.enumerated() {
+            let from = max(r.t, now - 1.2), to = i + 1 < reasons.count ? reasons[i + 1].t : now
+            if to > from { held[r.tip, default: 0] += to - from }
+        }
+        guard let best = held.max(by: { $0.value < $1.value }), best.value >= 1.0 else { return nil }
+        return best.key == UInt32(READER_TIP_NO_PAGE) || best.key == UInt32(READER_TIP_FOUND) ? nil : best.key
+    }
+
+    private func tipPill(_ now: CFTimeInterval) -> Pill {
+        let since = noPageSince ?? now
+        let r = now - since >= 2.0 ? reason(now) : nil
+        if let shown = shownTip {
+            if r == shown {
+                nextTip = nil
+                clearedSince = nil
+            } else if let r {
+                clearedSince = nil
+                if nextTip?.tip != r { nextTip = (r, now) }
+                if let n = nextTip, now - n.since >= 1.5, now - shownAt >= 3 {
+                    shownTip = r
+                    shownAt = now
+                    nextTip = nil
+                }
+            } else {
+                nextTip = nil
+                clearedSince = clearedSince ?? now
+                if now - shownAt >= 3, now - (clearedSince ?? now) >= 1 {
+                    shownTip = nil
+                    clearedSince = nil
+                }
+            }
+        } else if let r {
+            shownTip = r
+            shownAt = now
+        }
+        guard let tip = shownTip else { return Pill(text: Strings.lineUpPage) }
+        switch Int32(tip) {
+        case READER_TIP_DARK:
+            if !torch, source?.hasTorch == true { return Pill(text: Strings.tipDark, action: .light) }
+            // Just switched on: the page may show yet.
+            if let t = torchAt, now - t < 2 { return Pill(text: Strings.lineUpPage) }
+            return Pill(text: Strings.tipDarkNoTorch)
+        case READER_TIP_BLURRY: return Pill(text: Strings.tipMoving)
+        case READER_TIP_LOW_CONTRAST: return Pill(text: Strings.tipContrast)
+        case READER_TIP_PARTLY_OUT: return Pill(text: Strings.tipPartial)
+        default: return Pill(text: Strings.lineUpPage)
+        }
+    }
+
+    /// The pill's button: the torch on, or the page just added taken out.
+    func act(_ a: Pill.Action) {
+        switch a {
+        case .light:
+            torch = true
+            shownTip = nil
+        case let .undo(id):
+            added = nil
+            if let p = draft.pages.first(where: { $0.id == id }) { remove(p) }
+            evaluate()
+        case .none:
+            break
+        }
     }
 
     // MARK: Capture
 
-    /// The shutter (always live) or Auto: a photo, its page found again at full resolution (else
-    /// the outline's, else most of the photo), kept in the draft before its thumbnail shows.
+    /// The shutter (always live) or Auto: a photo, cut where the page is on screen (no detecting it
+    /// again); with none on screen, where the detector finds it in the photo, else most of it. Kept
+    /// in the draft before its thumbnail shows.
     func capture() {
         guard !capturing, let source else { return }
         capturing = true
-        ring = 0
-        armed = false
-        taken = quad
-        let shown = quad
-        (source as? CameraSource)?.taken()
+        disarm()
+        let shown = detection.quad
+        source.taken()
         source.capture { [weak self] data in
             guard let self else { return }
             guard let data else { return self.failed() }
+            if let shown { return self.keep(data, shown) }
             DispatchQueue.global(qos: .userInitiated).async {
-                let q = ScanDetect.quad(jpeg: data) ?? shown ?? .inset
+                let q = ScanDetect.quad(jpeg: data) ?? .inset
                 DispatchQueue.main.async { MainActor.assumeIsolated { self.keep(data, q) } }
             }
         }
@@ -232,34 +361,42 @@ final class ScanModel: Identifiable {
             guard let self else { return }
             self.capturing = false
             guard let page else { return self.failed() }
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             self.process(page, recognise: true)
             if replacing != nil {
                 self.retaking = nil
                 self.reviewing = true
+            } else {
+                self.added = (self.draft.pages.count, page.id, CACurrentMediaTime() + 4)
             }
+            self.arm()
+            self.evaluate()
         }
     }
 
     private func failed() {
         capturing = false
-        report()
+        report(Strings.pageNotKept)
     }
 
     /// Something wasn't kept: said, with the warning haptic, for four seconds.
-    private func report() {
+    private func report(_ text: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
-        UIAccessibility.post(notification: .announcement, argument: Strings.scanWriteFailed)
-        problem = true
+        problem = text
         let at = CACurrentMediaTime()
         problemAt = at
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if self.problemAt == at { self.problem = false } }
+        evaluate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            guard self.problemAt == at else { return }
+            self.problem = nil
+            self.evaluate()
+        }
     }
 
     // MARK: Saving
 
     /// The pages into their document (one step to undo), or a new PDF in Scans: once the words of
-    /// the pages still being read are in (the line under the button counts them).
+    /// the pages still being read are in.
     func save() {
         guard !saving, !draft.pages.isEmpty else { return }
         saving = true
@@ -277,27 +414,35 @@ final class ScanModel: Identifiable {
         }
     }
 
-    /// Of the pages, which is being made searchable now (counted from the first not read yet).
-    var readingPage: Int { draft.pages.count - recognising.count + 1 }
-
     private func whenRead(_ then: @escaping () -> Void) {
         if recognising.isEmpty { then() } else { afterWords = then }
     }
 
     // MARK: Pages
 
+    /// A page changed in the review or the editor: made again; its words read again only if its
+    /// corners moved (a turn or another mode keeps them: the core turns them with the page).
     func update(_ page: ScanPage) {
-        let words = draft.pages.first { $0.id == page.id }.map { $0.corners != page.corners || $0.turns != page.turns } ?? true
+        let corners = draft.pages.first { $0.id == page.id }.map { $0.corners != page.corners } ?? true
         draft.update(page)
-        // Cut or turned otherwise, its words are read again.
-        process(page, recognise: words)
+        process(page, recognise: corners)
+    }
+
+    func move(_ page: ScanPage, by: Int) {
+        guard let i = draft.pages.firstIndex(where: { $0.id == page.id }), draft.pages.indices.contains(i + by) else { return }
+        draft.move(from: i, to: i + by)
+        firstPageChanged()
     }
 
     func remove(_ page: ScanPage) {
         draft.remove(page.id)
         thumbs[page.id] = nil
         pictures[page.id] = nil
+        photos[page.id] = nil
+        pictureOrder.removeAll { $0 == page.id }
+        processing.remove(page.id)
         finishedReading(page.id)
+        firstPageChanged()
         if draft.pages.isEmpty { reviewing = false }
     }
 
@@ -306,14 +451,39 @@ final class ScanModel: Identifiable {
         reviewing = false
     }
 
+    /// The review's picture of `page` wanted (it's shown): kept for the last three shown, made again
+    /// from the core's page (already processed) when it's needed again.
+    func want(_ page: ScanPage) {
+        if pictures[page.id] != nil { return }
+        if !processing.contains(page.id), page.size > 0 {
+            processing.insert(page.id)
+            draft.picture(page.id) { [weak self] image in
+                self?.processing.remove(page.id)
+                if let image { self?.keepPicture(page.id, image) }
+            }
+        }
+    }
+
+    private func keepPicture(_ id: UUID, _ image: UIImage) {
+        pictures[id] = image
+        pictureOrder.removeAll { $0 == id }
+        pictureOrder.append(id)
+        while pictureOrder.count > 3 { pictures[pictureOrder.removeFirst()] = nil }
+    }
+
     /// The page as it'll go in (the core's processing, off the main thread): its sizes, thumbnail
     /// and larger picture; then (recognise) its words read by Vision, behind, and kept with it.
     private func process(_ page: ScanPage, recognise: Bool) {
+        processing.insert(page.id)
         if recognise { recognising.insert(page.id) }
-        draft.process(page.id) { [weak self] p, thumb, picture, text in
+        if pictures[page.id] == nil, photos[page.id] == nil { showPhoto(page.id) }
+        draft.process(page.id, text: recognise) { [weak self] p, thumb, picture, text in
             guard let self else { return }
+            self.processing.remove(p.id)
+            self.photos[p.id] = nil
             self.thumbs[p.id] = thumb
-            self.pictures[p.id] = picture
+            if let picture { self.keepPicture(p.id, picture) }
+            if self.draft.pages.first?.id == p.id { self.firstPageChanged() }
             guard recognise else { return }
             guard let text else { return self.finishedReading(p.id) }
             let image = Unsendable(text)
@@ -327,6 +497,24 @@ final class ScanModel: Identifiable {
                 }
             }
         }
+    }
+
+    /// A page not yet made shows its photo, small, while it is.
+    private func showPhoto(_ id: UUID) {
+        draft.photo(id) { [weak self] url in
+            guard let url else { return }
+            Task {
+                let image = await Task.detached(priority: .userInitiated) { ScanImages.photo(url, maxSide: 1000) }.value
+                guard let self, self.processing.contains(id), self.pictures[id] == nil else { return }
+                self.photos[id] = image
+            }
+        }
+    }
+
+    /// Home's thumbnail of the draft: its first page's, kept as a small file beside the pages.
+    private func firstPageChanged() {
+        guard let first = draft.pages.first, let thumb = thumbs[first.id] else { return }
+        draft.keepThumbnail(thumb)
     }
 
     private func finishedReading(_ id: UUID) {
