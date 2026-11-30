@@ -1133,6 +1133,7 @@ agents-stop-menu = エージェントを停止
 agents-resume-menu = エージェントを再開
 setup-title = { $name }セットアップ
 setup-tagline = 高速PDFリーダー
+desktop-generic-name = PDFリーダー
 setup-install = インストール
 setup-uninstall = アンインストール
 setup-try-again = 再試行

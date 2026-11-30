@@ -1288,6 +1288,7 @@ agents-stop-menu = Остановить агента
 agents-resume-menu = Продолжить работу агента
 setup-title = Установка { $name }
 setup-tagline = Быстрая программа для чтения PDF
+desktop-generic-name = Просмотр PDF
 setup-install = Установить
 setup-uninstall = Удалить
 setup-try-again = Попробовать ещё раз

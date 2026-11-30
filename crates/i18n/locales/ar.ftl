@@ -1375,6 +1375,7 @@ agents-stop-menu = إيقاف الوكيل
 agents-resume-menu = استئناف الوكيل
 setup-title = إعداد { $name }
 setup-tagline = قارئ PDF سريع
+desktop-generic-name = قارئ PDF
 setup-install = تثبيت
 setup-uninstall = إلغاء التثبيت
 setup-try-again = إعادة المحاولة

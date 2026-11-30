@@ -3,6 +3,7 @@
 # apps/desktop/src/brand.rs (NAME, BUNDLE_ID) and the CLI's [[bin]] name (scripts/brand.sh): the
 # desktop entry, icon and Wayland app id are all BUNDLE_ID.
 #   scripts/package-linux.sh install [PREFIX]   # default ~/.local
+#   scripts/package-linux.sh uninstall [PREFIX] # what install put there, nothing else
 #   scripts/package-linux.sh deb                # target/release/<cli>-<version>-linux-<arch>.deb
 #   scripts/package-linux.sh rpm                # target/release/<cli>-<version>-linux-<arch>.rpm
 #   scripts/package-linux.sh appimage           # target/release/<cli>-<version>-linux-<arch>.AppImage
@@ -18,7 +19,9 @@ ROOT=$PWD
 . scripts/brand.sh
 WHAT=${1:-install}
 
-if [ -n "${BIN_DIR:-}" ]; then
+if [ "$WHAT" = uninstall ]; then
+  BIN= # nothing to build
+elif [ -n "${BIN_DIR:-}" ]; then
   BIN=$BIN_DIR
 else
   cargo build --release -p reader-desktop -p reader-cli
@@ -41,8 +44,29 @@ fetch() {
   mv "$3.part" "$3"
 }
 
+# word KEY LOCALE: a message of crates/i18n/locales/LOCALE.ftl (a one-line one).
+word() {
+  sed -n "s/^$1 = //p" "crates/i18n/locales/$2.ftl"
+}
+
 desktop_entry() { # Exec command
-  sed -e "s|@NAME@|$NAME|g" -e "s|@ID@|$ID|g" -e "s|@EXEC@|$1|g" packaging/linux/app.desktop
+  sed -e "s|@NAME@|$NAME|g" -e "s|@ID@|$ID|g" -e "s|@EXEC@|$1|g" \
+    -e "s|@GENERIC@|$(word desktop-generic-name en)|" -e "s|@COMMENT@|$(word setup-tagline en)|" packaging/linux/app.desktop
+  # What kind of app it is and its line, in every language the app speaks (launchers pick the
+  # desktop's): the locale's tag as freedesktop writes it.
+  for f in crates/i18n/locales/*.ftl; do
+    tag=$(basename "$f" .ftl)
+    case "$tag" in
+      en) continue ;;
+      zh-Hans) loc=zh_CN ;;
+      zh-Hant) loc=zh_TW ;;
+      *) loc=$(printf '%s' "$tag" | tr - _) ;;
+    esac
+    g=$(word desktop-generic-name "$tag")
+    c=$(word setup-tagline "$tag")
+    [ -z "$g" ] || printf 'GenericName[%s]=%s\n' "$loc" "$g"
+    [ -z "$c" ] || printf 'Comment[%s]=%s\n' "$loc" "$c"
+  done
 }
 
 # icons DIR: the app's hicolor icons (apps/desktop/assets/icon) under DIR, named BUNDLE_ID.
@@ -171,7 +195,18 @@ install)
   stage "" "$PREFIX" "$PREFIX/bin/$APP"
   update-desktop-database "$PREFIX/share/applications" 2>/dev/null || true
   gtk-update-icon-cache -q -t "$PREFIX/share/icons/hicolor" 2>/dev/null || true
-  echo "$PREFIX/bin/$APP, $PREFIX/share/applications/$ID.desktop"
+  echo "Installed $NAME $VERSION in $PREFIX: $APP and $CLI in $PREFIX/bin, the launcher entry $ID.desktop."
+  echo "Remove it with: $0 uninstall ${2:+$PREFIX}"
+  ;;
+uninstall)
+  PREFIX=${2:-$HOME/.local}
+  rm -f "$PREFIX/bin/$APP" "$PREFIX/bin/$CLI" "$PREFIX/share/applications/$ID.desktop"
+  rm -f "$PREFIX/share/icons/hicolor/"*"/apps/$ID.png" "$PREFIX/share/icons/hicolor/scalable/apps/$ID.svg"
+  rm -rf "$PREFIX/share/$ID/ocr-models"
+  rmdir "$PREFIX/share/$ID" 2>/dev/null || true
+  update-desktop-database "$PREFIX/share/applications" 2>/dev/null || true
+  gtk-update-icon-cache -q -t "$PREFIX/share/icons/hicolor" 2>/dev/null || true
+  echo "Removed $NAME from $PREFIX (your settings and documents stay)."
   ;;
 deb | rpm)
   package "$WHAT"
@@ -201,7 +236,7 @@ appimage)
   echo "$OUTFILE"
   ;;
 *)
-  echo "usage: $0 install [PREFIX] | deb | rpm | appimage" >&2
+  echo "usage: $0 install [PREFIX] | uninstall [PREFIX] | deb | rpm | appimage" >&2
   exit 2
   ;;
 esac

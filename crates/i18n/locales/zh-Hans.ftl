@@ -1133,6 +1133,7 @@ agents-stop-menu = 停止代理
 agents-resume-menu = 继续代理
 setup-title = { $name } 安装程序
 setup-tagline = 快速的 PDF 阅读器
+desktop-generic-name = PDF 阅读器
 setup-install = 安装
 setup-uninstall = 卸载
 setup-try-again = 重试
