@@ -518,7 +518,7 @@ fn menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let lib = s.edit.sg.library.as_deref().unwrap_or(&[]);
     let mut list = col().gap(4.0).w(240.0);
     for (i, sv) in lib.iter().enumerate() {
-        let mut pick = paper_box(&format!("sign-{i}"), k).role("button").label(t::sign_signature_n(i + 1)).help(t::sign_place()).grow(1.0).h(48.0).center().cursor(Cursor::Pointer).on_press(move |s: &mut App| start_placing(s, i));
+        let mut pick = paper_box(&format!("sign-{i}"), k).role("button").label(t::sign_signature_n(i + 1)).help(t::sign_place()).focusable(true).press_on_return().grow(1.0).h(48.0).center().cursor(Cursor::Pointer).on_press(move |s: &mut App| start_placing(s, i));
         if let Some(t) = &sv.thumb {
             let [w, h] = fit(t, [184.0, 40.0]);
             pick = pick.child(el().size(w, h).pixels(&t.0));

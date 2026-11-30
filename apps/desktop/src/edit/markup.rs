@@ -771,9 +771,12 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             continue;
         }
         let at = if ink { mk.ink } else { current_color(s) };
-        let swatches = row().gap(6.0).children((0..COLORS.len()).map(|i| {
+        // A roving group: Left and Right between the swatches, Tab and the popover's first focus on
+        // the current one; Space or Return picks.
+        let swatches = row().gap(6.0).focus_group().children((0..COLORS.len()).map(|i| {
             let ring = if i == at { k.c.border_focus } else { Color { a: 0.0, ..k.c.border_focus } };
-            el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, !ink), 18.0, k)).on_press(move |s: &mut App| {
+            let e = el().key(format!("color-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).focusable(true).press_on_return().focus_selected(i == at);
+            if i == at { e.autofocus() } else { e }.padding(2.0).radius(12.0).border(2.0, ring).child(swatch(color(i, !ink), 18.0, k)).on_press(move |s: &mut App| {
                 if ink {
                     (s.edit.mk.ink, s.edit.mk.ink_open) = (i, false);
                 } else {

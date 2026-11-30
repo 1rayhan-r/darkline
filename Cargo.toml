@@ -88,11 +88,11 @@ vello = { path = "vendor/vello" }
 # past the segments buffer), so too-small buffers or corrupt data end a frame wrong in
 # milliseconds instead of keeping the GPU busy.
 vello_shaders = { path = "vendor/vello_shaders" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "3ae227d0c7ffdad12410545b94428467ba68829c" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "1248beebe0b364d8c7a2ce8a47f263ece7258522" }
