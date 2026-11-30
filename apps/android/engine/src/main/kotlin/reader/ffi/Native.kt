@@ -14,7 +14,11 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 10
+    const val ABI = 11
+    /** [export]'s formats (READER_EXPORT_*). */
+    const val EXPORT_MARKDOWN = 0
+    const val EXPORT_TEXT = 1
+    const val EXPORT_DOCX = 2
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -96,6 +100,11 @@ object Native {
      * JSON, whose `page` fields are 1-based; null on failure (lastStatus). Off the main thread.
      */
     external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
+    /**
+     * The whole document as [format] (EXPORT_MARKDOWN, EXPORT_TEXT, EXPORT_DOCX) into [fd], open for
+     * writing on a new file to share; the caller closes its own. A status. Off the main thread.
+     */
+    external fun export(doc: Long, format: Int, fd: Int, cancel: Long): Int
 
     // Editing (crates/ffi/src/edit.rs): a session per document. A change returns its status; then
     // editState fills [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled], and

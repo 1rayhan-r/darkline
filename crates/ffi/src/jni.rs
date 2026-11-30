@@ -631,6 +631,10 @@ extern "system" fn flow(env: *mut JNIEnv, _: jclass, doc: jlong, first: jint, co
     })
 }
 
+extern "system" fn export(_: *mut JNIEnv, _: jclass, doc: jlong, format: jint, fd: jint, cancel: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_export(doc as *const ReaderDocument, format.max(0) as u32, fd, cancel as *const ReaderCancel)) })
+}
+
 /// An optional Java string as a C string for the calls (null: none).
 unsafe fn opt_c(env: *mut JNIEnv, s: jstring) -> Option<CString> {
     unsafe { string(env, s) }.map(|s| c_string(&s))
@@ -1445,6 +1449,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
             method(c"flow", c"(JIIJ)Ljava/lang/String;", flow as *mut c_void),
+            method(c"export", c"(JIIJ)I", export as *mut c_void),
             method(c"editBegin", c"(J[BLjava/lang/String;Ljava/lang/String;)J", edit_begin as *mut c_void),
             method(c"editEnd", c"(J)V", edit_end as *mut c_void),
             method(c"editRecoverable", c"(J)I", edit_recoverable as *mut c_void),

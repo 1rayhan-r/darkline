@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 10;
+pub const READER_ABI_VERSION: u32 = 11;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1294,6 +1294,35 @@ pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page
         let f = reader_export::flow(&d.doc, &pages, pass, &cancel)?;
         let utf8 = serde_json::to_vec(&f.to_json()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
         out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
+    })
+}
+
+/// reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
+/// plain text (a paragraph a line), and Word (.docx: Word's own heading styles, lists, tables,
+/// footnotes, links, figures drawn from the page).
+pub const READER_EXPORT_MARKDOWN: u32 = 0;
+pub const READER_EXPORT_TEXT: u32 = 1;
+pub const READER_EXPORT_DOCX: u32 = 2;
+
+/// Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
+/// on a new, empty file (one to share; the caller closes its own). Word reads the document as
+/// reader_flow does. Off the main thread: a long document takes a second or so.
+/// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: u32, fd: c_int, cancel: *const ReaderCancel) -> ReaderStatus {
+    call(|| unsafe {
+        let d = document.as_ref().ok_or_else(|| bad("no document"))?;
+        let format = match format {
+            READER_EXPORT_MARKDOWN => reader_export::Format::Markdown,
+            READER_EXPORT_TEXT => reader_export::Format::Text,
+            READER_EXPORT_DOCX => reader_export::Format::Docx,
+            _ => return Err(bad("format: READER_EXPORT_MARKDOWN, _TEXT or _DOCX")),
+        };
+        let mut f = edit::dup(fd)?;
+        let pages: Vec<usize> = (0..d.doc.page_count()).collect();
+        let mut out = Vec::new();
+        reader_export::export(&d.doc, &pages, &reader_export::Options { format, ..Default::default() }, None, &token(cancel), &mut out)?;
+        std::io::Write::write_all(&mut f, &out).map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))
     })
 }
 

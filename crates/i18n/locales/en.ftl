@@ -279,10 +279,14 @@ export = Export
 export-text = Text…
 # File ▸ Export item: saves the text as Markdown (headings, lists, tables, images).
 export-markdown = Markdown…
+# File ▸ Export item: saves the text as a Word document (headings, lists, tables, figures).
+export-word = Word…
 # The Text… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
 export-as-text = Export as text
 # The Markdown… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
 export-as-markdown = Export as Markdown
+# The Word… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
+export-as-word = Export as Word
 # Export dialog: which pages to export.
 export-pages = Pages
 # Export dialog, Pages: every page.

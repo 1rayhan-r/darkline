@@ -41,7 +41,7 @@ pub struct McpArgs {
 const SKIP: &[&str] = &["batch", "mcp", "help"];
 /// Commands the document tools (`reader_mcp::pdf`) do as operations, with the app's: served
 /// as those tools here, not as commands of their own.
-const AS_DOCUMENT_TOOLS: &[&str] = &["pages", "rotate", "crop", "resize", "metadata", "stamp", "number", "edit-image", "redact"];
+const AS_DOCUMENT_TOOLS: &[&str] = &["pages", "rotate", "crop", "resize", "metadata", "stamp", "number", "edit-image", "redact", "export"];
 /// Standard input is the protocol here: a password comes from a file (`password_file`).
 const SKIP_ARGS: &[&str] = &["help", "version", "json", "quiet", "password_stdin"];
 /// The most a call may print (16 MiB); over it the call fails and says so.

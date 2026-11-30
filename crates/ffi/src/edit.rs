@@ -266,7 +266,7 @@ fn open_base(home: &Home, password: Option<&str>) -> Result<Document, Fail> {
     .map_err(|e| open_error(e, password))
 }
 
-fn dup(fd: c_int) -> Result<std::fs::File, Fail> {
+pub(crate) fn dup(fd: c_int) -> Result<std::fs::File, Fail> {
     #[cfg(unix)]
     {
         use std::os::fd::BorrowedFd;

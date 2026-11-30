@@ -1,4 +1,4 @@
-//! Export: a PDF as Markdown or plain text (`reader-export`), with a report.
+//! Export: a PDF as Markdown, plain text or Word (`reader-export`), with a report.
 
 use crate::Global;
 use crate::input::{Common, Input};
@@ -18,6 +18,9 @@ pub enum To {
     Md,
     /// Plain text.
     Txt,
+    /// Word (.docx): flowing text with Word's own heading styles, lists, tables, footnotes and
+    /// links; figures drawn from the page.
+    Docx,
     /// The blocks for reading, each with where it is on the pages, figures and tables as regions
     /// (`reader.flow/1`, what the apps' reader_flow returns). Pages are a run (`--pages 5-9`).
     Json,
@@ -66,7 +69,8 @@ pub struct ExportArgs {
     /// What to write.
     #[arg(long, value_enum)]
     pub to: To,
-    /// Output file (stdout without it); with several inputs, a folder for `NAME.md` or `NAME.txt`.
+    /// Output file (stdout without it); with several inputs, a folder for `NAME.md`, `NAME.txt` or
+    /// `NAME.docx`.
     #[arg(short, long, value_name = "PATH")]
     pub output: Option<String>,
     /// Figures' images (Markdown): `dir` by default when writing a file, `none` to stdout.
@@ -121,7 +125,11 @@ pub struct ExportDoc {
 
 pub fn options(a: &ExportArgs) -> Options {
     Options {
-        format: if a.to == To::Md { Format::Markdown } else { Format::Text },
+        format: match a.to {
+            To::Md => Format::Markdown,
+            To::Docx => Format::Docx,
+            To::Txt | To::Json => Format::Text,
+        },
         text_mode: match a.text_mode {
             TextModeArg::Paragraphs => TextMode::Paragraphs,
             TextModeArg::Lines => TextMode::Lines,
@@ -162,8 +170,12 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
     let ext = match a.to {
         To::Md => "md",
         To::Txt => "txt",
+        To::Docx => "docx",
         To::Json => "json",
     };
+    if a.to == To::Docx && g.json && a.output.is_none() {
+        return Err(Fail::usage("--to docx with --json writes a file").hint("add -o NAME.docx"));
+    }
     let mut first = true;
     a.common.each(g.json, |input| {
         let pages = a.common.pages(input)?;

@@ -581,3 +581,31 @@ fn write_pdf(d: &Path, objs: &[String]) -> std::path::PathBuf {
     std::fs::write(&f, pdf).unwrap();
     f
 }
+
+/// Word's round trip: the fixture as .docx holds the paragraphs the text export has, in order,
+/// its headings in Word's heading styles, the link to page two going to that heading's bookmark,
+/// and the document's title in its properties.
+#[test]
+fn export_docx_holds_the_text_export() {
+    let d = tmp("export-docx");
+    let f = fixture(&d);
+    let out = d.join("fixture.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (doc, core) = (part("word/document.xml"), part("docProps/core.xml"));
+    let paras: Vec<&str> = doc.split("<w:p>").skip(1).collect();
+    let text = |p: &str| p.split("<w:t xml:space=\"preserve\">").skip(1).map(|t| t.split("</w:t>").next().unwrap()).collect::<String>().trim().to_string();
+    let txt = ok(&["export", "--to", "txt", s(&f)]);
+    assert_eq!(paras.iter().map(|p| text(p)).collect::<Vec<_>>(), txt.split("\n\n").map(|p| p.trim().to_string()).collect::<Vec<_>>(), "{doc}");
+    let style = |t: &str| paras.iter().find(|p| text(p) == t).and_then(|p| p.split("<w:pStyle w:val=\"").nth(1)).map(|s| s.split('"').next().unwrap().to_string());
+    assert_eq!((style("Hello World").as_deref(), style("Page two").as_deref()), (Some("Heading1"), Some("Heading2")));
+    let link = paras.iter().find(|p| text(p).ends_with("Go to page two")).unwrap();
+    let mark = link.split("w:anchor=\"").nth(1).unwrap().split('"').next().unwrap();
+    assert!(paras.iter().any(|p| text(p) == "Page two" && p.contains(&format!("w:name=\"{mark}\""))), "{doc}");
+    assert!(core.contains("<dc:title>Fixture</dc:title>"), "{core}");
+}

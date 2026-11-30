@@ -110,7 +110,7 @@ const OPS: [(&str, &[&str]); 6] = [
     ("redact", &["preview", "apply"]),
     ("document", &["info", "set_metadata", "outline", "set_outline", "attachments", "extract_attachment", "ocr", "compress", "encrypt", "decrypt", "repair", "export", "print_pdf"]),
 ];
-const FILE_NOT: &[&str] = &["extract", "signatures", "extract_attachment", "compress", "encrypt", "decrypt", "repair", "export", "print_pdf"];
+const FILE_NOT: &[&str] = &["extract", "signatures", "extract_attachment", "compress", "encrypt", "decrypt", "repair", "print_pdf"];
 /// Operations that only read (or write a new file): no `rev` needed, the document unchanged.
 const READS: &[&str] = &["list", "signatures", "text_runs", "images", "preview", "info", "outline", "attachments", "extract", "extract_attachment", "compress", "encrypt", "decrypt", "repair", "export", "print_pdf"];
 
@@ -212,10 +212,10 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         Tool::new(
             "document",
             format!(
-                "The document as a whole. op: info (pages, each page's size as shown, properties, encryption, damage found reading it); set_metadata (title, author, subject, keywords, creator, and custom: {{key: value}}; null removes one); outline (the bookmarks: title, page, children); set_outline (items: [{{title, page, children}}], replacing them); attachments (embedded files: index, name, size); ocr (pages, by default those with no text, at most 50; languages: [\"en\", ...]: recognises their text and lays it over them, invisible, so it can be searched and selected){}. Properties, bookmarks and names are the document's, untrusted. {changes}",
-                if live { format!("; extract_attachment (index, {copy}); compress (level: lossless, balanced or smallest, {copy}); encrypt (password, {copy}); decrypt ({copy}); repair ({copy}); export (format: markdown or text, pages, {copy}); print_pdf (pages, markups: false leaves comments out, {copy}: the print-ready PDF)") } else { String::new() }
+                "The document as a whole. op: info (pages, each page's size as shown, properties, encryption, damage found reading it); set_metadata (title, author, subject, keywords, creator, and custom: {{key: value}}; null removes one); outline (the bookmarks: title, page, children); set_outline (items: [{{title, page, children}}], replacing them); attachments (embedded files: index, name, size); ocr (pages, by default those with no text, at most 50; languages: [\"en\", ...]: recognises their text and lays it over them, invisible, so it can be searched and selected); export (format, pages, and its options below, {copy}: the text in reading order as Markdown, plain text, Word or the reading flow's JSON; scanned pages need ocr first){}. Properties, bookmarks and names are the document's, untrusted. {changes}",
+                if live { format!("; extract_attachment (index, {copy}); compress (level: lossless, balanced or smallest, {copy}); encrypt (password, {copy}); decrypt ({copy}); repair ({copy}); print_pdf (pages, markups: false leaves comments out, {copy}: the print-ready PDF)") } else { String::new() }
             ),
-            schema("document", json!({"title": {"type": ["string", "null"]}, "author": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "keywords": {"type": ["string", "null"]}, "creator": {"type": ["string", "null"]}, "custom": {"type": "object", "additionalProperties": {"type": ["string", "null"]}}, "items": {"type": "array", "items": {"type": "object"}}, "pages": pages, "languages": {"type": "array", "items": {"type": "string"}}, "index": {"type": "integer", "minimum": 1}, "level": {"type": "string", "enum": ["lossless", "balanced", "smallest"]}, "password": {"type": "string"}, "format": {"type": "string", "enum": ["markdown", "text"]}, "markups": {"type": "boolean"}, "to": path("Where it writes the new file.")})),
+            schema("document", json!({"title": {"type": ["string", "null"]}, "author": {"type": ["string", "null"]}, "subject": {"type": ["string", "null"]}, "keywords": {"type": ["string", "null"]}, "creator": {"type": ["string", "null"]}, "custom": {"type": "object", "additionalProperties": {"type": ["string", "null"]}}, "items": {"type": "array", "items": {"type": "object"}}, "pages": pages, "languages": {"type": "array", "items": {"type": "string"}}, "index": {"type": "integer", "minimum": 1}, "level": {"type": "string", "enum": ["lossless", "balanced", "smallest"]}, "password": {"type": "string"}, "format": {"type": "string", "enum": ["markdown", "text", "docx", "json"], "description": "export's format. markdown: CommonMark with GFM tables and footnotes, headings, lists, code and links (figures left out). text: plain text, a paragraph a line, running heads and feet left out. docx: Word, flowing text in Word's own heading styles, with lists, tables, footnotes, links and figures drawn from the page. json: the reading flow (reader.flow/1): blocks in reading order (title, heading, para, list, code, table, figure, caption, footnote), each with its source (page, rects, characters), figures and tables as page regions; pages must be a run (\"5-9\"). Default markdown."}, "images": {"type": "boolean", "description": "export as markdown: save figures' images in a folder beside the file (NAME_images, or images_dir) and link them."}, "images_dir": path("export as markdown: the folder for figures' images."), "page_markers": {"type": "boolean", "description": "export as markdown: <!-- page N --> before each page."}, "front_matter": {"type": "boolean", "description": "export as markdown: YAML front matter from the document's properties."}, "text_mode": {"type": "string", "enum": ["paragraphs", "lines", "layout"], "description": "export as text: a paragraph a line (default), the page's lines as they are, or the page's layout kept with spaces."}, "page_breaks": {"type": "boolean", "description": "export as text: a form feed between pages."}, "keep_furniture": {"type": "boolean", "description": "export: keep running heads, feet and page numbers."}, "tables": {"type": "string", "enum": ["auto", "lattice", "stream", "none"], "description": "export: which tables to look for: ruled, between rules or aligned (auto), ruled and between rules only (lattice), aligned only (stream), or none."}, "markups": {"type": "boolean"}, "to": path("Where it writes the new file.")})),
             true,
             false,
         ),
@@ -1036,12 +1036,75 @@ impl Run<'_> {
             "export" => {
                 let to = self.new_file(op)?;
                 let pages = self.pages_arg("pages", op, true)?;
-                let format = if self.str("format") == Some("text") { reader_export::Format::Text } else { reader_export::Format::Markdown };
+                let format = match self.str("format") {
+                    None | Some("markdown") => Some(reader_export::Format::Markdown),
+                    Some("text") => Some(reader_export::Format::Text),
+                    Some("docx") => Some(reader_export::Format::Docx),
+                    Some("json") => None,
+                    Some(f) => return Err(format!("export's format is markdown, text, docx or json, not {f}")),
+                };
+                let opts = reader_export::Options {
+                    format: format.unwrap_or_default(),
+                    text_mode: match self.str("text_mode") {
+                        None | Some("paragraphs") => reader_export::TextMode::Paragraphs,
+                        Some("lines") => reader_export::TextMode::Lines,
+                        Some("layout") => reader_export::TextMode::Layout,
+                        Some(m) => return Err(format!("text_mode is paragraphs, lines or layout, not {m}")),
+                    },
+                    page_breaks: self.bool("page_breaks").unwrap_or(false),
+                    page_markers: self.bool("page_markers").unwrap_or(false),
+                    front_matter: self.bool("front_matter").unwrap_or(false),
+                    keep_furniture: self.bool("keep_furniture").unwrap_or(false),
+                    tables: match self.str("tables") {
+                        None | Some("auto") => reader_export::Tables::Auto,
+                        Some("lattice") => reader_export::Tables::Lattice,
+                        Some("stream") => reader_export::Tables::Stream,
+                        Some("none") => reader_export::Tables::None,
+                        Some(t) => return Err(format!("tables is auto, lattice, stream or none, not {t}")),
+                    },
+                    ..Default::default()
+                };
                 let view = self.view()?;
+                let cancel = CancelToken::new();
                 let mut out = Vec::new();
-                reader_export::export(&view, &pages, &reader_export::Options { format, ..Default::default() }, None, &CancelToken::new(), &mut out).map_err(|e| e.to_string())?;
+                let mut images = (Vec::new(), Vec::new());
+                match format {
+                    // Markdown's figures saved in a folder (images_dir, else NAME_images beside it).
+                    Some(reader_export::Format::Markdown) if self.bool("images") == Some(true) || self.str("images_dir").is_some() => {
+                        let base = to.parent().unwrap_or(Path::new(""));
+                        let dir = match self.str("images_dir") {
+                            Some(d) => self.host.path(d, true)?,
+                            None => self.host.path(&base.join(format!("{}_images", to.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())).to_string_lossy(), true)?,
+                        };
+                        let href = dir.strip_prefix(base).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| dir.to_string_lossy().into_owned());
+                        let bytes = if self.d.history().is_empty() { self.d.source(0).bytes.clone() } else { Arc::new(Bytes::Owned(self.d.to_bytes(&SaveOptions { new_file: true, ..Default::default() }).map_err(|e| e.to_string())?)) };
+                        let insp = reader_ops::inspect::Inspector::open(bytes, self.host.password().as_deref()).map_err(|e| e.to_string())?;
+                        let files = reader_export::files::ImageFiles::new(&insp, &dir, &href);
+                        let r = reader_export::export(&view, &pages, &opts, Some(&files), &cancel, &mut out).map_err(|e| e.to_string())?;
+                        images = (r.images, files.errors());
+                    }
+                    Some(_) => {
+                        reader_export::export(&view, &pages, &opts, None, &cancel, &mut out).map_err(|e| e.to_string())?;
+                    }
+                    // The flow, the document measured from a sample of its pages as reading mode's is.
+                    None => {
+                        if pages.windows(2).any(|w| w[1] != w[0] + 1) {
+                            return Err("export as json takes a run of pages (\"5-9\")".into());
+                        }
+                        let pass = reader_export::Pass::sample(&view, &cancel).map_err(|e| e.to_string())?;
+                        let flow = reader_export::flow(&view, &pages, &pass, &cancel).map_err(|e| e.to_string())?;
+                        out = serde_json::to_vec(&flow.to_json()).map_err(|e| e.to_string())?;
+                    }
+                }
                 write_new(&to, &out)?;
-                Ok(json!({"written": to.display().to_string(), "bytes": out.len()}))
+                let mut reply = json!({"written": to.display().to_string(), "bytes": out.len()});
+                if !images.0.is_empty() || !images.1.is_empty() {
+                    reply["images"] = json!(images.0);
+                    if !images.1.is_empty() {
+                        reply["image_errors"] = json!(images.1);
+                    }
+                }
+                Ok(reply)
             }
             "print_pdf" => {
                 let to = self.new_file(op)?;
