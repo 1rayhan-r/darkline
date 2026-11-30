@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -71,7 +72,7 @@ sealed interface PdfReader {
     companion object {
         /** Asked of the package manager (a call to another process): off the main thread. */
         fun now(context: Context): PdfReader {
-            val view = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://reader.example/document.pdf"), "application/pdf")
+            val view = Intent(Intent.ACTION_VIEW).setDataAndType("content://reader.example/document.pdf".toUri(), "application/pdf")
             val found = context.packageManager.resolveActivity(view, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo ?: return Asks
             return when {
                 found.packageName == context.packageName -> This
