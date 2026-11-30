@@ -91,9 +91,9 @@ fn tool_button(s: &App, k: &Kit, e: &'static Entry, labels: bool) -> El {
     let on = markup::pressed(s, id);
     let keys = crate::shortcuts::label(id);
     let main = if labels {
-        Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).expanded(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
+        Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).pressed(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
     } else {
-        IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).expanded(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
+        IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).pressed(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
     };
     let main = main.key(format!("tool-{id}")).preserve_focus_on_press(true);
     let arrow = match id {

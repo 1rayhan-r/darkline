@@ -432,13 +432,11 @@ pub fn toggle(s: &App, k: &Kit, labels: bool) -> El {
     let keys = crate::shortcuts::label("reading-mode");
     let press = |s: &mut App| crate::nav::jump(s, super::toggle);
     let b = if labels {
-        let b = Button::new(t::reading_read()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(&READER).help(t::reading_mode()).shortcut(keys).on_press(press);
-        if on { b.expanded(true) } else { b }.build(k)
+        Button::new(t::reading_read()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(&READER).pressed(on).help(t::reading_mode()).shortcut(keys).on_press(press).build(k)
     } else {
-        let b = IconButton::new(&READER).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::reading_mode()).shortcut(keys).on_press(press);
-        if on { b.expanded(true) } else { b }.build(k)
+        IconButton::new(&READER).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).pressed(on).help(t::reading_mode()).shortcut(keys).on_press(press).build(k)
     };
-    b.checked(on).key("reading-toggle").preserve_focus_on_press(true)
+    b.key("reading-toggle").preserve_focus_on_press(true)
 }
 
 /// Aa: the text's size, face and theme.

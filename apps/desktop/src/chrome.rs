@@ -336,7 +336,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     {
         lead = lead.child(
             tool(&ic::SIDEBAR, t::sidebar(), crate::shortcuts::label("toggle-sidebar"))
-                .expanded(s.sidebar)
+                .pressed(s.sidebar)
                 .on_press(crate::edit::toggle_sidebar)
                 .build(k)
                 .key("sidebar").preserve_focus_on_press(true),
@@ -396,7 +396,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         trail = trail
             .child(
                 tool(&ic::MAGNIFYING_GLASS, t::find(), crate::shortcuts::label("find"))
-                    .expanded(s.search_open)
+                    .pressed(s.search_open)
                     .on_press_tx(|s: &mut App, tx: &mut Tx| {
                         if s.search_open {
                             crate::keys::close_search(s);
