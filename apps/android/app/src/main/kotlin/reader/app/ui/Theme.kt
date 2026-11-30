@@ -148,6 +148,14 @@ fun ReaderTheme(content: @Composable () -> Unit) {
     }
 }
 
+/** [t] for [content] (and Material's colours from it): reading mode's bars and Aa in its theme. */
+@Composable
+fun TokensTheme(t: Tokens, dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = scheme(t, if (dark) darkColorScheme() else lightColorScheme()), typography = typography, shapes = shapes) {
+        CompositionLocalProvider(LocalTokens provides t, content = content)
+    }
+}
+
 // Made once, not on each recomposition of the theme.
 private val lightScheme = scheme(LightTokens, lightColorScheme())
 private val darkScheme = scheme(DarkTokens, darkColorScheme())

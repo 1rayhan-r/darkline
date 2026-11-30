@@ -340,6 +340,20 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
+    // Reading mode (remembered per document), its Aa panel and its Contents.
+    val reading = remember(model.uri) { Reading(context, model.uri?.toString()) }
+    var readingContents by remember { mutableStateOf(false) }
+    // Back to the pages at the line the flow shows, its place marked: before a page tool too (as on
+    // iOS and the desktop, it doesn't work out of sight).
+    val toPages: () -> Unit = {
+        if (reading.on) {
+            val flow = reading.flow
+            flow?.pagePlace()?.let { (p, y) -> view?.goTo(p, y) }
+            flow?.pageMark()?.let { (p, r) -> view?.markPlace(p, r) }
+            reading.set(false)
+        }
+    }
+    val headings = remember(model.uri) { Headings() }
     var goTo by rememberSaveable { mutableStateOf(false) }
     var matches by rememberSaveable { mutableStateOf(false) }
     // The page the view last came to rest on: a polite live region says it to a screen reader.
@@ -366,6 +380,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val book = hinge != null && hinge.isVertical
     val tabletop = info.windowPosture.isTabletop && hinge != null && !hinge.isVertical
     val showPane = (wide || book) && pane && !tabletop
+    // A tablet (600 dp wide and 480 tall, as an iPad's regular width; not a phone on its side): reading
+    // mode is in More too, as on the iPad.
+    val tablet = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
+        info.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 
     // The bars' sizes whether they're showing or not: hiding the chrome must not move the pages.
     val statusTop = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
@@ -437,23 +455,40 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (u != null) model.extractPages(list, u) { ok -> onPagesNote(resources.getString(if (ok) R.string.extracted else R.string.save_failed, file)) }
     }
     val reorder: (List<Int>) -> Unit = model::setPages
+    // Each one that changes pages goes back to them first (the pane shows beside the flow too).
     val pageActions = if (edits == null) null else PageActions(
-        rotate = model::rotatePages,
+        rotate = { list, turn ->
+            toPages()
+            model.rotatePages(list, turn)
+        },
         extract = { list ->
             val file = resources.getQuantityString(R.plurals.extracted_name, list.size, list.size, name.removeSuffix(".pdf").removeSuffix(".PDF"), pageRuns(list)) + ".pdf"
             extracting = list to file
             extractTo.launch(file)
         },
-        delete = { list -> reorder((0 until count).filter { it !in list }) },
+        delete = { list ->
+            toPages()
+            reorder((0 until count).filter { it !in list })
+        },
         // Each picked page with its copy right after it (as on iOS and the desktop).
-        duplicate = { list -> reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) }) },
-        insertBlank = model::insertBlankPage,
+        duplicate = { list ->
+            toPages()
+            reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) })
+        },
+        insertBlank = { after ->
+            toPages()
+            model.insertBlankPage(after)
+        },
         // The Stamp sheet in the Pages sheet's place (a phone's: two sheets don't stack).
         stamp = { list ->
+            toPages()
             contents = false
             stampFor = StampFor(list)
         },
-        move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
+        move = { from, to ->
+            toPages()
+            reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) })
+        },
     )
 
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
@@ -516,7 +551,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         runCatching { context.startActivity(Intent.createChooser(send, null)) }
     }
 
-    // A keyboard: the activity hands every key here first.
     // The model asks the page view where reading is when it saves it; not past the view's life.
     DisposableEffect(Unit) {
         onDispose {
@@ -529,16 +563,42 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         }
     }
 
+    val onGo: (Int, Float) -> Unit = { p, y -> if (reading.on) reading.flow?.show(p, y) else view?.goTo(p, y) }
+    // Into reading mode at the paragraph the pages show; back to the pages at the line the flow shows.
+    val toggleReading: () -> Unit = {
+        if (!reading.on) {
+            val (p, o) = view?.position() ?: (pageState.intValue to 0f)
+            // The view's top at a page's foot or in the gap below it is the next page's top.
+            val h = pages.doc.pageSizes.getOrNull(p)?.height ?: Float.MAX_VALUE
+            mode = ON_NONE
+            model.deselect()
+            if (o > h - 4 && p + 1 < count) reading.set(true, p + 1, 0f) else reading.set(true, p, o)
+        } else {
+            toPages()
+        }
+    }
+    // Reading mode's text a step bigger or smaller (Ctrl+= and Ctrl+−, as Aa's slider steps).
+    val stepText: (Int) -> Unit = { d ->
+        val s = reading.style
+        val step = (s.step + d).coerceIn(ReadingStyle.STEPS)
+        if (step != s.step) reading.restyle(s.copy(step = step))
+    }
+    // Where reading is, saved with the document: the flow's place while reading.
+    SideEffect { model.where = if (reading.on) ({ reading.flow?.pagePlace() ?: (model.page to 0f) }) else view?.let { v -> v::position } }
+
+    // A keyboard: the activity hands every key here first. Reading mode as on the desktop: Ctrl+Alt+R
+    // toggles it, Esc goes back to the page, Ctrl+= and Ctrl+− step its text.
     DisposableEffect(keys) {
         keys.handler = handler@{ e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@handler false
             val ctrl = e.isCtrlPressed
             when {
+                ctrl && e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_R -> toggleReading()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_F -> searching = true
                 ctrl && e.keyCode == KeyEvent.KEYCODE_G -> model.step(if (e.isShiftPressed) -1 else 1)
-                ctrl && e.keyCode in ZOOM_IN -> view?.zoomBy(1.25f)
-                ctrl && e.keyCode in ZOOM_OUT -> view?.zoomBy(0.8f)
-                ctrl && e.keyCode == KeyEvent.KEYCODE_0 -> view?.zoomReset()
+                ctrl && e.keyCode in ZOOM_IN -> if (reading.on) stepText(1) else view?.zoomBy(1.25f)
+                ctrl && e.keyCode in ZOOM_OUT -> if (reading.on) stepText(-1) else view?.zoomBy(0.8f)
+                ctrl && e.keyCode == KeyEvent.KEYCODE_0 -> if (!reading.on) view?.zoomReset()
                 e.keyCode == KeyEvent.KEYCODE_ESCAPE && searching -> {
                     searching = false
                     model.closeSearch()
@@ -549,14 +609,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
                 annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
                 e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || mode != ON_NONE) -> if (annot != null) model.deselect() else mode = ON_NONE
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && reading.on -> toPages()
+                // While reading, the flow scrolls itself (not the pages out of sight).
+                reading.on -> return@handler false
                 else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
             }
             true
         }
         onDispose { keys.handler = null }
     }
-
-    val onGo: (Int, Float) -> Unit = { p, y -> view?.goTo(p, y) }
 
     Row(Modifier.fillMaxSize()) {
         if (showPane) {
@@ -715,8 +776,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.focusedField = focus
                     },
                 )
-                if (chrome || searching || recoverable > 0 || repaired) {
-                    Column(Modifier.fillMaxWidth().background(t.bgBase)) {
+                if (reading.on) {
+                    ReadingSurface(
+                        reading, pages.doc, padTop = top, padBottom = bottom,
+                        onPage = {
+                            model.page = it
+                            pageState.intValue = it
+                        },
+                        onShowPage = { p, y ->
+                            reading.set(false)
+                            view?.goTo(p, y)
+                        },
+                        onUri = onUri,
+                        onSettled = model::savePosition,
+                    )
+                }
+                // While reading, the bars in the reading theme.
+                if (chrome || searching || recoverable > 0 || repaired) ReadingChrome(reading, window) {
+                    Column(Modifier.fillMaxWidth().background(LocalTokens.current.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
                             key(searchKey) {
@@ -732,8 +809,17 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
                             }
                             TopBar(
-                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
-                                tools = if (!toolRow) null else ({ labels ->
+                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null && !reading.on }, onSearch = { searching = true },
+                                onContents = if (reading.on) ({
+                                    model.loadOutline()
+                                    readingContents = true
+                                }) else openContents.takeIf { edits == null || wide || book },
+                                reading = {
+                                    ReadingToggle(reading.on, toggleReading)
+                                    if (reading.on) AaButton(reading.style, wide || book, reading::restyle)
+                                },
+                                subtitle = if (reading.on) ({ ReadingSubtitle(pageState, count) }) else null,
+                                tools = if (!toolRow || reading.on) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
                                         onMode = { on ->
@@ -766,13 +852,24 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }
                                 // Redo while there's something to redo (Undo is in the bar).
                                 if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
+                                if (tablet) MenuRow(R.drawable.ic_m_article, stringResource(R.string.reading_mode), checked = reading.on, onClick = act(toggleReading))
                                 MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
                                 // A wide window has no dock: what its Add has (Note and Text box are in the row).
                                 if (toolRow) {
                                     MenuDivider()
-                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
-                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(null) })
-                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
+                                    // Page tools: back to the pages first while reading.
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act {
+                                        toPages()
+                                        pickImage()
+                                    })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act {
+                                        toPages()
+                                        stampFor = StampFor(null)
+                                    })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act {
+                                        toPages()
+                                        scanIn()
+                                    })
                                 }
                                 MenuDivider()
                                 if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
@@ -832,7 +929,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     }
                     else -> {
                         // The dock with the chrome, and while a tool is on (Highlight, a note's place).
-                        if (edits != null && !toolRow && (chrome || mode != ON_NONE)) {
+                        if (edits != null && !toolRow && !reading.on && (chrome || mode != ON_NONE)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 Dock(
                                     mode, adding, onAdding = { adding = it }, onPages = openContents, onTool = { on ->
@@ -849,8 +946,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 )
                             }
                         }
-                        // Not beside the open Add menu.
-                        if (chrome && !adding) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                        // Not beside the open Add menu; while reading the page is the bar's subtitle (as on iOS): no pill over the text.
+                        if (chrome && !adding && !reading.on) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
                     }
                 }
                 // A tool's help, under the top bar for a moment.
@@ -874,7 +971,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     })
 
     LaunchedEffect(search.current, search.hits.size) {
-        if (search.current >= 0) view?.showHit(search.current)
+        if (search.current >= 0 && !reading.on) view?.showHit(search.current)
+    }
+    // While reading, the flow marks the matches and shows the current one.
+    LaunchedEffect(search, reading.on, reading.flow) {
+        val flow = reading.flow ?: return@LaunchedEffect
+        val hit = search.hits.getOrNull(search.current)
+        val onPage = if (hit == null) emptyList() else search.hits.filter { it.page == hit.page }.map { it.rects.copyOf(4) }
+        flow.searchChanged(if (searching) search.query else "", hit?.let { it.page to it.rects.copyOf(4) }, onPage, reveal = hit != null)
     }
     LaunchedEffect(showPane, tabletop) {
         if (showPane || tabletop) model.loadOutline()
@@ -987,7 +1091,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     if (goTo) {
         GoToPage(count, onDismiss = { goTo = false }) { p ->
             goTo = false
-            view?.goTo(p)
+            if (reading.on) reading.flow?.show(p, 0f) else view?.goTo(p)
+        }
+    }
+    if (readingContents && reading.on) {
+        val outline by model.outline.collectAsStateWithLifecycle()
+        ReadingChrome(reading, window, bars = false) {
+            ReadingContents(outline, headings, pages.doc, onGo = { p, y ->
+                readingContents = false
+                reading.flow?.show(p, y)
+            }) { readingContents = false }
         }
     }
 }
@@ -1051,7 +1164,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, subtitle: (@Composable () -> Unit)? = null, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     // The tools' names beside their icons where the bar has the room (the pane beside it takes some).
@@ -1059,15 +1172,19 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
     val labels = maxWidth >= ROW_LABELS
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(R.drawable.ic_arrow_left, stringResource(R.string.back), onBack)
-        Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            // Unsaved edits: a dot after the name until they're saved.
-            if (edited) EditedDot()
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                // Unsaved edits: a dot after the name until they're saved.
+                if (edited) EditedDot()
+            }
+            subtitle?.invoke()
         }
         if (tools != null) {
             tools(labels)
             Spacer(Modifier.width(8.dp))
         }
+        reading()
         if (onUndo != null) BarIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
         if (onContents != null) BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
@@ -1115,7 +1232,9 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
         )
         val status = when {
             search.query.isBlank() -> null
-            search.hits.isNotEmpty() -> stringResource(R.string.match_count, search.current + 1, search.hits.size)
+            // The current match's page beside the count (the mockup: a page number by each hit).
+            search.hits.isNotEmpty() -> stringResource(R.string.match_count, search.current + 1, search.hits.size) +
+                (search.hits.getOrNull(search.current)?.let { " · " + stringResource(R.string.page, it.page + 1) } ?: "")
             search.done -> stringResource(R.string.no_matches)
             else -> stringResource(R.string.searching)
         }

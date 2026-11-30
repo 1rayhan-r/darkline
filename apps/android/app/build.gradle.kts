@@ -61,6 +61,7 @@ androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(sa
 dependencies {
     implementation(project(":pages"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.profileinstaller)
