@@ -140,19 +140,18 @@ private struct FirstRun: View {
                     .multilineTextAlignment(wide ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 28)
+                // In a row while every name fits on one line; else one under another.
                 if wide {
-                    HStack(spacing: 12) {
-                        Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o")
-                        Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false))
-                        Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false))
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { openButton; scanButton; sampleButton }.lineLimit(1).fixedSize()
+                        VStack(spacing: 12) { openButton; scanButton; sampleButton }.frame(maxWidth: 360)
                     }
-                    .fixedSize()
                 } else {
                     VStack(spacing: 12) {
-                        Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o")
-                        HStack(spacing: 12) {
-                            Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false))
-                            Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false))
+                        openButton
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { scanButton; sampleButton }.lineLimit(1)
+                            VStack(spacing: 12) { scanButton; sampleButton }
                         }
                     }
                 }
@@ -160,23 +159,29 @@ private struct FirstRun: View {
             .frame(maxWidth: wide ? 600 : .infinity, alignment: wide ? .center : .leading)
             .padding(.horizontal, 20)
             .padding(.top, wide ? 140 : 56)
+            .padding(.bottom, 20)
             .frame(maxWidth: .infinity)
         }
     }
+
+    private var openButton: some View { Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o") }
+    private var scanButton: some View { Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false)) }
+    private var sampleButton: some View { Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false)) }
 }
 
 /// Home's buttons, Rune's: the contrast fill for the main one, the neutral raised button (a fill,
-/// a fine ring, a soft shadow) for the others; 50 points tall, filling their share of the row.
+/// a fine ring, a soft shadow) for the others; at least 50 points tall, filling their share of the
+/// row; the text's size follows the reader's, its name on more lines where it must.
 private struct HomeButton: ButtonStyle {
     let primary: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 17, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .font(.headline)
+            .multilineTextAlignment(.center)
             .foregroundStyle(primary ? Color(.onContrast) : Color(.accent))
             .padding(.horizontal, 18)
+            .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(primary ? Color(.contrast) : Color(.buttonNeutral), in: .rect(cornerRadius: 12))
             .overlay { if !primary { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.buttonNeutralRing), lineWidth: 0.5) } }
@@ -192,28 +197,35 @@ private struct DraftRow: View {
     let draft: ScanDraftInfo
     let window: WindowModel
     @State private var thumb: UIImage?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
-            Group {
-                if let thumb { Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fit) } else { Color.white }
+        // At the largest text sizes Resume scan goes under the words, which wrap as they need.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            HStack(spacing: 12) {
+                Group {
+                    if let thumb { Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fit) } else { Color.white }
+                }
+                .frame(width: 28, height: 40)
+                .background(.white)
+                .overlay(Rectangle().stroke(Color(.separator), lineWidth: 0.5))
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Strings.unfinishedScan).foregroundStyle(.primary)
+                    Text(Strings.scanFor(draft.pages, draft.target.name ?? Strings.scanNewPdf))
+                        .monospacedDigit()
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 28, height: 40)
-            .background(.white)
-            .overlay(Rectangle().stroke(Color(.separator), lineWidth: 0.5))
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Strings.unfinishedScan).foregroundStyle(.primary)
-                Text(Strings.scanFor(draft.pages, draft.target.name ?? Strings.scanNewPdf))
-                    .monospacedDigit()
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
             Button(Strings.resumeScan) { window.resume(draft) }
                 .buttonStyle(.glass)
                 .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
         }
         .frame(minHeight: 44)
         .contextMenu {
