@@ -432,15 +432,20 @@ impl TextPage {
         self.chars.iter().position(|c| !c.synthetic && c.quad.bbox().contains(p))
     }
 
-    /// The line nearest `p`: vertical distance counts four times horizontal, and lines that
-    /// both contain `p` go to the one whose middle is nearer.
+    /// The line nearest `p`. A line as tall as `p` is high wins, however far `p` is past its
+    /// end (a drag past a short line's end stays on it); of those, the one nearest horizontally
+    /// (another column's), then the one whose middle is nearer. With none, vertical distance
+    /// counts four times horizontal.
     fn nearest_line(&self, p: Point) -> Option<&TextLine> {
         let dist = |r: &Rect| {
             let dy = if p.y < r.y0 { r.y0 - p.y } else if p.y > r.y1 { p.y - r.y1 } else { 0.0 };
             let dx = if p.x < r.x0 { r.x0 - p.x } else if p.x > r.x1 { p.x - r.x1 } else { 0.0 };
-            dy * 4.0 + dx + 0.01 * (p.y - (r.y0 + r.y1) * 0.5).abs()
+            (dy > 0.0, dy * 4.0 + dx + 0.01 * (p.y - (r.y0 + r.y1) * 0.5).abs())
         };
-        self.lines.iter().min_by(|a, b| dist(&a.bbox).total_cmp(&dist(&b.bbox)))
+        self.lines.iter().min_by(|a, b| {
+            let (a, b) = (dist(&a.bbox), dist(&b.bbox));
+            a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+        })
     }
 
     /// The character under or nearest `p` (on the nearest line), for word and line selection.

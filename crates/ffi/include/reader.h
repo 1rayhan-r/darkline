@@ -1170,7 +1170,9 @@ uint32_t reader_edit_recoverable(const struct ReaderEdit *edit);
 
 /**
  * Apply the journaled edits (reader_edit_recoverable), each a step to undo. One that no longer
- * applies stops it there, with its error; those before it stay.
+ * applies stops it there, with its error; those before it stay. The state's pages_moved,
+ * reader_edit_page_map and reader_edit_dirty then tell of the whole restore (where each page was
+ * in the document before it), not only its last step: lay out again from them before any edit.
  */
 enum ReaderStatus reader_edit_recover(struct ReaderEdit *edit, struct ReaderEditState *state);
 
