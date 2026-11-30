@@ -461,6 +461,8 @@ pub(crate) fn caption(text: &str) -> bool {
 pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, context: &[&Measures], anchors: bool) -> Built {
     let mut counts = Counts::default();
     let sample = context.first().copied();
+    // Pages read turned upright: their sources go back on the page as it's shown, at the end.
+    let turns: HashMap<usize, crate::page::Turn> = drafts.iter().filter(|d| d.turn.on()).map(|d| (d.page, d.turn)).collect();
     // Body size, vocabulary, running heads and feet: the pages' own, and the context's.
     let mut own = Measures::default();
     for d in &drafts {
@@ -932,6 +934,22 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 *alt = text.unwrap_or_else(|| "Figure".into());
             }
         }
+    }
+    if !turns.is_empty() {
+        let back = |s: &mut Source| {
+            if let Some(t) = turns.get(&s.page) {
+                s.rect = t.back(s.rect);
+            }
+        };
+        for src in &mut sources {
+            src.lines.iter_mut().for_each(back);
+            if let Some((p, r)) = &mut src.region
+                && let Some(t) = turns.get(p)
+            {
+                *r = t.back(*r);
+            }
+        }
+        left_out.iter_mut().for_each(back);
     }
     Built { blocks, sources, heading_source: source, counts, left_out }
 }

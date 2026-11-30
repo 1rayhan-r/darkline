@@ -5,7 +5,7 @@ use crate::model::{Link, Span, TableMethod};
 use crate::tables::{self, Found};
 use crate::{ImageWriter, Tables};
 use reader_core::outline::HeadingLines;
-use reader_core::{Document, LinkTarget, Rect, Size, TextPage, TextSource};
+use reader_core::{Document, LinkTarget, PageContent, Point, Quad, Rect, Size, TextPage, TextSource};
 use std::ops::Range;
 
 /// A line of text with its styled spans.
@@ -58,6 +58,8 @@ pub(crate) struct PageDraft {
     pub left: Vec<Range<usize>>,
     /// Form fields' boxes on it (widget annotations).
     pub fields: usize,
+    /// How it was turned to read upright (its boxes are the turned page's).
+    pub turn: Turn,
 }
 
 /// The structure tree's headings by page: level, marked-content ids, alternate text.
@@ -436,9 +438,117 @@ fn xy_cut(rects: &[(Rect, usize)], idx: &mut [usize], line_h: f32, out: &mut Vec
     }
 }
 
+/// A page whose text mostly runs down, up or right to left (`/Rotate 90`, 270 or 180, or upright
+/// text turned by its matrix: a table set sideways) is read turned upright, as an upright page is:
+/// its lines ran vertically and were all left out as margin text, or upside down in reverse order.
+/// [`Turn::back`] puts the flow's boxes on the page as it's shown again.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Turn {
+    /// Quarter turns the text is from upright: 1 runs down, 2 right to left, 3 up; 0 upright.
+    quarters: u8,
+    /// The page as shown.
+    w: f32,
+    h: f32,
+}
+
+impl Turn {
+    /// The turn of `tp`'s text, when four fifths of it runs one way other than upright (a page set
+    /// sideways is all of it; a figure drawn sideways beside upright text, the PDF Reference's G.7,
+    /// half). Only lines of three words or more count: a chart's or an attention map's labels, a
+    /// word to a line set vertically (attention.pdf's Figures 3-5), turn no page.
+    fn of(tp: &TextPage) -> Turn {
+        let mut by = [0usize; 4];
+        for l in tp.lines.iter().filter(|l| l.words.len() >= 3) {
+            let cs = &tp.chars[l.chars.clone()];
+            let Some(d) = cs.iter().find(|c| !c.synthetic).map(|c| c.quad.direction()) else { continue };
+            let k = if d.x > 0.7 { 0 } else if d.y > 0.7 { 1 } else if d.x < -0.7 { 2 } else if d.y < -0.7 { 3 } else { continue };
+            by[k] += cs.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).count();
+        }
+        let total: usize = by.iter().sum();
+        let (k, n) = by.iter().enumerate().max_by_key(|(k, n)| (**n, std::cmp::Reverse(*k))).map(|(k, n)| (k, *n)).unwrap_or((0, 0));
+        let quarters = if k > 0 && n * 5 >= total * 4 { k as u8 } else { 0 };
+        Turn { quarters, w: tp.size.w, h: tp.size.h }
+    }
+
+    pub(crate) fn on(&self) -> bool {
+        self.quarters != 0
+    }
+
+    fn point(&self, p: Point) -> Point {
+        let (w, h) = (self.w, self.h);
+        match self.quarters {
+            1 => Point::new(p.y, w - p.x),
+            2 => Point::new(w - p.x, h - p.y),
+            3 => Point::new(h - p.y, p.x),
+            _ => p,
+        }
+    }
+
+    fn point_back(&self, p: Point) -> Point {
+        let (w, h) = (self.w, self.h);
+        match self.quarters {
+            1 => Point::new(w - p.y, p.x),
+            2 => Point::new(w - p.x, h - p.y),
+            3 => Point::new(p.y, h - p.x),
+            _ => p,
+        }
+    }
+
+    fn map(r: Rect, f: impl Fn(Point) -> Point) -> Rect {
+        if !(r.x0.is_finite() && r.y0.is_finite() && r.x1.is_finite() && r.y1.is_finite()) {
+            return r;
+        }
+        let (a, b) = (f(Point::new(r.x0, r.y0)), f(Point::new(r.x1, r.y1)));
+        Rect::new(a.x.min(b.x), a.y.min(b.y), a.x.max(b.x), a.y.max(b.y))
+    }
+
+    fn rect(&self, r: Rect) -> Rect {
+        if self.on() { Self::map(r, |p| self.point(p)) } else { r }
+    }
+
+    /// A box of the page read upright, on the page as it's shown.
+    pub(crate) fn back(&self, r: Rect) -> Rect {
+        if self.on() { Self::map(r, |p| self.point_back(p)) } else { r }
+    }
+
+    fn quad(&self, q: &Quad) -> Quad {
+        Quad { points: q.points.map(|p| self.point(p)) }
+    }
+
+    /// `tp` and `content` turned upright.
+    fn apply(&self, tp: &mut TextPage, content: &mut PageContent) {
+        if !self.on() {
+            return;
+        }
+        if self.quarters != 2 {
+            tp.size = Size { w: self.h, h: self.w };
+        }
+        for c in &mut tp.chars {
+            c.quad = self.quad(&c.quad);
+        }
+        for w in &mut tp.words {
+            w.bbox = self.rect(w.bbox);
+        }
+        for l in &mut tp.lines {
+            l.bbox = self.rect(l.bbox);
+        }
+        for g in &mut content.glyphs {
+            g.quad = self.quad(&g.quad);
+        }
+        for q in &mut content.images {
+            *q = self.quad(q);
+        }
+        for r in &mut content.rules {
+            *r = self.rect(*r);
+        }
+    }
+}
+
 /// Read page `page`: `range` limits it to those caret positions (a selection).
 pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how: &Read<'_>) -> reader_core::Result<PageDraft> {
-    let (tp, content) = doc.styled_page(page)?;
+    let (mut tp, mut content) = doc.styled_page(page)?;
+    let turn = Turn::of(&tp);
+    turn.apply(&mut tp, &mut content);
     let size = tp.size;
     let unmapped = content.glyphs.iter().filter(|g| g.text.is_empty() && !g.invisible).count();
     let chars = tp.chars.iter().filter(|c| !c.synthetic).count();
@@ -476,7 +586,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         .into_iter()
         .map(|l| {
             let [x0, y0, x1, y1] = l.rect;
-            let r = Rect::new(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1));
+            let r = turn.rect(Rect::new(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)));
             (r, match l.target {
                 LinkTarget::Uri(u) => Link::Uri(u),
                 LinkTarget::Page { page, top } => Link::Page(page, top),
@@ -700,7 +810,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         xy_cut(&rects, &mut idx, line_h, &mut order);
     }
     let saved = match how.images {
-        Some(w) if !figures.is_empty() => w.page_images(page),
+        Some(w) if !figures.is_empty() => w.page_images(page).into_iter().map(|(r, p)| (turn.rect(r), p)).collect(),
         _ => Vec::new(),
     };
     let mut slots: Vec<Option<Raw>> = raws.into_iter().map(|r| Some(r.0)).collect();
@@ -723,5 +833,5 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         }
     }
     let fields = doc.form_fields(page);
-    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left, fields })
+    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left, fields, turn })
 }
