@@ -144,6 +144,11 @@
     <string name="sans">无衬线</string>
     <string name="theme_auto">自动</string>
     <string name="sepia">棕褐色</string>
+    <string name="figure_page">图，第 %1$d 页</string>
+    <string name="table_page">表格，第 %1$d 页</string>
+    <string name="as_text">以文本显示</string>
+    <string name="as_on_page">按页面显示</string>
+    <string name="show_on_page">在页面中显示</string>
     <string name="insert_blank_page">插入空白页</string>
     <string name="stamp">图章</string>
     <string name="add_stamp">添加图章</string>

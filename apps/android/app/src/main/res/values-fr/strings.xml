@@ -148,6 +148,11 @@
     <string name="sans">Sans</string>
     <string name="theme_auto">Auto</string>
     <string name="sepia">Sépia</string>
+    <string name="figure_page">Figure, page %1$d</string>
+    <string name="table_page">Tableau, page %1$d</string>
+    <string name="as_text">En texte</string>
+    <string name="as_on_page">Comme sur la page</string>
+    <string name="show_on_page">Afficher sur la page</string>
     <string name="insert_blank_page">Insérer une page vierge</string>
     <string name="stamp">Tampon</string>
     <string name="add_stamp">Ajouter un tampon</string>

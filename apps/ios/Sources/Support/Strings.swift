@@ -390,6 +390,20 @@ enum Strings {
     static var themeAuto: String { NSLocalizedString("mobile-theme-auto", comment: "") }
     /// Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word).
     static var sepia: String { NSLocalizedString("mobile-sepia", comment: "") }
+    /// Both apps, reading mode: a figure drawn from its page, as a screen reader names it; $page is the page's number.
+    static func figurePage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-figure-page", comment: ""), locale: locale, page)
+    }
+    /// Both apps, reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number.
+    static func tablePage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-table-page", comment: ""), locale: locale, page)
+    }
+    /// Both apps, reading mode, under a table drawn from its page: shows its cells as text instead.
+    static var asText: String { NSLocalizedString("mobile-as-text", comment: "") }
+    /// Both apps, reading mode, under a table shown as text: shows it drawn as it is on its page again.
+    static var asOnPage: String { NSLocalizedString("mobile-as-on-page", comment: "") }
+    /// Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
+    static var showOnPage: String { NSLocalizedString("mobile-show-on-page", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
     static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
     /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

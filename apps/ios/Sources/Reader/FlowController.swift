@@ -9,7 +9,7 @@ import UIKit
 /// in the same frame: the text under the reader stays where it is. Far windows go again past a
 /// limit, so a long read keeps a bounded number of rows.
 @MainActor
-final class FlowController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class FlowController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching, UITextViewDelegate, UIPopoverPresentationControllerDelegate {
     let session: ReaderSession
     private let table = UITableView(frame: .zero, style: .plain)
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -19,7 +19,14 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let block: FlowBlock
         var text: NSAttributedString?
         var height: CGFloat = 0
+        /// A table shown as text (its cells), not as its page region.
+        var asText = false
     }
+
+    /// Figures and tables drawn from their pages, the most recent kept.
+    private let regions = NSCache<NSString, RegionImage>()
+    private var rendering: [String: Cancel] = [:]
+    private var screenScale: CGFloat { view.window?.screen.scale ?? traitCollection.displayScale }
 
     private var rows: [Row] = []
     /// The pages flowed, `lo..<hi`.
@@ -63,6 +70,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.estimatedSectionFooterHeight = 0
         table.register(TextCell.self, forCellReuseIdentifier: "t")
         table.register(MarkerCell.self, forCellReuseIdentifier: "m")
+        table.register(RegionCell.self, forCellReuseIdentifier: "r")
+        table.prefetchDataSource = self
+        regions.countLimit = 24
         view.addSubview(table)
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
@@ -155,11 +165,57 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     private func measure(_ i: Int) {
-        rows[i].height = height(of: rows[i].block, text: text(at: i))
+        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText)
     }
 
-    private func height(of b: FlowBlock, text: NSAttributedString?) -> CGFloat {
+    /// A region's size on screen: the text's width, at most 1.6 times its size on the page (a small
+    /// picture isn't blown up), its shape kept.
+    private func regionSize(_ r: CGRect) -> CGSize {
+        let w = min(textWidth, r.width * 1.6)
+        return CGSize(width: w.rounded(), height: (w * r.height / max(r.width, 1)).rounded())
+    }
+
+    private var gridFont: UIFont { .systemFont(ofSize: (style.size(traitCollection) * 0.8).rounded()) }
+
+    private func regionKey(_ b: FlowBlock) -> String? {
+        guard let r = b.region else { return nil }
+        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(regionSize(r.rect).width))"
+    }
+
+    /// The region drawn from its page at the screen's pixels, off the main thread; `done` with it.
+    private func render(_ b: FlowBlock, done: (@MainActor (RegionImage) -> Void)? = nil) {
+        guard let r = b.region, let key = regionKey(b), let doc = session.pagesDocument as? FfiDocument else { return }
+        if let img = regions.object(forKey: key as NSString) { done?(img); return }
+        guard rendering[key] == nil else { return }
+        let size = regionSize(r.rect)
+        // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
+        let scale = min(size.width * screenScale / max(r.rect.width, 1), 2048 / max(r.rect.height, 1))
+        let px = CGRect(x: r.rect.minX * scale, y: r.rect.minY * scale, width: r.rect.width * scale, height: r.rect.height * scale).integral
+        let cancel = Cancel()
+        rendering[key] = cancel
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = doc.render(page: r.page, scale: scale, rect: px, cancel: cancel)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.rendering[key] = nil
+                    guard let image else { return }
+                    let img = RegionImage(image)
+                    self.regions.setObject(img, forKey: key as NSString)
+                    done?(img)
+                    // On screen: put in its cell, at once.
+                    for case let c as RegionCell in self.table.visibleCells where c.key == key { c.set(img) }
+                }
+            }
+        }
+    }
+
+    private func height(of b: FlowBlock, text: NSAttributedString?, asText: Bool = false) -> CGFloat {
         if case .page = b.kind { return MarkerCell.height(style, traits: traitCollection) }
+        if let r = b.region {
+            let pad = style.padding(b.kind, traits: traitCollection)
+            let shown = asText && b.kind == .table ? TableGrid.size(b, font: gridFont).height : regionSize(r.rect).height
+            return pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
+        }
         guard let text else { return 0 }
         let pad = style.padding(b.kind, traits: traitCollection)
         return pad.top + sizer.height(text, width: textWidth) + pad.bottom
@@ -424,11 +480,84 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             c.show(page: b.page, empty: empty, colors: colors, style: style, traits: traitCollection)
             return c
         }
-        let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
         let pad = style.padding(b.kind, traits: traitCollection)
+        if let r = b.region {
+            let c = t.dequeueReusableCell(withIdentifier: "r", for: ip) as! RegionCell
+            let row = ip.row
+            let grid = rows[row].asText && b.kind == .table
+            let size = grid ? TableGrid.size(b, font: gridFont) : regionSize(r.rect)
+            c.show(b, key: regionKey(b), frame: CGRect(x: grid ? leftMargin : leftMargin + (textWidth - size.width) / 2, y: pad.top, width: grid ? textWidth : size.width, height: size.height),
+                   asText: grid, gridFont: gridFont, colors: colors)
+            c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
+            c.onAsText = { [weak self] in self?.toggleAsText(b) }
+            if !grid, let key = regionKey(b), let img = regions.object(forKey: key as NSString) { c.set(img) } else if !grid { render(b) }
+            return c
+        }
+        let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
         c.show(text(at: ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors)
+        c.textView.delegate = self
         return c
     }
+
+    func tableView(_ t: UITableView, prefetchRowsAt ips: [IndexPath]) {
+        for ip in ips where rows.indices.contains(ip.row) && rows[ip.row].block.region != nil && !rows[ip.row].asText { render(rows[ip.row].block) }
+    }
+
+    /// A table between its page region and its cells as text: measured again, the place kept.
+    private func toggleAsText(_ b: FlowBlock) {
+        guard let i = rows.firstIndex(where: { $0.block.region?.page == b.region?.page && $0.block.region?.rect == b.region?.rect }) else { return }
+        let place = topPlace()
+        rows[i].asText.toggle()
+        measure(i)
+        UIView.performWithoutAnimation { table.reloadRows(at: [IndexPath(row: i, section: 0)], with: .none) }
+        if let place, place.row != i { scroll(toRow: place.row, fraction: place.fraction) }
+    }
+
+    /// A figure or table opened on its page (back to the pages, there).
+    private func openPage(_ page: Int, rect: CGRect) {
+        session.showPage(page, point: rect.origin)
+    }
+
+    // MARK: Links and footnotes
+
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content else { return defaultAction }
+        switch url.scheme {
+        case "note":
+            let range = textItem.range
+            return UIAction { [weak self, weak textView] _ in
+                guard let self, let textView, let n = Int(url.absoluteString.dropFirst(5)) else { return }
+                self.showNote(n, from: textView, range: range)
+            }
+        case "page":
+            let parts = url.absoluteString.split(separator: ":")
+            guard parts.count == 3, let p = Int(parts[1]) else { return nil }
+            let top = CGFloat(Int(parts[2]) ?? 0)
+            return UIAction { [weak self] _ in self?.session.go(to: .page(p, CGPoint(x: 0, y: top))) }
+        default:
+            // Checked again as it's opened (links are checked as they're read).
+            return LinkPolicy.allowed(url.absoluteString) ? defaultAction : nil
+        }
+    }
+
+    /// Footnote `n` in a popover by its mark: the note as the flow sets it.
+    private func showNote(_ n: Int, from textView: UITextView, range: NSRange) {
+        guard let i = rows.firstIndex(where: { if case let .footnote(m, _) = $0.block.kind { return m == n } else { return false } }), let text = text(at: i) else { return }
+        let glyphs = textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = textView.layoutManager.boundingRect(forGlyphRange: glyphs, in: textView.textContainer)
+        let note = NoteController(text: text, colors: colors, width: min(textWidth, 360))
+        note.modalPresentationStyle = .popover
+        note.overrideUserInterfaceStyle = overrideUserInterfaceStyle
+        if let p = note.popoverPresentationController {
+            p.sourceView = textView
+            p.sourceRect = rect.insetBy(dx: -6, dy: -6)
+            p.permittedArrowDirections = [.up, .down]
+            p.delegate = self
+        }
+        present(note, animated: false)
+    }
+
+    func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
 
     func scrollViewDidScroll(_ s: UIScrollView) {
         guard shown else { return }
@@ -534,6 +663,158 @@ final class MarkerCell: UITableViewCell {
         let scale = window?.screen.scale ?? 2
         left.frame = CGRect(x: x, y: b.midY, width: max(0, label.frame.minX - 8 - x), height: 1 / scale)
         right.frame = CGRect(x: label.frame.maxX + 8, y: b.midY, width: max(0, x + w - label.frame.maxX - 8), height: 1 / scale)
+    }
+}
+
+/// A region's pixels, for the cache.
+final class RegionImage {
+    let image: RenderedImage
+    init(_ image: RenderedImage) { self.image = image }
+}
+
+/// A figure or a table: its page region drawn at screen size (a tap opens the page there), or a
+/// table's cells as text; a table's `As text` (or `As on the page`) and `Show on page` under it.
+final class RegionCell: UITableViewCell {
+    static let controls: CGFloat = 44
+    private let picture = UIView()
+    private var grid: TableGrid?
+    private let asTextButton = UIButton(type: .system), pageButton = UIButton(type: .system)
+    private(set) var key: String?
+    var onPage: (() -> Void)?
+    var onAsText: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        picture.layer.contentsGravity = .resize
+        picture.isAccessibilityElement = true
+        picture.accessibilityTraits = [.image, .button]
+        picture.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        contentView.addSubview(picture)
+        for b in [asTextButton, pageButton] {
+            b.titleLabel?.adjustsFontForContentSizeCategory = true
+            contentView.addSubview(b)
+        }
+        asTextButton.addAction(UIAction { [weak self] _ in self?.onAsText?() }, for: .primaryActionTriggered)
+        pageButton.addAction(UIAction { [weak self] _ in self?.onPage?() }, for: .primaryActionTriggered)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func tapped() { onPage?() }
+
+    func show(_ b: FlowBlock, key: String?, frame: CGRect, asText: Bool, gridFont: UIFont, colors: ReadingStyle.Colors) {
+        self.key = key
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.layer.contents = nil
+        picture.backgroundColor = colors.line
+        picture.frame = frame
+        picture.isHidden = asText
+        CATransaction.commit()
+        let page = (b.region?.page ?? b.page) + 1
+        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + ((b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
+        picture.accessibilityHint = Strings.showOnPage
+        grid?.removeFromSuperview()
+        grid = nil
+        if asText {
+            let g = TableGrid(b, font: gridFont, colors: colors)
+            g.frame = frame
+            contentView.addSubview(g)
+            grid = g
+        }
+        let isTable = b.kind == .table
+        asTextButton.isHidden = !isTable
+        pageButton.isHidden = !isTable
+        guard isTable else { return }
+        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .medium))
+        for (btn, title) in [(asTextButton, asText ? Strings.asOnPage : Strings.asText), (pageButton, Strings.showOnPage)] {
+            btn.setAttributedTitle(NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: colors.muted, .underlineStyle: NSUnderlineStyle.single.rawValue]), for: .normal)
+        }
+        let y = frame.maxY
+        let w1 = asTextButton.sizeThatFits(.zero).width, w2 = pageButton.sizeThatFits(.zero).width
+        asTextButton.frame = CGRect(x: frame.minX, y: y, width: max(w1, 44), height: Self.controls)
+        pageButton.frame = CGRect(x: asTextButton.frame.maxX + 16, y: y, width: max(w2, 44), height: Self.controls)
+    }
+
+    /// The region's pixels, at once.
+    func set(_ img: RegionImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.layer.contents = img.image.image
+        picture.backgroundColor = img.image.solid.map { UIColor(cgColor: $0) } ?? .white
+        CATransaction.commit()
+    }
+}
+
+/// A table's cells as text: a grid, one line a cell, scrolling sideways when it's wider than the
+/// text; header rows in bold.
+final class TableGrid: UIScrollView {
+    private static func widths(_ b: FlowBlock, font: UIFont) -> [CGFloat] {
+        let cols = b.rows.map(\.count).max() ?? 0
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+        return (0..<cols).map { c in
+            b.rows.enumerated().map { r, row in c < row.count ? ceil((row[c] as NSString).size(withAttributes: [.font: r < b.headerRows ? bold : font]).width) : 0 }.max() ?? 0
+        }
+    }
+
+    static func rowHeight(_ font: UIFont) -> CGFloat { ceil(font.lineHeight) + 10 }
+
+    static func size(_ b: FlowBlock, font: UIFont) -> CGSize {
+        CGSize(width: widths(b, font: font).reduce(0) { $0 + $1 + 16 }, height: CGFloat(b.rows.count) * rowHeight(font))
+    }
+
+    init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors) {
+        super.init(frame: .zero)
+        showsHorizontalScrollIndicator = true
+        let widths = Self.widths(b, font: font), h = Self.rowHeight(font)
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+        var y: CGFloat = 0
+        for (r, row) in b.rows.enumerated() {
+            var x: CGFloat = 0
+            for (c, cell) in row.enumerated() where c < widths.count {
+                let l = UILabel(frame: CGRect(x: x, y: y, width: widths[c] + 16, height: h))
+                l.text = cell
+                l.font = r < b.headerRows ? bold : font
+                l.textColor = colors.ink
+                addSubview(l)
+                x += widths[c] + 16
+            }
+            let line = UIView(frame: CGRect(x: 0, y: y + h - 0.5, width: max(x, 1), height: 0.5))
+            line.backgroundColor = colors.line
+            addSubview(line)
+            y += h
+        }
+        contentSize = CGSize(width: widths.reduce(0) { $0 + $1 + 16 }, height: y)
+        accessibilityContainerType = .dataTable
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// A footnote by its mark, in a popover: the note as the flow sets it.
+final class NoteController: UIViewController {
+    private let textView = UITextView(usingTextLayoutManager: false)
+
+    init(text: NSAttributedString, colors: ReadingStyle.Colors, width: CGFloat) {
+        super.init(nibName: nil, bundle: nil)
+        textView.attributedText = text
+        textView.isEditable = false
+        textView.backgroundColor = .clear
+        textView.textContainerInset = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        let fits = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        preferredContentSize = CGSize(width: width, height: min(fits.height, 360))
+        view.backgroundColor = colors.background
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        textView.frame = view.bounds
+        textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(textView)
     }
 }
 

@@ -1649,6 +1649,16 @@ mobile-sans = Sans
 mobile-theme-auto = Auto
 # Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word).
 mobile-sepia = Sepia
+# Both apps, reading mode: a figure drawn from its page, as a screen reader names it; $page is the page's number.
+mobile-figure-page = Figure, page { $page }
+# Both apps, reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number.
+mobile-table-page = Table, page { $page }
+# Both apps, reading mode, under a table drawn from its page: shows its cells as text instead.
+mobile-as-text = As text
+# Both apps, reading mode, under a table shown as text: shows it drawn as it is on its page again.
+mobile-as-on-page = As on the page
+# Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
+mobile-show-on-page = Show on page
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
 # Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

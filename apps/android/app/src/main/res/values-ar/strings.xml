@@ -154,6 +154,11 @@
     <string name="sans">غير مذيّل</string>
     <string name="theme_auto">تلقائي</string>
     <string name="sepia">بني داكن</string>
+    <string name="figure_page">شكل، الصفحة ⁨%1$d⁩</string>
+    <string name="table_page">جدول، الصفحة ⁨%1$d⁩</string>
+    <string name="as_text">كنص</string>
+    <string name="as_on_page">كما في الصفحة</string>
+    <string name="show_on_page">عرض في الصفحة</string>
     <string name="insert_blank_page">إدراج صفحة فارغة</string>
     <string name="stamp">ختم</string>
     <string name="add_stamp">إضافة ختم</string>

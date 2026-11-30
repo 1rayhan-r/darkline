@@ -144,6 +144,11 @@
     <string name="sans">サンセリフ</string>
     <string name="theme_auto">自動</string>
     <string name="sepia">セピア</string>
+    <string name="figure_page">図、%1$d ページ</string>
+    <string name="table_page">表、%1$d ページ</string>
+    <string name="as_text">テキストで表示</string>
+    <string name="as_on_page">ページどおりに表示</string>
+    <string name="show_on_page">ページで表示</string>
     <string name="insert_blank_page">白紙ページを挿入</string>
     <string name="stamp">スタンプ</string>
     <string name="add_stamp">スタンプを追加</string>

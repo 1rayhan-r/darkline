@@ -138,6 +138,18 @@ final class ReaderSession: Hashable, Identifiable {
         UserDefaults.standard.set(Array(all), forKey: Self.readingKey)
     }
 
+    /// Back to the pages at page `page`, `point` at the top (a figure or table opened there).
+    func showPage(_ page: Int, point: CGPoint) {
+        guard readingText else { return }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { readingText = false }
+        surface?.show(page: page, point: point)
+        var all = Set(UserDefaults.standard.stringArray(forKey: Self.readingKey) ?? [])
+        all.remove(entry.uuidString)
+        UserDefaults.standard.set(Array(all), forKey: Self.readingKey)
+    }
+
     /// The flow's first window is on screen, at page `page`.
     func flowShown(_ page: Int) {
         currentPage = page

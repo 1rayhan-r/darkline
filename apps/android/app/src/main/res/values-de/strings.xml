@@ -146,6 +146,11 @@
     <string name="sans">Sans</string>
     <string name="theme_auto">Auto</string>
     <string name="sepia">Sepia</string>
+    <string name="figure_page">Abbildung, Seite %1$d</string>
+    <string name="table_page">Tabelle, Seite %1$d</string>
+    <string name="as_text">Als Text</string>
+    <string name="as_on_page">Wie auf der Seite</string>
+    <string name="show_on_page">Auf der Seite zeigen</string>
     <string name="insert_blank_page">Leere Seite einfügen</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Stempel hinzufügen</string>

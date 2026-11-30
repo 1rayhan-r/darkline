@@ -150,6 +150,11 @@
     <string name="sans">Без засечек</string>
     <string name="theme_auto">Авто</string>
     <string name="sepia">Сепия</string>
+    <string name="figure_page">Рисунок, страница %1$d</string>
+    <string name="table_page">Таблица, страница %1$d</string>
+    <string name="as_text">Текстом</string>
+    <string name="as_on_page">Как на странице</string>
+    <string name="show_on_page">Показать на странице</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>

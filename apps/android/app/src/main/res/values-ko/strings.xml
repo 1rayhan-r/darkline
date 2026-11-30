@@ -144,6 +144,11 @@
     <string name="sans">산세리프</string>
     <string name="theme_auto">자동</string>
     <string name="sepia">세피아</string>
+    <string name="figure_page">그림, %1$d페이지</string>
+    <string name="table_page">표, %1$d페이지</string>
+    <string name="as_text">텍스트로</string>
+    <string name="as_on_page">페이지 그대로</string>
+    <string name="show_on_page">페이지에서 보기</string>
     <string name="insert_blank_page">빈 페이지 삽입</string>
     <string name="stamp">스탬프</string>
     <string name="add_stamp">스탬프 추가</string>

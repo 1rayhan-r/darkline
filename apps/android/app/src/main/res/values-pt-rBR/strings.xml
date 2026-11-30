@@ -148,6 +148,11 @@
     <string name="sans">Sem serifa</string>
     <string name="theme_auto">Auto</string>
     <string name="sepia">Sépia</string>
+    <string name="figure_page">Figura, página %1$d</string>
+    <string name="table_page">Tabela, página %1$d</string>
+    <string name="as_text">Como texto</string>
+    <string name="as_on_page">Como na página</string>
+    <string name="show_on_page">Mostrar na página</string>
     <string name="insert_blank_page">Inserir página em branco</string>
     <string name="stamp">Carimbo</string>
     <string name="add_stamp">Adicionar carimbo</string>
