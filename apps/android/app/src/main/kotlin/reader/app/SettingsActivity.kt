@@ -378,10 +378,11 @@ private fun ThemeColorRow() {
         FlowRow(Modifier.padding(top = 6.dp).offset(x = (-6).dp).selectableGroup().semantics { contentDescription = title }) {
             for (c in listOf(null) + ThemeColor.entries) {
                 val on = c == chosen
+                val name = stringResource(c?.title ?: R.string.theme_colour_auto)
                 val fill = c?.let { if (dark) it.dark else it.light } ?: (if (dark) DarkTokens else LightTokens).contrast
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton) { if (!on) AppThemeColor.set(context, c) }
-                        .semantics { contentDescription = context.getString(c?.title ?: R.string.theme_colour_auto) },
+                        .semantics { contentDescription = name },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(34.dp).border(2.dp, if (on) t.text else Color.Transparent, CircleShape).padding(4.dp).background(fill, CircleShape).border(1.dp, t.border, CircleShape))
