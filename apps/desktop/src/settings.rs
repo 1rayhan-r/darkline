@@ -14,7 +14,7 @@ mod pages;
 
 use crate::app::App;
 use reader_i18n::t;
-use rune::{Color, El, Icon, Key, KeyEvent, PopupItem, PopupMenu, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use rune_theme_opencode::icons as ic;
 
@@ -226,25 +226,18 @@ fn page_menu(s: &App, k: &Kit) -> El {
         .border(1.0, k.c.border_muted)
         .hover_fill(k.c.hover)
         .cursor(rune::Cursor::Pointer)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
+        .on_press(|s: &mut App| {
+            use crate::own_menu::{At, Item, Rows};
             let open = current(s).id;
-            let mut m = PopupMenu::new();
-            let mut first = true;
+            let mut rows = Rows::new();
             for group in GROUPS.iter() {
-                let items: Vec<&Page> = group.iter().filter(|p| (p.shown)(s)).collect();
-                if items.is_empty() {
-                    continue;
+                for p in group.iter().filter(|p| (p.shown)(s)) {
+                    rows = rows.item(Item::new(p.id, (p.title)()).icon(p.icon).checked(p.id == open));
                 }
-                if !first {
-                    m = m.separator();
-                }
-                first = false;
-                for p in items {
-                    m = m.item(PopupItem::new(p.id, (p.title)()).checked(p.id == open));
-                }
+                rows = rows.group();
             }
-            tx.popup_menu(m, "settings-page-menu", |s: &mut App, picked, tx: &mut Tx| {
-                if let Some(p) = picked.and_then(|id| all().find(|p| p.id == id)) {
+            crate::own_menu::open(s, (current(s).title)(), rows.done(), At::Under("settings-page-menu".into()), |s, picked, tx| {
+                if let Some(p) = all().find(|p| p.id == picked) {
                     go(s, p.id, tx);
                 }
             });

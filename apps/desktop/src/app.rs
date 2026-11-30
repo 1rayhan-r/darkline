@@ -97,6 +97,8 @@ pub struct App {
     pub drop_hover: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
+    /// The app's own pop-up menu, while one is open (`own_menu`).
+    pub own_menu: Option<crate::own_menu::Open>,
     /// The last command came from a shortcut (cleared by any press): what it opened closes at
     /// once (`chrome::overlay`).
     pub keyed: bool,
@@ -255,6 +257,7 @@ pub fn init() -> App {
         palette: Default::default(),
         drop_hover: false,
         popup: None,
+        own_menu: None,
         keyed: false,
         space: None,
         panning: None,

@@ -1,0 +1,199 @@
+//! The app's own pop-up menus: rune-kit's Menu, as the toolbar's ⋯ and the tools' option menus,
+//! for every right-click and button menu (the system's grey, icon-less menus are gone; macOS's
+//! menu bar stays native). One open at a time: `open` sets it, `layer` draws it over the window.
+//! Rows that can't act now are left out, not greyed (DESIGN.md).
+
+use crate::app::App;
+use rune::{El, Icon, Tx};
+use rune_kit::{Kit, Menu, MenuEntry, MenuItem};
+use std::rc::Rc;
+
+/// A row: an item or a rule between groups.
+pub enum Row {
+    Item(Item),
+    Separator,
+}
+
+/// What a row says and does: its id (handed to the menu's pick), label, icon, shortcut, check and
+/// the rows of its submenu.
+pub struct Item {
+    id: String,
+    label: String,
+    icon: Option<&'static Icon>,
+    shortcut: String,
+    checked: Option<bool>,
+    sub: Vec<Row>,
+}
+
+impl Item {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Item { id: id.into(), label: label.into(), icon: None, shortcut: String::new(), checked: None, sub: Vec::new() }
+    }
+    pub fn icon(mut self, i: &'static Icon) -> Self {
+        self.icon = Some(i);
+        self
+    }
+    /// Command `id`'s chord, as the menu bar writes it (the person's own, if changed).
+    pub fn shortcut_of(mut self, id: &str) -> Self {
+        self.shortcut = crate::shortcuts::label(id);
+        self
+    }
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = Some(on);
+        self
+    }
+    pub fn sub(mut self, rows: Vec<Row>) -> Self {
+        self.sub = rows;
+        self
+    }
+}
+
+/// Rows built group by group: a rule only between groups that have rows.
+#[derive(Default)]
+pub struct Rows(Vec<Row>);
+
+impl Rows {
+    pub fn new() -> Self {
+        Rows(Vec::new())
+    }
+    /// `it` in the current group.
+    pub fn item(mut self, it: Item) -> Self {
+        self.0.push(Row::Item(it));
+        self
+    }
+    /// `it` when `shown`.
+    pub fn item_if(self, shown: bool, it: Item) -> Self {
+        if shown { self.item(it) } else { self }
+    }
+    /// The next group starts here (a rule, once it has a row after one before).
+    pub fn group(mut self) -> Self {
+        if matches!(self.0.last(), Some(Row::Item(_))) {
+            self.0.push(Row::Separator);
+        }
+        self
+    }
+    pub fn done(mut self) -> Vec<Row> {
+        while matches!(self.0.last(), Some(Row::Separator)) {
+            self.0.pop();
+        }
+        self.0
+    }
+}
+
+/// Where a menu opens: at a right-click's point, or under the element with this key (a button).
+#[derive(Clone)]
+pub enum At {
+    Point(f32, f32),
+    Under(String),
+}
+
+impl From<rune::PointerPress> for At {
+    fn from(p: rune::PointerPress) -> Self {
+        At::Point(p.x, p.y)
+    }
+}
+
+/// An empty icon: a row without one, in a menu where others have one, keeps its label in line.
+static BLANK: Icon = Icon { name: "blank", view: 16.0, body: "" };
+
+/// Whether any of `rows` has an icon (then the others get `BLANK`).
+fn inset(rows: &[Row]) -> bool {
+    rows.iter().any(|r| matches!(r, Row::Item(it) if it.icon.is_some()))
+}
+
+/// What the picked item's id does.
+type Pick = Rc<dyn Fn(&mut App, &str, &mut Tx)>;
+
+/// The menu open: its name for screen readers, rows, place, the submenus open (each one's row,
+/// from the top) and what a pick does.
+pub struct Open {
+    label: String,
+    rows: Vec<Row>,
+    pub at: At,
+    sub: Vec<usize>,
+    pick: Pick,
+}
+
+/// Opens `rows` at `at`, `pick` running with the picked item's id (the menu closed first).
+pub fn open(s: &mut App, label: impl Into<String>, rows: Vec<Row>, at: impl Into<At>, pick: impl Fn(&mut App, &str, &mut Tx) + 'static) {
+    if rows.is_empty() {
+        return;
+    }
+    s.own_menu = Some(Open { label: label.into(), rows, at: at.into(), sub: Vec::new(), pick: Rc::new(pick) });
+    s.mark_dirty();
+}
+
+/// The open menu, over the window. `under`: the box of the element an `At::Under` menu opens
+/// beneath, from the layout (none yet: it opens next frame).
+pub fn layer(s: &App, k: &Kit, under: Option<[f32; 4]>, layer: &mut Vec<El>) {
+    let Some(o) = &s.own_menu else { return };
+    let (x, y) = match &o.at {
+        At::Point(x, y) => (*x, *y),
+        At::Under(_) => match under {
+            Some([x, y, _, h]) => (x, y + h + 4.0),
+            None => return,
+        },
+    };
+    let mut m = Menu::new("own-menu").label(o.label.clone()).open(true).min_width(200.0).at(x, y).on_close(|s: &mut App| s.own_menu = None);
+    let pad = inset(&o.rows);
+    for (i, row) in o.rows.iter().enumerate() {
+        m = match row {
+            Row::Separator => m.separator(),
+            Row::Item(it) => m.item(item(it, pad, vec![i], &o.sub, &o.pick)),
+        };
+    }
+    let _ = m.build(k, layer);
+}
+
+/// Row `it` at `path` (its index in each menu from the top), `pad` when a row beside it has an
+/// icon; `open` the submenus open.
+fn item(it: &Item, pad: bool, path: Vec<usize>, open: &[usize], pick: &Pick) -> MenuItem {
+    if it.sub.is_empty() {
+        return leaf(it, pad, pick);
+    }
+    let sub_pad = inset(&it.sub);
+    let entries = it
+        .sub
+        .iter()
+        .enumerate()
+        .map(|(j, r)| match r {
+            Row::Separator => MenuEntry::Separator,
+            Row::Item(sub) => MenuEntry::item(item(sub, sub_pad, [path.as_slice(), &[j]].concat(), open, pick)),
+        })
+        .collect();
+    let shown = open.starts_with(&path);
+    base(it, pad).submenu(entries, shown).on_submenu(move |s: &mut App, on| {
+        if let Some(o) = &mut s.own_menu {
+            if on {
+                o.sub = path.clone();
+            } else if o.sub.starts_with(&path) {
+                o.sub.truncate(path.len() - 1);
+            }
+        }
+    })
+}
+
+/// A row's look: label, icon (or room for one, `pad`), shortcut and check.
+fn base(it: &Item, pad: bool) -> MenuItem {
+    let mut m = MenuItem::new(it.label.clone()).key(format!("own-menu-{}", it.id));
+    match it.icon {
+        Some(i) => m = m.icon(i),
+        None if pad => m = m.icon(&BLANK),
+        None => {}
+    }
+    if !it.shortcut.is_empty() {
+        m = m.shortcut(it.shortcut.clone());
+    }
+    if let Some(c) = it.checked {
+        m = m.checked(c);
+    }
+    m
+}
+
+fn leaf(it: &Item, pad: bool, pick: &Pick) -> MenuItem {
+    let (id, pick) = (it.id.clone(), pick.clone());
+    base(it, pad).on_select_tx(move |s: &mut App, tx: &mut Tx| {
+        s.own_menu = None;
+        pick(s, &id, tx);
+    })
+}

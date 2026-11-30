@@ -79,7 +79,7 @@ fn general(_: &App, k: &Kit) -> El {
     let language = Button::new(crate::i18n::choice_name())
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)
-        .on_press_tx(|_: &mut App, tx: &mut Tx| crate::i18n::menu(tx))
+        .on_press_tx(crate::i18n::menu)
         .build(k)
         .key("language");
     let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language))];

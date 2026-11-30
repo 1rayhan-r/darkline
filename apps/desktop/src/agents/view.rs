@@ -157,7 +157,7 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
     let n = super::local::connected();
     let local_about = if on && n > 0 { t::agents_local_connected(n.to_string()) } else { t::agents_local_about(crate::brand::NAME) };
     // Copy setup once it's on: what an agent app needs is this install's command.
-    let copy = on.then(|| Button::new(t::agents_copy_setup().to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(|_: &mut App, tx: &mut Tx| setup_menu(tx)).build(k).key("agents-copy-setup"));
+    let copy = on.then(|| Button::new(t::agents_copy_setup().to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(setup_menu).build(k).key("agents-copy-setup"));
     let controls = row().gap(12.0).center_y().children(copy).child(switch);
     let local = setting_with(k, "agents-local", t::agents_local(), Some(words(local_about)), Some(controls));
     page.child(section(k, "agents-local", None, vec![local]))
@@ -197,17 +197,15 @@ fn get_opencode(_: &mut App, tx: &mut Tx) {
 }
 
 /// Copy setup: the server's entry for each agent app, with this install's command.
-fn setup_menu(tx: &mut Tx) {
-    let menu = rune::PopupMenu::new()
-        .item(rune::PopupItem::new("claude", t::agents_copy_claude()))
-        .item(rune::PopupItem::new("cursor", t::agents_copy_cursor()))
-        .item(rune::PopupItem::new("codex", t::agents_copy_codex()))
-        .item(rune::PopupItem::new("json", t::agents_copy_json()));
-    tx.popup_menu(menu, "agents-copy-setup", |_: &mut App, picked, tx: &mut Tx| {
-        if let Some(p) = picked {
-            tx.copy(setup(p));
-        }
-    });
+fn setup_menu(s: &mut App, _tx: &mut Tx) {
+    use crate::own_menu::{At, Item, Rows};
+    let rows = Rows::new()
+        .item(Item::new("claude", t::agents_copy_claude()))
+        .item(Item::new("cursor", t::agents_copy_cursor()))
+        .item(Item::new("codex", t::agents_copy_codex()))
+        .item(Item::new("json", t::agents_copy_json()))
+        .done();
+    crate::own_menu::open(s, t::agents_copy_setup(), rows, At::Under("agents-copy-setup".into()), |_, picked, tx| tx.copy(setup(picked)));
 }
 
 /// An agent app's entry for this server: Claude Desktop's and Cursor's `mcpServers`, Codex's

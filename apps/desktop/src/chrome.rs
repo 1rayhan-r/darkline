@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::tab::Fit;
-use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, PopupItem, PopupMenu, Shortcut, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use reader_i18n::t;
@@ -91,10 +91,6 @@ pub fn busy_icon(k: &Kit, size: ControlSize, help: &str) -> El {
 pub fn overlay(e: El, keyed: bool) -> El {
     let e = e.instant_entrances().instant_changes();
     if keyed { e.transition(rune::Transition::none()) } else { e }
-}
-
-fn keys(s: &str) -> Shortcut {
-    s.parse().expect("a valid shortcut")
 }
 
 /// The width at which `tabs` tabs at their full 224 pt, their gaps and the `+` all fit: from
@@ -208,43 +204,47 @@ fn menu_button(k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help(t::menu())
-        .on_press_tx(|s: &mut App, tx: &mut Tx| tx.popup_menu(crate::menu::popup(s), "app-menu", |s: &mut App, picked, tx: &mut Tx| {
-            if let Some(id) = picked {
-                crate::menu::pick(s, id, tx);
-            }
-        }))
+        .on_press(|s: &mut App| {
+            let rows = crate::menu::popup(s);
+            crate::own_menu::open(s, t::menu(), rows, crate::own_menu::At::Under("app-menu".into()), crate::menu::pick);
+        })
         .build(k)
         .key("app-menu")
         .preserve_focus_on_press(true)
 }
 
-fn tab_menu(s: &App, id: u64, p: PointerPress, tx: &mut Tx) {
+fn tab_menu(s: &mut App, id: u64, p: PointerPress, _tx: &mut Tx) {
+    use crate::own_menu::{Item, Rows};
     let Some(i) = s.tabs.iter().position(|t| t.id == id) else { return };
     let n = s.tabs.len();
     let reveal = crate::settings::reveal_words();
-    let menu = PopupMenu::new()
-        .item(PopupItem::new("close", t::close_tab()).key_equivalent(keys("mod+w")))
-        .item(PopupItem::new("others", t::close_other_tabs()).enabled(n > 1))
-        .item(PopupItem::new("right", t::close_tabs_right()).enabled(i + 1 < n))
-        .separator()
-        .item(PopupItem::new("split", t::open_in_split_view()).enabled(i != s.active && s.tab().is_some_and(|t| t.doc.is_some())))
-        .item(PopupItem::new("compare", t::compare_with_current_tab()).enabled(i != s.active && s.tab().is_some_and(|t| t.doc.is_some())))
-        .item(PopupItem::new("reveal", reveal));
-    tx.popup_menu(menu, p, move |s: &mut App, picked, tx: &mut Tx| {
+    // What the tab can do: closing others or those to its right only when there are some, the
+    // split and comparing only against another tab while one with a document is active.
+    let other = i != s.active && s.tab().is_some_and(|t| t.doc.is_some());
+    let rows = Rows::new()
+        .item(Item::new("close", t::close_tab()).icon(&ic::CLOSE).shortcut_of("close-tab"))
+        .item_if(n > 1, Item::new("others", t::close_other_tabs()))
+        .item_if(i + 1 < n, Item::new("right", t::close_tabs_right()))
+        .group()
+        .item_if(other, Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT))
+        .item_if(other, Item::new("compare", t::compare_with_current_tab()).icon(&ic::OUTLINE_PAIR))
+        .item(Item::new("reveal", reveal).icon(&ic::FOLDER))
+        .done();
+    crate::own_menu::open(s, t::close_tab(), rows, p, move |s, picked, tx| {
         let at = s.tabs.iter().position(|t| t.id == id);
         let close: Vec<u64> = match (picked, at) {
-            (Some("close"), Some(_)) => vec![id],
-            (Some("others"), Some(_)) => s.tabs.iter().map(|t| t.id).filter(|t| *t != id).collect(),
-            (Some("right"), Some(i)) => s.tabs[i + 1..].iter().map(|t| t.id).collect(),
-            (Some("split"), Some(_)) => {
+            ("close", Some(_)) => vec![id],
+            ("others", Some(_)) => s.tabs.iter().map(|t| t.id).filter(|t| *t != id).collect(),
+            ("right", Some(i)) => s.tabs[i + 1..].iter().map(|t| t.id).collect(),
+            ("split", Some(_)) => {
                 crate::split::open_with(s, id);
                 Vec::new()
             }
-            (Some("compare"), Some(_)) => {
+            ("compare", Some(_)) => {
                 crate::split::compare_tab(s, id);
                 Vec::new()
             }
-            (Some("reveal"), Some(i)) => {
+            ("reveal", Some(i)) => {
                 let _ = tx.reveal_path(&s.tabs[i].path);
                 Vec::new()
             }
@@ -439,30 +439,31 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
 }
 
 /// The zoom's menu: the fits, then a few set zooms, the one in use checked.
-fn zoom_menu(s: &App, tx: &mut Tx) {
+fn zoom_menu(s: &mut App, _tx: &mut Tx) {
+    use crate::own_menu::{At, Item, Rows};
     let Some(tab) = s.tab() else { return };
     let z = (tab.view.zoom() * 100.0).round() as u32;
-    let mut menu = PopupMenu::new()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")))
-        .separator();
+    let mut rows = Rows::new()
+        .item(Item::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).shortcut_of("fit-width"))
+        .item(Item::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).shortcut_of("fit-page"))
+        .group();
     for p in [50, 75, 100, 125, 150, 200, 400] {
-        menu = menu.item(PopupItem::new(p.to_string(), t::zoom_percent(p)).checked(tab.view.fit == Fit::None && z == p));
+        rows = rows.item(Item::new(p.to_string(), t::zoom_percent(p)).checked(tab.view.fit == Fit::None && z == p));
     }
-    tx.popup_menu(menu, "zoom", |s: &mut App, picked, _tx: &mut Tx| match picked {
-        Some("width") => s.fit(Fit::Width),
-        Some("page") => s.fit(Fit::Page),
-        Some(p) => {
+    crate::own_menu::open(s, t::zoom(), rows.done(), At::Under("zoom".into()), |s, picked, _| match picked {
+        "width" => s.fit(Fit::Width),
+        "page" => s.fit(Fit::Page),
+        p => {
             if let Ok(p) = p.parse::<f32>() {
                 s.set_zoom(p / 100.0, None);
             }
         }
-        None => {}
     });
 }
 
 /// The page's right-click menu.
-pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
+pub fn page_menu(s: &mut App, p: PointerPress, _tx: &mut Tx) {
+    use crate::own_menu::{Item, Rows};
     let Some(tab) = s.tab() else { return };
     if tab.doc.is_none() {
         return;
@@ -473,28 +474,28 @@ pub fn page_menu(s: &App, p: PointerPress, tx: &mut Tx) {
         Some(reader_core::LinkTarget::Page { page, top }) => Some((*page, *top)),
         _ => None,
     };
-    let mut menu = PopupMenu::new();
-    if link.is_some() {
-        menu = menu.item(PopupItem::new("split", t::open_in_split_view())).separator();
-    }
-    let menu = menu
-        .item(PopupItem::new("copy", t::copy()).enabled(selected).key_equivalent(keys("mod+c")))
-        .item(PopupItem::new("copy-md", t::copy_as_markdown()).enabled(selected))
-        .item(PopupItem::new("all", t::select_all()).key_equivalent(keys("mod+a")))
-        .separator()
-        .item(PopupItem::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).key_equivalent(keys("mod+0")))
-        .item(PopupItem::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).key_equivalent(keys("mod+alt+0")));
-    tx.popup_menu(menu, p, move |s: &mut App, picked, _tx: &mut Tx| match picked {
-        Some("split") => {
+    // Copying only with text selected (no greyed rows).
+    let rows = Rows::new()
+        .item_if(link.is_some(), Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT))
+        .group()
+        .item_if(selected, Item::new("copy", t::copy()).icon(&ic::OUTLINE_COPY).shortcut_of("copy"))
+        .item_if(selected, Item::new("copy-md", t::copy_as_markdown()).icon(&ic::CODE).shortcut_of("copy-as-markdown"))
+        .item(Item::new("all", t::select_all()).shortcut_of("select-all"))
+        .group()
+        .item(Item::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).shortcut_of("fit-width"))
+        .item(Item::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).shortcut_of("fit-page"))
+        .done();
+    crate::own_menu::open(s, t::copy(), rows, p, move |s, picked, _| match picked {
+        "split" => {
             if let Some((page, top)) = link {
                 crate::split::open_link(s, page, top);
             }
         }
-        Some("copy") => s.copy(),
-        Some("copy-md") => s.copy_markdown(),
-        Some("all") => s.select_all(),
-        Some("width") => s.fit(Fit::Width),
-        Some("page") => s.fit(Fit::Page),
+        "copy" => s.copy(),
+        "copy-md" => s.copy_markdown(),
+        "all" => s.select_all(),
+        "width" => s.fit(Fit::Width),
+        "page" => s.fit(Fit::Page),
         _ => {}
     });
 }

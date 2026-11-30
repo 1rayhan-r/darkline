@@ -10,7 +10,7 @@ use crate::app::App;
 use crate::edit::bookmarks;
 use crate::shortcuts::{Keys, all, per};
 use crate::tab::Fit;
-use rune::{Icon, MenuItem, PopupItem, PopupMenu, Tx};
+use rune::{Icon, MenuItem, Tx};
 use rune_theme_opencode::icons as ic;
 use reader_i18n::{Msg, msg, t};
 use std::sync::OnceLock;
@@ -410,45 +410,48 @@ pub fn items() -> Vec<MenuItem<App>> {
 }
 
 /// The titlebar button's pop-up off macOS: the same commands, one submenu per menu. An item's
-/// id is its place in `entries`, for `pick`; what can't run now is greyed.
-pub fn popup(s: &App) -> PopupMenu {
+/// id is its place in `entries`, for `pick`; what can't run now is left out (a submenu with
+/// nothing in it too), not greyed.
+pub fn popup(s: &App) -> Vec<crate::own_menu::Row> {
+    use crate::own_menu::{Item, Rows};
     let all = entries();
-    MENUS.iter().fold(PopupMenu::new(), |menu, name| {
-        let item_of = |i: usize, e: &Entry| {
-            // Undo names an agent's edit while one is next (agents.rs). macOS's Edit ▸ Undo is
-            // AppKit's own item, which the table can't retitle: there the strip's Undo its changes does.
-            let title = (e.id == "undo").then(crate::agents::undo_title_now).flatten().unwrap_or_else(|| e.title().to_string());
-            let item = PopupItem::new(i.to_string(), title).enabled(e.is_enabled(s));
-            match crate::shortcuts::of(e.id) {
-                Some(sc) => item.key_equivalent(sc),
-                None => item,
-            }
-        };
+    let item_of = |i: usize, e: &Entry| {
+        // Undo names an agent's edit while one is next (agents.rs). macOS's Edit ▸ Undo is
+        // AppKit's own item, which the table can't retitle: there the strip's Undo its changes does.
+        let title = (e.id == "undo").then(crate::agents::undo_title_now).flatten().unwrap_or_else(|| e.title().to_string());
+        let item = Item::new(i.to_string(), title).shortcut_of(e.id);
+        match e.tool {
+            Some((_, icon)) => item.icon(icon),
+            None => item,
+        }
+    };
+    MENUS.iter().fold(Rows::new(), |menu, name| {
         let mine: Vec<(usize, &Entry)> = all.iter().enumerate().filter(|(_, e)| e.menu == *name && !(e.app_menu && e.action.is_none())).collect();
-        let mut sub = PopupMenu::new();
+        let mut sub = Rows::new();
         let mut k = 0;
         while k < mine.len() {
             let (i, e) = mine[k];
             match (e.action, e.sub) {
-                (None, _) => sub = sub.separator(),
-                (Some(_), None) => sub = sub.item(item_of(i, e)),
+                (None, _) => sub = sub.group(),
+                (Some(_), None) => sub = sub.item_if(e.is_enabled(s), item_of(i, e)),
                 // A submenu of the neighbouring entries that share it.
                 (Some(_), Some(title)) => {
-                    let mut inner = PopupMenu::new();
-                    let mut any = false;
+                    let mut inner = Rows::new();
                     while k < mine.len() && mine[k].1.sub == Some(title) {
-                        any |= mine[k].1.is_enabled(s);
-                        inner = inner.item(item_of(mine[k].0, mine[k].1));
+                        inner = inner.item_if(mine[k].1.is_enabled(s), item_of(mine[k].0, mine[k].1));
                         k += 1;
                     }
-                    sub = sub.submenu_enabled(title.text(), inner, any);
+                    let inner = inner.done();
+                    sub = sub.item_if(!inner.is_empty(), Item::new(format!("sub-{i}"), title.text()).sub(inner));
                     continue;
                 }
             }
             k += 1;
         }
-        menu.submenu(menu_name(name), sub)
+        let sub = sub.done();
+        menu.item_if(!sub.is_empty(), Item::new(*name, menu_name(name)).sub(sub))
     })
+    .done()
 }
 
 /// An item picked from `popup`.

@@ -11,7 +11,7 @@ use reader_i18n::t;
 use crate::app::App;
 use crate::edit::markup::{self, Tool};
 use crate::menu::{self, Entry};
-use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PointerPress, PopupItem, PopupMenu, Tx, col, el, row, text};
+use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PointerPress, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement};
 use rune_theme_opencode::icons as ic;
 
@@ -251,11 +251,12 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
 }
 
 /// A right-click on the toolbar: Customize toolbar… and Show tool labels.
-pub fn context(s: &mut App, p: PointerPress, tx: &mut Tx) {
-    let menu = PopupMenu::new().item(PopupItem::new("customize", t::customize_toolbar())).item(PopupItem::new("labels", t::show_tool_labels()).checked(!s.hide_labels));
-    tx.popup_menu(menu, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
-        Some("customize") => customize(s),
-        Some("labels") => {
+pub fn context(s: &mut App, p: PointerPress, _tx: &mut Tx) {
+    use crate::own_menu::{Item, Rows};
+    let rows = Rows::new().item(Item::new("customize", t::customize_toolbar()).icon(&rune_theme_opencode::icons::OUTLINE_SLIDERS)).item(Item::new("labels", t::show_tool_labels()).checked(!s.hide_labels)).done();
+    crate::own_menu::open(s, t::customize_toolbar(), rows, p, |s, picked, _| match picked {
+        "customize" => customize(s),
+        "labels" => {
             s.hide_labels = !s.hide_labels;
             s.mark_dirty();
         }
