@@ -349,6 +349,15 @@ pub fn apply(s: &mut App, op: Op) -> Option<reader_ops::edit::OpResult> {
     }
 }
 
+/// Something to undo or redo in the document in view (Undo and Redo show, and run, only then).
+pub fn can_undo(s: &App) -> bool {
+    s.tab().and_then(|t| t.edit.editor.as_ref()).is_some_and(|ed| ed.doc.can_undo())
+}
+
+pub fn can_redo(s: &App) -> bool {
+    s.tab().and_then(|t| t.edit.editor.as_ref()).is_some_and(|ed| ed.doc.can_redo())
+}
+
 pub fn undo(s: &mut App) {
     let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
     if !ed.doc.can_undo() {

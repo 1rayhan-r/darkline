@@ -518,9 +518,24 @@ pub fn caps(chord: &Chord) -> String {
     keycaps(chord).join(if cfg!(target_os = "macos") { "" } else { "+" })
 }
 
+/// The chords command `id` shows: its own, else the ones the system runs it by
+/// (`Command::system_keys`: Quit's ⌘Q on macOS), which the keymap never hears.
+pub fn shown(id: &str) -> Vec<Chord> {
+    let own = chords(id);
+    if !own.is_empty() {
+        return own;
+    }
+    commands::by_id(id).and_then(|c| parse(c.system_keys().on(KeyPlatform::current()))).unwrap_or_default()
+}
+
+/// Whether command `id`'s chords are the system's here, shown but not changed.
+pub fn system_owned(id: &str) -> bool {
+    chords(id).is_empty() && !shown(id).is_empty()
+}
+
 /// Command `id`'s first chord as a menu or tooltip writes it, or "" without one.
 pub fn label(id: &str) -> String {
-    chords(id).first().map(caps).unwrap_or_default()
+    shown(id).first().map(caps).unwrap_or_default()
 }
 
 /// Whether `id` has the person's chords rather than its default.
@@ -664,6 +679,22 @@ pub fn reserved(chord: &Chord, p: KeyPlatform) -> Option<&'static str> {
     RESERVED.iter().find(|(q, k, _)| *q == p && k.parse::<Chord>().is_ok_and(|r| r.same_keys(chord, p))).map(|(_, _, who)| who.text())
 }
 
+/// Why `chord` would type rather than run a command on `p`, if it would: Ctrl+Alt with a
+/// character on Windows is AltGr, which types on most non-US layouts; on macOS Option alone with
+/// a character types one (⌥J is ∆), so a text field would lose it. Elsewhere, and with Shift or
+/// another modifier, Alt is fine.
+pub fn types_instead(chord: &Chord, p: KeyPlatform) -> Option<&'static str> {
+    if !matches!(chord.key(), ChordKey::Char(_)) || !chord.has(ChordMod::Alt) {
+        return None;
+    }
+    let mods = chord.mods_on(p);
+    match p {
+        KeyPlatform::Windows if mods.contains(&ChordMod::Primary) => Some(t::shortcuts_altgr()),
+        KeyPlatform::Mac if mods.iter().all(|m| matches!(m, ChordMod::Alt | ChordMod::Shift)) => Some(t::shortcuts_option_types()),
+        _ => None,
+    }
+}
+
 /// Keys that belong to moving around and never take a command: Esc (each layer's own), F6 (the
 /// next region) and Tab, except where moving to the next place is what Tab does there (the next
 /// form field; the outline, where Tab indents as in every outliner).
@@ -740,9 +771,16 @@ pub fn taken(chord: &Chord, except: &Command) -> Option<Taken> {
     commands::all().iter().filter(|c| c.id() != except.id()).find(|c| chords(c.id()).iter().any(|k| k.same_keys(chord, p)) && clash(c, except, chord, p)).map(Taken::Command)
 }
 
-/// The chord a key press is, as a command's would be written: its modifiers and the key it types
-/// without them under the current layout (`Tx::key_base`), or the key's name. `None` for a key
-/// that can't be one (a modifier alone, a character no key types without Shift or Option).
+/// The US characters a shifted digit or symbol types, for a press reported by what it typed.
+const SHIFTED: &[(char, char)] = &[('!', '1'), ('@', '2'), ('#', '3'), ('$', '4'), ('%', '5'), ('^', '6'), ('&', '7'), ('*', '8'), ('(', '9'), (')', '0'), ('_', '-'), ('+', '='), ('{', '['), ('}', ']'), ('|', '\\'), (':', ';'), ('"', '\''), ('<', ','), ('>', '.'), ('?', '/'), ('~', '`')];
+
+/// The chord a key press is, as a command's would be written: its modifiers and the key itself,
+/// never the character Shift or Option made of it (⇧⌘J is mod+shift+j, Ctrl+Shift+5 is
+/// ctrl+shift+5, though they type `J` and `%`). The key is the one the layout types without
+/// modifiers (`Tx::key_base`), else the US key in its place (`Tx::physical_key`), else what was
+/// typed with Shift taken off a letter or a US symbol (a script, or an input that reports
+/// neither). `None` for a key that can't be one (a modifier alone, or a character none of those
+/// name, as ⌥J's ∆ with nothing else to go by).
 pub fn chord_of(ev: &KeyEvent, tx: &Tx) -> Option<Chord> {
     let key = match &ev.key {
         Key::Text(_) | Key::Command(_) => {
@@ -751,7 +789,21 @@ pub fn chord_of(ev: &KeyEvent, tx: &Tx) -> Option<Chord> {
                 Key::Text(t) if t.chars().count() == 1 => t.chars().next(),
                 _ => None,
             };
-            let c = tx.key_base().or(typed.filter(|_| !ev.mods.shift && !ev.mods.alt))?;
+            let physical = || {
+                let name = Shortcut::from_physical_key(tx.physical_key()?, rune::Mods::default()).ok()?.to_string();
+                match name.parse::<Chord>().ok()?.key() {
+                    ChordKey::Char(c) => Some(c),
+                    _ => None,
+                }
+            };
+            let unshifted = || {
+                let c = typed?;
+                if c.is_ascii_alphanumeric() {
+                    return Some(c.to_ascii_lowercase());
+                }
+                if ev.mods.shift { SHIFTED.iter().find(|(s, _)| *s == c).map(|(_, b)| *b) } else { (c.is_ascii_graphic() || c == ' ').then_some(c) }
+            };
+            let c = tx.key_base().filter(|c| !c.is_control()).or_else(physical).or_else(unshifted)?;
             ChordKey::Char(c.to_ascii_lowercase())
         }
         Key::Enter => ChordKey::Enter,
@@ -813,10 +865,19 @@ mod tests {
                     if fixed(k, a.layer()) {
                         bad.push(format!("{p:?}: {} takes {k}, which moves around", a.id()));
                     }
+                    if types_instead(k, p).is_some() {
+                        bad.push(format!("{p:?}: {} takes {k}, which types a character", a.id()));
+                    }
                     for (b, kb) in &all[i + 1..] {
                         if kb.iter().any(|x| x.same_keys(k, p)) && clash(a, b, k, p) {
                             bad.push(format!("{p:?}: {} and {} both take {k}", a.id(), b.id()));
                         }
+                    }
+                }
+                // What the system runs a command by is the system's: Settings refuses it.
+                for k in parse(a.system_keys().on(p)).unwrap_or_default() {
+                    if reserved(&k, p).is_none() {
+                        bad.push(format!("{p:?}: {}'s system chord {k} isn't reserved", a.id()));
                     }
                 }
                 for other in a.instead_of() {
@@ -827,6 +888,19 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// A press reported by the character Shift or Alt made, with no layout key or physical key
+    /// (a script, an input that reports neither), is still its key's chord (the editor refused
+    /// every Shift+letter and Shift+digit chord).
+    #[test]
+    fn a_shifted_or_alt_press_is_its_keys_chord() {
+        let press = |key: Key, mods: rune::Mods| chord_of(&KeyEvent { key, mods }, &Tx::default());
+        let want = |s: &str| s.parse::<Chord>().ok();
+        let (cmd_shift, alt) = (rune::Mods { cmd: true, shift: true, ..Default::default() }, rune::Mods { alt: true, ..Default::default() });
+        assert_eq!(press(Key::Command('J'), cmd_shift), want("mod+shift+j"));
+        assert_eq!(press(Key::Text("%".into()), cmd_shift), want("mod+shift+5"));
+        assert_eq!(press(Key::Text("j".into()), alt), want("alt+j"));
     }
 
     #[test]
