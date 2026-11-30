@@ -280,3 +280,4 @@ their entries.
 #### Covered elsewhere
 - **The share extension and the open-and-share round trip:** design agent 2's mockups (pending owner review) and "Mobile open and share" below.
 - **Book scanning (split spreads, flatten curves, remove fingers):** the scanner plan.
+- **Respect the system's high-contrast mode (Windows contrast themes, macOS Increase contrast)**: Derringer never reads Rune's `system_contrast()`, so under a contrast theme it keeps its own colours; a design change across the app. Deferred 2026-11-30. Back when: the app's colours get a design for it.
