@@ -150,10 +150,10 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
     let landed = r.landed.as_ref().is_some_and(|(k, _)| *k == key);
     let para = |spans: &[FlowSpan], font: TextStyle, ink: Color| inline(spans, font, ink, i, &key, &rw.text, query, current.as_ref());
     let e = match &rw.block.block {
-        Block::Page { page, .. } => {
+        Block::Page { page, reflows, .. } => {
             let rule = || el().h(1.0).grow(1.0).fill(i.line);
             let p = *page;
-            row()
+            let marker = row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
@@ -167,7 +167,30 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .on_press({
                     let key = key.clone();
                     move |s: &mut App| super::show_on_page(s, &key)
-                })
+                });
+            if *reflows {
+                marker
+            } else {
+                // A page that's mostly a form (the core's "reflows": false): it's read and filled
+                // in as the page, Show on page a press away.
+                let go = Button::new(t::reading_show_on_page().to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press({
+                    let key = key.clone();
+                    move |s: &mut App| super::show_on_page(s, &key)
+                });
+                let note = row()
+                    .w_full()
+                    .gap(8.0)
+                    .center_y()
+                    .pl(12.0)
+                    .pr(4.0)
+                    .py(4.0)
+                    .mb(em * 0.9)
+                    .radius(6.0)
+                    .fill(i.layer)
+                    .child(text(t::reading_page_form()).font(sans(em * 0.8, 500.0)).color(i.text).wrap().grow(1.0).shrink().min_w(0.0))
+                    .child(go.build(k));
+                col().w_full().child(marker).child(note)
+            }
         }
         Block::Title(t_) => para(t_, sans(em * 1.55, 650.0), i.text).mt(em * 0.2).mb(em * 0.5).role("heading"),
         Block::Heading { level, text: t_ } => {

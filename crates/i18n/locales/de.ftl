@@ -1280,6 +1280,7 @@ reading-theme-dark = Dunkel
 reading-figure = Abbildung
 reading-footnote = Fußnote { $mark }
 reading-show-on-page = Auf der Seite zeigen
+reading-page-form = Diese Seite ist ein Formular: auf der Seite ausfüllen
 reading-as-text = Als Text
 reading-as-on-page = Wie auf der Seite
 reading-table-on-page = Tabelle · Seite { $page }

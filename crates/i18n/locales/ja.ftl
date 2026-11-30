@@ -1207,6 +1207,7 @@ reading-theme-dark = ダーク
 reading-figure = 図
 reading-footnote = 脚注 { $mark }
 reading-show-on-page = ページで表示
+reading-page-form = このページはフォームです。ページ上で入力してください
 reading-as-text = テキストで表示
 reading-as-on-page = ページのとおりに表示
 reading-table-on-page = 表 · { $page } ページ

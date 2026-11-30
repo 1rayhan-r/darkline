@@ -2127,6 +2127,8 @@ reading-figure = Figure
 reading-footnote = Footnote { $mark }
 # Under a figure or table: opens the page view there.
 reading-show-on-page = Show on page
+# Reading mode, under a page's number when the page is mostly a form (the flow's "reflows": false): it's read and filled in as the page (Show on page goes there). The mobile apps' mobile-page-form says the same.
+reading-page-form = This page is a form: fill it in on the page
 # Under a table: show its cells as text, or as the page draws it.
 reading-as-text = As text
 reading-as-on-page = As on the page

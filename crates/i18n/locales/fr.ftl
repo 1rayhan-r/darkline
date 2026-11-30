@@ -1305,6 +1305,7 @@ reading-theme-dark = Sombre
 reading-figure = Figure
 reading-footnote = Note { $mark }
 reading-show-on-page = Afficher sur la page
+reading-page-form = Cette page est un formulaire : remplissez-le sur la page
 reading-as-text = En texte
 reading-as-on-page = Comme sur la page
 reading-table-on-page = Tableau · page { $page }

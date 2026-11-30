@@ -1280,6 +1280,7 @@ reading-theme-dark = Koyu
 reading-figure = Şekil
 reading-footnote = Dipnot { $mark }
 reading-show-on-page = Sayfada göster
+reading-page-form = Bu sayfa bir form: sayfada doldurun
 reading-as-text = Metin olarak
 reading-as-on-page = Sayfadaki gibi
 reading-table-on-page = Tablo · sayfa { $page }

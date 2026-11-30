@@ -1207,6 +1207,7 @@ reading-theme-dark = 深色
 reading-figure = 插图
 reading-footnote = 脚注 { $mark }
 reading-show-on-page = 在页面上显示
+reading-page-form = 此页是表单，请在页面中填写
 reading-as-text = 以文本显示
 reading-as-on-page = 按页面显示
 reading-table-on-page = 表格 · 第 { $page } 页

@@ -1207,6 +1207,7 @@ reading-theme-dark = 다크
 reading-figure = 그림
 reading-footnote = 각주 { $mark }
 reading-show-on-page = 페이지에서 보기
+reading-page-form = 이 페이지는 양식입니다. 페이지에서 작성하세요
 reading-as-text = 텍스트로 보기
 reading-as-on-page = 페이지대로 보기
 reading-table-on-page = 표 · { $page }페이지

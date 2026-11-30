@@ -538,6 +538,12 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
 fn nearest(rows: &[Row], spot: Spot) -> Option<String> {
     let mut last = None;
     for row in rows {
+        // A form's page opens on its number and the note under it, not on its first line.
+        if let Block::Page { page, reflows: false, .. } = row.block.block
+            && page == spot.page
+        {
+            return Some(row.key.clone());
+        }
         let Some((page, rect)) = start(&row.block) else { continue };
         if matches!(row.block.block, Block::Page { .. }) {
             continue;

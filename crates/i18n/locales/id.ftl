@@ -1207,6 +1207,7 @@ reading-theme-dark = Gelap
 reading-figure = Gambar
 reading-footnote = Catatan kaki { $mark }
 reading-show-on-page = Tampilkan di halaman
+reading-page-form = Halaman ini formulir: isi di halaman
 reading-as-text = Sebagai teks
 reading-as-on-page = Seperti di halaman
 reading-table-on-page = Tabel · halaman { $page }

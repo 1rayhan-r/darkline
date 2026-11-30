@@ -1280,6 +1280,7 @@ reading-theme-dark = गहरी
 reading-figure = चित्र
 reading-footnote = फ़ुटनोट { $mark }
 reading-show-on-page = पृष्ठ पर दिखाएँ
+reading-page-form = यह पृष्ठ एक फ़ॉर्म है: इसे पृष्ठ पर भरें
 reading-as-text = टेक्स्ट के रूप में
 reading-as-on-page = पृष्ठ जैसा
 reading-table-on-page = तालिका · पृष्ठ { $page }

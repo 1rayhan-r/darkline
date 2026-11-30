@@ -1469,6 +1469,7 @@ reading-theme-dark = داكن
 reading-figure = شكل
 reading-footnote = حاشية { $mark }
 reading-show-on-page = إظهار في الصفحة
+reading-page-form = هذه الصفحة نموذج: املأه في الصفحة
 reading-as-text = كنص
 reading-as-on-page = كما في الصفحة
 reading-table-on-page = جدول · صفحة { $page }

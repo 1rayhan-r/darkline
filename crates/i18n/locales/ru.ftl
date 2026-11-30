@@ -1374,6 +1374,7 @@ reading-theme-dark = Тёмная
 reading-figure = Рисунок
 reading-footnote = Сноска { $mark }
 reading-show-on-page = Показать на странице
+reading-page-form = Эта страница — форма: заполните её на странице
 reading-as-text = Текстом
 reading-as-on-page = Как на странице
 reading-table-on-page = Таблица · стр. { $page }
