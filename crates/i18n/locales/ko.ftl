@@ -566,6 +566,11 @@ copy-link = 링크 복사
 save-image-as = 이미지를 다음으로 저장…
 copy-image = 이미지 복사
 copy-image-address = 이미지 주소 복사
+sounds = 사운드
+sounds-play = 사운드 재생
+sounds-play-about = 몇몇 순간에 짧고 조용한 사운드를 재생합니다.
+sounds-agent = 에이전트의 제어 시작 및 종료
+sounds-agent-about = 에이전트가 윈도우에서 작업을 시작하면 올라가는 음이, 끝나거나 중단되면 내려가는 음이 재생됩니다.
 shortcuts-title = 키보드 단축키
 shortcuts-search = 단축키 검색
 shortcuts-no-match = 일치하는 명령이 없습니다.
@@ -780,6 +785,13 @@ mobile-signatures-kept = { $count ->
    *[other] 이 기기에 { $count }개 저장됨
 }
 mobile-no-signatures = 아직 없습니다. 서명할 때 저장한 서명이 여기에 표시됩니다.
+mobile-sounds = 사운드 및 햅틱
+mobile-play-sounds = 사운드 재생
+mobile-play-sounds-about = 짧고 조용한 사운드입니다. 무음 모드에서는 재생되지 않습니다.
+mobile-sound-page-added = 자동 촬영으로 페이지 추가
+mobile-sound-page-added-about = 탭하지 않고 페이지가 촬영되면 부드러운 음이 재생됩니다.
+mobile-haptics = 햅틱
+mobile-haptics-about = 페이지를 스캔하거나 옮길 때 진동으로 알려 줍니다.
 mobile-storage = 저장 공간
 mobile-page-images = 페이지 이미지 및 축소판
 mobile-troubleshooting = 문제 해결

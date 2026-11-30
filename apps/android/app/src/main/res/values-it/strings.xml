@@ -37,6 +37,13 @@
         <item quantity="other">%1$d salvate su questo dispositivo</item>
     </plurals>
     <string name="no_signatures">Ancora nessuna. Le firme che salvi durante la firma compaiono qui.</string>
+    <string name="sounds">Suoni e feedback aptico</string>
+    <string name="play_sounds">Riproduci suoni</string>
+    <string name="play_sounds_about">Suoni brevi e discreti. La modalità silenziosa li disattiva.</string>
+    <string name="sound_page_added">Pagina aggiunta dall’acquisizione automatica</string>
+    <string name="sound_page_added_about">Una nota morbida quando una pagina viene acquisita senza toccare lo schermo.</string>
+    <string name="haptics">Feedback aptico</string>
+    <string name="haptics_about">Leggeri tocchi percepibili quando una pagina viene scansionata o spostata.</string>
     <string name="storage">Spazio di archiviazione</string>
     <string name="page_images">Immagini delle pagine e miniature</string>
     <string name="troubleshooting">Risoluzione dei problemi</string>

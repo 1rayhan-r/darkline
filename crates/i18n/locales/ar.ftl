@@ -722,6 +722,11 @@ copy-link = نسخ الرابط
 save-image-as = حفظ الصورة باسم…
 copy-image = نسخ الصورة
 copy-image-address = نسخ عنوان الصورة
+sounds = الأصوات
+sounds-play = تشغيل الأصوات
+sounds-play-about = أصوات قصيرة وهادئة في لحظات قليلة.
+sounds-agent = تولّي الوكيل التحكم أو إعادته
+sounds-agent-about = نغمات صاعدة عندما يبدأ وكيل العمل في نافذة، ونغمات هابطة عندما ينتهي أو يُوقَف.
 shortcuts-title = اختصارات لوحة المفاتيح
 shortcuts-search = البحث في الاختصارات
 shortcuts-no-match = لا يوجد أمر مطابق.
@@ -966,6 +971,13 @@ mobile-signatures-kept = { $count ->
    *[other] { $count } توقيع محفوظ على هذا الجهاز
 }
 mobile-no-signatures = لا توجد توقيعات بعد. تظهر هنا التوقيعات التي تُحفظ أثناء التوقيع.
+mobile-sounds = الأصوات والحس اللمسي
+mobile-play-sounds = تشغيل الأصوات
+mobile-play-sounds-about = أصوات قصيرة وهادئة. يكتمها الوضع الصامت.
+mobile-sound-page-added = صفحة أضافها الالتقاط التلقائي
+mobile-sound-page-added-about = نغمة ناعمة عند التقاط صفحة دون نقر.
+mobile-haptics = الحس اللمسي
+mobile-haptics-about = نقرات محسوسة عند مسح صفحة أو نقلها.
 mobile-storage = مساحة التخزين
 mobile-page-images = صور الصفحات والصور المصغّرة
 mobile-troubleshooting = استكشاف الأخطاء وإصلاحها

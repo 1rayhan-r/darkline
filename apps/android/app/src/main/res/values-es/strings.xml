@@ -37,6 +37,13 @@
         <item quantity="other">%1$d guardadas en este dispositivo</item>
     </plurals>
     <string name="no_signatures">Aún no hay ninguna. Las firmas que guardes al firmar aparecerán aquí.</string>
+    <string name="sounds">Sonidos y respuesta háptica</string>
+    <string name="play_sounds">Reproducir sonidos</string>
+    <string name="play_sounds_about">Sonidos breves y suaves. El modo silencioso los apaga.</string>
+    <string name="sound_page_added">Página añadida por la captura automática</string>
+    <string name="sound_page_added_about">Una nota suave cuando se toma una página sin tocar la pantalla.</string>
+    <string name="haptics">Respuesta háptica</string>
+    <string name="haptics_about">Toques que se sienten al escanear o mover una página.</string>
     <string name="storage">Almacenamiento</string>
     <string name="page_images">Imágenes de páginas y miniaturas</string>
     <string name="troubleshooting">Solución de problemas</string>

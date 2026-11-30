@@ -37,6 +37,13 @@
         <item quantity="other">%1$d enregistrées sur cet appareil</item>
     </plurals>
     <string name="no_signatures">Aucune pour l’instant. Les signatures que vous enregistrez en signant apparaissent ici.</string>
+    <string name="sounds">Sons et retour haptique</string>
+    <string name="play_sounds">Activer les sons</string>
+    <string name="play_sounds_about">Des sons courts et discrets. Le mode silencieux les coupe.</string>
+    <string name="sound_page_added">Page ajoutée par la capture automatique</string>
+    <string name="sound_page_added_about">Une note douce quand une page est prise sans toucher l’écran.</string>
+    <string name="haptics">Retour haptique</string>
+    <string name="haptics_about">De légères vibrations quand une page est numérisée ou déplacée.</string>
     <string name="storage">Stockage</string>
     <string name="page_images">Images des pages et miniatures</string>
     <string name="troubleshooting">Dépannage</string>
