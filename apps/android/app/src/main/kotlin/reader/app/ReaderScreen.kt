@@ -380,6 +380,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val book = hinge != null && hinge.isVertical
     val tabletop = info.windowPosture.isTabletop && hinge != null && !hinge.isVertical
     val showPane = (wide || book) && pane && !tabletop
+    // A tablet (600 dp wide and 480 tall, as an iPad's regular width; not a phone on its side): reading
+    // mode is in More too, as on the iPad.
+    val tablet = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
+        info.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
 
     // The bars' sizes whether they're showing or not: hiding the chrome must not move the pages.
     val statusTop = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
@@ -848,6 +852,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }
                                 // Redo while there's something to redo (Undo is in the bar).
                                 if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
+                                if (tablet) MenuRow(R.drawable.ic_m_article, stringResource(R.string.reading_mode), checked = reading.on, onClick = act(toggleReading))
                                 MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
                                 // A wide window has no dock: what its Add has (Note and Text box are in the row).
                                 if (toolRow) {
