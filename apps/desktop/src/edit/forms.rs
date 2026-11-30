@@ -7,7 +7,7 @@
 use crate::app::App;
 use reader_ops::edit::forms::{self, FormField, Kind, Value};
 use reader_ops::edit::Op;
-use rune::{Color, Cursor, El, Key, KeyEvent, TextEdit, Tx, el, text_input};
+use rune::{Color, Cursor, El, TextEdit, Tx, el, text_input};
 use rune_kit::{Kit, Menu, MenuItem};
 
 #[derive(Default)]
@@ -90,13 +90,19 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                     .color(paper.c.text_base)
                     .caret(paper.c.text_base, paper.selection())
                     .on_edit(|s: &mut App| &mut s.edit.fm.text)
-                    .on_key_preview(limit)
                     .on_focus_change(move |s: &mut App, on, _tx: &mut Tx| {
                         if !on && s.edit.fm.focus.is_some_and(|f| (f.1, f.2) == (fi, wi)) {
                             commit(s);
                             s.edit.fm.focus = None;
                         }
                     });
+                // No more characters than the field's MaxLen: the field keeps it, typing, pastes
+                // and an input method's commit alike.
+                if let Kind::Text { max_len: Some(n), .. } = f.kind
+                    && n > 0
+                {
+                    input = input.max_len(n);
+                }
                 if multiline {
                     input = input.on_submit(|s: &mut App, _tx: &mut Tx| s.edit.fm.text.insert("\n"));
                 } else {
@@ -260,6 +266,7 @@ pub fn commit(s: &mut App) {
     let Some(f) = field(s, fi) else { return };
     let Kind::Text { max_len, .. } = f.kind else { return };
     let mut t = s.edit.fm.text.text.clone();
+    // A value the document came with can be longer than its MaxLen: written, it's cut.
     if let Some(n) = max_len.filter(|n| *n > 0) {
         t = t.chars().take(n).collect();
     }
@@ -307,21 +314,6 @@ fn reveal(s: &mut App, fi: usize, wi: usize) {
     }
     tab.view.apply_scroll(viewport, scale);
     crate::tiles::sync(s);
-}
-
-/// No more characters than the field takes (a paste is cut when written): typing past its
-/// `MaxLen` is refused. The field's content, not a key binding (Rune's fields have no limit).
-fn limit(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
-    let Key::Text(ref t) = e.key else { return false };
-    if e.mods.cmd || e.mods.ctrl {
-        return false;
-    }
-    let max = focused(s).and_then(|(fi, _)| field(s, fi)).and_then(|f| match f.kind {
-        Kind::Text { max_len, .. } => max_len.filter(|n| *n > 0),
-        _ => None,
-    });
-    let te = &s.edit.fm.text;
-    max.is_some_and(|n| te.anchor == te.focus && te.text.chars().count() + t.chars().count() > n)
 }
 
 /// The keyboard is on a check box, radio button or choice (not a text field): Return and Space
