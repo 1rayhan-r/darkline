@@ -83,6 +83,7 @@ enum Feedback {
         if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
         let h = try? FileHandle(forWritingTo: url)
         _ = try? h?.seekToEnd()
+        h?.write("\(Date().timeIntervalSince1970) launch: \(ProcessInfo.processInfo.arguments.dropFirst().joined(separator: " "))\n".data(using: .utf8)!)
         return h
     }()
     #endif

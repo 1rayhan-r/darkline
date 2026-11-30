@@ -98,6 +98,10 @@ struct WindowRoot: View {
             } else if let ref {
                 window.open(entry: ref.entry, animated: false)
             }
+            #if DEBUG
+            // The device checks (no UI test runner there): the scanner at once, as Scan a document opens it.
+            if ProcessInfo.processInfo.arguments.contains("-ScanOnLaunch") { window.scan(ScanTarget()) }
+            #endif
         }
         .onChange(of: window.session?.entry) { _, entry in ref = entry.map { DocumentRef(entry: $0) } }
         .onChange(of: phase) { _, p in
