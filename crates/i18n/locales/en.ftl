@@ -2128,14 +2128,18 @@ reading-theme-auto = Auto
 reading-theme-light = Light
 reading-theme-sepia = Sepia
 reading-theme-dark = Dark
-# A picture in the column without a description of its own.
-reading-figure = Figure
+# Reading mode: a figure drawn from its page, as a screen reader names it (its alt text follows); $page is the page's number. The mobile apps' mobile-figure-page.
+reading-figure-page = Figure, page { $page }
+# Reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number. The mobile apps' mobile-table-page.
+reading-table-page = Table, page { $page }
 # A footnote's mark, and its pop-up, as assistive technology says it; $mark is the mark (1, *, †).
 reading-footnote = Footnote { $mark }
 # Under a figure or table: opens the page view there.
 reading-show-on-page = Show on page
 # Reading mode, under a page's number when the page is mostly a form (the flow's "reflows": false): it's read and filled in as the page (Show on page goes there). The mobile apps' mobile-page-form says the same.
 reading-page-form = This page is a form: fill it in on the page
+# Reading mode, beside a page's number when the page has no text to read (a picture, a scan without text). The mobile apps' mobile-page-no-text says the same.
+reading-page-no-text = No text on this page
 # Under a table: show its cells as text, or as the page draws it.
 reading-as-text = As text
 reading-as-on-page = As on the page
