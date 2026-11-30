@@ -768,6 +768,24 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** A blank page after page [after], the size of that page, one step to undo (the reading stays on its page). */
     fun insertBlankPage(after: Int) = change({ it.insertBlankPage(after) })
 
+    /**
+     * Every page of the PDF at [uri] after page [after], one step to undo; [password] an encrypted one's. [done]
+     * hears the status (Edit.PASSWORD_NEEDED or PASSWORD_WRONG: ask for it), the file's name and, on a failure, why
+     * (null: it wasn't tried, the edits kept from before restored first).
+     */
+    fun insertFile(uri: Uri, after: Int, password: String?, done: (status: Int, name: String, why: String?) -> Unit) {
+        val app = getApplication<Application>()
+        var why: String? = null
+        var name = ""
+        change({ e ->
+            why = ""
+            name = displayName(uri)
+            runCatching { app.contentResolver.openFileDescriptor(uri, "r")?.use { e.insertFile(it.fd, password, after + 1) } }
+                .onFailure { why = it.message.orEmpty() }.getOrNull()
+                ?.also { c -> if (!c.ok) why = Native.lastError() }
+        }) { c -> done(c?.status ?: -1, name, why) }
+    }
+
     /** Stamps [text] on [pages] at [place] (Edit.STAMP_*), one step to undo; [done] hears the status (Edit.INVALID_ARGUMENT: a character the stamp's font can't show). */
     fun addStamp(pages: List<Int>, text: String, place: Int, style: Style, done: (Int) -> Unit) =
         change({ it.addStamp(pages.toIntArray(), text, place, style) }) { c -> done(c?.status ?: -1) }

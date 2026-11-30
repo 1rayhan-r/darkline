@@ -497,6 +497,28 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (showNew in 0 until count) view?.goTo(showNew)
         showNew = -1
     }
+    // Insert ▸ From file…: a PDF picked, then an encrypted one's password; the gap's line drawn until its pages are
+    // in (shown then, as a blank page is), or it's let go. A failure says why until it's dismissed.
+    var fileAfter by rememberSaveable { mutableIntStateOf(-1) }
+    var fileLocked by remember { mutableStateOf<LockedFile?>(null) }
+    var fileFailed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val insertFile: (Uri, Int, String?) -> Unit = { u, after, password ->
+        picks.gap = after
+        model.insertFile(u, after, password) { status, file, why ->
+            val tries = fileLocked?.state?.tries ?: 0
+            fileLocked = null
+            when {
+                status == 0 -> showNew = after + 1
+                status == Edit.PASSWORD_NEEDED || status == Edit.PASSWORD_WRONG ->
+                    fileLocked = LockedFile(u, after, ReaderModel.State.Password(file, status == Edit.PASSWORD_WRONG, tries + 1))
+                why != null -> fileFailed = file to why
+            }
+            if (fileLocked == null) picks.gap = -1
+        }
+    }
+    val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u == null) picks.gap = -1 else insertFile(u, fileAfter, null)
+    }
     // Each one that changes pages goes back to them first (the pane shows beside the flow too).
     val pageActions = if (edits == null) null else PageActions(
         rotate = { list, turn ->
@@ -525,6 +547,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             toPages()
             showNew = after + 1
             model.insertBlankPage(after)
+        },
+        insertFile = { after ->
+            toPages()
+            fileAfter = after
+            chooseFile.launch(arrayOf("application/pdf"))
         },
         scan = { after ->
             toPages()
@@ -1125,6 +1152,22 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         }, onForget = model::forgetSignature, onDismiss = { signing = null })
     }
 
+    fileLocked?.let { l ->
+        PasswordPrompt(l.state, overPages = true, onCancel = {
+            fileLocked = null
+            picks.gap = -1
+        }) { p -> insertFile(l.uri, l.after, p) }
+    }
+    fileFailed?.let { (file, why) ->
+        AlertDialog(
+            onDismissRequest = { fileFailed = null },
+            containerColor = LocalTokens.current.bgBase,
+            shape = MaterialTheme.shapes.large,
+            title = { Text(file, style = MaterialTheme.typography.titleMedium) },
+            text = { Text(stringResource(R.string.error_other, why), style = MaterialTheme.typography.bodyMedium, color = LocalTokens.current.textMuted) },
+            confirmButton = { TextButton(onClick = { fileFailed = null }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
     if (goTo) {
         GoToPage(count, onDismiss = { goTo = false }) { p ->
             goTo = false
@@ -1404,6 +1447,11 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                             actions.insertBlank(picks.gap)
                             picks.gap = -1
                         }
+                        // The line stays until the file's pages are in (or it's let go), as the scanner's.
+                        MenuRow(R.drawable.ic_r_file_open, stringResource(R.string.insert_file)) {
+                            inserting = false
+                            actions.insertFile(picks.gap)
+                        }
                         // The line stays until the scanner's pages are in (or it's closed).
                         MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages)) {
                             inserting = false
@@ -1652,7 +1700,7 @@ private fun Outline(items: List<OutlineItem>, count: Int, onGo: (Int, Float) -> 
  * says so under the field, and the wrong one stays selected to type over.
  */
 @Composable
-private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, onOpen: (String) -> Unit) {
+private fun PasswordPrompt(s: ReaderModel.State.Password, overPages: Boolean = false, onCancel: () -> Unit, onOpen: (String) -> Unit) {
     val t = LocalTokens.current
     var text by remember { mutableStateOf(TextFieldValue()) }
     var empty by remember { mutableStateOf(false) }
@@ -1679,13 +1727,14 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
     }
     AlertDialog(
         onDismissRequest = onCancel,
-        // On the theme's surface, nothing dimmed: a card with its border, not a box on grey.
+        // On the theme's surface, nothing dimmed: a card with its border, not a box on grey. Over the pages (a file to
+        // insert), dimmed as Go to page is.
         modifier = Modifier.border(1.dp, t.border, MaterialTheme.shapes.large),
         containerColor = t.bgBase,
         shape = MaterialTheme.shapes.large,
         title = {
             val view = LocalView.current
-            SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+            SideEffect { if (!overPages) (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
             Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium)
         },
         text = {
@@ -1716,6 +1765,9 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** A file to insert that asks for its password: where it goes, and the prompt's state. */
+private class LockedFile(val uri: Uri, val after: Int, val state: ReaderModel.State.Password)
 
 @Composable
 private fun GoToPage(count: Int, onDismiss: () -> Unit, onGo: (Int) -> Unit) {
