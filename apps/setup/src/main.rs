@@ -8,6 +8,7 @@
 //! ```text
 //! <setup>.exe [--silent | /S] [--dir <install folder>] [--log <file>]
 //! <install folder>\uninstall.exe --uninstall [--silent] [--log <file>]
+//! <setup>.exe --snap <png> [--state <state>] [--dark] [--scale <n>]   (the window, drawn offscreen)
 //! ```
 //!
 //! Modelled on OpenCode (Rune)'s setup (`apps/installer`, `crates/win-install`): the app's files

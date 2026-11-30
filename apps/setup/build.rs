@@ -27,7 +27,7 @@ fn main() {
     }
     payload(&out);
     #[cfg(windows)]
-    resources(&dir, &out, &name, &version);
+    resources(&dir, &out, &name, &constant("MAKER"), &version);
 }
 
 /// `OUT_DIR/payload.zst` from `READER_SETUP_PAYLOAD` (empty without), and `SETUP_PAYLOAD_BYTES`,
@@ -82,7 +82,7 @@ fn walk(root: &Path, dir: &Path, files: &mut Vec<PathBuf>) {
 }
 
 #[cfg(windows)]
-fn resources(dir: &Path, out: &Path, name: &str, version: &str) {
+fn resources(dir: &Path, out: &Path, name: &str, maker: &str, version: &str) {
     let icon = dir.join("../desktop/assets/icon/icon.ico");
     let manifest = dir.join("setup.manifest");
     println!("cargo:rerun-if-changed={}", manifest.display());
@@ -102,6 +102,7 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
+      VALUE "CompanyName", "{maker}"
       VALUE "FileDescription", "{name} Setup"
       VALUE "ProductName", "{name}"
       VALUE "FileVersion", "{version}"
