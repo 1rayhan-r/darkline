@@ -212,7 +212,12 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
             push(&mut spans, (prev.bold, prev.italic, prev.mono && !mono, prev_sup, prev_link), &SPACES[..count]);
             continue;
         }
+        // A soft hyphen inside a line: drawn (it has width), it's a hyphen the reader sees (TeX's
+        // fonts map theirs to U+00AD: the CV's "high-impact"); undrawn, nothing.
         if ch.c == '\u{00AD}' && k + 1 < idx.len() {
+            if ch.quad.bbox().width() > 0.15 * ch.size {
+                push(&mut spans, (prev.bold, prev.italic, prev.mono && !mono, prev_sup, prev_link), "-");
+            }
             continue;
         }
         let f = flag(i);
@@ -526,7 +531,9 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             continue;
         }
         let Some(line) = read_line(&tp, li, &flags, &links, range.as_ref()) else { continue };
-        if let Some(t) = in_table(&line.bbox) {
+        // Text at an angle (a diagonal watermark) is in no table, as tables::find reads it.
+        let angled = tp.chars.get(tp.lines[li].chars.start).is_some_and(|c| c.quad.direction().y.abs() > 0.2);
+        if let Some(t) = in_table(&line.bbox).filter(|_| !angled) {
             table_lines[t].push(li);
             continue;
         }

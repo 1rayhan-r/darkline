@@ -1020,6 +1020,146 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// Word's styles in the document's body type: the size most of its letters are set in and a font
+/// of their family every word processor has (Times New Roman for a serif, Arial for a sans; a
+/// font flagged fixed pitch but named Sans is a sans, as generators flag DejaVu Sans).
+#[test]
+fn word_keeps_the_bodys_font_and_size() {
+    let d = tmp("word-type");
+    for (base, size, flagged, font, half_points) in [("Helvetica", 9, false, "Arial", 18), ("Times-Roman", 12, false, "Times New Roman", 24), ("DejaVuSans", 10, true, "Arial", 20)] {
+        let mut c = String::new();
+        for k in 0..20 {
+            c.push_str(&format!("BT /F1 {size} Tf 72 {} Td (The body of the letter runs on in its own type, line after line.) Tj ET\n", 720 - 16 * k));
+        }
+        let descriptor = if flagged { " /FontDescriptor 6 0 R" } else { "" };
+        let objs = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+            format!("<< /Type /Font /Subtype /Type1 /BaseFont /{base}{descriptor} >>"),
+            format!("<< /Type /FontDescriptor /FontName /{base} /Flags 33 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 >>"),
+        ];
+        let f = write_pdf(&d, &objs);
+        let out = d.join("type.docx");
+        ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+        let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut styles = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/styles.xml").unwrap(), &mut styles).unwrap();
+        let defaults = styles.split("<w:rPrDefault>").nth(1).and_then(|s| s.split("</w:rPrDefault>").next()).unwrap_or_default();
+        assert!(defaults.contains(&format!("w:ascii=\"{font}\"")) && defaults.contains(&format!("<w:sz w:val=\"{half_points}\"/>")), "{base}: {defaults}");
+    }
+}
+
+/// A soft hyphen drawn inside a line is a hyphen the reader sees (TeX's fonts map theirs to
+/// U+00AD): "high-impact", not "highimpact".
+#[test]
+fn a_drawn_soft_hyphen_is_a_hyphen() {
+    let d = tmp("soft-hyphen");
+    let c = "BT /F1 11 Tf 72 700 Td (Seeking high\\255impact work in fast\\255growing teams.) Tj ET".to_string();
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("Seeking high-impact work in fast-growing teams."), "{md}");
+}
+
+/// A statement's transactions: each a row, its details wrapped over the lines under it in their
+/// column; a deposit in the header's Deposit column though only one row has one; amounts set
+/// right-aligned in one column whatever their widths; the totals under them not in the rows; after
+/// the heading above, with the watermark across the rows (at an angle, it chained them into one)
+/// left out of the table, once.
+#[test]
+fn a_statements_wrapped_rows_are_one_row_each() {
+    let d = tmp("statement-rows");
+    // The watermark first, as the statement draws it.
+    let mut c = String::from("BT /F2 28 Tf 0.866 0.5 -0.5 0.866 120 470 Tm (SAMPLE STATEMENT) Tj ET\nBT /F2 14 Tf 40 740 Td (Account Activities) Tj ET\n");
+    for (x, h) in [(40, "Date"), (90, "Transaction Details"), (300, "Deposit"), (380, "Withdrawal"), (500, "Balance")] {
+        c.push_str(&format!("BT /F2 9 Tf {x} 715 Td ({h}) Tj ET\n"));
+    }
+    let rows = [
+        ("1 Sep", "Faster payment", "FASTER PAYMENT 8742522", "TO: Deliveroo", "", "12,345.00", "42,426.99"),
+        ("2 Sep", "Fps payment", "FPS TRANSFER 4317616", "TO: Watsons HK", "", "8.50", "42,418.49"),
+        ("3 Sep", "Fps transfer", "FASTER PAYMENT 1105321", "TO: Deliveroo", "", "23,456.00", "40,486.49"),
+        ("5 Sep", "Fps received", "FPS TRANSFER 4035786", "TO: MPF", "298.25", "", "40,784.74"),
+        ("6 Sep", "Chats payment", "FPS PAYMENT 4665823", "TO: MTR", "", "9.99", "40,774.75"),
+        ("7 Sep", "Chats payment", "FPS PAYMENT 4342274", "TO: Fortress", "", "10,000.00", "38,674.75"),
+        ("9 Sep", "Fps payment", "FPS TRANSFER 5098032", "TO: Deliveroo", "", "7.25", "38,667.50"),
+    ];
+    let mut y = 695;
+    for (date, what, more, to, deposit, withdrawal, balance) in rows {
+        c.push_str(&format!("BT /F1 9 Tf 40 {y} Td ({date}) Tj ET\nBT /F1 9 Tf 90 {y} Td ({what}) Tj ET\n"));
+        c.push_str(&format!("BT /F1 9 Tf 90 {} Td ({more}) Tj ET\nBT /F1 9 Tf 90 {} Td ({to}) Tj ET\n", y - 11, y - 22));
+        // Each amount ends at its column's right edge (Helvetica's figures are 0.556 em wide, its
+        // point and comma 0.278).
+        for (right, amount) in [(350.0, deposit), (440.0, withdrawal), (560.0, balance)] {
+            let width: f32 = amount.chars().map(|ch| if ch.is_ascii_digit() { 0.556 * 9.0 } else { 0.278 * 9.0 }).sum();
+            if !amount.is_empty() {
+                c.push_str(&format!("BT /F1 9 Tf {:.2} {y} Td ({amount}) Tj ET\n", right - width));
+            }
+        }
+        y -= 37;
+    }
+    // The totals under them, keyed by long labels: not the last transaction's.
+    for (x, t) in [(40, "Total No. of Deposits:"), (169, "1"), (298, "Total No. of Withdrawals:"), (426, "6")] {
+        c.push_str(&format!("BT /F1 9 Tf {x} {y} Td ({t}) Tj ET\n"));
+    }
+    for (x, t) in [(40, "Total Deposit Amount:"), (169, "298.25"), (298, "Total Withdrawal Amount:"), (426, "56,126.74")] {
+        c.push_str(&format!("BT /F1 9 Tf {x} {} Td ({t}) Tj ET\n", y - 14));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    for row in [
+        "| Date | Transaction Details | Deposit | Withdrawal | Balance |",
+        "| 1 Sep | Faster payment FASTER PAYMENT 8742522 TO: Deliveroo |  | 12,345.00 | 42,426.99 |",
+        "| 2 Sep | Fps payment FPS TRANSFER 4317616 TO: Watsons HK |  | 8.50 | 42,418.49 |",
+        "| 5 Sep | Fps received FPS TRANSFER 4035786 TO: MPF | 298.25 |  | 40,784.74 |",
+        "| 9 Sep | Fps payment FPS TRANSFER 5098032 TO: Deliveroo |  | 7.25 | 38,667.50 |",
+    ] {
+        assert!(md.contains(row), "{row}\n{md}");
+    }
+    assert!(md.find("Account Activities") < md.find("| Date |") && md.contains("Total No. of Deposits") && md.lines().all(|l| !(l.starts_with('|') && l.contains("Total"))), "{md}");
+    assert!(md.matches("SAMPLE STATEMENT").count() == 1 && md.lines().all(|l| !(l.starts_with('|') && l.contains("SAMPLE"))), "{md}");
+}
+
+/// Figures' images are named by the image, not by whichever page (read in parallel) got to it
+/// first: the same names each run, one file for an image on every page, and every page's figure
+/// linked to it (one could find it not yet saved and go without).
+#[test]
+fn exported_images_are_named_the_same_each_run() {
+    let d = tmp("image-names");
+    let n = 6;
+    let kids: Vec<String> = (0..n).map(|p| format!("{} 0 R", 3 + 2 * p)).collect();
+    let (font, image) = (3 + 2 * n, 4 + 2 * n);
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
+    for p in 0..n {
+        let c = format!("BT /F1 12 Tf 72 720 Td (Page {} of the report, with its chart below.) Tj ET\nq 300 0 0 200 72 450 cm /Im1 Do Q\nBT /F1 10 Tf 72 420 Td (Figure {}: the same chart again.) Tj ET\n", p + 1, p + 1);
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 {font} 0 R >> /XObject << /Im1 {image} 0 R >> >> >>", 4 + 2 * p));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string());
+    let hex: String = (0..64 * 64).map(|i| format!("{:02x}", (i % 64 * 4) as u8)).collect::<String>() + ">";
+    objs.push(format!("<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}\nendstream", hex.len()));
+    let f = write_pdf(&d, &objs);
+    let out = d.join("report.md");
+    let mut runs = Vec::new();
+    for _ in 0..3 {
+        let _ = std::fs::remove_dir_all(d.join("report_images"));
+        ok(&["export", "--to", "md", s(&f), "-o", s(&out)]);
+        let files: Vec<String> = std::fs::read_dir(d.join("report_images")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        runs.push((std::fs::read_to_string(&out).unwrap(), files));
+    }
+    let (md, files) = &runs[0];
+    assert_eq!(files, &vec![format!("image-{image}.png")], "{md}");
+    assert_eq!(md.matches(&format!("](report_images/image-{image}.png)")).count(), n, "{md}");
+    assert!(runs.iter().all(|r| r == &runs[0]), "{runs:?}");
+}
+
 /// A form's grid reaches as far as its rules: rows ruled across the page and columns only inside
 /// keep the labels beside the columns in its cells (the W-4's "Step 1": its picture was cropped
 /// and the labels made a second table over it), but not a label the grid's edge runs through
