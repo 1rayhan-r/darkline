@@ -84,6 +84,10 @@ pub struct State {
     pub picked: Option<(usize, Ref)>,
     /// The picked annotation being dragged: where the press was and how far it has moved.
     moving: Option<([f64; 2], [f64; 2])>,
+    /// A note or text box was just placed: the rest of its press, to the release, is its own. As
+    /// a text selection, its release picked what was under it, nothing after a drag, and let go
+    /// of the new one: its editor went unseen and its text was lost (an empty box saved).
+    placing: bool,
     /// The picked annotation's text, while its editor is open.
     pub note: TextEdit,
     note_open: bool,
@@ -105,6 +109,7 @@ impl Default for State {
             drawing: None,
             picked: None,
             moving: None,
+            placing: false,
             note: TextEdit::default(),
             note_open: false,
             focus_note: false,
@@ -403,6 +408,11 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             return false;
         }
     }
+    // The rest of the press that placed a note or text box (`State::placing`).
+    if std::mem::take(&mut s.edit.mk.placing) && d.phase != Phase::Down {
+        s.edit.mk.placing = d.phase == Phase::Move;
+        return true;
+    }
     let page = match (d.phase, &s.edit.mk.drawing, s.edit.mk.picked) {
         (Phase::Down, _, _) => under,
         (_, Some((p, _)), _) => *p,
@@ -475,6 +485,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                     let m = markup(s, Shape::FreeText { rect, size: BOX_SIZE });
                     place(s, page, m);
                 }
+                s.edit.mk.placing = true;
             }
             true
         }
