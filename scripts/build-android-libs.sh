@@ -1,10 +1,10 @@
 #!/bin/sh
 # The Android app's native library: lib<LIB>.so (crates/ffi, its JNI shim on) for arm64-v8a
-# (devices) and x86_64 (the emulator), built by cargo with the NDK's clang as the linker (no
-# cargo-ndk), 16 KB pages (Play requires them of updates from 2027-02-01), the mobile profile
-# (fat LTO, one codegen unit, stripped). Into target/android/jniLibs/<abi>/, for Gradle's jniLibs.
-# --dev: the mobile-dev profile (thin LTO, sixteen codegen units: a core change relinks far
-# faster), into target/android/jniLibs-dev/ (Gradle's debug builds).
+# (devices), built by cargo with the NDK's clang as the linker (no cargo-ndk), 16 KB pages (Play
+# requires them of updates from 2027-02-01), the mobile profile (fat LTO, one codegen unit,
+# stripped). Into target/android/jniLibs/<abi>/, for Gradle's jniLibs (release builds: devices only).
+# --dev: also x86_64 (the emulators), the mobile-dev profile (thin LTO, sixteen codegen units: a
+# core change relinks far faster), into target/android/jniLibs-dev/ (Gradle's debug builds).
 #   scripts/build-android-libs.sh [--dev]
 # ANDROID_NDK_HOME, else the newest NDK under $ANDROID_HOME (or ~/Android/Sdk)/ndk.
 set -eu
@@ -22,9 +22,14 @@ esac
 BIN=$NDK/toolchains/llvm/prebuilt/$host/bin
 # The app's minSdk: the oldest Android the library links against.
 API=29
-PROFILE=mobile OUT=target/android/jniLibs
-[ "${1:-}" = --dev ] && PROFILE=mobile-dev OUT=target/android/jniLibs-dev
-for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+PROFILE=mobile OUT=target/android/jniLibs PAIRS=arm64-v8a:aarch64-linux-android
+[ "${1:-}" = --dev ] && PROFILE=mobile-dev OUT=target/android/jniLibs-dev PAIRS="$PAIRS x86_64:x86_64-linux-android"
+# No ABI left behind that isn't built any more (an older release's x86_64): Gradle would pack it.
+for d in "$OUT"/*; do
+  [ -d "$d" ] || continue
+  case " $PAIRS" in *" $(basename "$d"):"*) ;; *) rm -rf "$d" ;; esac
+done
+for pair in $PAIRS; do
   abi=${pair%%:*}; triple=${pair#*:}
   rustup target add "$triple" >/dev/null 2>&1 || true
   var=$(echo "$triple" | tr 'a-z-' 'A-Z_')
