@@ -242,8 +242,18 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
     Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= own.len() * 9, mono, advance, order: li, chars, pieces: false })
 }
 
+/// A right-to-left letter (Hebrew, Arabic and their kin).
+pub(crate) fn is_rtl(c: char) -> bool {
+    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
+}
+
 /// Things top to bottom, those on one row (their tops within half a height) left to right.
-pub(crate) fn in_rows<T>(mut v: Vec<T>, bbox: impl Fn(&T) -> Rect) -> Vec<T> {
+pub(crate) fn in_rows<T>(v: Vec<T>, bbox: impl Fn(&T) -> Rect) -> Vec<T> {
+    rows(v, bbox).into_iter().flatten().collect()
+}
+
+/// Things in rows top to bottom (their tops within half a height), each row left to right.
+pub(crate) fn rows<T>(mut v: Vec<T>, bbox: impl Fn(&T) -> Rect) -> Vec<Vec<T>> {
     v.sort_by(|a, b| bbox(a).y0.total_cmp(&bbox(b).y0));
     let mut rows: Vec<Vec<T>> = Vec::new();
     for t in v {
@@ -256,7 +266,7 @@ pub(crate) fn in_rows<T>(mut v: Vec<T>, bbox: impl Fn(&T) -> Rect) -> Vec<T> {
     for row in &mut rows {
         row.sort_by(|a, b| bbox(a).x0.total_cmp(&bbox(b).x0));
     }
-    rows.into_iter().flatten().collect()
+    rows
 }
 
 /// Lines set vertically (margin stamps, spine text).

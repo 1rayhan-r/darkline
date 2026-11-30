@@ -2125,3 +2125,29 @@ fn a_percentage_after_arabic_reads_as_written() {
     let text = ok(&["text", s(&f)]);
     assert!(text.contains("يمثلون 20%"), "{text}");
 }
+
+/// A right-to-left table's cells read in the line's order, not left to right: "مدينة القاهرة", not
+/// "القاهرة مدينة" (the Arabic Wikipedia page's tables).
+#[test]
+fn a_right_to_left_tables_cells_read_right_to_left() {
+    let d = tmp("rtl-cells");
+    let chars: Vec<(char, u32)> = "اسمالمدينةلبجهوريصرقاهزةي ".chars().map(|c| (c, 500)).collect();
+    let mut c = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640] {
+        c.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 236, 400] {
+        c.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    let cells = [(686, "اسم البلد", "اسم المدينة"), (666, "جمهورية مصر", "مدينة القاهرة"), (646, "جمهورية مصر", "مدينة الجيزة")];
+    for (y, left, right) in cells {
+        for (x, t) in [(80, left), (244, right)] {
+            let visual: String = t.chars().rev().collect();
+            c.push_str(&format!("BT /F9 10 Tf {x} {y} Td {} Tj ET\n", codes(&chars, &visual)));
+        }
+    }
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| مدينة القاهرة |") && md.contains("| جمهورية مصر |") && !md.contains("القاهرة مدينة"), "{md}");
+}
+

@@ -4,6 +4,7 @@
 //! links (to the web, and to the headings they point at) and right-to-left paragraphs.
 
 use crate::model::{Block, CellSpan, Link, Span};
+use crate::page::is_rtl;
 use crate::{Flow, Options};
 use reader_core::{CancelToken, DocInfo, Document, Error, ErrorKind, PixelRect, Rect, RenderRequest, Result};
 use std::collections::{HashMap, HashSet};
@@ -420,10 +421,6 @@ fn esc(s: &str) -> String {
         }
     }
     out
-}
-
-fn is_rtl(c: char) -> bool {
-    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
 }
 
 /// Mostly right-to-left letters (Arabic, Hebrew): the paragraph reads right to left.
