@@ -110,18 +110,18 @@
     <string name="fit_width">Sesuaikan lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
-    <string name="select_all">Pilih Semua</string>
+    <string name="select_all">Pilih semua</string>
     <string name="export_to_word">Ekspor ke Word</string>
     <string name="share_pages">Bagikan halaman…</string>
     <string name="export_to_excel">Ekspor ke Excel</string>
     <string name="truncated">File terpotong: tidak ada halamannya di bagian yang tersisa.</string>
     <string name="markup">Markup</string>
     <string name="highlight">Sorot</string>
-    <string name="underline">Garis Bawah</string>
+    <string name="underline">Garis bawah</string>
     <string name="strike_through">Coret</string>
     <string name="ink">Tinta</string>
     <string name="note">Catatan</string>
-    <string name="rectangle">Persegi Panjang</string>
+    <string name="rectangle">Persegi panjang</string>
     <string name="arrow">Panah</string>
     <string name="text_box">Kotak teks</string>
     <string name="text_unsupported">Teks ini menggunakan huruf yang tidak dapat ditampilkan oleh font apa pun di perangkat ini.</string>
@@ -218,7 +218,7 @@
     <string name="signature_from">Sumber tanda tangan</string>
     <string name="draw">Gambar</string>
     <string name="type">Ketik</string>
-    <string name="image">Gambar</string>
+    <string name="image">Foto</string>
     <string name="sign_name">Nama</string>
     <string name="your_name">Nama Anda</string>
     <string name="signature_pad">Area tanda tangan</string>
@@ -299,10 +299,10 @@
     <string name="nothing_to_undo">Tidak ada yang bisa diurungkan</string>
     <string name="text_not_editable">Teks ini tidak dapat diedit</string>
     <plurals name="text_substituted">
-        <item quantity="other">%1$d karakter tidak ada di %2$s: diatur dengan %3$s</item>
+        <item quantity="other">%1$d karakter tidak ada di %2$s: ditulis dengan %3$s</item>
     </plurals>
     <plurals name="text_cant_set">
-        <item quantity="other">%1$d karakter tidak dapat diatur: tidak ada di %2$s maupun di font standar</item>
+        <item quantity="other">%1$d karakter tidak dapat ditulis: tidak ada di %2$s maupun di font standar</item>
     </plurals>
     <string name="select">Pilih</string>
     <string name="select_pages">Pilih halaman</string>
@@ -311,7 +311,7 @@
     </plurals>
     <string name="insert_after_page">Sisipkan setelah halaman %1$d</string>
     <string name="blank_page">Halaman kosong</string>
-    <string name="insert_file">Dari File…</string>
+    <string name="insert_file">Dari file…</string>
     <string name="select_page_range">Pilih halaman %1$d–%2$d</string>
     <string name="select_one_page">Pilih halaman %1$d</string>
     <string name="extract">Ekstrak</string>

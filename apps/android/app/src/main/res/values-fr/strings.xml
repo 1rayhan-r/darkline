@@ -119,7 +119,7 @@
     <string name="share_pages">Partager des pages…</string>
     <string name="export_to_excel">Exporter vers Excel</string>
     <string name="truncated">Il est tronqué : aucune de ses pages ne figure dans la partie présente.</string>
-    <string name="markup">Balisage</string>
+    <string name="markup">Annoter</string>
     <string name="highlight">Surligner</string>
     <string name="underline">Souligner</string>
     <string name="strike_through">Barrer</string>
@@ -189,7 +189,7 @@
     <string name="stamp_all_pages">Toutes les pages</string>
     <plurals name="stamp_selected_pages">
         <item quantity="one">%1$d page sélectionnée</item>
-        <item quantity="many">%1$d pages sélectionnées</item>
+        <item quantity="many">%1$d de pages sélectionnées</item>
         <item quantity="other">%1$d pages sélectionnées</item>
     </plurals>
     <string name="stamp_cant_set">Certains de ces caractères ne peuvent pas être tamponnés : la police du tampon ne contient que des lettres d’Europe occidentale.</string>
@@ -318,12 +318,12 @@
     <string name="text_not_editable">Ce texte ne peut pas être modifié</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d caractère ne figure pas dans %2$s : il est composé en %3$s</item>
-        <item quantity="many">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
+        <item quantity="many">%1$d de caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
         <item quantity="other">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
     </plurals>
     <plurals name="text_cant_set">
         <item quantity="one">%1$d caractère ne peut pas être composé : ni %2$s ni les polices standard ne le contiennent</item>
-        <item quantity="many">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
+        <item quantity="many">%1$d de caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
         <item quantity="other">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
     </plurals>
     <string name="select">Sélectionner</string>

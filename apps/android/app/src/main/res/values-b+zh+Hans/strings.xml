@@ -27,7 +27,7 @@
     <string name="reading">阅读</string>
     <string name="dim_pages_dark">在深色模式下调暗页面</string>
     <string name="dim_pages_about">降低白色纸张的亮度。</string>
-    <string name="fit">适合</string>
+    <string name="fit">缩放以适合</string>
     <string name="fit_width_choice">宽度</string>
     <string name="fit_page_choice">页面</string>
     <string name="keep_screen_on">保持屏幕常亮</string>
@@ -76,8 +76,8 @@
     <string name="page_of">%1$d / %2$d</string>
     <string name="page_of_count">第 %1$d 页，共 %2$d 页</string>
     <string name="page">第 %1$d 页</string>
-    <string name="go_to_page">转到页面</string>
-    <string name="go">转到</string>
+    <string name="go_to_page">前往页面</string>
+    <string name="go">前往</string>
     <string name="cancel">取消</string>
     <string name="done">完成</string>
     <string name="ok">好</string>
@@ -187,7 +187,7 @@
         <item quantity="other">所选 %1$d 页</item>
     </plurals>
     <string name="stamp_cant_set">部分字符无法盖印：印章字体只包含西欧字母。</string>
-    <string name="go_to_page_number">转到第 %1$d 页</string>
+    <string name="go_to_page_number">前往第 %1$d 页</string>
     <string name="save">存储</string>
     <string name="save_copy">存储副本…</string>
     <string name="repaired_notice">此文件已损坏。%1$s 已将其修复以供查看；磁盘上的文件未更改。</string>
@@ -216,10 +216,10 @@
     <string name="kept_on_device">仅保留在此设备上。</string>
     <string name="new_signature">新建签名</string>
     <string name="signature_from">签名来源</string>
-    <string name="draw">手写</string>
+    <string name="draw">绘图</string>
     <string name="type">输入</string>
     <string name="image">图像</string>
-    <string name="sign_name">名称</string>
+    <string name="sign_name">姓名</string>
     <string name="your_name">您的姓名</string>
     <string name="signature_pad">签名板</string>
     <string name="typed_empty">您的姓名，用作签名</string>
@@ -333,5 +333,5 @@
     <string name="exporting">正在导出…</string>
     <string name="export_failed">无法导出：%1$s</string>
     <string name="export_cant_write">无法导出：无法写入文件。</string>
-    <string name="export_no_tables">此文档中未找到表格。</string>
+    <string name="export_no_tables">此文稿中未找到表格。</string>
 </resources>

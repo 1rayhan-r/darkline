@@ -60,8 +60,8 @@
         <item quantity="other">%1$d पृष्ठ</item>
     </plurals>
     <string name="just_now">अभी-अभी</string>
-    <string name="remove_recent">हाल ही के से हटाएँ</string>
-    <string name="removed_recent">हाल ही के से हटाया गया</string>
+    <string name="remove_recent">हाल की फ़ाइलों से हटाएँ</string>
+    <string name="removed_recent">हाल की फ़ाइलों से हटाया गया</string>
     <string name="more">और</string>
     <string name="back">वापस जाएँ</string>
     <string name="search">खोजें</string>
@@ -126,7 +126,7 @@
     <string name="rectangle">आयत</string>
     <string name="arrow">तीर</string>
     <string name="text_box">टेक्स्ट बॉक्स</string>
-    <string name="text_unsupported">इस टेक्स्ट में ऐसे अक्षर हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।</string>
+    <string name="text_unsupported">इस टेक्स्ट में ऐसे वर्ण हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।</string>
     <string name="colour">रंग</string>
     <string name="colour_yellow">पीला</string>
     <string name="colour_green">हरा</string>
@@ -233,7 +233,7 @@
     <string name="not_a_picture">वह चित्र पढ़ा नहीं जा सकता। कोई दूसरा आज़माएँ।</string>
     <string name="scan_document">दस्तावेज़ स्कैन करें</string>
     <string name="scan_pages">पृष्ठ स्कैन करें</string>
-    <string name="scan_new_pdf">स्कैन में नया PDF</string>
+    <string name="scan_new_pdf">स्कैन फ़ोल्डर में नया PDF</string>
     <string name="scan_after_page">पृष्ठ %1$d के बाद · %2$s</string>
     <string name="close">बंद करें</string>
     <string name="torch">टॉर्च</string>
@@ -243,7 +243,7 @@
     <string name="line_up_page">पृष्ठ को फ़्रेम में लाएँ</string>
     <string name="hold_steady">स्थिर रखें</string>
     <string name="page_found">पृष्ठ मिल गया</string>
-    <string name="move_closer">और पास लाएँ</string>
+    <string name="move_closer">और पास जाएँ</string>
     <string name="too_dark">बहुत अँधेरा है — टॉर्च टैप करें</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d पृष्ठ कैप्चर किया गया</item>
@@ -333,7 +333,7 @@
         <item quantity="other">%2$s, पृष्ठ %3$s</item>
     </plurals>
     <string name="extracted">“%1$s” सहेजा गया</string>
-    <string name="keep_one_page">दस्तावेज़ में कम से कम एक पृष्ठ रहता है</string>
+    <string name="keep_one_page">दस्तावेज़ में कम से कम एक पृष्ठ होना चाहिए</string>
     <string name="tool_options">%1$s विकल्प</string>
     <string name="restored_first">पिछली बार के बदलाव वापस आ गए हैं। फिर से कोशिश करें।</string>
     <string name="export">निर्यात करें</string>

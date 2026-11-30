@@ -39,14 +39,17 @@ next-match = Résultat suivant
 outline = Plan
 outline-made-from-links = { $count ->
     [one] { $count } entrée créée à partir des liens des pages de sommaire.
+    [many] { $count } d’entrées créées à partir des liens des pages de sommaire.
    *[other] { $count } entrées créées à partir des liens des pages de sommaire.
 }
 outline-made-from-tags = { $count ->
     [one] { $count } entrée créée à partir des titres balisés du document.
+    [many] { $count } d’entrées créées à partir des titres balisés du document.
    *[other] { $count } entrées créées à partir des titres balisés du document.
 }
 outline-made-from-text = { $count ->
     [one] { $count } entrée créée à partir des lignes ressemblant à des titres.
+    [many] { $count } d’entrées créées à partir des lignes ressemblant à des titres.
    *[other] { $count } entrées créées à partir des lignes ressemblant à des titres.
 }
 outline-made-replaces = { $made } Ce plan remplace le plan existant du document.
@@ -76,7 +79,7 @@ open-truncated = Le fichier est tronqué : aucune de ses pages ne figure dans la
 open-unreadable = Le fichier n’a pas pu être lu.
 open-details = Détails
 open-hide-details = Masquer les détails
-open-in-split-view = Ouvrir dans Split view
+open-in-split-view = Ouvrir en vue partagée
 choose-a-document = Choisir un document
 this-document = Ce document
 swap-sides = Permuter les côtés
@@ -89,18 +92,22 @@ close-top-pane = Fermer le volet supérieur
 close-bottom-pane = Fermer le volet inférieur
 split-right-ahead = { $count ->
     [one] Le volet droit a { $count } page d’avance
+    [many] Le volet droit a { $count } de pages d’avance
    *[other] Le volet droit a { $count } pages d’avance
 }
 split-left-ahead = { $count ->
     [one] Le volet gauche a { $count } page d’avance
+    [many] Le volet gauche a { $count } de pages d’avance
    *[other] Le volet gauche a { $count } pages d’avance
 }
 split-bottom-ahead = { $count ->
     [one] Le volet inférieur a { $count } page d’avance
+    [many] Le volet inférieur a { $count } de pages d’avance
    *[other] Le volet inférieur a { $count } pages d’avance
 }
 split-top-ahead = { $count ->
     [one] Le volet supérieur a { $count } page d’avance
+    [many] Le volet supérieur a { $count } de pages d’avance
    *[other] Le volet supérieur a { $count } pages d’avance
 }
 split-pane-of = { $n } sur 2
@@ -114,6 +121,7 @@ previous-change = Modification précédente
 change-n-of = { $n } sur { $count }
 changes-count = { $count ->
     [one] { $count } modification
+    [many] { $count } de modifications
    *[other] { $count } modifications
 }
 no-differences = Aucune différence
@@ -133,21 +141,24 @@ page-only-in-new = Page uniquement dans le nouveau
 page-not-in-new = Page absente du nouveau
 drawing-changed = Dessin modifié
 field-changed = { $name } : « { $old } » → « { $new } »
-comment-changed = Modification de { $name }
+comment-changed = Annotation modifiée : { $name }
 words-replaced = « { $old } » → « { $new } »
 words-moved = « { $text } » déplacé
 words-added = { $count ->
     [one] { $count } mot ajouté
+    [many] { $count } de mots ajoutés
    *[other] { $count } mots ajoutés
 }
 words-added-text = « { $text } » ajouté
 words-deleted = { $count ->
     [one] { $count } mot supprimé
+    [many] { $count } de mots supprimés
    *[other] { $count } mots supprimés
 }
 words-deleted-text = « { $text } » supprimé
 change-map-page = Page { $page } · { $count ->
     [one] { $count } modification
+    [many] { $count } de modifications
    *[other] { $count } modifications
 }
 settings = Réglages
@@ -186,6 +197,7 @@ export-range = Pages à exporter
 export-range-example = 1-5, 8
 export-range-invalid = { $count ->
     [one] Saisissez les pages sous la forme 1-5, 8 (le document contient { $count } page).
+    [many] Saisissez les pages sous la forme 1-5, 8 (le document contient { $count } de pages).
    *[other] Saisissez les pages sous la forme 1-5, 8 (le document contient { $count } pages).
 }
 export-images = Enregistrer les images dans un dossier à côté du fichier
@@ -236,8 +248,8 @@ forward = Suivant
 toggle-sidebar = Afficher/Masquer la barre latérale
 pages = Pages
 customize-toolbar = Personnaliser la barre d’outils…
-split-view = Split view
-toggle-split-view = Afficher/Masquer Split view
+split-view = Vue partagée
+toggle-split-view = Afficher/Masquer la vue partagée
 close-pane = Fermer le volet
 sync-scrolling = Synchroniser le défilement
 match-pages = Aligner les pages
@@ -258,7 +270,7 @@ show-previous-tab = Afficher l’onglet précédent
 exit = Quitter
 quit = Quitter
 tools-add = Ajouter { $name }
-reset-to-default = Rétablir les valeurs par défaut
+reset-to-default = Réinitialiser
 page-layout = Disposition de la page
 pages-per-row = Pages par rangée
 colour = Couleur
@@ -310,6 +322,7 @@ page-size-scale-to-fit = Mettre à l’échelle
 page-size-keep-centred = Conserver la taille et centrer
 page-size-note = { $count ->
     [one] Sur { $count } page. Chaque page conserve son orientation.
+    [many] Sur { $count } de pages. Chaque page conserve son orientation.
    *[other] Sur { $count } pages. Chaque page conserve son orientation.
 }
 page-size-invalid = Saisissez une largeur et une hauteur comprises entre ¼ de pouce et 200 pouces
@@ -337,6 +350,7 @@ not-saved-appended = Non enregistré : { $name } aurait été complété, et no
 not-saved-doesnt-open = Non enregistré : le résultat ne s’ouvre pas ({ $error })
 not-saved-page-count = { $got ->
     [one] Non enregistré : le résultat contient { $got } page au lieu de { $want }
+    [many] Non enregistré : le résultat contient { $got } de pages au lieu de { $want }
    *[other] Non enregistré : le résultat contient { $got } pages au lieu de { $want }
 }
 not-saved-redactions = { $count ->
@@ -358,6 +372,7 @@ size-mb = { $size } Mo
 size-kb = { $size } Ko
 size-bytes = { $count ->
     [one] { $count } octet
+    [many] { $count } d’octets
    *[other] { $count } octets
 }
 month-1 = janv.
@@ -393,6 +408,7 @@ reduce-save-title = Enregistrer la copie réduite
 reduce-file-name = { $name } (réduit).pdf
 result-page-count = { $got ->
     [one] le résultat compte { $got } page au lieu de { $want }
+    [many] le résultat compte { $got } de pages au lieu de { $want }
    *[other] le résultat compte { $got } pages au lieu de { $want }
 }
 result-doesnt-open = le résultat ne s’ouvre pas ({ $error })
@@ -461,11 +477,13 @@ at-bottom-right = En bas à droite
 stamp-all-pages = Toutes les pages
 stamp-selected-pages = { $count ->
     [one] { $count } page sélectionnée
+    [many] { $count } de pages sélectionnées
    *[other] { $count } pages sélectionnées
 }
 stamp-preview = Aperçu
 stamp-on-pages = { $count ->
     [one] Sur { $count } page.
+    [many] Sur { $count } de pages.
    *[other] Sur { $count } pages.
 }
 stamp-start-invalid = La valeur de « Commencer à » doit être un nombre entier.
@@ -506,6 +524,7 @@ sign-cant-use = Impossible d’utiliser { $name } : { $error }
 redact-drag = Faites glisser pour marquer une zone
 redact-marked = { $count ->
     [one] { $count } zone marquée
+    [many] { $count } de zones marquées
    *[other] { $count } zones marquées
 }
 redact-mark-hit = Marquer
@@ -515,7 +534,7 @@ redact-mark-all-help = Marquer tous les résultats de recherche
 redact-apply-ellipsis = Appliquer les masquages…
 redact-confirm = { $count ->
     [one] Appliquer { $count } masquage ?
-    [many] Appliquer { $count } masquages ?
+    [many] Appliquer { $count } de masquages ?
    *[other] Appliquer { $count } masquages ?
 }
 redact-about = Le texte, les pixels d’image et les annotations sous les zones marquées sont supprimés et recouverts de noir. Une fois que vous enregistrez, ils disparaissent du fichier ; d’ici là, Annuler les rétablit.
@@ -525,7 +544,7 @@ form-certified-locked = Ce document est certifié contre toute modification : re
 redact-pictures = Là où un élément ne peut pas être supprimé exactement, cette partie de la page devient une image.
 redact-hidden = { $count ->
     [one] Un signet ou une propriété du document contient aussi le texte marqué.
-    [many] { $count } signets ou propriétés du document contiennent aussi le texte marqué.
+    [many] { $count } de signets ou propriétés du document contiennent aussi le texte marqué.
    *[other] { $count } signets ou propriétés du document contiennent aussi le texte marqué.
 }
 redact-remove-hidden = Le supprimer également à ces endroits
@@ -534,11 +553,11 @@ redact-not-applied-because = Non appliqué : { $error }
 redact-unchecked = Non appliqué : le résultat n’a pas pu être vérifié ({ $error }).
 redact-left = { $count ->
     [one] Non appliqué : { $count } caractère sous les marques n’a pas pu être supprimé (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
-    [many] Non appliqué : { $count } caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
+    [many] Non appliqué : { $count } de caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
    *[other] Non appliqué : { $count } caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
 }
-text-cant-set = Impossible de composer { $chars } : ni { $font } ni les polices standard ne le contiennent
-text-substituted = { $chars } ne figure pas dans la police { $font } intégrée : composé en { $other } à la place
+text-cant-set = Impossible de composer { $chars } : ni { $font } ni les polices standard ne le permettent
+text-substituted = La police { $font } intégrée ne contient pas { $chars } : { $other } est utilisée à la place
 text-embedded = { $font } (intégrée)
 text-not-embedded = { $font } (non intégrée : les lecteurs utilisent la leur)
 text-click-line = Cliquez sur une ligne pour modifier son texte
@@ -551,6 +570,7 @@ recovery-title = Restaurer les modifications non enregistrées ?
 recovery-about = { $app } s’est fermé avant que ces modifications soient enregistrées. La restauration les ouvre non enregistrées, pour que vous puissiez les vérifier, les annuler ou les enregistrer ; les fichiers ne sont pas modifiés tant que vous n’enregistrez pas.
 recovery-changes-from = { $count ->
     [one] { $count } modification datant de { $time }
+    [many] { $count } de modifications datant de { $time }
    *[other] { $count } modifications datant de { $time }
 }
 recovery-restore = Restaurer
@@ -603,7 +623,7 @@ print-save-title = Enregistrer au format PDF
 print-file-name = { $name } (impression).pdf
 print-same-file = Choisissez un autre nom : il s’agit du document lui-même
 print-cant-save = Impossible d’enregistrer { $name } au format PDF
-print-markups = Commentaires et balisages
+print-markups = Commentaires et annotations
 print-as-image = Imprimer comme image
 print-on = Activé
 print-off = Désactivé
@@ -633,6 +653,7 @@ show-all = Tout afficher
 quit-app = Quitter { $app }
 more-nested-lines = { $count ->
     [one] { $count } ligne imbriquée de plus
+    [many] { $count } de lignes imbriquées de plus
    *[other] { $count } lignes imbriquées de plus
 }
 open-link = Ouvrir le lien
@@ -703,7 +724,7 @@ about-copy-version = Copier la version
 about-copied = Copié
 about-built-on = { $count ->
     [one] Conçu avec hayro, vello, Rune et une autre crate open source.
-    [many] Conçu avec hayro, vello, Rune et { $count } autres crates open source.
+    [many] Conçu avec hayro, vello, Rune et { $count } d’autres crates open source.
    *[other] Conçu avec hayro, vello, Rune et { $count } autres crates open source.
 }
 about-website = Site web
@@ -715,7 +736,7 @@ about-icon = Icône de { $app }
 about-licence-text = { $app } est un logiciel libre, sous licence MIT ou Apache 2.0, au choix.
 about-crates = { $count ->
     [one] Conçu avec une crate open source, sous sa propre licence :
-    [many] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+    [many] Conçu avec { $count } de crates open source, chacune sous sa propre licence :
    *[other] Conçu avec { $count } crates open source, chacune sous sa propre licence :
 }
 about-back = À propos
@@ -749,7 +770,7 @@ scan-next-on-glass = Placez la page suivante sur la vitre
 scan-scanning-page = Numérisation de la page { $page }
 scan-size = { $count ->
     [one] Une page · { $size }
-    [many] { $count } pages · { $size }
+    [many] { $count } de pages · { $size }
    *[other] { $count } pages · { $size }
 }
 scan-none-found = Aucun scanner trouvé
@@ -777,14 +798,14 @@ scan-replaces = La prochaine numérisation remplacera la page { $page }.
 scan-replaces-pages = La prochaine numérisation remplacera les pages { $first } et { $last }.
 scan-blanks = { $count ->
     [one] Une page vierge supprimée
-    [many] { $count } pages vierges supprimées
+    [many] { $count } de pages vierges supprimées
    *[other] { $count } pages vierges supprimées
 }
 scan-restore = Restaurer
 scan-untitled = Numérisation { $date } { $time }
 scan-saving-waits = { $count ->
     [one] Reconnaissance du texte avant l’enregistrement · une page restante
-    [many] Reconnaissance du texte avant l’enregistrement · { $count } pages restantes
+    [many] Reconnaissance du texte avant l’enregistrement · { $count } de pages restantes
    *[other] Reconnaissance du texte avant l’enregistrement · { $count } pages restantes
 }
 scan-colour = Couleur
@@ -807,6 +828,7 @@ scan-keep-images = Conserver les images du scanner
 scan-remembered = Mémorisé pour { $name }
 rescan-pages = { $count ->
     [one] Renumériser la page
+    [many] Renumériser { $count } de pages
    *[other] Renumériser { $count } pages
 }
 insert-after-page = Insérer après la page { $page }
@@ -905,7 +927,7 @@ mobile-licences = Licences open source
 mobile-licence-text = { $app } est un logiciel libre, sous licence MIT ou Apache 2.0, au choix.
 mobile-crates = { $count ->
     [one] Conçu avec une crate open source, sous sa propre licence :
-    [many] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+    [many] Conçu avec { $count } de crates open source, chacune sous sa propre licence :
    *[other] Conçu avec { $count } crates open source, chacune sous sa propre licence :
 }
 mobile-recent-meta = Page { $page } sur { $count }
@@ -1002,7 +1024,7 @@ mobile-open-from-files = Ouvrir depuis Fichiers…
 mobile-no-access = Cette app ne peut peut-être plus le lire à cet emplacement. Rouvrez-le depuis Fichiers.
 mobile-damaged = Il est endommagé, ou ce n’est pas un PDF.
 mobile-truncated = Il est tronqué : aucune de ses pages ne figure dans la partie présente.
-mobile-markup = Balisage
+mobile-markup = Annoter
 mobile-highlight = Surligner
 mobile-underline = Souligner
 mobile-strike-through = Barrer
@@ -1073,6 +1095,7 @@ mobile-stamp-opacity = Opacité
 mobile-stamp-all-pages = Toutes les pages
 mobile-stamp-selected-pages = { $count ->
     [one] { $count } page sélectionnée
+    [many] { $count } de pages sélectionnées
    *[other] { $count } pages sélectionnées
 }
 mobile-stamp-cant-set = Certains de ces caractères ne peuvent pas être tamponnés : la police du tampon ne contient que des lettres d’Europe occidentale.
@@ -1330,12 +1353,12 @@ mobile-nothing-to-undo = Rien à annuler
 mobile-text-not-editable = Ce texte ne peut pas être modifié
 mobile-text-substituted = { $count ->
     [one] { $count } caractère ne figure pas dans { $font } : il est composé en { $other }
-    [many] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
+    [many] { $count } de caractères ne figurent pas dans { $font } : ils sont composés en { $other }
    *[other] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
 }
 mobile-text-cant-set = { $count ->
     [one] { $count } caractère ne peut pas être composé : ni { $font } ni les polices standard ne le contiennent
-    [many] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
+    [many] { $count } de caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
    *[other] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
 }
 mobile-select = Sélectionner

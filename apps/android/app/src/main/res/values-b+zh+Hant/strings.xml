@@ -6,8 +6,8 @@
     <string name="empty_body">開啟 PDF 即可開始閱讀。開啟過的檔案會顯示在這裡。</string>
     <string name="open_a_pdf">打開 PDF</string>
     <string name="nothing_to_read">尚無可閱讀的內容</string>
-    <string name="nothing_to_read_body">打開 PDF 即可開始。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
-    <string name="nothing_to_read_body_scan">打開 PDF 或掃描紙本文件。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
+    <string name="nothing_to_read_body">開啟 PDF 即可開始。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
+    <string name="nothing_to_read_body_scan">開啟 PDF 或掃描紙本文件。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
     <string name="try_sample">試用範例</string>
     <string name="default_offer">使用 %1$s 開啟其他應用程式中的 PDF</string>
     <string name="set_up">設定</string>
@@ -27,7 +27,7 @@
     <string name="reading">閱讀</string>
     <string name="dim_pages_dark">在深色模式下調暗頁面</string>
     <string name="dim_pages_about">降低白色紙張的亮度。</string>
-    <string name="fit">符合</string>
+    <string name="fit">縮放以符合</string>
     <string name="fit_width_choice">寬度</string>
     <string name="fit_page_choice">頁面</string>
     <string name="keep_screen_on">保持螢幕開啟</string>
@@ -205,7 +205,7 @@
     <string name="sign_here">在此簽名</string>
     <string name="sign_need_drawing">請先在框內畫出簽名。</string>
     <string name="sign_need_name">請先輸入姓名。</string>
-    <string name="sign_need_image">請先選擇簽名圖片。</string>
+    <string name="sign_need_image">請先選擇簽名影像。</string>
     <string name="clear">清除</string>
     <string name="form_certified">此文件已認證：填寫表單可能使認證失效</string>
     <string name="form_certified_locked">此文件已認證且不允許任何更改：填寫表單會使認證失效</string>
@@ -218,14 +218,14 @@
     <string name="signature_from">簽名來源</string>
     <string name="draw">手繪</string>
     <string name="type">輸入</string>
-    <string name="image">圖片</string>
+    <string name="image">影像</string>
     <string name="sign_name">姓名</string>
     <string name="your_name">你的姓名</string>
     <string name="signature_pad">簽名板</string>
     <string name="typed_empty">你的姓名，作為簽名</string>
     <string name="image_empty">淺色紙張上的簽名照片或掃描檔</string>
     <string name="image_note">紙張背景會被去除，只會留下墨水。</string>
-    <string name="choose_image">選擇圖片…</string>
+    <string name="choose_image">選擇影像…</string>
     <string name="save_signature">儲存簽名</string>
     <string name="not_a_picture">無法讀取該圖片。請換一張試試。</string>
     <string name="scan_document">掃描文件</string>

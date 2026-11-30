@@ -36,30 +36,33 @@ find-no-matches = Sem resultados
 find-hit-page = página { $page }
 previous-match = Ocorrência anterior
 next-match = Próxima ocorrência
-outline = Sumário
+outline = Tópicos
 outline-made-from-links = { $count ->
     [one] { $count } entrada criada a partir dos links das páginas de sumário.
+    [many] { $count } de entradas criadas a partir dos links das páginas de sumário.
    *[other] { $count } entradas criadas a partir dos links das páginas de sumário.
 }
 outline-made-from-tags = { $count ->
     [one] { $count } entrada criada a partir dos títulos marcados do documento.
+    [many] { $count } de entradas criadas a partir dos títulos marcados do documento.
    *[other] { $count } entradas criadas a partir dos títulos marcados do documento.
 }
 outline-made-from-text = { $count ->
     [one] { $count } entrada criada a partir de linhas que parecem títulos.
+    [many] { $count } de entradas criadas a partir de linhas que parecem títulos.
    *[other] { $count } entradas criadas a partir de linhas que parecem títulos.
 }
-outline-made-replaces = { $made } Isso substitui o sumário atual do documento.
+outline-made-replaces = { $made } Isso substitui os tópicos atuais do documento.
 outline-use = Usar
 from-headings = Dos títulos
 from-contents = Do sumário
 add-bookmark = Adicionar favorito
-generate-outline = Gerar sumário
+generate-outline = Gerar tópicos
 filter = Filtrar
-filter-outline-label = Filtrar o sumário
+filter-outline-label = Filtrar os tópicos
 outline-no-matches = Nenhuma entrada corresponde.
 outline-looking = Procurando títulos…
-outline-empty = Nenhum favorito. Adicione um para a página em exibição ({ $keys }) ou gere um sumário a partir dos títulos.
+outline-empty = Nenhum favorito. Adicione um para a página em exibição ({ $keys }) ou gere tópicos a partir dos títulos.
 collapse = Recolher
 expand = Expandir
 outline-row-matches = Corresponde
@@ -89,18 +92,22 @@ close-top-pane = Fechar painel superior
 close-bottom-pane = Fechar painel inferior
 split-right-ahead = { $count ->
     [one] A direita está { $count } página à frente
+    [many] A direita está { $count } de páginas à frente
    *[other] A direita está { $count } páginas à frente
 }
 split-left-ahead = { $count ->
     [one] A esquerda está { $count } página à frente
+    [many] A esquerda está { $count } de páginas à frente
    *[other] A esquerda está { $count } páginas à frente
 }
 split-bottom-ahead = { $count ->
     [one] A parte inferior está { $count } página à frente
+    [many] A parte inferior está { $count } de páginas à frente
    *[other] A parte inferior está { $count } páginas à frente
 }
 split-top-ahead = { $count ->
     [one] A parte superior está { $count } página à frente
+    [many] A parte superior está { $count } de páginas à frente
    *[other] A parte superior está { $count } páginas à frente
 }
 split-pane-of = { $n } de 2
@@ -114,7 +121,7 @@ previous-change = Alteração anterior
 change-n-of = { $n } de { $count }
 changes-count = { $count ->
     [one] { $count } alteração
-    [many] { $count } alterações
+    [many] { $count } de alterações
    *[other] { $count } alterações
 }
 no-differences = Sem diferenças
@@ -139,19 +146,19 @@ words-replaced = “{ $old }” → “{ $new }”
 words-moved = “{ $text }” movido
 words-added = { $count ->
     [one] { $count } palavra adicionada
-    [many] { $count } palavras adicionadas
+    [many] { $count } de palavras adicionadas
    *[other] { $count } palavras adicionadas
 }
 words-added-text = “{ $text }” adicionado
 words-deleted = { $count ->
     [one] { $count } palavra apagada
-    [many] { $count } palavras apagadas
+    [many] { $count } de palavras apagadas
    *[other] { $count } palavras apagadas
 }
 words-deleted-text = “{ $text }” apagado
 change-map-page = Página { $page } · { $count ->
     [one] { $count } alteração
-    [many] { $count } alterações
+    [many] { $count } de alterações
    *[other] { $count } alterações
 }
 settings = Ajustes
@@ -190,7 +197,7 @@ export-range = Páginas a exportar
 export-range-example = 1-5, 8
 export-range-invalid = { $count ->
     [one] Digite páginas como 1-5, 8 (o documento tem { $count } página).
-    [many] Digite páginas como 1-5, 8 (o documento tem { $count } páginas).
+    [many] Digite páginas como 1-5, 8 (o documento tem { $count } de páginas).
    *[other] Digite páginas como 1-5, 8 (o documento tem { $count } páginas).
 }
 export-images = Salvar imagens em uma pasta ao lado
@@ -253,11 +260,11 @@ indent-bookmark = Recuar favorito
 outdent-bookmark = Retirar recuo do favorito
 expand-all = Expandir tudo
 collapse-all = Recolher tudo
-filter-outline = Filtrar sumário
-generate-outline-from-contents = Gerar sumário a partir das páginas de sumário
-generate-outline-from-headings = Gerar sumário a partir dos títulos
-use-generated-outline = Usar sumário gerado
-discard-generated-outline = Descartar sumário gerado
+filter-outline = Filtrar tópicos
+generate-outline-from-contents = Gerar tópicos a partir do sumário
+generate-outline-from-headings = Gerar tópicos a partir dos títulos
+use-generated-outline = Usar tópicos gerados
+discard-generated-outline = Descartar tópicos gerados
 show-next-tab = Mostrar próxima aba
 show-previous-tab = Mostrar aba anterior
 exit = Sair
@@ -315,6 +322,7 @@ page-size-scale-to-fit = Ajustar para caber
 page-size-keep-centred = Manter tamanho, centralizado
 page-size-note = { $count ->
     [one] Em { $count } página. Cada página mantém sua orientação.
+    [many] Em { $count } de páginas. Cada página mantém sua orientação.
    *[other] Em { $count } páginas. Cada página mantém sua orientação.
 }
 page-size-invalid = Digite uma largura e uma altura entre ¼ de polegada e 200 polegadas
@@ -342,11 +350,12 @@ not-saved-appended = Não salvo: { $name } teria recebido um acréscimo, em vez 
 not-saved-doesnt-open = Não salvo: o resultado não abre ({ $error })
 not-saved-page-count = { $got ->
     [one] Não salvo: o resultado tem { $got } página em vez de { $want }
-    [many] Não salvo: o resultado tem { $got } páginas em vez de { $want }
+    [many] Não salvo: o resultado tem { $got } de páginas em vez de { $want }
    *[other] Não salvo: o resultado tem { $got } páginas em vez de { $want }
 }
 not-saved-redactions = { $count ->
     [one] Não salvo: { $count } caractere permanece sob as tarjas (“{ $sample }”)
+    [many] Não salvo: { $count } de caracteres permanecem sob as tarjas (“{ $sample }”)
    *[other] Não salvo: { $count } caracteres permanecem sob as tarjas (“{ $sample }”)
 }
 not-saved-unchecked = Não salvo: não foi possível verificar o resultado ({ $error })
@@ -354,15 +363,16 @@ cant-read = Não é possível ler { $name }: { $error }
 cant-add = Não é possível adicionar { $name }: { $error }
 cant-add-images = Não é possível adicionar as imagens: { $error }
 cant-make-from-images = Não é possível criar um documento com as imagens: { $error }
-outline-still-reading = O sumário ainda está sendo lido; tente novamente em instantes.
-outline-no-contents = Não foram encontradas páginas de sumário com links para criar um sumário.
-outline-no-headings = Não foram encontrados títulos para criar um sumário.
-outline-cant-make = Não é possível criar um sumário: { $error }
+outline-still-reading = Os tópicos ainda estão sendo lidos; tente novamente em instantes.
+outline-no-contents = Não foram encontradas páginas de sumário com links para criar os tópicos.
+outline-no-headings = Não foram encontrados títulos para criar os tópicos.
+outline-cant-make = Não é possível criar os tópicos: { $error }
 apply = Aplicar
 size-mb = { $size } MB
 size-kb = { $size } KB
 size-bytes = { $count ->
     [one] { $count } byte
+    [many] { $count } de bytes
    *[other] { $count } bytes
 }
 month-1 = jan.
@@ -398,7 +408,7 @@ reduce-save-title = Salvar cópia reduzida
 reduce-file-name = { $name } (reduzido).pdf
 result-page-count = { $got ->
     [one] o resultado tem { $got } página em vez de { $want }
-    [many] o resultado tem { $got } páginas em vez de { $want }
+    [many] o resultado tem { $got } de páginas em vez de { $want }
    *[other] o resultado tem { $got } páginas em vez de { $want }
 }
 result-doesnt-open = o resultado não abre ({ $error })
@@ -467,17 +477,18 @@ at-bottom-right = Inferior direito
 stamp-all-pages = Todas as páginas
 stamp-selected-pages = { $count ->
     [one] Página selecionada
-    [many] { $count } páginas selecionadas
+    [many] { $count } de páginas selecionadas
    *[other] { $count } páginas selecionadas
 }
 stamp-preview = Visualização
 stamp-on-pages = { $count ->
     [one] Em { $count } página.
+    [many] Em { $count } de páginas.
    *[other] Em { $count } páginas.
 }
 stamp-start-invalid = O campo Iniciar em aceita um número inteiro.
 stamp-digits-invalid = O número de dígitos deve ser de 1 a 12.
-stamp-text-needed = O texto do carimbo é obrigatório.
+stamp-text-needed = Digite o texto do carimbo.
 clear = Limpar
 sign-help = Assinar
 sign-signatures = Assinaturas
@@ -513,6 +524,7 @@ sign-cant-use = Não é possível usar { $name }: { $error }
 redact-drag = Arraste para marcar uma área
 redact-marked = { $count ->
     [one] { $count } área marcada
+    [many] { $count } de áreas marcadas
    *[other] { $count } áreas marcadas
 }
 redact-mark-hit = Marcar
@@ -522,6 +534,7 @@ redact-mark-all-help = Marcar todas as ocorrências
 redact-apply-ellipsis = Aplicar tarjas…
 redact-confirm = { $count ->
     [one] Aplicar { $count } tarja?
+    [many] Aplicar { $count } de tarjas?
    *[other] Aplicar { $count } tarjas?
 }
 redact-about = O texto, os pixels da imagem e as anotações sob as áreas marcadas são removidos e cobertos de preto. Depois que você salvar, eles somem do arquivo; até lá, Desfazer os traz de volta.
@@ -531,7 +544,7 @@ form-certified-locked = Este documento é certificado contra qualquer alteraçã
 redact-pictures = Onde algo não puder ser removido com exatidão, essa parte da página vira uma imagem.
 redact-hidden = { $count ->
     [one] Um favorito ou uma propriedade do documento também contém o texto marcado.
-    [many] { $count } favoritos ou propriedades do documento também contêm o texto marcado.
+    [many] { $count } de favoritos ou propriedades do documento também contêm o texto marcado.
    *[other] { $count } favoritos ou propriedades do documento também contêm o texto marcado.
 }
 redact-remove-hidden = Remover também desses locais
@@ -540,9 +553,10 @@ redact-not-applied-because = Não aplicado: { $error }
 redact-unchecked = Não aplicado: não foi possível verificar o resultado ({ $error }).
 redact-left = { $count ->
     [one] Não aplicado: não foi possível remover { $count } caractere sob as marcas (“{ $sample }”). O texto pode ter sido desenhado de um modo que o tarjamento ainda não consegue reescrever.
+    [many] Não aplicado: não foi possível remover { $count } de caracteres sob as marcas (“{ $sample }”). O texto pode ter sido desenhado de um modo que o tarjamento ainda não consegue reescrever.
    *[other] Não aplicado: não foi possível remover { $count } caracteres sob as marcas (“{ $sample }”). O texto pode ter sido desenhado de um modo que o tarjamento ainda não consegue reescrever.
 }
-text-cant-set = Não é possível compor { $chars }: nem { $font } nem as fontes padrão o têm
+text-cant-set = Não é possível compor o texto: nem { $font } nem as fontes padrão têm { $chars }
 text-substituted = Não há { $chars } na fonte { $font } incorporada; em vez disso, o texto foi composto em { $other }.
 text-embedded = Fonte { $font } (incorporada)
 text-not-embedded = Fonte { $font } (não incorporada: os leitores desenham as próprias fontes)
@@ -556,6 +570,7 @@ recovery-title = Restaurar alterações não salvas?
 recovery-about = O { $app } foi encerrado antes que estas alterações fossem salvas. Restaurar abre as alterações sem salvar, para revisar, desfazer ou salvar; os arquivos não são alterados até você salvar.
 recovery-changes-from = { $count ->
     [one] { $count } alteração de { $time }
+    [many] { $count } de alterações de { $time }
    *[other] { $count } alterações de { $time }
 }
 recovery-restore = Restaurar
@@ -575,7 +590,7 @@ recovery-none-apply = Nenhuma das alterações se aplica a { $name } como está 
 recovery-none-apply-because = Nenhuma das alterações se aplica a { $name } como está agora ({ $error })
 recovery-some-apply = { $all ->
     [one] Restaurada { $done } de { $all } alteração: o restante não se aplica ao arquivo como está agora ({ $error })
-    [many] Restauradas { $done } de { $all } alterações: o restante não se aplica ao arquivo como está agora ({ $error })
+    [many] Restauradas { $done } de { $all } de alterações: o restante não se aplica ao arquivo como está agora ({ $error })
    *[other] Restauradas { $done } de { $all } alterações: o restante não se aplica ao arquivo como está agora ({ $error })
 }
 ocr-preparing = Preparando o reconhecimento de texto (primeira execução)…
@@ -638,6 +653,7 @@ show-all = Mostrar tudo
 quit-app = Encerrar { $app }
 more-nested-lines = { $count ->
     [one] mais { $count } linha aninhada
+    [many] mais { $count } de linhas aninhadas
    *[other] mais { $count } linhas aninhadas
 }
 open-link = Abrir link
@@ -708,7 +724,7 @@ about-copy-version = Copiar versão
 about-copied = Copiado
 about-built-on = { $count ->
     [one] Feito com hayro, vello, Rune e mais um crate de código aberto.
-    [many] Feito com hayro, vello, Rune e mais { $count } crates de código aberto.
+    [many] Feito com hayro, vello, Rune e mais { $count } de crates de código aberto.
    *[other] Feito com hayro, vello, Rune e mais { $count } crates de código aberto.
 }
 about-website = Site
@@ -720,7 +736,7 @@ about-icon = Ícone do { $app }
 about-licence-text = O { $app } é software livre, sob a licença MIT ou Apache 2.0, à sua escolha.
 about-crates = { $count ->
     [one] Feito com um crate de código aberto, sob sua própria licença:
-    [many] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
+    [many] Feito com { $count } de crates de código aberto, cada um sob sua própria licença:
    *[other] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
 }
 about-back = Sobre
@@ -754,7 +770,7 @@ scan-next-on-glass = Coloque a próxima página no vidro
 scan-scanning-page = Digitalizando a página { $page }
 scan-size = { $count ->
     [one] Uma página · { $size }
-    [many] { $count } páginas · { $size }
+    [many] { $count } de páginas · { $size }
    *[other] { $count } páginas · { $size }
 }
 scan-none-found = Nenhum scanner encontrado
@@ -782,14 +798,14 @@ scan-replaces = A próxima digitalização substitui a página { $page }.
 scan-replaces-pages = A próxima digitalização substitui as páginas { $first } e { $last }.
 scan-blanks = { $count ->
     [one] Uma página em branco removida
-    [many] { $count } páginas em branco removidas
+    [many] { $count } de páginas em branco removidas
    *[other] { $count } páginas em branco removidas
 }
 scan-restore = Restaurar
 scan-untitled = Digitalização { $date } { $time }
 scan-saving-waits = { $count ->
     [one] Reconhecendo texto antes de salvar · falta uma página
-    [many] Reconhecendo texto antes de salvar · faltam { $count } páginas
+    [many] Reconhecendo texto antes de salvar · faltam { $count } de páginas
    *[other] Reconhecendo texto antes de salvar · faltam { $count } páginas
 }
 scan-colour = Cor
@@ -812,6 +828,7 @@ scan-keep-images = Manter as imagens do scanner
 scan-remembered = Memorizado para { $name }
 rescan-pages = { $count ->
     [one] Digitalizar página novamente
+    [many] Digitalizar { $count } de páginas novamente
    *[other] Digitalizar { $count } páginas novamente
 }
 insert-after-page = Inserir após a página { $page }
@@ -910,13 +927,13 @@ mobile-licences = Licenças de código aberto
 mobile-licence-text = O { $app } é software livre, sob a licença MIT ou Apache 2.0, à sua escolha.
 mobile-crates = { $count ->
     [one] Feito com um crate de código aberto, sob sua própria licença:
-    [many] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
+    [many] Feito com { $count } de crates de código aberto, cada um sob sua própria licença:
    *[other] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
 }
 mobile-recent-meta = Página { $page } de { $count }
 mobile-page-count = { $count ->
     [one] { $count } página
-    [many] { $count } páginas
+    [many] { $count } de páginas
    *[other] { $count } páginas
 }
 mobile-just-now = Agora mesmo
@@ -1062,7 +1079,7 @@ mobile-add-stamp = Adicionar carimbo
 mobile-watermark = Marca d'água
 mobile-stamp-text = Texto
 mobile-stamp-text-help = Os códigos { $number }, { $total } e { $file } são preenchidos.
-mobile-stamp-text-needed = O texto do carimbo é obrigatório.
+mobile-stamp-text-needed = Digite o texto do carimbo.
 mobile-stamp-position = Posição
 mobile-at-top-left = Superior esquerdo
 mobile-at-top = Superior
@@ -1078,7 +1095,7 @@ mobile-stamp-opacity = Opacidade
 mobile-stamp-all-pages = Todas as páginas
 mobile-stamp-selected-pages = { $count ->
     [one] { $count } página selecionada
-    [many] { $count } páginas selecionadas
+    [many] { $count } de páginas selecionadas
    *[other] { $count } páginas selecionadas
 }
 mobile-stamp-cant-set = Alguns destes caracteres não podem ser carimbados: a fonte do carimbo só tem letras da Europa Ocidental.
@@ -1097,7 +1114,7 @@ mobile-add = Adicionar
 mobile-recovery-title = Restaurar alterações não salvas?
 mobile-recovery-about = { $count ->
     [one] { $count } alteração não foi salva antes de o app fechar. Ao restaurar, ela é aberta sem salvar, para revisar, desfazer ou salvar.
-    [many] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
+    [many] { $count } de alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
    *[other] { $count } alterações não foram salvas antes de o app fechar. Ao restaurar, elas são abertas sem salvar, para revisar, desfazer ou salvar.
 }
 mobile-recovery-restore = Restaurar
@@ -1127,7 +1144,7 @@ mobile-sign-from-photos = Do app Fotos
 mobile-sign-from-files = Do app Arquivos
 mobile-signature-n = Assinatura { $n }
 mobile-delete-signature = Apagar assinatura
-mobile-kept-on-device = Mantidas apenas neste dispositivo.
+mobile-kept-on-device = Ficam apenas neste dispositivo.
 mobile-new-signature = Nova assinatura
 mobile-signature-from = Origem da assinatura
 mobile-draw = Desenhar
@@ -1165,24 +1182,24 @@ mobile-move-closer = Aproxime-se
 mobile-too-dark = Muito escuro — toque na lanterna
 mobile-pages-captured = { $count ->
     [one] { $count } página capturada
-    [many] { $count } páginas capturadas
+    [many] { $count } de páginas capturadas
    *[other] { $count } páginas capturadas
 }
 mobile-keep-scanning = Continuar digitalizando
 mobile-crop = Recortar
 mobile-rotate = Girar
-mobile-retake = Recapturar
+mobile-retake = Tirar de novo
 mobile-text-mode = Texto
 mobile-colour-mode = Cor
 mobile-add-pages = { $count ->
     [one] Adicionar { $count } página a { $name }
-    [many] Adicionar { $count } páginas a { $name }
+    [many] Adicionar { $count } de páginas a { $name }
    *[other] Adicionar { $count } páginas a { $name }
 }
 mobile-save-as-pdf = Salvar como PDF
 mobile-scan-summary = { $count ->
     [one] { $count } página · { $size } · pesquisável
-    [many] { $count } páginas · { $size } · pesquisáveis
+    [many] { $count } de páginas · { $size } · pesquisáveis
    *[other] { $count } páginas · { $size } · pesquisáveis
 }
 mobile-scanned-page = Página { $page }, digitalizada, { $size }
@@ -1190,13 +1207,13 @@ mobile-reset = Redefinir
 mobile-looks-right = Ficou bom
 mobile-pages-added = { $count ->
     [one] { $count } página adicionada
-    [many] { $count } páginas adicionadas
+    [many] { $count } de páginas adicionadas
    *[other] { $count } páginas adicionadas
 }
 mobile-unfinished-scan = Digitalização inacabada
 mobile-scan-for = { $count ->
     [one] { $count } página para { $name }
-    [many] { $count } páginas para { $name }
+    [many] { $count } de páginas para { $name }
    *[other] { $count } páginas para { $name }
 }
 mobile-resume-scan = Retomar digitalização
@@ -1205,7 +1222,7 @@ mobile-open-settings = Abrir configurações
 mobile-camera-failed = Não foi possível usar a câmera. Tente novamente.
 mobile-scan-not-saved = { $count ->
     [one] Não foi possível salvar. { $count } página mantida.
-    [many] Não foi possível salvar. Suas { $count } páginas foram mantidas.
+    [many] Não foi possível salvar. Suas { $count } de páginas foram mantidas.
    *[other] Não foi possível salvar. Suas { $count } páginas foram mantidas.
 }
 mobile-getting-ocr = Baixando o reconhecimento de texto · { $percent }%
@@ -1241,8 +1258,8 @@ agents-disconnect = Desconectar
 agents-get-opencode = Obter o OpenCode
 agents-update-opencode = Atualizar o OpenCode
 agents-local = Outros apps
-agents-local-switch = Permitir que outros apps controlem { $app } (MCP)
-agents-local-about = Permita que outros apps controlem { $app } (MCP): Claude, Cursor, Codex e outros o iniciam como servidor, com “Copiar configuração”.
+agents-local-switch = Permitir que outros apps controlem o { $app } (MCP)
+agents-local-about = Permita que outros apps controlem o { $app } (MCP): Claude, Cursor, Codex e outros o iniciam como servidor, com “Copiar configuração”.
 agents-local-connected = Apps conectados: { $count }
 agents-copy-setup = Copiar configuração
 agents-copy-claude = Para Claude Desktop
@@ -1250,9 +1267,9 @@ agents-copy-cursor = Para Cursor
 agents-copy-codex = Para Codex
 agents-copy-json = Como JSON
 agents-working-now = { $agent } está trabalhando agora.
-agents-local-off-error = O servidor MCP de { $app } está desativado. Ative “Permitir que outros apps controlem { $app }” nos Ajustes de { $app }, em Agentes, e tente novamente.
-agents-local-not-listening = { $app } não iniciou o servidor MCP a tempo. Abra { $app }, verifique os Ajustes, em Agentes, e tente novamente.
-agents-offer-title = Usar { $app } com o OpenCode
+agents-local-off-error = O servidor MCP do { $app } está desativado. Ative “Permitir que outros apps controlem o { $app }” nos Ajustes do { $app }, em Agentes, e tente novamente.
+agents-local-not-listening = O { $app } não iniciou o servidor MCP a tempo. Abra o { $app }, verifique os Ajustes, em Agentes, e tente novamente.
+agents-offer-title = Usar o { $app } com o OpenCode
 agents-offer-about = O OpenCode está neste computador. Conecte-o, e o agente poderá abrir, ler e realçar seus PDFs nesta janela enquanto você acompanha.
 agents-stop-menu = Parar o agente
 agents-resume-menu = Retomar o agente
@@ -1336,12 +1353,12 @@ mobile-nothing-to-undo = Nada para desfazer
 mobile-text-not-editable = Este texto não pode ser editado
 mobile-text-substituted = { $count ->
     [one] { $count } caractere não está em { $font }: é composto em { $other }
-    [many] { $count } caracteres não estão em { $font }: são compostos em { $other }
+    [many] { $count } de caracteres não estão em { $font }: são compostos em { $other }
    *[other] { $count } caracteres não estão em { $font }: são compostos em { $other }
 }
 mobile-text-cant-set = { $count ->
     [one] { $count } caractere não pode ser composto: nem { $font } nem as fontes padrão o têm
-    [many] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
+    [many] { $count } de caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
    *[other] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
 }
 mobile-select = Selecionar
