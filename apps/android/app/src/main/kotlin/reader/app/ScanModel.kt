@@ -12,7 +12,6 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
-import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,15 +75,20 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
     private val _armed = MutableStateFlow(true)
     /**
-     * Whether Auto may take the page in view. Not after a capture (Auto's or the shutter's) or a
-     * resume, until that page has left the frame or moved clearly: a page is never taken twice by
-     * itself, and a resumed draft adds nothing on its own.
+     * Whether Auto may take the page in view. After a capture (Auto's or the shutter's), not until
+     * the detector has heard of it (its progress back at nothing) and then counts again (a page
+     * turned, the camera moved: detectorTaken); after a resume, not until the page in view has left
+     * the frame. A page is never taken twice by itself, and a resumed draft adds nothing on its own.
      */
     val armed: StateFlow<Boolean> = _armed
 
-    /** The page Auto waits to see go (where it was when Auto stopped), on the analysis thread. */
+    /** Since the capture, a frame's progress was nothing (the detector heard of it); on the analysis thread. */
     @Volatile
-    private var stayed: FloatArray? = null
+    private var heard = false
+
+    /** After a resume: Auto waits for the page in view to leave the frame (the detector didn't take it). */
+    @Volatile
+    private var leave = false
 
     private val prefs = app.getSharedPreferences("scan", android.content.Context.MODE_PRIVATE)
     private val _auto = MutableStateFlow(prefs.getBoolean(AUTO, true))
@@ -134,7 +138,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         begun = true
         _target.value = target
         if (resume == null) return
-        disarm()
+        disarm(leave = true)
         viewModelScope.launch(disk) {
             val s = Scan.open(drafts.dir(resume).path) ?: return@launch
             scan = s
@@ -164,18 +168,18 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         _seen.value = s
         _tip.value = tips.saw(s.quad != null, s.tip, SystemClock.uptimeMillis())
         if (_armed.value) return
-        val q = s.quad
-        val at = stayed
         when {
-            q == null -> _armed.value = true
-            at == null -> stayed = q.copyOf()
-            moved(q, at) > MOVED -> _armed.value = true
+            s.quad == null -> _armed.value = true
+            leave -> {}
+            s.progress == 0f -> heard = true
+            heard && s.progress > 0f -> _armed.value = true
         }
     }
 
-    /** Auto waits for the page in view to go (its place taken from the next frame). */
-    private fun disarm() {
-        stayed = null
+    /** Auto waits: for the detector to count again ([armed]), or with [leave] for the page in view to go. */
+    private fun disarm(leave: Boolean = false) {
+        heard = false
+        this.leave = leave
         _armed.value = false
     }
 
@@ -401,12 +405,6 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
         /** What the core writes a new document as, beside its name, until it's whole. */
         const val TEMPORARY = ".reader-tmp"
-
-        /** How far a corner moves (of the frame) for the page to count as another. */
-        const val MOVED = 0.15f
-
-        /** The most any corner of [a] moved from [b]. */
-        fun moved(a: FloatArray, b: FloatArray) = (0 until 4).maxOf { hypot(a[it * 2] - b[it * 2], a[it * 2 + 1] - b[it * 2 + 1]) }
 
         /** A page's small look: the strip's and the stack's (83 dp high at most). */
         const val THUMB = 280

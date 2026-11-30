@@ -156,7 +156,7 @@
     <plurals name="stamp_selected_pages">
         <item quantity="other">선택한 페이지 %1$d개</item>
     </plurals>
-    <string name="stamp_cant_set">표준 글꼴로는 이 문자 중 일부를 표시할 수 없습니다: 서유럽 문자만 지원합니다</string>
+    <string name="stamp_cant_set">일부 문자는 스탬프로 찍을 수 없습니다. 스탬프 글꼴에는 서유럽 문자만 있습니다.</string>
     <string name="go_to_page_number">%1$d페이지로 이동</string>
     <string name="save">저장</string>
     <string name="save_copy">복사본 저장…</string>

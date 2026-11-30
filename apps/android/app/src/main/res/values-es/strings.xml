@@ -162,7 +162,7 @@
         <item quantity="many">%1$d páginas seleccionadas</item>
         <item quantity="other">%1$d páginas seleccionadas</item>
     </plurals>
-    <string name="stamp_cant_set">Las fuentes estándar no pueden mostrar algunos de estos caracteres: solo tienen letras de Europa occidental</string>
+    <string name="stamp_cant_set">Algunos de estos caracteres no se pueden estampar: la fuente del sello solo tiene letras de Europa occidental.</string>
     <string name="go_to_page_number">Ir a la página %1$d</string>
     <string name="save">Guardar</string>
     <string name="save_copy">Guardar una copia…</string>

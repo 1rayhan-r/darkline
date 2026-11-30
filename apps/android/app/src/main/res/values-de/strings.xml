@@ -159,7 +159,7 @@
         <item quantity="one">Ausgewählte Seite</item>
         <item quantity="other">%1$d ausgewählte Seiten</item>
     </plurals>
-    <string name="stamp_cant_set">Die Standardschriften können einige dieser Zeichen nicht darstellen: Sie enthalten nur westeuropäische Buchstaben</string>
+    <string name="stamp_cant_set">Einige dieser Zeichen können nicht gestempelt werden: Die Schrift des Stempels enthält nur westeuropäische Buchstaben.</string>
     <string name="go_to_page_number">Gehe zu Seite %1$d</string>
     <string name="save">Sichern</string>
     <string name="save_copy">Kopie sichern …</string>

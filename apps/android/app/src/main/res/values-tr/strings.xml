@@ -159,7 +159,7 @@
         <item quantity="one">Seçili Sayfa</item>
         <item quantity="other">%1$d Seçili Sayfa</item>
     </plurals>
-    <string name="stamp_cant_set">Standart yazı tipleri bu karakterlerin bazılarını gösteremez: yalnızca Batı Avrupa harfleri içerirler</string>
+    <string name="stamp_cant_set">Bu karakterlerin bazıları damgalanamıyor: Damganın yazı tipinde yalnızca Batı Avrupa harfleri var.</string>
     <string name="go_to_page_number">%1$d. sayfaya git</string>
     <string name="save">Kaydet</string>
     <string name="save_copy">Kopyasını kaydet…</string>

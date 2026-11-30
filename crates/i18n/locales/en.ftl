@@ -1652,7 +1652,7 @@ mobile-stamp-selected-pages = { $count ->
    *[other] { $count } selected pages
 }
 # Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
-mobile-stamp-cant-set = The standard fonts can’t show some of these characters: they have Western European letters only
+mobile-stamp-cant-set = Some of these characters can’t be stamped: the stamp’s font has Western European letters only.
 # Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.

@@ -1007,7 +1007,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] Pagina selezionata
    *[other] { $count } pagine selezionate
 }
-mobile-stamp-cant-set = I font standard non possono mostrare alcuni di questi caratteri: hanno solo lettere dell’Europa occidentale
+mobile-stamp-cant-set = Alcuni di questi caratteri non possono essere timbrati: il font del timbro ha solo lettere dell’Europa occidentale.
 mobile-go-to-page-number = Vai alla pagina { $page }
 mobile-save = Salva
 mobile-save-copy = Salva una copia…

@@ -749,6 +749,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** Turns [pages] by [degrees] clockwise (90, or -90: a quarter turn back), one step to undo. */
     fun rotatePages(pages: List<Int>, degrees: Int) = change({ it.rotatePages(pages.toIntArray(), degrees) })
 
+    /** A blank page after page [after], the size of that page, one step to undo (the reading stays on its page). */
+    fun insertBlankPage(after: Int) = change({ it.insertBlankPage(after) })
+
+    /** Stamps [text] on [pages] at [place] (Edit.STAMP_*), one step to undo; [done] hears the status (Edit.INVALID_ARGUMENT: a character the stamp's font can't show). */
+    fun addStamp(pages: List<Int>, text: String, place: Int, style: Style, done: (Int) -> Unit) =
+        change({ it.addStamp(pages.toIntArray(), text, place, style) }) { c -> done(c?.status ?: -1) }
+
     /** The pages in [order] (today's indices; one left out is removed), one step to undo (the reading follows its page: [onPagesMoved]). */
     fun setPages(order: List<Int>) = change({ it.setPages(order.toIntArray()) })
 

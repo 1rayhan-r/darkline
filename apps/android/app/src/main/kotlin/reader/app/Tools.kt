@@ -99,10 +99,10 @@ private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, co
 
 /**
  * The dock: Pages (the thumbnails), Highlight (on until tapped again), Draw (the pill), Sign (the
- * signatures) and Add (a note, a text box, a picture, pages from the camera). [tool] is what's on.
+ * signatures) and Add (a note, a text box, a picture, a stamp, pages from the camera). [tool] is what's on.
  */
 @Composable
-internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var adding by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().background(t.bgBase)) {
@@ -125,6 +125,7 @@ internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign:
                         item(R.drawable.ic_r_note, R.string.note) { onTool(ON_NOTE) }
                         item(R.drawable.ic_r_text_box, R.string.text_box) { onTool(ON_TEXT_BOX) }
                         item(R.drawable.ic_r_image, R.string.image, onImage)
+                        item(R.drawable.ic_r_stamp, R.string.stamp, onStamp)
                         item(R.drawable.ic_r_scan, R.string.scan_pages, onScan)
                     }
                 }
@@ -236,16 +237,16 @@ private fun ColumnScope.Colours(current: Int, onColour: (Int) -> Unit) {
 /**
  * What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it
  * writes a new file): [rotate] by degrees clockwise (90, or -90 for Rotate left), [duplicate] each
- * page a copy right after it.
+ * page a copy right after it, [insertBlank] a page after the one given, [stamp] the Stamp sheet for them.
  */
 internal class PageActions(
     val rotate: (List<Int>, Int) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit,
-    val duplicate: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit,
+    val duplicate: (List<Int>) -> Unit, val insertBlank: (after: Int) -> Unit, val stamp: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit,
 )
 
-/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, Delete in red, and More (Rotate left, Duplicate pages). */
+/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, Delete in red, and More (Rotate left, Duplicate pages, Insert blank page, Stamp). */
 @Composable
-internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit) {
+internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit, onInsertBlank: () -> Unit, onStamp: () -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
@@ -266,6 +267,8 @@ internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -
                         }
                         item(R.drawable.ic_r_rotate_left, R.string.rotate_left, onRotateLeft)
                         item(R.drawable.ic_r_duplicate, R.string.duplicate_pages, onDuplicate)
+                        item(R.drawable.ic_r_blank_page, R.string.insert_blank_page, onInsertBlank)
+                        item(R.drawable.ic_r_stamp, R.string.stamp, onStamp)
                     }
                 }
             }

@@ -409,6 +409,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         pagesNote = null
     }
     var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
+    // The Stamp sheet while it shows (the pages picked, if any), and what it keeps between showings.
+    var stampFor by remember { mutableStateOf<StampFor?>(null) }
+    val stampChoice = remember { StampChoice() }
     val extractTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
         val (list, file) = extracting ?: return@rememberLauncherForActivityResult
         extracting = null
@@ -425,6 +428,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         delete = { list -> reorder((0 until count).filter { it !in list }) },
         // Each picked page with its copy right after it (as on iOS and the desktop).
         duplicate = { list -> reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) }) },
+        insertBlank = model::insertBlankPage,
+        // The Stamp sheet in the Pages sheet's place (a phone's: two sheets don't stack).
+        stamp = { list ->
+            contents = false
+            stampFor = StampFor(list)
+        },
         move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
     )
 
@@ -749,6 +758,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         close()
                                         pickImage()
                                     })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.stamp)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_stamp), null, Modifier.size(22.dp)) }, onClick = {
+                                        close()
+                                        stampFor = StampFor(null)
+                                    })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_scan), null, Modifier.size(22.dp)) }, onClick = {
                                         close()
                                         scanIn()
@@ -839,7 +852,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         mode = on
                                         focus = null
                                         model.deselect()
-                                    }, onSign = signHere, onImage = pickImage, onScan = scanIn,
+                                    }, onSign = signHere, onImage = pickImage, onStamp = { stampFor = StampFor(null) }, onScan = scanIn,
                                     modifier = Modifier.background(t.bgBase).then(if (tabletop) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)),
                                 )
                             }
@@ -927,6 +940,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
     if (restoredFirst) RestoredFirst(onDismiss = model::dismissRestoredFirst)
+    stampFor?.let { at ->
+        StampSheet(stampChoice, at.picked, onStamp = { list, text, place, c, size, opacity, done ->
+            // {file}: the document's name (the core can't tell it for a file another app handed over).
+            val filled = text.replace("{file}", name.removeSuffix(".pdf").removeSuffix(".PDF"))
+            model.addStamp(list ?: (0 until count).toList(), filled, place, style(SWATCHES[c].color, size, opacity), done)
+        }, onDismiss = { stampFor = null })
+    }
 
     // Leaving the reader puts the words typed in.
     SideEffect { model.onLeave = { commitFilling(false) } }
@@ -998,6 +1018,9 @@ private const val DIM_AMOUNT = 0.4f
 
 /** How long a tool's help shows as it comes on. */
 private const val HINT_MS = 2500L
+
+/** The Stamp sheet showing, for the pages [picked] in the Pages sheet (null: none, so every page). */
+private class StampFor(val picked: List<Int>?)
 
 /** From this width the top bar's tools show their names (the row's width with them, and the bar's other buttons and title). */
 private val ROW_LABELS = 1000.dp
@@ -1130,7 +1153,8 @@ private fun Contents(model: ReaderModel, pages: Pages, count: Int, current: IntS
 private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
-    // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
+    // Bumped when a preview lands (not a tile): each cell reads it, so a page edited (its preview
+    // stale, redrawn) shows its new one when it lands, not only a page that had none.
     var landed by remember { mutableIntStateOf(0) }
     var selecting by rememberSaveable { mutableStateOf(false) }
     var chosen by remember { mutableStateOf(emptySet<Int>()) }
@@ -1240,7 +1264,8 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                         Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
                             .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.text else t.border),
                     ) {
-                        val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                        // Read again whenever a preview lands: one shown may be from before an edit (stale), its new one on its way.
+                        val bmp = landed.let { pages.preview(i) }
                         bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                         // Selecting: each page's check, filled in the accent when it's picked.
                         if (selecting) {
@@ -1273,6 +1298,9 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                     }
                 },
                 onRotateLeft = { a.rotate(list, -90) },
+                // After the last picked page; the picks stay (they're all before it).
+                onInsertBlank = { a.insertBlank(list.last()) },
+                onStamp = { a.stamp(list) },
                 onDuplicate = {
                     // The picks were of the pages before the copies went in.
                     chosen = emptySet()

@@ -309,7 +309,7 @@
         <item quantity="other">%1$d selected pages</item>
     </plurals>
     <!-- Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show. -->
-    <string name="stamp_cant_set">The standard fonts can’t show some of these characters: they have Western European letters only</string>
+    <string name="stamp_cant_set">Some of these characters can’t be stamped: the stamp’s font has Western European letters only.</string>
     <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->

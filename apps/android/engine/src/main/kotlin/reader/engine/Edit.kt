@@ -290,6 +290,17 @@ class Edit private constructor(private var handle: Long) : Closeable {
     /** A new document of [pages] as edited, written to the file [fd] is open on (emptied first); its status. The session's document doesn't change. */
     fun extractPages(pages: IntArray, fd: Int): Int = Native.editExtractPages(handle, pages, null, fd)
 
+    /**
+     * Stamps [text] on [pages] at [place] ([STAMP_TOP_LEFT] to [STAMP_BOTTOM_RIGHT], row by row, or
+     * [STAMP_WATERMARK] across the middle at 45 degrees), bold Helvetica in [style]'s colour and
+     * opacity, its width the size in points; {page} and {pages} filled in on each page. Status
+     * [INVALID_ARGUMENT], nothing changed: a character the standard fonts can't show.
+     */
+    fun addStamp(pages: IntArray, text: String, place: Int, style: Style) = change(Native.editAddStamp(handle, pages, text, place, style.array()))
+
+    /** A blank page after page [after], the size of that page. */
+    fun insertBlankPage(after: Int) = change(Native.editInsertBlankPage(handle, after, 0f, 0f))
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 
@@ -349,6 +360,13 @@ class Edit private constructor(private var handle: Long) : Closeable {
 
         /** READER_STATUS_UNSUPPORTED: a text box's text has letters its font lacks. */
         const val UNSUPPORTED = 8
+        const val INVALID_ARGUMENT = 1
+
+        // READER_STAMP_*: the places row by row, then the watermark.
+        const val STAMP_TOP_LEFT = 0
+        const val STAMP_TOP_RIGHT = 2
+        const val STAMP_BOTTOM_RIGHT = 8
+        const val STAMP_WATERMARK = 9
 
         private const val ANNOT = 64 // id, kind, abilities, rect, style, text_offset, text_len (8-aligned)
         private const val RUN = 52 // index, rect, size, editable, text, font and blocked offsets and lengths

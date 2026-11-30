@@ -156,7 +156,7 @@
     <plurals name="stamp_selected_pages">
         <item quantity="other">所选 %1$d 页</item>
     </plurals>
-    <string name="stamp_cant_set">标准字体无法显示其中某些字符：它们只包含西欧字母</string>
+    <string name="stamp_cant_set">部分字符无法盖印：印章字体只包含西欧字母。</string>
     <string name="go_to_page_number">转到第 %1$d 页</string>
     <string name="save">存储</string>
     <string name="save_copy">存储副本…</string>

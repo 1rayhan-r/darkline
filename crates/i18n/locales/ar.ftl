@@ -1130,7 +1130,7 @@ mobile-stamp-selected-pages = { $count ->
     [many] { $count } صفحة محددة
    *[other] { $count } صفحة محددة
 }
-mobile-stamp-cant-set = لا تستطيع الخطوط القياسية عرض بعض هذه الأحرف: فهي تضم حروف أوروبا الغربية فقط
+mobile-stamp-cant-set = تعذّر ختم بعض هذه الأحرف: لا يحتوي خط الختم إلا على أحرف أوروبا الغربية.
 mobile-go-to-page-number = الانتقال إلى الصفحة { $page }
 mobile-save = حفظ
 mobile-save-copy = حفظ نسخة…

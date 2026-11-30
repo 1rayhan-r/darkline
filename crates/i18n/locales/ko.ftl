@@ -929,7 +929,7 @@ mobile-stamp-all-pages = 모든 페이지
 mobile-stamp-selected-pages = { $count ->
    *[other] 선택한 페이지 { $count }개
 }
-mobile-stamp-cant-set = 표준 글꼴로는 이 문자 중 일부를 표시할 수 없습니다: 서유럽 문자만 지원합니다
+mobile-stamp-cant-set = 일부 문자는 스탬프로 찍을 수 없습니다. 스탬프 글꼴에는 서유럽 문자만 있습니다.
 mobile-go-to-page-number = { $page }페이지로 이동
 mobile-save = 저장
 mobile-save-copy = 복사본 저장…

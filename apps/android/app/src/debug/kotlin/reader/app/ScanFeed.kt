@@ -72,6 +72,7 @@ internal object ScanFeed {
 
         override fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit) {
             loop.execute {
+                detector.taken()
                 val bytes = runCatching { photos[shown.coerceAtLeast(0)].readBytes() }.getOrNull()
                 main.post { if (bytes != null) done(bytes, 0) else failed() }
             }

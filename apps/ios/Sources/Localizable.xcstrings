@@ -30632,91 +30632,91 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لا تستطيع الخطوط القياسية عرض بعض هذه الأحرف: فهي تضم حروف أوروبا الغربية فقط"
+            "value" : "تعذّر ختم بعض هذه الأحرف: لا يحتوي خط الختم إلا على أحرف أوروبا الغربية."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Standardschriften können einige dieser Zeichen nicht darstellen: Sie enthalten nur westeuropäische Buchstaben"
+            "value" : "Einige dieser Zeichen können nicht gestempelt werden: Die Schrift des Stempels enthält nur westeuropäische Buchstaben."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The standard fonts can’t show some of these characters: they have Western European letters only"
+            "value" : "Some of these characters can’t be stamped: the stamp’s font has Western European letters only."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las fuentes estándar no pueden mostrar algunos de estos caracteres: solo tienen letras de Europa occidental"
+            "value" : "Algunos de estos caracteres no se pueden estampar: la fuente del sello solo tiene letras de Europa occidental."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les polices standard ne peuvent pas afficher certains de ces caractères : elles n’ont que les lettres d’Europe occidentale"
+            "value" : "Certains de ces caractères ne peuvent pas être tamponnés : la police du tampon ne contient que des lettres d’Europe occidentale."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "मानक फ़ॉन्ट इनमें से कुछ वर्ण नहीं दिखा सकते: उनमें केवल पश्चिमी यूरोपीय अक्षर हैं"
+            "value" : "इनमें से कुछ वर्ण मुहर में नहीं लगाए जा सकते: मुहर के फ़ॉन्ट में केवल पश्चिमी यूरोपीय अक्षर हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Font standar tidak dapat menampilkan beberapa karakter ini: font tersebut hanya memiliki huruf Eropa Barat"
+            "value" : "Beberapa karakter ini tidak dapat dicap: font cap hanya memiliki huruf Eropa Barat."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I font standard non possono mostrare alcuni di questi caratteri: hanno solo lettere dell’Europa occidentale"
+            "value" : "Alcuni di questi caratteri non possono essere timbrati: il font del timbro ha solo lettere dell’Europa occidentale."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "標準フォントでは一部の文字を表示できません: 西ヨーロッパの文字のみに対応しています"
+            "value" : "一部の文字はスタンプできません。スタンプのフォントには西ヨーロッパの文字しかありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "표준 글꼴로는 이 문자 중 일부를 표시할 수 없습니다: 서유럽 문자만 지원합니다"
+            "value" : "일부 문자는 스탬프로 찍을 수 없습니다. 스탬프 글꼴에는 서유럽 문자만 있습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As fontes padrão não conseguem mostrar alguns destes caracteres: elas têm apenas letras da Europa Ocidental"
+            "value" : "Alguns destes caracteres não podem ser carimbados: a fonte do carimbo só tem letras da Europa Ocidental."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Стандартные шрифты не могут показать некоторые из этих символов: в них есть только западноевропейские буквы"
+            "value" : "Некоторые из этих символов нельзя поставить штампом: в шрифте штампа есть только западноевропейские буквы."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standart yazı tipleri bu karakterlerin bazılarını gösteremez: yalnızca Batı Avrupa harfleri içerirler"
+            "value" : "Bu karakterlerin bazıları damgalanamıyor: Damganın yazı tipinde yalnızca Batı Avrupa harfleri var."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标准字体无法显示其中某些字符：它们只包含西欧字母"
+            "value" : "部分字符无法盖印：印章字体只包含西欧字母。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "標準字型無法顯示其中某些字元：它們只包含西歐字母"
+            "value" : "部分字元無法蓋印：印章字型只包含西歐字母。"
           }
         }
       }

@@ -929,7 +929,7 @@ mobile-stamp-all-pages = 所有页面
 mobile-stamp-selected-pages = { $count ->
    *[other] 所选 { $count } 页
 }
-mobile-stamp-cant-set = 标准字体无法显示其中某些字符：它们只包含西欧字母
+mobile-stamp-cant-set = 部分字符无法盖印：印章字体只包含西欧字母。
 mobile-go-to-page-number = 转到第 { $page } 页
 mobile-save = 存储
 mobile-save-copy = 存储副本…

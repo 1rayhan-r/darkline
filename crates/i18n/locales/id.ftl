@@ -929,7 +929,7 @@ mobile-stamp-all-pages = Semua halaman
 mobile-stamp-selected-pages = { $count ->
    *[other] { $count } halaman dipilih
 }
-mobile-stamp-cant-set = Font standar tidak dapat menampilkan beberapa karakter ini: font tersebut hanya memiliki huruf Eropa Barat
+mobile-stamp-cant-set = Beberapa karakter ini tidak dapat dicap: font cap hanya memiliki huruf Eropa Barat.
 mobile-go-to-page-number = Pergi ke halaman { $page }
 mobile-save = Simpan
 mobile-save-copy = Simpan salinan…

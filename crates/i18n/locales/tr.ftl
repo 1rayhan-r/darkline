@@ -990,7 +990,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] Seçili Sayfa
    *[other] { $count } Seçili Sayfa
 }
-mobile-stamp-cant-set = Standart yazı tipleri bu karakterlerin bazılarını gösteremez: yalnızca Batı Avrupa harfleri içerirler
+mobile-stamp-cant-set = Bu karakterlerin bazıları damgalanamıyor: Damganın yazı tipinde yalnızca Batı Avrupa harfleri var.
 mobile-go-to-page-number = { $page }. sayfaya git
 mobile-save = Kaydet
 mobile-save-copy = Kopyasını kaydet…

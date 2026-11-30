@@ -115,18 +115,19 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
     val armed by model.armed.collectAsStateWithLifecycle()
     val tip by model.tip.collectAsStateWithLifecycle()
 
-    // Auto: once the page is held steady, the arc fills round the shutter over 0.8 s, then it takes
-    // the page; the page moving puts it back to nothing at once. Then not again until that page has
-    // left the frame or moved clearly (the model's armed: after any capture, and after a resume).
-    val locked = ui.allowed && seen.quad != null && seen.steady && !seen.small
-    val arming = locked && auto && armed
+    // Auto: as the page is held still the arc round the shutter follows the detector's progress
+    // (which leaks rather than restarting over a frame of jitter), and the page is taken on the frame
+    // it's steady. Then not again until the detector counts again after hearing of the capture (a
+    // page turned, the camera moved), or after a resume until that page has left (the model's armed).
+    val arming = ui.allowed && seen.quad != null && !seen.small && auto && armed
+    val take = arming && seen.steady
+    LaunchedEffect(take) { if (take) onTake() }
+    // The arc goes on to each frame's progress over a frame's time, so it fills rather than steps,
+    // and leaks back the same way; only to nothing (a capture, the page lost) is it there at once.
     val ring = remember { Animatable(0f) }
-    LaunchedEffect(arming) {
-        ring.snapTo(0f)
-        if (!arming) return@LaunchedEffect
-        ring.animateTo(1f, tween(AUTO_MS, easing = LinearEasing))
-        onTake()
-        ring.snapTo(0f)
+    val progress = if (arming) seen.progress else 0f
+    LaunchedEffect(progress) {
+        if (progress == 0f) ring.snapTo(0f) else ring.animateTo(progress, tween(RING_MS, easing = LinearEasing))
     }
     val light = {
         onTorch(true)
@@ -383,5 +384,6 @@ private fun PageStack(pages: List<ScanPage>, thumbs: Map<ScanPage, ImageBitmap>,
 internal val CAMERA_WHITE = Color(0xFFFAFAFA)
 internal val CAMERA_INK = Color(0xFF161616)
 
-/** How long the page is held steady, the arc filling, before Auto takes it. */
-private const val AUTO_MS = 800
+
+/** How long the arc takes to reach a frame's progress: a frame's time while the page is being found (about 15 a second). */
+private const val RING_MS = 66
