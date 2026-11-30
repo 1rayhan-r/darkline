@@ -1014,6 +1014,7 @@ mobile-table-page = Tabella, pagina { $page }
 mobile-as-text = Come testo
 mobile-as-on-page = Come nella pagina
 mobile-show-on-page = Mostra nella pagina
+mobile-footnote = Nota a piè di pagina { $n }
 mobile-no-headings = Nessun titolo trovato
 mobile-reading-mode = Modalità lettura
 mobile-page-form = Questa pagina è un modulo: compilalo nella pagina

@@ -156,6 +156,7 @@
     <string name="as_text">Текстом</string>
     <string name="as_on_page">Как на странице</string>
     <string name="show_on_page">Показать на странице</string>
+    <string name="footnote">Сноска %1$s</string>
     <string name="no_headings">Заголовки не найдены</string>
     <string name="reading_mode">Режим чтения</string>
     <string name="page_form">Эта страница — форма: заполните её на странице</string>

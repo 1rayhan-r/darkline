@@ -152,6 +152,7 @@
     <string name="as_text">टेक्स्ट के रूप में</string>
     <string name="as_on_page">पृष्ठ की तरह</string>
     <string name="show_on_page">पृष्ठ पर दिखाएँ</string>
+    <string name="footnote">फ़ुटनोट %1$s</string>
     <string name="no_headings">कोई शीर्षक नहीं मिला</string>
     <string name="reading_mode">पठन मोड</string>
     <string name="page_form">यह पृष्ठ एक फ़ॉर्म है: इसे पृष्ठ पर भरें</string>

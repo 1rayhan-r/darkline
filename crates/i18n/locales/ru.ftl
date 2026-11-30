@@ -1066,6 +1066,7 @@ mobile-table-page = Таблица, страница { $page }
 mobile-as-text = Текстом
 mobile-as-on-page = Как на странице
 mobile-show-on-page = Показать на странице
+mobile-footnote = Сноска { $n }
 mobile-no-headings = Заголовки не найдены
 mobile-reading-mode = Режим чтения
 mobile-page-form = Эта страница — форма: заполните её на странице

@@ -1136,6 +1136,7 @@ mobile-table-page = جدول، الصفحة { $page }
 mobile-as-text = كنص
 mobile-as-on-page = كما في الصفحة
 mobile-show-on-page = عرض في الصفحة
+mobile-footnote = الحاشية { $n }
 mobile-no-headings = لم يُعثر على عناوين
 mobile-reading-mode = وضع القراءة
 mobile-page-form = هذه الصفحة نموذج: املأه في الصفحة

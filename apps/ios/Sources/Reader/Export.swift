@@ -108,6 +108,7 @@ struct ExportSheet: View {
     @Bindable var session: ReaderSession
     @State private var format = ExportFormat.word
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let busy = session.exporting?.toFiles == true
@@ -149,7 +150,11 @@ struct ExportSheet: View {
                 if case .success = result { dismiss() }
             }
         }
-        .presentationDetents([.medium, .large])
+        // Whole height at the accessibility sizes: half a screen clipped the choices and the button.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        // Opaque: the page's text showing through cost its words their contrast (the accessibility
+        // audit's), and read as text there.
+        .presentationBackground(Color(.systemGroupedBackground))
         .onDisappear {
             session.cancelExport()
             session.exportNote = nil
@@ -162,7 +167,8 @@ struct ExportSheet: View {
             session.exportNote = nil
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: f.symbol).frame(width: 28).accessibilityHidden(true)
+                // Its symbol only where there's room (at the accessibility sizes the words need it).
+                if !typeSize.isAccessibilitySize { Image(systemName: f.symbol).frame(width: 28).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(f.title).foregroundStyle(.primary)
                     Text(f.about).font(.subheadline).foregroundStyle(.secondary)

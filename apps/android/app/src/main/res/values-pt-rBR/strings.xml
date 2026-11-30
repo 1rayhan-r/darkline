@@ -154,6 +154,7 @@
     <string name="as_text">Como texto</string>
     <string name="as_on_page">Como na página</string>
     <string name="show_on_page">Mostrar na página</string>
+    <string name="footnote">Nota de rodapé %1$s</string>
     <string name="no_headings">Nenhum título encontrado</string>
     <string name="reading_mode">Modo de leitura</string>
     <string name="page_form">Esta página é um formulário: preencha-o na página</string>

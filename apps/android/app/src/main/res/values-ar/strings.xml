@@ -160,6 +160,7 @@
     <string name="as_text">كنص</string>
     <string name="as_on_page">كما في الصفحة</string>
     <string name="show_on_page">عرض في الصفحة</string>
+    <string name="footnote">الحاشية ⁨%1$s⁩</string>
     <string name="no_headings">لم يُعثر على عناوين</string>
     <string name="reading_mode">وضع القراءة</string>
     <string name="page_form">هذه الصفحة نموذج: املأه في الصفحة</string>

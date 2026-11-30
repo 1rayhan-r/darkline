@@ -996,6 +996,7 @@ mobile-table-page = Tablo, sayfa { $page }
 mobile-as-text = Metin olarak
 mobile-as-on-page = Sayfadaki gibi
 mobile-show-on-page = Sayfada göster
+mobile-footnote = Dipnot { $n }
 mobile-no-headings = Başlık bulunamadı
 mobile-reading-mode = Okuma modu
 mobile-page-form = Bu sayfa bir form: sayfada doldurun

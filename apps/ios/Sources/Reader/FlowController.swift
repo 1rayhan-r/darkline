@@ -22,6 +22,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         /// A table shown as text (its cells), not as its page region: a ruled one to begin with
         /// (the design's and the desktop's choice), an unruled one when the reader asks.
         var asText = false
+        /// Padding taken off its foot: a short paragraph before another (an author grid, an
+        /// address) set close, its gap the lines' own.
+        var trim: CGFloat = 0
 
         init(block: FlowBlock) {
             self.block = block
@@ -196,7 +199,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     private func measure(_ i: Int) {
-        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText)
+        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText) - rows[i].trim
     }
 
     /// A region's size on screen: the text's width, at most 1.6 times its size on the page (a small
@@ -304,6 +307,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     private func remeasure() {
         measuredWidth = textWidth
         for i in rows.indices { measure(i) }
+        Self.tighten(&rows, style: style, traits: traitCollection)
         table.reloadData()
         table.layoutIfNeeded()
     }
@@ -324,7 +328,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// A window's rows, set and measured on the thread that flowed it.
     nonisolated private static func rows(_ blocks: [FlowBlock], _ s: Setting, colors: ReadingStyle.Colors, traits: UITraitCollection) -> [Row] {
         let sizer = Sizer()
-        return blocks.map { b in
+        var out = blocks.map { b in
             var r = Row(block: b)
             let pad = s.style.padding(b.kind, traits: traits)
             r.text = s.style.attributed(b, colors: colors, traits: traits)
@@ -338,6 +342,29 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             }
             return r
         }
+        tighten(&out, style: s.style, traits: traits)
+        return out
+    }
+
+    /// Runs of short paragraphs set close, as the desktop's: one of at most two lines and ten words
+    /// that doesn't end a sentence or lead into something (no . ? ! :) has no paragraph space
+    /// below it when the next is one too, only the lines' own spacing. Page markers end a run, so
+    /// a run never crosses windows.
+    nonisolated private static func tighten(_ rows: inout [Row], style: ReadingStyle, traits: UITraitCollection) {
+        func short(_ r: Row) -> Bool {
+            guard case .para = r.block.kind, let t = r.text else { return false }
+            let s = t.string.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let last = s.last, !".?!:".contains(last), s.split(whereSeparator: \.isWhitespace).count <= 10 else { return false }
+            let pad = style.padding(r.block.kind, traits: traits)
+            let lines = (r.height - pad.top - pad.bottom + r.trim) / (((t.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)?.lineHeight ?? 17) * 1.2)
+            return lines < 2.5
+        }
+        let isShort = rows.map(short)
+        for i in rows.indices {
+            let want = isShort[i] && i + 1 < rows.count && isShort[i + 1] ? style.padding(rows[i].block.kind, traits: traits).bottom : 0
+            rows[i].height += rows[i].trim - want
+            rows[i].trim = want
+        }
     }
 
     private func make(_ blocks: [FlowBlock]) -> [Row] {
@@ -345,8 +372,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         for i in out.indices {
             let t = style.attributed(out[i].block, colors: colors, traits: traitCollection)
             out[i].text = t
-            out[i].height = height(of: out[i].block, text: t)
+            out[i].height = height(of: out[i].block, text: t, asText: out[i].asText)
         }
+        Self.tighten(&out, style: style, traits: traitCollection)
         return out
     }
 
@@ -566,7 +594,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             return
         }
         let pad = style.padding(rows[i].block.kind, traits: traitCollection)
-        let textHeight = max(rows[i].height - pad.top - pad.bottom, 1)
+        let textHeight = max(rows[i].height - pad.top - pad.bottom + rows[i].trim, 1)
         let at = max(0, m.fraction * rows[i].height - pad.top)
         var top = at, line = (style.size(traitCollection) * 1.2).rounded()
         // The line there, as the text view laid it out.
@@ -793,8 +821,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let row = ip.row
             let grid = rows[row].asText && b.kind == .table
             let size = grid ? TableGrid.size(b, font: gridFont) : regionSize(r.rect)
+            // A visible caption beside it (after a figure, before a table): the name doesn't repeat it.
+            let captioned = [row - 1, row + 1].contains { rows.indices.contains($0) && rows[$0].block.kind == .caption }
             c.show(b, key: regionKey(b), frame: CGRect(x: grid ? leftMargin : leftMargin + (textWidth - size.width) / 2, y: pad.top, width: grid ? textWidth : size.width, height: size.height),
-                   asText: grid, gridFont: gridFont, colors: colors)
+                   asText: grid, gridFont: gridFont, colors: colors, captioned: captioned)
             c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
             c.onAsText = { [weak self] in self?.toggleAsText(b) }
             if !grid, let img = regionImage(b) { c.set(img) } else if !grid { render(b, draft: abs(speed) > 2500) }
@@ -802,7 +832,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
         let level: Int? = switch b.kind { case .title: 1; case let .heading(l): l; default: nil }
-        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors, heading: level)
+        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom + rows[ip.row].trim), colors: colors, heading: level)
         c.textView.delegate = self
         return c
     }
@@ -947,6 +977,24 @@ final class TextCell: UITableViewCell {
     func set(_ text: NSAttributedString?) {
         textView.attributedText = text
         shown = text
+        textView.accessibilityValue = Self.spoken(text)
+    }
+
+    /// The text as VoiceOver says it: a footnote's mark ("∗", "†") as "Footnote 1"; nil when it
+    /// has none (the text as it is).
+    static func spoken(_ t: NSAttributedString?) -> String? {
+        guard let t, t.length > 0 else { return nil }
+        var out = "", marks = false
+        let ns = t.string as NSString
+        t.enumerateAttribute(.link, in: NSRange(location: 0, length: t.length)) { v, range, _ in
+            if let u = v as? URL, u.scheme == "note", let n = Int(u.absoluteString.dropFirst(5)) {
+                out += " " + Strings.footnote(n.formatted()) + " "
+                marks = true
+            } else {
+                out += ns.substring(with: range)
+            }
+        }
+        return marks ? out : nil
     }
 
     /// `heading`: a title or heading's level, for VoiceOver's headings (the rotor moves between them).
@@ -1104,7 +1152,9 @@ final class RegionCell: UITableViewCell {
 
     @objc private func tapped() { onPage?() }
 
-    func show(_ b: FlowBlock, key: String?, frame: CGRect, asText: Bool, gridFont: UIFont, colors: ReadingStyle.Colors) {
+    /// `captioned`: a visible caption beside it, so its name is only "Figure, page 3" (the alt text
+    /// only where there's no caption to read).
+    func show(_ b: FlowBlock, key: String?, frame: CGRect, asText: Bool, gridFont: UIFont, colors: ReadingStyle.Colors, captioned: Bool = false) {
         self.key = key
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1114,7 +1164,7 @@ final class RegionCell: UITableViewCell {
         picture.isHidden = asText
         CATransaction.commit()
         let page = (b.region?.page ?? b.page) + 1
-        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + ((b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
+        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + (captioned || b.kind == .table || (b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
         picture.accessibilityHint = Strings.showOnPage
         grid?.removeFromSuperview()
         grid = nil

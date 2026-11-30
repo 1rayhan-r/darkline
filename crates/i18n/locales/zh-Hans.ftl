@@ -935,6 +935,7 @@ mobile-table-page = 表格，第 { $page } 页
 mobile-as-text = 以文本显示
 mobile-as-on-page = 按页面显示
 mobile-show-on-page = 在页面中显示
+mobile-footnote = 脚注 { $n }
 mobile-no-headings = 未找到标题
 mobile-reading-mode = 阅读模式
 mobile-page-form = 此页是表单，请在页面中填写

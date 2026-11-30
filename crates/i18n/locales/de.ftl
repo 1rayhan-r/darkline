@@ -996,6 +996,7 @@ mobile-table-page = Tabelle, Seite { $page }
 mobile-as-text = Als Text
 mobile-as-on-page = Wie auf der Seite
 mobile-show-on-page = Auf der Seite zeigen
+mobile-footnote = Fußnote { $n }
 mobile-no-headings = Keine Überschriften gefunden
 mobile-reading-mode = Lesemodus
 mobile-page-form = Diese Seite ist ein Formular: auf der Seite ausfüllen
