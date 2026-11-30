@@ -135,6 +135,21 @@
 #define READER_TRIM_ALL 2
 
 /**
+ * Repair kinds: the cross-reference table rebuilt by scanning the file; streams whose length was
+ * wrong; the page tree's counts wrong; object streams that couldn't be read (their objects
+ * missing); the file's end missing (later changes may be missing).
+ */
+#define READER_REPAIR_XREF_REBUILT 0
+
+#define READER_REPAIR_STREAM_LENGTH 1
+
+#define READER_REPAIR_PAGE_TREE 2
+
+#define READER_REPAIR_OBJECT_STREAM 3
+
+#define READER_REPAIR_TRUNCATED 4
+
+/**
  * reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
  * plain text (a paragraph a line), Word (.docx: Word's own heading styles, lists, tables,
  * footnotes, links, figures drawn from the page), and Excel (.xlsx: a sheet per table, numbers as
@@ -420,6 +435,15 @@ typedef struct ReaderString ReaderString;
  * A page's text. Opaque.
  */
 typedef struct ReaderText ReaderText;
+
+/**
+ * What reading the file needed repairing: the kind (READER_REPAIR_*) and how much (objects found
+ * by scanning, streams, object streams; 1 for a page tree found by searching the file, else 0).
+ */
+typedef struct ReaderRepair {
+  uint32_t kind;
+  uint32_t count;
+} ReaderRepair;
 
 typedef struct ReaderSize {
   float width;
@@ -915,6 +939,16 @@ void reader_close(struct ReaderDocument *document);
  * Pages in the document (0 for null).
  */
 uint32_t reader_page_count(const struct ReaderDocument *document);
+
+/**
+ * What reading the document has needed repairing so far, in memory (none for a sound file; the
+ * file on disk is untouched): any, and the desktop's "This file was damaged…" notice applies.
+ * Returns how many there are and writes up to `capacity` of them into `repairs` (null with 0:
+ * just the count). Cheap: nothing is read to answer; a page read later may add one.
+ */
+size_t reader_document_repairs(const struct ReaderDocument *document,
+                               struct ReaderRepair *repairs,
+                               size_t capacity);
 
 /**
  * Page `page`'s size in points, as displayed (its rotation applied).

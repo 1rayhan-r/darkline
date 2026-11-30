@@ -783,6 +783,20 @@ extern "system" fn edit_dirty(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject 
     })
 }
 
+extern "system" fn repairs(env: *mut JNIEnv, _: jclass, doc: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let d = doc as *const ReaderDocument;
+        let mut v = vec![ReaderRepair::default(); reader_document_repairs(d, ptr::null_mut(), 0)];
+        let n = reader_document_repairs(d, v.as_mut_ptr(), v.len()).min(v.len());
+        let pairs: Vec<i32> = v[..n].iter().flat_map(|r| [r.kind as i32, r.count.min(i32::MAX as u32) as i32]).collect();
+        let a = (**env).NewIntArray.unwrap()(env, pairs.len() as jint);
+        if !a.is_null() {
+            (**env).SetIntArrayRegion.unwrap()(env, a, 0, pairs.len() as jint, pairs.as_ptr());
+        }
+        a
+    })
+}
+
 extern "system" fn edit_page_map(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
         let n = reader_edit_page_map(ed(e), ptr::null_mut(), 0);
@@ -1415,6 +1429,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"openFd", c"(I[B)J", open_fd as *mut c_void),
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
+            method(c"repairs", c"(J)[I", repairs as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
             method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
             method(c"pageHints", c"(J)I", page_hints as *mut c_void),

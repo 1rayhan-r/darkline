@@ -539,6 +539,52 @@ pub unsafe extern "C" fn reader_page_count(document: *const ReaderDocument) -> u
     get(0, || unsafe { doc(document) }.map_or(0, |d| d.page_count() as u32))
 }
 
+/// What reading the file needed repairing: the kind (READER_REPAIR_*) and how much (objects found
+/// by scanning, streams, object streams; 1 for a page tree found by searching the file, else 0).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderRepair {
+    pub kind: u32,
+    pub count: u32,
+}
+
+/// Repair kinds: the cross-reference table rebuilt by scanning the file; streams whose length was
+/// wrong; the page tree's counts wrong; object streams that couldn't be read (their objects
+/// missing); the file's end missing (later changes may be missing).
+pub const READER_REPAIR_XREF_REBUILT: u32 = 0;
+pub const READER_REPAIR_STREAM_LENGTH: u32 = 1;
+pub const READER_REPAIR_PAGE_TREE: u32 = 2;
+pub const READER_REPAIR_OBJECT_STREAM: u32 = 3;
+pub const READER_REPAIR_TRUNCATED: u32 = 4;
+
+/// What reading the document has needed repairing so far, in memory (none for a sound file; the
+/// file on disk is untouched): any, and the desktop's "This file was damaged…" notice applies.
+/// Returns how many there are and writes up to `capacity` of them into `repairs` (null with 0:
+/// just the count). Cheap: nothing is read to answer; a page read later may add one.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_document_repairs(document: *const ReaderDocument, repairs: *mut ReaderRepair, capacity: usize) -> usize {
+    get(0, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
+        use reader_core::backend::Repair as R;
+        let list: Vec<ReaderRepair> = d
+            .repairs()
+            .iter()
+            .map(|r| {
+                let n = |v: usize| v.min(u32::MAX as usize) as u32;
+                match *r {
+                    R::XrefRebuilt { objects } => ReaderRepair { kind: READER_REPAIR_XREF_REBUILT, count: n(objects) },
+                    R::StreamLength { count } => ReaderRepair { kind: READER_REPAIR_STREAM_LENGTH, count: n(count) },
+                    R::PageTree { searched } => ReaderRepair { kind: READER_REPAIR_PAGE_TREE, count: searched as u32 },
+                    R::ObjectStream { count } => ReaderRepair { kind: READER_REPAIR_OBJECT_STREAM, count: n(count) },
+                    R::Truncated => ReaderRepair { kind: READER_REPAIR_TRUNCATED, count: 0 },
+                }
+            })
+            .collect();
+        unsafe { edit::copy_out(&list, repairs, capacity) };
+        list.len()
+    })
+}
+
 /// Page `page`'s size in points, as displayed (its rotation applied).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page: u32, size: *mut ReaderSize) -> ReaderStatus {

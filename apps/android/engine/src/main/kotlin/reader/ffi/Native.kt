@@ -20,6 +20,12 @@ object Native {
     const val EXPORT_TEXT = 1
     const val EXPORT_DOCX = 2
     const val EXPORT_XLSX = 3
+    /** [repairs]' kinds (READER_REPAIR_*). */
+    const val REPAIR_XREF_REBUILT = 0
+    const val REPAIR_STREAM_LENGTH = 1
+    const val REPAIR_PAGE_TREE = 2
+    const val REPAIR_OBJECT_STREAM = 3
+    const val REPAIR_TRUNCATED = 4
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -38,6 +44,11 @@ object Native {
     external fun openFd(fd: Int, password: ByteArray?): Long
     external fun close(doc: Long)
     external fun pageCount(doc: Long): Int
+    /**
+     * What reading the file needed repairing, as pairs [kind, count, ...] (REPAIR_*); empty for a
+     * sound file. Any: show the desktop's "This file was damaged" notice. Cheap.
+     */
+    external fun repairs(doc: Long): IntArray?
     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int
     /**
      * Every page's width and height pairs into [sizes]: the status, | 0x10000 when exact. Quick unless
