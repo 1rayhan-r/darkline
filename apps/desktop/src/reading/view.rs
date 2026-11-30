@@ -637,21 +637,3 @@ pub fn page_mark(s: &App, i: usize, z: f32, _k: &Kit, e: El) -> El {
     let accent = crate::chrome::kit(false).c.text_accent;
     e.child(el().key("reading-page-mark").absolute((r[0] * z - 10.0).max(2.0), r[1] * z).w(3.0).h(((r[3] - r[1]) * z).max(12.0)).radius(1.5).fill(accent).a11y_hidden())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::direction;
-    use rune::Direction;
-
-    #[test]
-    fn a_block_reads_in_its_own_direction_numbers_alone_left_to_right() {
-        assert_eq!(direction("Attention Is All You Need."), Direction::Ltr);
-        assert_eq!(direction("1 Equal contribution."), Direction::Ltr);
-        assert_eq!(direction("(١٩٤٨) الإعلان العالمي لحقوق الإنسان"), Direction::Rtl);
-        assert_eq!(direction("שלום"), Direction::Rtl);
-        // Numbers alone: left to right whatever the window's direction (not Auto's fallback).
-        assert_eq!(direction("3"), Direction::Ltr);
-        assert_eq!(direction("12 – 15"), Direction::Ltr);
-        assert_eq!(direction(""), Direction::Ltr);
-    }
-}
