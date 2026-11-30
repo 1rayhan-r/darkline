@@ -1032,6 +1032,25 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _saveError.value = null
     }
 
+    // ---- A damaged file ----
+
+    private val _repaired = MutableStateFlow(false)
+    /** The file was damaged and is read repaired (the desktop's notice), until the notice is closed. */
+    val repaired: StateFlow<Boolean> = _repaired
+
+    private var repairedClosed = false
+
+    /** Asks the core again (cheap): at the start, and as pages are drawn, some repairs being found only then. */
+    fun checkRepairs() {
+        if (_repaired.value || repairedClosed) return
+        if (doc?.repaired() == true) _repaired.value = true
+    }
+
+    fun closeRepaired() {
+        repairedClosed = true
+        _repaired.value = false
+    }
+
     // ---- Export (Word, Excel) ----
     //
     // The core writes the whole document as it's shown into a new file, unsaved edits and all (the
@@ -1116,7 +1135,10 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _export.value = e.copy(running = to, error = null)
         viewModelScope.launch(Dispatchers.IO) {
             val target = runCatching { open(e.format) }.getOrNull()
-            val status = target?.pfd?.use { d.export(e.format, it.fd, cancel) } ?: STATUS_IO
+            val report = LongArray(9)
+            val written = target?.pfd?.use { d.export(e.format, it.fd, cancel, report) } ?: STATUS_IO
+            // Excel with no tables found (the report's count): no workbook of paragraphs, it's said instead.
+            val status = if (written == STATUS_OK && e.format == Native.EXPORT_XLSX && report[REPORT_TABLES] == 0L) NO_TABLES else written
             // The core's words for what went wrong, read on the thread that saw it.
             val why = if (status == STATUS_IO || status == STATUS_OK) "" else Native.lastError()
             exportCancel = null
@@ -1136,6 +1158,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     }
                     STATUS_CANCELLED -> _export.value = now.copy(running = null)
                     STATUS_IO -> _export.value = now.copy(running = null, error = app.getString(R.string.export_cant_write))
+                    NO_TABLES -> _export.value = now.copy(running = null, error = app.getString(R.string.export_no_tables))
                     else -> _export.value = now.copy(running = null, error = app.getString(R.string.export_failed, why.ifEmpty { "$status" }))
                 }
             }
@@ -1336,6 +1359,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
         /** The cache's folder for exported files on their way to the share sheet (shared by the scans provider). */
         const val EXPORTS = "exports"
+
+        /** Native.export's report: where its count of tables is. */
+        const val REPORT_TABLES = 1
+
+        /** An export's outcome that isn't the core's: Excel found no tables (its file not kept). */
+        const val NO_TABLES = -1
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF
         const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"

@@ -178,6 +178,16 @@ internal fun RecoveryBanner(onRestore: () -> Unit, onDiscard: () -> Unit) {
     }
 }
 
+/** A damaged file read repaired (the desktop's notice, under the bar), until it's closed. */
+@Composable
+internal fun RepairedBanner(onClose: () -> Unit) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().background(t.layer01).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.repaired_notice, stringResource(R.string.app_name)), Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = t.text)
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_r_close), stringResource(R.string.close), Modifier.size(20.dp), tint = t.icon) }
+    }
+}
+
 /**
  * A note's or a text box's words: [initial] to start from, [error] said under the field (a text
  * box's font lacking letters) until the words change.

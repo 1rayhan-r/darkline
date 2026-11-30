@@ -292,9 +292,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">제목, 목록, 표, 그림을 바로 편집할 수 있습니다.</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">표마다 별도의 시트에 담습니다. 표가 없으면 본문을 담습니다.</string>
+    <string name="export_excel_about">표마다 별도의 시트에 담습니다.</string>
     <string name="save_to_files">파일에 저장…</string>
     <string name="exporting">내보내는 중…</string>
     <string name="export_failed">내보낼 수 없습니다: %1$s</string>
     <string name="export_cant_write">내보낼 수 없습니다: 파일을 쓸 수 없습니다.</string>
+    <string name="export_no_tables">이 문서에서 표를 찾지 못했습니다.</string>
+    <string name="repaired_notice">이 파일은 손상되었습니다. %1$s에서 보기용으로 복구했으며 디스크의 파일은 변경되지 않았습니다.</string>
 </resources>

@@ -318,9 +318,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">Titoli, elenchi, tabelle e figure, pronti da modificare.</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">Ogni tabella su un foglio a sé; senza tabelle, il testo.</string>
+    <string name="export_excel_about">Ogni tabella su un foglio a sé.</string>
     <string name="save_to_files">Salva su File…</string>
     <string name="exporting">Esportazione…</string>
     <string name="export_failed">Impossibile esportare: %1$s</string>
     <string name="export_cant_write">Impossibile esportare: non è stato possibile scrivere il file.</string>
+    <string name="export_no_tables">Nessuna tabella trovata in questo documento.</string>
+    <string name="repaired_notice">Questo file era danneggiato. %1$s l\'ha riparato per la visualizzazione; il file sul disco non è stato modificato.</string>
 </resources>

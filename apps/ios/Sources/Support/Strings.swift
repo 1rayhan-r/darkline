@@ -752,7 +752,7 @@ enum Strings {
     static var exportWordAbout: String { NSLocalizedString("mobile-export-word-about", comment: "") }
     /// Both apps, the Export sheet, a choice: an Excel workbook (.xlsx).
     static var exportExcel: String { NSLocalizedString("mobile-export-excel", comment: "") }
-    /// Both apps, under Excel in the Export sheet: what the file has (the core writes the paragraphs when there are no tables).
+    /// Both apps, under Excel in the Export sheet: what the file has.
     static var exportExcelAbout: String { NSLocalizedString("mobile-export-excel-about", comment: "") }
     /// Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files.
     static var saveToFiles: String { NSLocalizedString("mobile-save-to-files", comment: "") }
@@ -764,4 +764,10 @@ enum Strings {
     }
     /// Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule).
     static var exportCantWrite: String { NSLocalizedString("mobile-export-cant-write", comment: "") }
+    /// Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
+    static var exportNoTables: String { NSLocalizedString("mobile-export-no-tables", comment: "") }
+    /// Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
+    static func repairedNotice(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-repaired-notice", comment: ""), locale: locale, app)
+    }
 }

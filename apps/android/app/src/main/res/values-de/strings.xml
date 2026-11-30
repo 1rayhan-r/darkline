@@ -305,9 +305,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">Überschriften, Listen, Tabellen und Abbildungen, bereit zum Bearbeiten.</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">Jede Tabelle auf einem eigenen Blatt; ohne Tabellen der Text.</string>
+    <string name="export_excel_about">Jede Tabelle auf einem eigenen Blatt.</string>
     <string name="save_to_files">In Dateien sichern …</string>
     <string name="exporting">Wird exportiert …</string>
     <string name="export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="export_cant_write">Export fehlgeschlagen: Die Datei konnte nicht geschrieben werden.</string>
+    <string name="export_no_tables">In diesem Dokument wurden keine Tabellen gefunden.</string>
+    <string name="repaired_notice">Diese Datei war beschädigt. %1$s hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.</string>
 </resources>

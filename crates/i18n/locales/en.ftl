@@ -2158,8 +2158,8 @@ mobile-export-word = Word
 mobile-export-word-about = Headings, lists, tables and figures, ready to edit.
 # Both apps, the Export sheet, a choice: an Excel workbook (.xlsx).
 mobile-export-excel = Excel
-# Both apps, under Excel in the Export sheet: what the file has (the core writes the paragraphs when there are no tables).
-mobile-export-excel-about = Each table on a sheet of its own; with no tables, the text.
+# Both apps, under Excel in the Export sheet: what the file has.
+mobile-export-excel-about = Each table on a sheet of its own.
 # Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files.
 mobile-save-to-files = Save to Files…
 # Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written.
@@ -2168,3 +2168,7 @@ mobile-exporting = Exporting…
 mobile-export-failed = Couldn’t export: { $error }
 # Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule).
 mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
+# Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
+mobile-export-no-tables = No tables found in this document.
+# Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
+mobile-repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.

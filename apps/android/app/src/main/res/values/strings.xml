@@ -570,8 +570,8 @@
     <string name="export_word_about">Headings, lists, tables and figures, ready to edit.</string>
     <!-- Both apps, the Export sheet, a choice: an Excel workbook (.xlsx). -->
     <string name="export_excel">Excel</string>
-    <!-- Both apps, under Excel in the Export sheet: what the file has (the core writes the paragraphs when there are no tables). -->
-    <string name="export_excel_about">Each table on a sheet of its own; with no tables, the text.</string>
+    <!-- Both apps, under Excel in the Export sheet: what the file has. -->
+    <string name="export_excel_about">Each table on a sheet of its own.</string>
     <!-- Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files. -->
     <string name="save_to_files">Save to Files…</string>
     <!-- Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written. -->
@@ -580,4 +580,8 @@
     <string name="export_failed">Couldn’t export: %1$s</string>
     <!-- Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule). -->
     <string name="export_cant_write">Couldn’t export: the file couldn’t be written.</string>
+    <!-- Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made. -->
+    <string name="export_no_tables">No tables found in this document.</string>
+    <!-- Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name. -->
+    <string name="repaired_notice">This file was damaged. %1$s repaired it for viewing; the file on disk is unchanged.</string>
 </resources>

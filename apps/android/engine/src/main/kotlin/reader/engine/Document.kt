@@ -173,10 +173,14 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
 
     /**
      * The whole document written as [format] (Native.EXPORT_*) into [fd], a new, empty file the
-     * caller closes: a READER_STATUS (0 written, 6 cancelled; 1 once the document is closed). Off the
+     * caller closes, and what it wrote into [report] (Native.export's 9: [EXPORT_TABLES] is the
+     * tables'): a READER_STATUS (0 written, 6 cancelled; 1 once the document is closed). Off the
      * main thread: a long document takes a second or so.
      */
-    fun export(format: Int, fd: Int, cancel: Cancel): Int = use(1) { h -> Native.export(h, format, fd, cancel.handle) }
+    fun export(format: Int, fd: Int, cancel: Cancel, report: LongArray? = null): Int = use(1) { h -> Native.export(h, format, fd, cancel.handle, report) }
+
+    /** Whether reading the file has needed repairing so far (a damaged file, read repaired in memory; the file is untouched). Cheap. */
+    fun repaired(): Boolean = use(false) { h -> (Native.repairs(h)?.size ?: 0) > 0 }
 
     /** [hit]'s text with up to [around] characters of its page's text each side (one text read). */
     fun snippet(hit: SearchHit, around: Int): Snippet? = use(null) { h ->

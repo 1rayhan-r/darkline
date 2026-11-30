@@ -331,9 +331,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">Заголовки, списки, таблицы и рисунки — можно сразу редактировать.</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">Каждая таблица на отдельном листе; если таблиц нет — текст.</string>
+    <string name="export_excel_about">Каждая таблица на отдельном листе.</string>
     <string name="save_to_files">Сохранить в Файлы…</string>
     <string name="exporting">Выполняется экспорт…</string>
     <string name="export_failed">Не удалось экспортировать: %1$s</string>
     <string name="export_cant_write">Не удалось экспортировать: не удалось записать файл.</string>
+    <string name="export_no_tables">В этом документе нет таблиц.</string>
+    <string name="repaired_notice">Этот файл был повреждён. Для просмотра он восстановлен в %1$s; файл на диске не изменён.</string>
 </resources>

@@ -9266,97 +9266,97 @@
       }
     },
     "mobile-export-excel-about" : {
-      "comment" : "Both apps, under Excel in the Export sheet: what the file has (the core writes the paragraphs when there are no tables).",
+      "comment" : "Both apps, under Excel in the Export sheet: what the file has.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "كل جدول في ورقة خاصة به؛ وإن لم توجد جداول، فالنص."
+            "value" : "كل جدول في ورقة خاصة به."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jede Tabelle auf einem eigenen Blatt; ohne Tabellen der Text."
+            "value" : "Jede Tabelle auf einem eigenen Blatt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each table on a sheet of its own; with no tables, the text."
+            "value" : "Each table on a sheet of its own."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada tabla en su propia hoja; si no hay tablas, el texto."
+            "value" : "Cada tabla en su propia hoja."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque tableau sur sa propre feuille ; sans tableau, le texte."
+            "value" : "Chaque tableau sur sa propre feuille."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "हर तालिका अपनी अलग शीट पर; तालिकाएँ न हों तो पाठ।"
+            "value" : "हर तालिका अपनी अलग शीट पर।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Setiap tabel di lembarnya sendiri; tanpa tabel, teksnya."
+            "value" : "Setiap tabel di lembarnya sendiri."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ogni tabella su un foglio a sé; senza tabelle, il testo."
+            "value" : "Ogni tabella su un foglio a sé."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "表ごとに別のシートへ。表がない場合は本文を書き出します。"
+            "value" : "表ごとに別のシートへ書き出します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "표마다 별도의 시트에 담습니다. 표가 없으면 본문을 담습니다."
+            "value" : "표마다 별도의 시트에 담습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada tabela em sua própria planilha; sem tabelas, o texto."
+            "value" : "Cada tabela em sua própria planilha."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Каждая таблица на отдельном листе; если таблиц нет — текст."
+            "value" : "Каждая таблица на отдельном листе."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her tablo kendi sayfasında; tablo yoksa metin."
+            "value" : "Her tablo kendi sayfasında."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每个表格单独一张工作表；没有表格时导出正文。"
+            "value" : "每个表格单独一张工作表。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每個表格各成一張工作表；沒有表格時匯出內文。"
+            "value" : "每個表格各成一張工作表。"
           }
         }
       }
@@ -9549,6 +9549,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "匯出…"
+          }
+        }
+      }
+    },
+    "mobile-export-no-tables" : {
+      "comment" : "Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يُعثر على جداول في هذا المستند."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesem Dokument wurden keine Tabellen gefunden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No tables found in this document."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron tablas en este documento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun tableau trouvé dans ce document."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस दस्तावेज़ में कोई तालिका नहीं मिली।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak ada tabel di dokumen ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna tabella trovata in questo documento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この書類に表が見つかりませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 문서에서 표를 찾지 못했습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma tabela encontrada neste documento."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этом документе нет таблиц."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu belgede tablo bulunamadı."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文档中未找到表格。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件中找不到表格。"
           }
         }
       }
@@ -23973,6 +24069,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已從最近使用中移除"
+          }
+        }
+      }
+    },
+    "mobile-repaired-notice" : {
+      "comment" : "Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا الملف كان تالفًا. أصلحه %1$@ للعرض؛ ولم يتغير الملف على القرص."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei war beschädigt. %1$@ hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file was damaged. %1$@ repaired it for viewing; the file on disk is unchanged."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo estaba dañado. %1$@ lo ha reparado para mostrarlo; el archivo en el disco no ha cambiado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier était endommagé. %1$@ l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह फ़ाइल क्षतिग्रस्त थी। %1$@ ने इसे देखने के लिए सुधार दिया है; डिस्क पर मौजूद फ़ाइल नहीं बदली गई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File ini rusak. %1$@ memperbaikinya untuk ditampilkan; file di disk tidak berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo file era danneggiato. %1$@ l'ha riparato per la visualizzazione; il file sul disco non è stato modificato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このファイルは破損していました。表示できるよう%1$@が修復しましたが、ディスク上のファイルは変更されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일은 손상되었습니다. %1$@에서 보기용으로 복구했으며 디스크의 파일은 변경되지 않았습니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este arquivo estava danificado. O %1$@ o reparou para visualização; o arquivo no disco não foi alterado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот файл был повреждён. Для просмотра он восстановлен в %1$@; файл на диске не изменён."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya hasarlıydı. %1$@ dosyayı görüntüleme için onardı; diskteki dosya değişmedi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件已损坏。%1$@ 已将其修复以供查看；磁盘上的文件未更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此檔案已損毀。%1$@ 已將其修復以供檢視；磁碟上的檔案並未更改。"
           }
         }
       }

@@ -292,9 +292,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">見出し、リスト、表、図をそのまま編集できます。</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">表ごとに別のシートへ。表がない場合は本文を書き出します。</string>
+    <string name="export_excel_about">表ごとに別のシートへ書き出します。</string>
     <string name="save_to_files">“ファイル”に保存…</string>
     <string name="exporting">書き出しています…</string>
     <string name="export_failed">書き出せませんでした：%1$s</string>
     <string name="export_cant_write">書き出せませんでした：ファイルを書き込めませんでした。</string>
+    <string name="export_no_tables">この書類に表が見つかりませんでした。</string>
+    <string name="repaired_notice">このファイルは破損していました。表示できるよう%1$sが修復しましたが、ディスク上のファイルは変更されていません。</string>
 </resources>

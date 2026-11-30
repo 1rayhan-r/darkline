@@ -270,6 +270,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val exported by model.exported.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
     val leaveFailed by model.leaveFailed.collectAsStateWithLifecycle()
+    // A damaged file read repaired: asked at once, and again as tiles land (some repairs are found reading a page).
+    val repaired by model.repaired.collectAsStateWithLifecycle()
+    DisposableEffect(pages) {
+        model.checkRepairs()
+        val l: () -> Unit = { model.checkRepairs() }
+        pages.addListener(l)
+        onDispose { pages.removeListener(l) }
+    }
     // Leaving saves first: Back and the bar's arrow go once the edits are in the file (or the alert says why not).
     val leave = { model.leave(onBack) }
     val restoredFirst by model.restoredFirst.collectAsStateWithLifecycle()
@@ -707,7 +715,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.focusedField = focus
                     },
                 )
-                if (chrome || searching || recoverable > 0) {
+                if (chrome || searching || recoverable > 0 || repaired) {
                     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
@@ -788,6 +796,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
                         if (recoverable > 0) {
                             RecoveryBanner(onRestore = model::recover, onDiscard = model::discard)
+                            HorizontalDivider(color = t.border, thickness = 1.dp)
+                        }
+                        if (repaired) {
+                            RepairedBanner(onClose = model::closeRepaired)
                             HorizontalDivider(color = t.border, thickness = 1.dp)
                         }
                     }

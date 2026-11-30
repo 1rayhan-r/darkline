@@ -305,9 +305,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">शीर्षक, सूचियाँ, तालिकाएँ और चित्र, संपादन के लिए तैयार।</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">हर तालिका अपनी अलग शीट पर; तालिकाएँ न हों तो पाठ।</string>
+    <string name="export_excel_about">हर तालिका अपनी अलग शीट पर।</string>
     <string name="save_to_files">फ़ाइलें में सहेजें…</string>
     <string name="exporting">निर्यात किया जा रहा है…</string>
     <string name="export_failed">निर्यात नहीं किया जा सका: %1$s</string>
     <string name="export_cant_write">निर्यात नहीं किया जा सका: फ़ाइल लिखी नहीं जा सकी।</string>
+    <string name="export_no_tables">इस दस्तावेज़ में कोई तालिका नहीं मिली।</string>
+    <string name="repaired_notice">यह फ़ाइल क्षतिग्रस्त थी। %1$s ने इसे देखने के लिए सुधार दिया है; डिस्क पर मौजूद फ़ाइल नहीं बदली गई है।</string>
 </resources>

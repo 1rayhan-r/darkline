@@ -292,9 +292,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">標題、清單、表格和圖片，可直接編輯。</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">每個表格各成一張工作表；沒有表格時匯出內文。</string>
+    <string name="export_excel_about">每個表格各成一張工作表。</string>
     <string name="save_to_files">儲存到「檔案」…</string>
     <string name="exporting">正在匯出…</string>
     <string name="export_failed">無法匯出：%1$s</string>
     <string name="export_cant_write">無法匯出：無法寫入檔案。</string>
+    <string name="export_no_tables">此文件中找不到表格。</string>
+    <string name="repaired_notice">此檔案已損毀。%1$s 已將其修復以供檢視；磁碟上的檔案並未更改。</string>
 </resources>

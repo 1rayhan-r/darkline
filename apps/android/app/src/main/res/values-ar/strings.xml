@@ -357,9 +357,11 @@
     <string name="export_word">Word</string>
     <string name="export_word_about">العناوين والقوائم والجداول والأشكال، جاهزة للتحرير.</string>
     <string name="export_excel">Excel</string>
-    <string name="export_excel_about">كل جدول في ورقة خاصة به؛ وإن لم توجد جداول، فالنص.</string>
+    <string name="export_excel_about">كل جدول في ورقة خاصة به.</string>
     <string name="save_to_files">حفظ في الملفات…</string>
     <string name="exporting">جارٍ التصدير…</string>
     <string name="export_failed">تعذر التصدير: ⁨%1$s⁩</string>
     <string name="export_cant_write">تعذر التصدير: تعذرت كتابة الملف.</string>
+    <string name="export_no_tables">لم يُعثر على جداول في هذا المستند.</string>
+    <string name="repaired_notice">هذا الملف كان تالفًا. أصلحه ⁨%1$s⁩ للعرض؛ ولم يتغير الملف على القرص.</string>
 </resources>
