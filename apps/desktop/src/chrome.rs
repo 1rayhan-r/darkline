@@ -354,7 +354,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                 Button::new(label.clone())
                     .variant(ButtonVariant::GhostMuted)
                     .control_size(ControlSize::Large)
-                    .label_with(move |font, ink| text(label).font(font.features(TNUM)).color(ink))
+                    // "1 / 15" reads left to right in a right-to-left window too ("15 / 1" else).
+                    .label_with(move |font, ink| text(label).font(font.features(TNUM)).color(ink).dir(rune::Direction::Ltr))
                     .help(t::go_to_page_help())
                     .shortcut(crate::shortcuts::label("go-to-page"))
                     .on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx))
