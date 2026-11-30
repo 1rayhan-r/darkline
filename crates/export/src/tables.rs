@@ -464,7 +464,17 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         for &j in &set[1..] {
             let (top, bottom) = (free[*run.last().unwrap()].at, free[j].at);
             let between = words.iter().enumerate().filter(|(k, w)| !used[*k] && w.bbox.center().y > top && w.bbox.center().y < bottom && w.bbox.center().x > s.a - 2.0 && w.bbox.center().x < s.b + 2.0).count();
-            if between == 0 || bottom - top > 500.0 {
+            // A gap four times the rows' so far (three known) with running text in it (a line of
+            // eight words or more) set larger than the rows is past the table: the page's text down
+            // to a rule under it (PLOS's Table 6, continued above the paper's text).
+            let gaps: Vec<f32> = run.windows(2).map(|w| free[w[1]].at - free[w[0]].at).collect();
+            let inside = |y0: f32, y1: f32| words.iter().filter(move |w| w.bbox.center().y > y0 && w.bbox.center().y < y1 && w.bbox.center().x > s.a - 2.0 && w.bbox.center().x < s.b + 2.0);
+            let past = gaps.len() >= 3 && bottom - top > 4.0 * median(gaps) && {
+                let rows = median(inside(free[run[0]].at, top).map(|w| w.bbox.height()).collect());
+                let larger: Vec<&Word> = inside(top, bottom).filter(|w| w.bbox.height() > 1.15 * rows).collect();
+                larger.iter().any(|w| larger.iter().filter(|o| o.line == w.line).count() >= 8)
+            };
+            if between == 0 || bottom - top > 500.0 || past {
                 break;
             }
             run.push(j);
@@ -531,8 +541,9 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         if body.len() >= 2 && cols.len() >= 2 {
             for row in &rows[..header_rows.min(rows.len())] {
                 for (a, b) in phrases(row) {
-                    // Its column has values, in two rows or more (not a diagram's label).
-                    let values = body.iter().filter(|r| r.iter().any(|w| w.bbox.center().x > a - 0.5 * size && w.bbox.center().x < b + 0.5 * size)).count();
+                    // Its column has values, in two rows or more (not a diagram's label), within it
+                    // (not a long note's words passing under it).
+                    let values = body.iter().filter(|r| r.iter().any(|w| w.bbox.x0 > a - 0.5 * size && w.bbox.x1 < b + 0.5 * size)).count();
                     if !cols.iter().any(|c| b > c.0 && a < c.1) && values >= 2 {
                         cols.push((a, b));
                     }
@@ -780,7 +791,13 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
             j = (i..j).find(|&r| !tabular(&cells[r])).unwrap_or(j);
             keyed = (i..j).collect();
         }
-        if keyed.len() >= 3 {
+        // Or a header over one row (a VAT breakdown with one rate): three headings or more (a few
+        // words each, no sentence: not a diagram's labels), no figures, over a row with figures in
+        // two cells.
+        let figure = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).count() * 2 > s.chars().filter(|c| !c.is_whitespace()).count().max(1);
+        let heading = |s: &str| !figure(s) && s.split_whitespace().count() <= 4 && !s.trim_end().ends_with('.');
+        let head_and_row = keyed.len() == 2 && cells[keyed[0]].len() >= 3 && cells[keyed[0]].iter().all(|c| heading(&c.2)) && cells[keyed[1]].iter().filter(|c| figure(&c.2)).count() >= 2;
+        if keyed.len() >= 3 || head_and_row {
             let mut xs: Vec<f32> = keyed.iter().flat_map(|&r| cells[r].iter().map(|c| c.0)).collect();
             xs.sort_by(f32::total_cmp);
             let mut anchors: Vec<(f32, usize)> = Vec::new();
@@ -828,7 +845,6 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
             // A header (a first row without figures) makes each of its cells a column, also one
             // whose figures are few (a statement's deposits beside its withdrawals), if anything
             // below is in it.
-            let figure = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).count() * 2 > s.chars().filter(|c| !c.is_whitespace()).count().max(1);
             if anchors.len() >= 2 && cells[keyed[0]].iter().all(|c| !figure(&c.2)) {
                 let mut with = anchors.clone();
                 for c in &cells[keyed[0]] {
@@ -867,7 +883,18 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     let filled: Vec<&String> = table.iter().map(|r: &Vec<String>| &r[c]).filter(|s| !s.is_empty()).collect();
                     filled.len() >= 2 && filled.iter().filter(|s| numeric(s)).count() * 2 >= filled.len()
                 });
-                if !figures && !regular {
+                // A header over a single row (an account with one transaction this month): figures in
+                // two of its columns.
+                let headed = anchors.len() >= 3 && table.len() >= 2 && table[0].iter().filter(|c| !c.is_empty()).count() >= 3 && table[0].iter().all(|c| !figure(c)) && table[table.len() - 1].iter().filter(|c| numeric(c)).count() >= 2;
+                // Blocks side by side in different sizes, not a table's rows (a statement's calendar in
+                // 6 points beside its amount due in 11 and its points in 7): in half its rows a word
+                // larger than the row's own type by 40%.
+                let larger = |r: usize| {
+                    let m = median(rows[r].iter().map(|w| w.bbox.height()).collect());
+                    rows[r].iter().any(|w| w.bbox.height() > 1.4 * m)
+                };
+                let mixed = keyed.iter().filter(|&&r| larger(r)).count() * 2 >= keyed.len();
+                if mixed || (!figures && !regular && !headed) {
                     i = j;
                     continue;
                 }
