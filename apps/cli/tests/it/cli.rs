@@ -2018,3 +2018,16 @@ fn a_right_to_left_line_in_touching_pieces_is_one() {
     assert_eq!(lines.len(), 1, "{text}");
     assert!(lines[0].contains("סעיף") && lines[0].contains("לחוק") && lines[0].contains("15(ב)(4)"), "{text}");
 }
+
+/// A percentage after Arabic letters reads as its source has it: the number is an Arabic number
+/// there (the bidi algorithm's W2), so a browser draws "20%" with its sign apart, at the left
+/// ("%20" on the page), and the Arabic Wikipedia page's source says "يمثلون 20% من".
+#[test]
+fn a_percentage_after_arabic_reads_as_written() {
+    let d = tmp("rtl-percent");
+    let chars: Vec<(char, u32)> = "يمثلون0123456789% ".chars().map(|c| (c, 500)).collect();
+    let c = format!("BT /F9 10 Tf 100 700 Td {} Tj ET\n", codes(&chars, "%20 نولثمي"));
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("يمثلون 20%"), "{text}");
+}
