@@ -43,14 +43,33 @@ fn items(s: &App) -> Vec<&'static Entry> {
     own.unwrap_or_else(|| DEFAULT.to_vec()).into_iter().filter_map(menu::tool).collect()
 }
 
-/// The wider of the toolbar's ends (layout, zoom, Find and ⋯), and a tool's button with and
-/// without its words, about as wide as they draw: what fits is worked out from these without
-/// reading the layout back. The group sits in the middle, so it has what's left of twice an end.
-const END: f32 = 250.0;
+/// The toolbar's ends and a tool's button with and without its words, about as wide as they draw
+/// (a 28 pt button, 2 apart; words about 7 pt a letter, figures 8, inside 50 of a labelled
+/// button's padding and icon): what fits is worked out from these without reading the layout
+/// back. The group sits in the middle, so it has what's left of twice the wider end.
 fn tool_w(e: &Entry, labels: bool) -> f32 {
-    // Highlight, Draw and Sign have a ▾.
-    let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign", _))) { 28.0 } else { 0.0 };
-    arrow + if labels { 34.0 + label(e).chars().count() as f32 * 7.0 } else { 30.0 }
+    // Highlight, Draw and Sign have an 18 pt ▾.
+    let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign", _))) { 20.0 } else { 0.0 };
+    arrow + if labels { 52.0 + label(e).chars().count() as f32 * 7.0 } else { 30.0 }
+}
+
+/// The wider of the toolbar's ends with the group's words or without: the sidebar, page and
+/// Read buttons on the left; page layout, zoom, Find and ⋯ on the right (chrome::toolbar).
+fn end_w(s: &App, labels: bool) -> f32 {
+    let narrow = crate::chrome::narrow_frame(s);
+    let figures = |n: usize| 28.0 + n as f32 * 8.0;
+    let pages = s.tab().map_or(1, |t| t.view.layout.len()).to_string().len();
+    let zoom = s.tab().map_or(4, |t| format!("{:.0}%", t.view.zoom() * 100.0).len());
+    let read = match (narrow, labels) {
+        (true, _) => 0.0,
+        (false, true) => 52.0 + t::reading_read().chars().count() as f32 * 7.0,
+        (false, false) => 30.0,
+    };
+    let lead = 6.0 + 30.0 + figures(2 * pages + 3) + 2.0 + read;
+    // Page layout, Find and ⋯, with zoom out and in when there's room; the zoom between.
+    let buttons = if narrow { 3.0 } else { 5.0 };
+    let trail = buttons * 30.0 + figures(zoom).max(56.0) + 2.0 + 6.0;
+    lead.max(trail)
 }
 
 fn label(e: &Entry) -> &'static str {
@@ -64,11 +83,12 @@ fn fit(s: &App, tools: &[&'static Entry]) -> (bool, usize) {
     if s.canvas[0] <= 0.0 {
         return (!s.hide_labels, tools.len());
     }
-    let room = s.canvas[0] - 2.0 * END - 16.0;
+    let room = |labels: bool| s.canvas[0] - 2.0 * end_w(s, labels) - 16.0;
     let all = |labels: bool| tools.iter().map(|e| tool_w(e, labels)).sum::<f32>();
-    if !s.hide_labels && all(true) <= room {
+    if !s.hide_labels && all(true) <= room(true) {
         return (true, tools.len());
     }
+    let room = room(false);
     let mut used = 0.0;
     let n = tools.iter().take_while(|e| {
         used += tool_w(e, false);
@@ -318,7 +338,7 @@ const THRESHOLD: f32 = 44.0;
 /// Pointer travel before a press becomes a drag.
 const SLOP: f32 = 4.0;
 /// The grid's tiles: the tool's button over its name.
-const TILE_W: f32 = 84.0;
+const TILE_W: f32 = 100.0;
 // Room for a name on three lines under its button: translations run longer than a tile is wide.
 const TILE_H: f32 = 82.0;
 const TILE_GAP: f32 = 4.0;
