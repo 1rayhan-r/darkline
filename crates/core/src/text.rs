@@ -149,8 +149,11 @@ fn is_strong_ltr(c: char) -> bool {
 /// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
 /// so an Arabic or Hebrew address in an English line reads as written. `reversed` gets the cells
 /// (in logical order) left right to left: their brackets may be the glyphs' shapes, mirrored
-/// (`mirror_brackets`).
-fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
+/// (`mirror_brackets`). A run of a number ends where the size steps to or from a script's
+/// (`size`): a footnote's raised mark is its own, not part of the number beside it (the Arabic
+/// Wikipedia page's "3084.676" with "[2]" after it read "2]3084.676]"). Not a run of words: a
+/// sentence in English keeps its marks ("Voodoo skies[54] and Bing Weather[55]").
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, size: impl Fn(&T) -> f32, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
     let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
     let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
     let rtl = rtl_n > ltr_n || (page_rtl && rtl_n > 0);
@@ -162,7 +165,10 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool, rever
             if is_strong_ltr(ch(&cells[i])) || ch(&cells[i]).is_ascii_digit() {
                 let mut j = i;
                 let mut last_strong = i;
-                while j < cells.len() && !is_rtl(ch(&cells[j])) {
+                let script_step = |a: &T, b: &T| size(a).min(size(b)) < 0.85 * size(a).max(size(b));
+                let mut words = false;
+                while j < cells.len() && !is_rtl(ch(&cells[j])) && !(j > i && !words && script_step(&cells[j - 1], &cells[j])) {
+                    words |= is_strong_ltr(ch(&cells[j]));
                     if is_strong_ltr(ch(&cells[j])) || ch(&cells[j]).is_ascii_digit() {
                         last_strong = j;
                     }
@@ -766,7 +772,7 @@ impl TextPage {
             return;
         }
         let mut back = Vec::new();
-        let rtl = to_logical(&mut cells, |c| c.0, page_rtl, &mut back);
+        let rtl = to_logical(&mut cells, |c| c.0, |c| c.2, page_rtl, &mut back);
         let start = self.chars.len();
         reversed.extend(back.into_iter().map(|k| start + k));
         let wstart = self.words.len();
