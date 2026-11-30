@@ -33,6 +33,7 @@ zoom-in-help = تكبير
 find = بحث
 find-invalid = نمط غير صالح
 find-no-matches = لا توجد مطابقات
+find-hit-page = صفحة { $page }
 previous-match = المطابقة السابقة
 next-match = المطابقة التالية
 outline = المخطط

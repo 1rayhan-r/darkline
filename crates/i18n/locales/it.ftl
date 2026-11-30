@@ -33,6 +33,7 @@ zoom-in-help = Zoom avanti
 find = Trova
 find-invalid = Espressione errata
 find-no-matches = Nessun risultato
+find-hit-page = pagina { $page }
 previous-match = Risultato precedente
 next-match = Risultato successivo
 outline = Indice

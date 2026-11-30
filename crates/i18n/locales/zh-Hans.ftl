@@ -33,6 +33,7 @@ zoom-in-help = 放大
 find = 查找
 find-invalid = 无效的正则表达式
 find-no-matches = 无匹配项
+find-hit-page = 第 { $page } 页
 previous-match = 上一个匹配项
 next-match = 下一个匹配项
 outline = 大纲

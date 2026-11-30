@@ -33,6 +33,7 @@ zoom-in-help = Увеличить
 find = Найти
 find-invalid = Неверное выражение
 find-no-matches = Нет совпадений
+find-hit-page = стр. { $page }
 previous-match = Предыдущее совпадение
 next-match = Следующее совпадение
 outline = Структура

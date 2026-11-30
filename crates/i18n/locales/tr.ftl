@@ -33,6 +33,7 @@ zoom-in-help = Yakınlaştır
 find = Bul
 find-invalid = Geçersiz desen
 find-no-matches = Eşleşme yok
+find-hit-page = sayfa { $page }
 previous-match = Önceki eşleşme
 next-match = Sonraki eşleşme
 outline = Ana Hat

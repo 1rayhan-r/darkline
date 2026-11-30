@@ -33,6 +33,7 @@ zoom-in-help = Vergrößern
 find = Suchen
 find-invalid = Ungültiges Muster
 find-no-matches = Keine Treffer
+find-hit-page = Seite { $page }
 previous-match = Vorheriger Treffer
 next-match = Nächster Treffer
 outline = Gliederung

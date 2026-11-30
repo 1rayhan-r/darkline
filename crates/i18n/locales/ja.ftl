@@ -33,6 +33,7 @@ zoom-in-help = 拡大
 find = 検索
 find-invalid = 無効なパターン
 find-no-matches = 該当なし
+find-hit-page = { $page } ページ
 previous-match = 前を検索
 next-match = 次を検索
 outline = アウトライン

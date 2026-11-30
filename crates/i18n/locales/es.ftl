@@ -33,6 +33,7 @@ zoom-in-help = Acercar
 find = Buscar
 find-invalid = Patrón no válido
 find-no-matches = Sin coincidencias
+find-hit-page = página { $page }
 previous-match = Coincidencia anterior
 next-match = Coincidencia siguiente
 outline = Esquema

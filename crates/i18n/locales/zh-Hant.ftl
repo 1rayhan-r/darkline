@@ -33,6 +33,7 @@ zoom-in-help = 放大
 find = 尋找
 find-invalid = 樣式無效
 find-no-matches = 沒有符合項目
+find-hit-page = 第 { $page } 頁
 previous-match = 上一個符合項目
 next-match = 下一個符合項目
 outline = 大綱
