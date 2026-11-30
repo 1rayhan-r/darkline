@@ -1188,6 +1188,48 @@ fn running_heads_leave_the_flow_and_titles_stay() {
     assert!(!md.contains("Account") && !md.contains("Seite"), "{md}");
 }
 
+/// A statement's account with one transaction is still a table (its header over one row: its
+/// headings were ten paragraphs), and blocks side by side in different sizes aren't (a calendar
+/// in 6 points beside the amount due in 11 and the points in 7 read as a 3×6 table).
+#[test]
+fn a_header_over_one_row_is_a_table_and_blocks_side_by_side_are_not() {
+    let d = tmp("tables-one-row");
+    let mut c = String::new();
+    let at = |c: &mut String, size: f32, x: f32, y: f32, t: &str| c.push_str(&format!("BT /F1 {size} Tf {x} {y} Td ({t}) Tj ET\n"));
+    for (x, t) in [(72.0, "Date"), (130.0, "Details"), (330.0, "Deposit"), (400.0, "Withdrawal"), (490.0, "Balance")] {
+        at(&mut c, 8.0, x, 720.0, t);
+    }
+    for (x, t) in [(72.0, "20 Sep"), (130.0, "Transfer to Mannings"), (400.0, "181.04"), (490.0, "149,818.96")] {
+        at(&mut c, 8.0, x, 706.0, t);
+    }
+    at(&mut c, 10.0, 72.0, 600.0, "Your minimum payment is due by the date below; interest is charged on any amount left unpaid.");
+    for (k, row) in ["1 2 3 4", "5 6 7 8 9 10 11", "12 13 14 15 16 17 18"].iter().enumerate() {
+        at(&mut c, 6.0, 72.0, 500.0 - 12.0 * k as f32, row);
+    }
+    at(&mut c, 11.0, 160.0, 499.0, "95.33");
+    at(&mut c, 6.5, 160.0, 488.0, "Payment Due Date");
+    at(&mut c, 11.0, 160.0, 476.0, "10/24/2025");
+    for (k, (t, n)) in [("+ 2 Points per $1 on travel", "1,154"), ("+ 1 Point per $1 on all purchases", "7,699"), ("- Points redeemed this period", "744")].iter().enumerate() {
+        at(&mut c, 7.0, 270.0, 500.0 - 12.0 * k as f32, t);
+        at(&mut c, 7.0, 470.0, 500.0 - 12.0 * k as f32, n);
+    }
+    for k in 0..12 {
+        at(&mut c, 10.0, 72.0, 400.0 - 14.0 * k as f32, &format!("Body text {k} of the statement runs on this line, as statements explain their terms."));
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    let rows: Vec<&str> = md.lines().filter(|l| l.starts_with('|')).collect();
+    assert!(rows.iter().any(|l| l.contains("Date") && l.contains("Balance")) && rows.iter().any(|l| l.contains("20 Sep") && l.contains("149,818.96")), "{md}");
+    assert!(!rows.iter().any(|l| l.contains("Points") || l.contains("95.33")), "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
