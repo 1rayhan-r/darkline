@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::tab::Fit;
-use rune::{Color, El, Icon, Key, KeyEvent, PointerPress, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, El, Icon, PointerPress, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use reader_i18n::t;
@@ -159,8 +159,8 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Large)
         .help(t::open_a_pdf())
-        .shortcut(crate::shortcuts::label("open"))
-        .on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx))
+        .shortcut(crate::keymap::label("open"))
+        .on_press_tx(|_: &mut App, tx: &mut Tx| crate::commands::open_dialog(tx))
         .build(k)
         .key("new-tab").preserve_focus_on_press(true);
     let words = TabWords { close: t::close_tab(), busy: t::tab_opening(), attention: t::tab_attention(), unread: t::tab_edited(), failed: t::tab_failed() };
@@ -302,23 +302,7 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
         .child(
             field("goto", &s.goto_edit, &format!("1–{n}"), 64.0, k)
                 .label(t::go_to_page_help().to_string())
-                .on_edit(|s: &mut App| &mut s.goto_edit)
-                .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
-                    Key::Enter => {
-                        if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
-                            && p >= 1
-                        {
-                            crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
-                        }
-                        s.goto_open = false;
-                        true
-                    }
-                    Key::Escape => {
-                        s.goto_open = false;
-                        true
-                    }
-                    _ => false,
-                }),
+                .on_edit(|s: &mut App| &mut s.goto_edit),
         )
         .child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(k.c.text_muted).ml(6.0))
         // Closed, focus goes back to the page number in its place (else on to Read).
@@ -347,7 +331,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         && tab.doc.is_some()
     {
         lead = lead.child(
-            tool(&ic::SIDEBAR, t::sidebar(), crate::shortcuts::label("toggle-sidebar"))
+            tool(&ic::SIDEBAR, t::sidebar(), crate::keymap::label("toggle-sidebar"))
                 .pressed(s.sidebar)
                 .on_press(crate::edit::toggle_sidebar)
                 .build(k)
@@ -369,8 +353,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     // "1 / 15" reads left to right in a right-to-left window too ("15 / 1" else).
                     .label_with(move |font, ink| text(label).font(font.features(TNUM)).color(ink).dir(rune::Direction::Ltr))
                     .help(t::go_to_page_help())
-                    .shortcut(crate::shortcuts::label("go-to-page"))
-                    .on_press_tx(|s: &mut App, tx: &mut Tx| crate::keys::open_goto(s, tx))
+                    .shortcut(crate::keymap::label("go-to-page"))
+                    .on_press_tx(|s: &mut App, tx: &mut Tx| crate::commands::open_goto(s, tx))
                     .build(k)
                     .key("page").preserve_focus_on_press(true),
             );
@@ -390,7 +374,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         } else {
         trail = trail.child(crate::arrange::button(s, k));
         if !narrow {
-            trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::shortcuts::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
+            trail = trail.child(tool(&ic::MINUS, t::zoom_out_help(), crate::keymap::label("zoom-out")).on_press(|s: &mut App| s.zoom_step(false)).build(k).key("zoom-out").preserve_focus_on_press(true));
         }
         trail = trail
             .child(
@@ -404,17 +388,17 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("zoom").preserve_focus_on_press(true)
                     .min_w(56.0),
             )
-            .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::shortcuts::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)));
+            .children((!narrow).then(|| tool(&ic::PLUS, t::zoom_in_help(), crate::keymap::label("zoom-in")).on_press(|s: &mut App| s.zoom_step(true)).build(k).key("zoom-in").preserve_focus_on_press(true)));
         }
         trail = trail
             .child(
-                tool(&ic::MAGNIFYING_GLASS, t::find(), crate::shortcuts::label("find"))
+                tool(&ic::MAGNIFYING_GLASS, t::find(), crate::keymap::label("find"))
                     .pressed(s.search_open)
                     .on_press_tx(|s: &mut App, tx: &mut Tx| {
                         if s.search_open {
-                            crate::keys::close_search(s);
+                            crate::commands::close_search(s);
                         } else {
-                            crate::keys::open_search(s, tx);
+                            crate::commands::open_search(s, tx);
                         }
                     })
                     .build(k)
@@ -427,6 +411,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     }
     col()
         .key("toolbar")
+        // F6's first region.
+        .role("banner")
         .w_full()
         .h(TOOLBAR_H)
         .child(
@@ -559,17 +545,6 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .on_input_change(|s: &mut App, _tx: &mut Tx| {
             let q = s.search_edit.text.clone();
             s.start_search(q);
-        })
-        .on_input_key(|s: &mut App, e: &KeyEvent, _tx: &mut Tx| match e.key {
-            Key::Enter => {
-                s.next_hit(!e.mods.shift);
-                true
-            }
-            Key::Escape => {
-                crate::keys::close_search(s);
-                true
-            }
-            _ => false,
         });
     let bar = row()
         .key("find-bar")
@@ -590,13 +565,13 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .child(input)
         .child(row().key("find-count").min_w(80.0).max_w(180.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
         // Shown once there's a hit to step to (DESIGN.md: no greyed-out buttons).
-        .children(hits.then(|| step(&CHEVRON_UP, t::previous_match(), crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true)))
-        .children(hits.then(|| step(&ic::CHEVRON_DOWN, t::next_match(), crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true)))
+        .children(hits.then(|| step(&CHEVRON_UP, t::previous_match(), crate::keymap::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true)))
+        .children(hits.then(|| step(&ic::CHEVRON_DOWN, t::next_match(), crate::keymap::label("find-next"), true).key("find-next").preserve_focus_on_press(true)))
         .child(
             IconButton::new(&ic::XMARK_SMALL)
                 .variant(IconButtonVariant::GhostMuted)
                 .help(t::close())
-                .on_press(crate::keys::close_search)
+                .on_press(crate::commands::close_search)
                 .build(k)
                 .key("find-close").preserve_focus_on_press(true),
         );
@@ -715,7 +690,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
         let add = IconButton::new(&ic::PLUS)
             .variant(IconButtonVariant::GhostMuted)
             .help(t::add_bookmark())
-            .shortcut(crate::shortcuts::label("bookmark"))
+            .shortcut(crate::keymap::label("bookmark"))
             .on_press(bookmarks::add)
             .build(k)
             .key("outline-add");
@@ -727,7 +702,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
         let find = IconButton::new(&ic::MAGNIFYING_GLASS)
             .variant(IconButtonVariant::GhostMuted)
             .help(t::filter())
-            .shortcut(crate::shortcuts::label("find"))
+            .shortcut(crate::keymap::label("find"))
             .on_press_tx(|s: &mut App, tx: &mut Tx| {
                 if crate::outline::filtering(s) {
                     crate::outline::filter_close(s, tx)
@@ -754,18 +729,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
                 .color(c.text_base)
                 .caret(c.text_base, k.selection())
                 .on_edit(|s: &mut App| &mut s.edit.ol.filter)
-                .on_input_change(|s: &mut App, _tx: &mut Tx| crate::outline::filter_changed(s))
-                .on_input_key(|s: &mut App, e: &KeyEvent, tx: &mut Tx| match e.key {
-                    Key::Enter => {
-                        crate::outline::filter_jump(s);
-                        true
-                    }
-                    Key::Escape => {
-                        crate::outline::filter_close(s, tx);
-                        true
-                    }
-                    _ => false,
-                });
+                .on_input_change(|s: &mut App, _tx: &mut Tx| crate::outline::filter_changed(s));
             list = list.header(field);
             if tab.ov.filtering() && tab.ov.shown.is_empty() {
                 list = list.header(note(t::outline_no_matches().into()).key("outline-none"));
@@ -774,10 +738,10 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
         if bookmarks::generating(s) {
             list = list.header(note(t::outline_looking().into()).key("outline-busy"));
         } else if tab.outline.is_empty() {
-            list = list.header(note(t::outline_empty(crate::shortcuts::label("bookmark"))).key("outline-empty"));
+            list = list.header(note(t::outline_empty(crate::keymap::label("bookmark"))).key("outline-empty"));
         }
     }
-    let mut panel = col().key("outline").w_full().grow(1.0).min_h(0.0).on_key(bookmarks::on_key);
+    let mut panel = col().key("outline").w_full().grow(1.0).min_h(0.0);
     if let Some(e) = &s.edit.error {
         panel = panel.child(note(e.clone()).px(12.0).py(6.0).key("edit-error"));
     }
@@ -858,7 +822,23 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .children(s.tab().is_some_and(|t| t.error.is_none()).then(|| toolbar(s, k)))
         .children(crate::edit::crop::row_el(s, k))
         .children(crate::scan::row_el(s, k))
-        .child(content);
+        // The pages: F6's `main` region, which the keyboard can land on (a click doesn't focus
+        // it), the page's keys working with it focused (keymap.rs). Its ring is the frame's, over
+        // the pages (an element's own ring is under its children, which the pages cover).
+        .child(
+            col()
+                .key("document")
+                .role("main")
+                .label(s.tab().map_or_else(|| t::open_a_pdf().to_string(), |t| t.title.clone()))
+                .focusable(true)
+                .keyboard_focus_only()
+                .no_focus_ring()
+                .on_focus_change(|s: &mut App, on: bool, _: &mut Tx| s.document_focused = on)
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(content),
+        );
     let f = col()
         .key("frame")
         .grow(1.0)
@@ -870,7 +850,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .fill(c.bg_base)
         .child(inside)
         // Over the contents, which would paint over a border of the frame's own.
-        .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
+        .children((s.drop_hover || s.document_focused).then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
     k.elevate(f, &k.elevation.raised)
 }
 
@@ -907,9 +887,9 @@ pub fn empty_with(s: &App, k: &Kit, top: Option<El>) -> El {
         .child(icon(&ic::FILE_DOCUMENT, 32.0).color(c.icon_faint))
         .child(el().h(6.0))
         .child(text(t::open_a_pdf()).font(TITLE).color(c.text_base))
-        .child(text(t::empty_hint(crate::shortcuts::label("open"))).font(k.ty.ui).color(c.text_muted))
+        .child(text(t::empty_hint(crate::keymap::label("open"))).font(k.ty.ui).color(c.text_muted))
         .child(el().h(10.0))
-        .child(Button::new(t::open()).control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::keys::open_dialog(tx)).build(k).key("open"));
+        .child(Button::new(t::open()).control_size(ControlSize::Large).on_press_tx(|_: &mut App, tx: &mut Tx| crate::commands::open_dialog(tx)).build(k).key("open"));
     if !s.recent.is_empty() {
         let rows = s.recent.iter().enumerate().map(|(i, path)| {
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

@@ -75,7 +75,7 @@ fn ocr_models(_: &Kit) -> Option<El> {
     None
 }
 
-fn general(_: &App, k: &Kit) -> El {
+fn general(s: &App, k: &Kit) -> El {
     let language = Button::new(crate::i18n::choice_name())
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Regular)
@@ -84,7 +84,57 @@ fn general(_: &App, k: &Kit) -> El {
         .key("language");
     let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language))];
     rows.extend(default_app(k));
+    rows.push(settings_file(s, k));
     section(k, "general", None, rows)
+}
+
+/// The settings file: where it is, Show, Import… and Export…, and under it what in the file is
+/// ignored (an entry kept as it is, or the whole file while it doesn't read).
+fn settings_file(s: &App, k: &Kit) -> El {
+    let button = |label: &str, key: &str, f: fn(&mut App, &mut Tx)| Button::new(label.to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(f).build(k).key(key);
+    let buttons = rune::row()
+        .gap(8.0)
+        .child(button(reveal_words(), "settings-file-show", |_, tx| {
+            if let Some(f) = crate::config::ensure()
+                && let Err(e) = tx.reveal_path(&f)
+            {
+                tracing::warn!("can't show {}: {e:?}", f.display());
+            }
+        }))
+        .child(button(t::settings_file_import(), "settings-file-import", import))
+        .child(button(t::settings_file_export(), "settings-file-export", export));
+    let mut about = rune::col().w_full().gap(4.0).child(text(t::settings_file_about()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
+    if let Some(p) = crate::config::path() {
+        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap_anywhere().selectable(true).w_full());
+    }
+    for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::keymap::problems()) {
+        about = about.child(text(p).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());
+    }
+    super::setting_with(k, "settings-file", t::settings_file(), Some(about), Some(buttons))
+}
+
+fn import(_: &mut App, tx: &mut Tx) {
+    let options = rune::FileDialogOptions { title: t::settings_file_import_title().into(), ..Default::default() }.filter("TOML", &["toml"]);
+    tx.open_files(options, |s: &mut App, result, _tx| {
+        let Ok(Some(paths)) = result else { return };
+        let Some(from) = paths.first() else { return };
+        let before = crate::app::agents_prefs();
+        s.settings.file_note = match crate::config::import(from) {
+            Ok(()) => {
+                crate::app::apply_config(s, before);
+                None
+            }
+            Err(why) => Some(t::settings_file_import_failed(from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), why)),
+        };
+    });
+}
+
+fn export(_: &mut App, tx: &mut Tx) {
+    let options = rune::FileDialogOptions { title: t::settings_file_export_title().into(), file_name: Some(crate::config::FILE.into()), ..Default::default() }.filter("TOML", &["toml"]);
+    tx.save_file(options, |s: &mut App, result, _tx| {
+        let Ok(Some(to)) = result else { return };
+        s.settings.file_note = crate::config::export(&to).err().map(t::settings_file_export_failed);
+    });
 }
 
 fn troubleshooting(_: &App, k: &Kit) -> El {

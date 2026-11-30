@@ -1,0 +1,834 @@
+//! The keyboard. Every key press comes here first (`dispatch`, Rune's `App::on_key_capture`,
+//! before anything that has focus) and becomes one command of the registry (`commands.rs`),
+//! looked up in the scope stack: what's open now, top first (`stack`), each layer with the
+//! commands whose keys work while it's open. Esc isn't a binding but the top layer's own
+//! (`Layer::escape`): it always closes or leaves what's on top. A key nothing takes goes on to
+//! Rune: typing, Tab and F6, a focused control's arrows, Space and Return.
+//!
+//! The page's keys without ⌘, Ctrl or Alt (arrows, Space, Page Up and Down, Home, End, Return in
+//! the grid) are the one exception: the focused control gets them first, and the page those it
+//! leaves (`after`, Rune's `on_key` once the control passed), as AppKit's responder chain
+//! hands a key to the focused view before the window. A focused button keeps Space, a toolbar
+//! its arrows, a field its typing; with the keyboard on a button the arrows still scroll the page.
+//!
+//! The stack isn't pushed or popped: it's worked out on each press from the state that draws the
+//! window, so it can't drift from what's on screen. Two rules keep keys where people expect them:
+//!
+//! - A layer that belongs to a part of the window (the thumbnails, the outline, the palette, a
+//!   field's bar) hears keys only while focus is in it, or nowhere. While a text field has focus,
+//!   only the layer that owns it hears keys without ⌘, Ctrl or Alt (the palette's ↑ and ↓,
+//!   Return in Find).
+//! - While a text field has focus, the chords it edits with (⌘A, C, V, X, Z, arrows, Home, End
+//!   and ⌫ with modifiers) are its own.
+//!
+//! A command's chords are the person's (the settings file's `[shortcuts]`, `config.rs`) over its
+//! platform's default, in Rune's `Keybind` syntax: "mod" is ⌘ on macOS and Ctrl elsewhere, and
+//! "a, b" gives alternatives, the first the one menus show. Menus, the ≡ menu, the palette,
+//! tooltips and Settings all ask here (`label`), so they always agree.
+//!
+//! Off macOS the defaults avoid Ctrl+Alt chords (AltGr on Windows, which types characters on most
+//! non-US layouts; Ubuntu's terminal is Ctrl+Alt+T), Ctrl+R and Ctrl+L (Reload; full screen in
+//! Acrobat, Go to Page in Evince) and `[ ] \ /` (AltGr on many layouts). On macOS a chord on a
+//! character a layout can't type matches the key in its place, as AppKit remaps menu equivalents
+//! (⌘[ is ⌘Ü on German): `Chord::matches_tx`.
+
+use crate::app::App;
+use crate::commands::{self, Command};
+use reader_i18n::{Msg, msg, t};
+use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Keybind, Shortcut, Tx};
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
+
+// ---- Defaults ----
+
+/// A command's default chords on macOS, Windows and Linux, in Rune's `Keybind` syntax ("mod" is
+/// ⌘ on macOS, Ctrl elsewhere; "a, b" alternatives, the first shown); "" for none there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keys {
+    pub mac: &'static str,
+    pub win: &'static str,
+    pub linux: &'static str,
+}
+
+impl Keys {
+    pub const NONE: Keys = Keys { mac: "", win: "", linux: "" };
+    pub fn on(&self, p: KeyPlatform) -> &'static str {
+        match p {
+            KeyPlatform::Mac => self.mac,
+            KeyPlatform::Windows => self.win,
+            KeyPlatform::Linux => self.linux,
+        }
+    }
+}
+
+/// The same chords on every platform.
+pub const fn same(k: &'static str) -> Keys {
+    Keys { mac: k, win: k, linux: k }
+}
+
+/// Chords per platform.
+pub const fn per(mac: &'static str, win: &'static str, linux: &'static str) -> Keys {
+    Keys { mac, win, linux }
+}
+
+// ---- Scopes and layers ----
+
+/// Where a command's keys work, as Settings groups them. Precedence is the stack's order
+/// (`ORDER`), which goes from fields and menus down to the document and everywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Field,
+    Menu,
+    Modal,
+    Selection,
+    Tool,
+    Reading,
+    Document,
+    Global,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 8] = [Scope::Global, Scope::Document, Scope::Selection, Scope::Tool, Scope::Reading, Scope::Field, Scope::Menu, Scope::Modal];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Scope::Field => t::scope_field(),
+            Scope::Menu => t::scope_menu(),
+            Scope::Modal => t::scope_modal(),
+            Scope::Selection => t::scope_selection(),
+            Scope::Tool => t::scope_tool(),
+            Scope::Reading => t::reading_mode(),
+            Scope::Document => t::scope_document(),
+            Scope::Global => t::scope_global(),
+        }
+    }
+}
+
+/// One thing that can be open, with the commands whose keys work while it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Layer {
+    /// Settings ▸ Keyboard shortcuts takes the next chord as it is.
+    Recording,
+    /// A menu or popover: Rune's pop-up menu, the app's own menus, the toolbar's, the popovers.
+    Popup,
+    Palette,
+    /// A dialog.
+    Dialog,
+    /// Settings ▸ Keyboard shortcuts' list, its search field included.
+    ShortcutList,
+    Settings,
+    Customize,
+    Find,
+    GoTo,
+    OutlineFilter,
+    TextEdit,
+    FormField,
+    OutlinePreview,
+    /// An annotation or image picked on the page.
+    Picked,
+    Thumbnails,
+    Outline,
+    PagesSelected,
+    TextSelection,
+    Crop,
+    Sign,
+    Markup,
+    SplitChooser,
+    Scan,
+    ReadingNote,
+    Reading,
+    /// The page grid's arrows and Return, over the document's.
+    Grid,
+    Document,
+    Global,
+}
+
+/// The stack's order, top first. Pages selected and a text selection sit under the tools, so ⌫
+/// with a redaction tool takes back its mark rather than deleting the pages selected in the
+/// sidebar (the thumbnails with the keyboard on them come first).
+const ORDER: [Layer; 28] = {
+    use Layer::*;
+    [
+        Recording, Popup, Palette, Dialog, ShortcutList, Settings, Customize, Find, GoTo, OutlineFilter, TextEdit, FormField, OutlinePreview, Picked, Thumbnails, Outline, Crop, Sign, Markup, SplitChooser, Scan,
+        PagesSelected, TextSelection, ReadingNote, Reading, Grid, Document, Global,
+    ]
+};
+
+/// What Esc did in a layer.
+enum Esc {
+    Done,
+    /// A Rune dialog, popover or menu: its own Esc (a submenu first, then it) closes it through
+    /// the `on_close` it was built with.
+    Component,
+    /// Nothing here: the next layer down.
+    Next,
+}
+
+impl Layer {
+    pub fn scope(self) -> Scope {
+        use Layer::*;
+        match self {
+            Find | GoTo | OutlineFilter | TextEdit | FormField => Scope::Field,
+            Recording | Popup | Palette => Scope::Menu,
+            Dialog | ShortcutList | Settings | Customize => Scope::Modal,
+            OutlinePreview | Picked | Thumbnails | Outline | PagesSelected | TextSelection => Scope::Selection,
+            Crop | Sign | Markup | SplitChooser | Scan => Scope::Tool,
+            ReadingNote | Reading => Scope::Reading,
+            Grid | Document => Scope::Document,
+            Global => Scope::Global,
+        }
+    }
+
+    /// Where focus must be for a key without ⌘, Ctrl or Alt to work here (or nowhere); none: the
+    /// page view.
+    fn regions(self) -> &'static [&'static str] {
+        use Layer::*;
+        match self {
+            Palette => &["palette"],
+            ShortcutList => &["set-shortcuts"],
+            Settings => &["settings-nav"],
+            Customize => &["tools-buttons"],
+            Find => &["find-bar"],
+            GoTo => &["goto"],
+            OutlineFilter => &["outline-filter"],
+            TextEdit => &["text-edit"],
+            Thumbnails => &["thumbs"],
+            Outline => &["outline"],
+            PagesSelected => &["thumbs", "document"],
+            Reading | ReadingNote => &["reading"],
+            _ => &[],
+        }
+    }
+
+    /// It owns a text field: its keys without modifiers work while the field has focus.
+    fn owns_field(self) -> bool {
+        matches!(self, Layer::Palette | Layer::ShortcutList | Layer::Find | Layer::GoTo | Layer::OutlineFilter | Layer::TextEdit | Layer::FormField)
+    }
+
+    /// While it's open, the layers below hear nothing but the commands that work everywhere
+    /// (`Command::always`: Settings, All commands, Quit).
+    fn blocks(self) -> bool {
+        matches!(self, Layer::Recording | Layer::Popup | Layer::Palette | Layer::Dialog | Layer::Settings)
+    }
+
+    fn open(self, s: &App, tx: &Tx) -> bool {
+        use Layer::*;
+        let tab = s.tab();
+        match self {
+            Recording => s.settings.recording(),
+            Popup => {
+                s.popup.is_some()
+                    || s.own_menu.is_some()
+                    || s.custom.menu.is_some()
+                    || s.edit.page_menu.is_some()
+                    || s.layout_open
+                    || s.aa_open
+                    || crate::edit::markup::popover_open(s)
+                    || crate::edit::sign::menu_open(s)
+                    || crate::edit::stamps::format_open(s)
+                    || crate::scan::popover_open(s)
+            }
+            Palette => s.palette.open,
+            Dialog => {
+                s.edit.closing.is_some()
+                    || s.recovery.offer
+                    || s.recovery.failed.is_some()
+                    || s.recovery.result.is_some()
+                    || s.about.open
+                    || s.export.open.is_some()
+                    || crate::edit::dialog_open(s)
+            }
+            ShortcutList => crate::settings::on_shortcuts(s),
+            Settings => s.settings.open,
+            Customize => s.custom.open,
+            Find => s.search_open,
+            GoTo => s.goto_open,
+            OutlineFilter => crate::outline::filtering(s),
+            TextEdit => s.edit.te.open.is_some(),
+            FormField => s.edit.fm.focus.is_some(),
+            OutlinePreview => crate::edit::bookmarks::preview(s).is_some(),
+            Picked => crate::edit::markup::picked(s),
+            Thumbnails => tx.focus_within("thumbs"),
+            Outline => tx.focus_within("outline"),
+            PagesSelected => tab.is_some_and(|t| !t.edit.selected.is_empty()) && (crate::edit::pages::open(s) || crate::arrange::grid(s)),
+            TextSelection => tab.is_some_and(|t| t.view.selection.is_some()),
+            Crop => s.edit.cr.on,
+            Sign => crate::edit::sign::placing(s),
+            Markup => crate::edit::markup::armed(s),
+            SplitChooser => crate::split::choosing(s),
+            Scan => crate::scan::shown(s),
+            ReadingNote => crate::reading::active(s) && tab.is_some_and(|t| t.reading.note.is_some()),
+            Reading => crate::reading::active(s),
+            Grid => crate::arrange::grid(s),
+            Document => tab.is_some_and(|t| t.doc.is_some()),
+            Global => true,
+        }
+    }
+
+    fn escape(self, s: &mut App, tx: &mut Tx) -> Esc {
+        use Layer::*;
+        match self {
+            // The palette is a Rune modal too: its Esc closes it and puts focus back where it was.
+            Popup | Dialog | Palette => return Esc::Component,
+            // A conflict's notice: Esc is its Cancel.
+            ShortcutList if crate::settings::notice_open(s) => crate::settings::cancel_notice(s),
+            Settings => crate::settings::leave(s, tx),
+            Customize => crate::tools::close(s),
+            Find => commands::close_search(s),
+            GoTo => s.goto_open = false,
+            OutlineFilter => crate::outline::filter_close(s, tx),
+            TextEdit => {
+                crate::edit::text_edit::cancel(s);
+                tx.blur();
+            }
+            FormField => s.edit.fm.focus = None,
+            OutlinePreview => crate::edit::bookmarks::dismiss(s),
+            Picked => crate::edit::markup::let_go(s),
+            Thumbnails if s.tab().is_some_and(|t| !t.edit.selected.is_empty()) => {
+                if let Some(t) = s.tab_mut() {
+                    t.edit.selected.clear();
+                }
+            }
+            PagesSelected | TextSelection => {
+                if let Some(t) = s.tab_mut() {
+                    t.view.selection = None;
+                    t.edit.selected.clear();
+                }
+            }
+            Crop => crate::edit::crop::close(s),
+            Sign => crate::edit::sign::reset(s),
+            Markup => crate::edit::markup::set_tool(s, crate::edit::markup::Tool::Select),
+            SplitChooser => crate::split::separate(s),
+            Scan => crate::scan::escape(s),
+            ReadingNote => {
+                if let Some(t) = s.tab_mut() {
+                    t.reading.note = None;
+                }
+            }
+            Reading => crate::nav::jump(s, crate::reading::to_page),
+            Recording | ShortcutList | Thumbnails | Outline | Grid | Document | Global => return Esc::Next,
+        }
+        Esc::Done
+    }
+
+    /// Whether a key reaches this part of the window's layer, by where focus is: in it, or
+    /// nowhere; while a text field has focus, only the layer that owns the field.
+    fn reaches(self, tx: &Tx) -> bool {
+        if tx.text_focused() && !self.owns_field() {
+            return false;
+        }
+        tx.focused().is_none() || self.regions().iter().any(|r| tx.focus_within(r))
+    }
+}
+
+/// What's open now, top first.
+pub fn stack(s: &App, tx: &Tx) -> Vec<Layer> {
+    ORDER.into_iter().filter(|l| l.open(s, tx)).collect()
+}
+
+// ---- Dispatch ----
+
+/// No ⌘, Ctrl, Alt or logo key held.
+fn plain(ev: &KeyEvent) -> bool {
+    let m = ev.mods;
+    !(m.cmd || m.ctrl || m.alt || m.logo)
+}
+
+/// A chord a focused text field edits with: select all, copy, paste, cut, undo and redo, the
+/// macOS Control bindings, and moving or deleting by word or line.
+fn edits_text(ev: &KeyEvent) -> bool {
+    let moves = matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::Backspace | Key::Delete);
+    matches!(ev.edit_command(), Some('a' | 'c' | 'v' | 'x' | 'z' | 'y')) || ev.control_binding().is_some() || (moves && !plain(ev))
+}
+
+/// When a command hears its key: before what has focus, or after it passed the key on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    First,
+    After,
+}
+
+/// Every key going down (`App::on_key_capture`): the top layer's Esc, or the first command of
+/// the stack, top down, whose chord this is, but the page's keys without modifiers (`after`).
+/// True when one took it.
+pub fn dispatch(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    run(s, ev, tx, Phase::First)
+}
+
+/// A key the focused control passed on (Rune's `on_key`): the page's keys without modifiers.
+pub fn after(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    run(s, ev, tx, Phase::After)
+}
+
+fn run(s: &mut App, ev: &KeyEvent, tx: &mut Tx, phase: Phase) -> bool {
+    // Another key: a key held for its release (Space) whose release went elsewhere is let go.
+    if s.held.as_ref().is_some_and(|(_, k)| *k != ev.key) {
+        s.held = None;
+        s.space = None;
+    }
+    let stack = stack(s, tx);
+    if phase == Phase::First && stack.first() == Some(&Layer::Recording) {
+        return crate::settings::record(s, ev, tx);
+    }
+    if phase == Phase::First && ev.key == Key::Escape && plain(ev) && !ev.mods.shift {
+        // Esc closes one thing a press; held, it doesn't go on closing what's under it.
+        if tx.key_repeat() {
+            return true;
+        }
+        for layer in &stack {
+            match layer.escape(s, tx) {
+                Esc::Done => {
+                    s.keyed = true;
+                    return true;
+                }
+                Esc::Component => return false,
+                Esc::Next => {}
+            }
+        }
+        return false;
+    }
+    if tx.text_focused() && edits_text(ev) {
+        return false;
+    }
+    let bare = plain(ev) && !matches!(ev.key, Key::Function(_));
+    // Under a layer that blocks, only what works everywhere.
+    let reach = stack.iter().position(|l| l.blocks()).map_or(stack.len(), |i| i + 1);
+    let found = stack.iter().enumerate().find_map(|(i, &layer)| {
+        let page = layer.regions().is_empty();
+        let hears = match phase {
+            // A part of the window's: with focus in it. The page's: what has modifiers.
+            Phase::First => if page { !bare } else { layer.reaches(tx) },
+            // The control passed it on: the page's keys without modifiers.
+            Phase::After => page && bare,
+        };
+        if !hears {
+            return None;
+        }
+        commands::all().iter().find(|c| c.layer() == layer && (i < reach || c.always()) && chords(c.id()).iter().any(|ch| ch.matches_tx(ev, tx)) && c.is_enabled(s))
+    });
+    let Some(c) = found else { return false };
+    s.keyed = true;
+    if c.on_release() {
+        // Run when it's let go, unless it was used meanwhile (Space held to pan: `s.space`).
+        s.held = Some((c, ev.key.clone()));
+        s.space.get_or_insert(false);
+    } else {
+        c.run(s, tx);
+    }
+    true
+}
+
+/// A key let go: the command held for its release, unless the key was used meanwhile.
+pub fn key_up(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.held.as_ref().is_none_or(|(_, k)| *k != ev.key) {
+        return false;
+    }
+    let Some((c, _)) = s.held.take() else { return false };
+    if !s.space.take().unwrap_or(false) {
+        c.run(s, tx);
+    }
+    true
+}
+
+// ---- Chords ----
+
+/// Chords from `Keybind` text: "" and "none" are none; `None` when it doesn't read.
+pub fn parse(spec: &str) -> Option<Vec<Chord>> {
+    match spec.trim() {
+        "" | "none" => Some(Vec::new()),
+        spec => spec.parse::<Keybind>().ok().map(|k| k.chords().to_vec()),
+    }
+}
+
+/// Command `c`'s default chords on `p`.
+pub fn defaults(c: &Command, p: KeyPlatform) -> Vec<Chord> {
+    parse(c.default_keys().on(p)).unwrap_or_default()
+}
+
+/// The person's changes here: a command's id, and its chords as written. The settings file's
+/// `[shortcuts]` (every platform) under `[shortcuts.<platform>]` (this one), read the first time
+/// a chord is asked for.
+struct State {
+    overrides: HashMap<String, String>,
+    /// Each command's chords now, by id: the overrides over the defaults.
+    current: HashMap<&'static str, Vec<Chord>>,
+}
+
+const PLATFORMS: [&str; 3] = ["macos", "windows", "linux"];
+
+/// This platform's table in the settings file.
+fn table() -> String {
+    format!("shortcuts.{}", match KeyPlatform::current() {
+        KeyPlatform::Mac => "macos",
+        KeyPlatform::Windows => "windows",
+        KeyPlatform::Linux => "linux",
+    })
+}
+
+fn read() -> State {
+    let mut overrides: HashMap<String, String> = crate::config::entries("shortcuts").into_iter().filter(|(id, _)| !PLATFORMS.contains(&id.as_str())).collect();
+    overrides.extend(crate::config::entries(&table()));
+    let p = KeyPlatform::current();
+    let current = commands::all()
+        .iter()
+        .map(|c| (c.id(), overrides.get(c.id()).and_then(|k| parse(k)).unwrap_or_else(|| defaults(c, p))))
+        .collect();
+    State { overrides, current }
+}
+
+fn state() -> &'static RwLock<State> {
+    static STATE: OnceLock<RwLock<State>> = OnceLock::new();
+    STATE.get_or_init(|| RwLock::new(read()))
+}
+
+/// The settings file changed: its shortcuts in use, and in the menu bar.
+pub fn reread() {
+    if let Ok(mut st) = state().write() {
+        *st = read();
+    }
+    crate::menu::refresh();
+}
+
+/// Command `id`'s chords now, the one menus show first.
+pub fn chords(id: &str) -> Vec<Chord> {
+    state().read().ok().and_then(|s| s.current.get(id).cloned()).unwrap_or_default()
+}
+
+/// `chord` as the menu bar and global shortcuts take it.
+pub fn shortcut(chord: &Chord) -> Option<Shortcut> {
+    Shortcut::parse_on(&chord.to_string(), KeyPlatform::current()).ok()
+}
+
+/// `chord`'s keycaps as menus draw them, their names in the interface's language off macOS
+/// (Strg, Umschalt: Rune asks `i18n` through `Label::Key`).
+pub fn keycaps(chord: &Chord) -> Vec<String> {
+    shortcut(chord).map(|s| s.menu_keycaps()).unwrap_or_default()
+}
+
+/// `chord` as menus and tooltips write it here: "⇧⌘G" on macOS, "Ctrl+Shift+G" elsewhere.
+pub fn caps(chord: &Chord) -> String {
+    keycaps(chord).join(if cfg!(target_os = "macos") { "" } else { "+" })
+}
+
+/// Command `id`'s first chord as a menu or tooltip writes it, or "" without one.
+pub fn label(id: &str) -> String {
+    chords(id).first().map(caps).unwrap_or_default()
+}
+
+/// Whether `id` has the person's chords rather than its default.
+pub fn is_changed(id: &str) -> bool {
+    state().read().is_ok_and(|s| s.overrides.contains_key(id))
+}
+
+pub fn any_changed() -> bool {
+    state().read().is_ok_and(|s| !s.overrides.is_empty())
+}
+
+/// Gives command `id` the chords `to` (none: no chord) here, in the settings file and the menu
+/// bar. Its default again removes the override (or, where `[shortcuts]` changes it for every
+/// platform, writes the default for this one).
+pub fn set(id: &str, to: &[Chord]) {
+    let p = KeyPlatform::current();
+    let Some(c) = commands::by_id(id) else { return };
+    let shared = crate::config::entries("shortcuts").into_iter().any(|(k, _)| k == id);
+    let write = |chords: &[Chord]| if chords.is_empty() { "none".to_string() } else { chords.iter().map(Chord::to_string).collect::<Vec<_>>().join(", ") };
+    let spec = match to == defaults(c, p).as_slice() {
+        true if !shared => None,
+        _ => Some(write(to)),
+    };
+    crate::config::set(&format!("{}.{id}", table()), spec.as_deref());
+    reread();
+}
+
+/// Every command back to its default here: this platform's table, and what `[shortcuts]`
+/// changes for every platform (the other platforms' tables stay).
+pub fn reset_all() {
+    for (id, _) in crate::config::entries("shortcuts").into_iter().filter(|(id, _)| !PLATFORMS.contains(&id.as_str())) {
+        crate::config::set(&format!("shortcuts.{id}"), None::<&str>);
+    }
+    crate::config::set(&table(), None::<&str>);
+    reread();
+}
+
+/// The shortcuts in the settings file that are ignored, in words: an id that isn't a command, or
+/// chords that don't read.
+pub fn problems() -> Vec<String> {
+    let mut out = Vec::new();
+    for table in ["shortcuts".to_string(), table()] {
+        for (id, k) in crate::config::entries(&table) {
+            if table == "shortcuts" && PLATFORMS.contains(&id.as_str()) {
+                continue;
+            }
+            let key = format!("{table}.{id}");
+            if commands::by_id(&id).is_none() {
+                out.push(t::settings_file_not_command(&key));
+            } else if parse(&k).is_none() {
+                out.push(t::settings_file_not_shortcut(&key, &k));
+            }
+        }
+    }
+    out
+}
+
+// ---- What a chord can't be ----
+
+/// Chords the system or desktop keeps (Apple's "Mac keyboard shortcuts" and HIG, Microsoft's
+/// "Keyboard shortcuts in Windows", GNOME's HIG and Ubuntu's defaults), with who has them.
+/// Defaults never use them, and Settings refuses them. Any chord with the Windows key or Super
+/// is the system's too (`reserved`).
+const RESERVED: &[(KeyPlatform, &str, Msg)] = &[
+    (KeyPlatform::Mac, "cmd+q", msg::QUIT),
+    (KeyPlatform::Mac, "cmd+h", msg::SYS_HIDE),
+    (KeyPlatform::Mac, "alt+cmd+h", msg::HIDE_OTHERS),
+    (KeyPlatform::Mac, "cmd+m", msg::MINIMIZE),
+    (KeyPlatform::Mac, "alt+cmd+m", msg::SYS_MINIMIZE_ALL),
+    (KeyPlatform::Mac, "cmd+space", msg::SYS_SPOTLIGHT),
+    (KeyPlatform::Mac, "alt+cmd+space", msg::SYS_SPOTLIGHT),
+    (KeyPlatform::Mac, "ctrl+cmd+space", msg::EMOJI_AND_SYMBOLS),
+    (KeyPlatform::Mac, "ctrl+space", msg::SYS_INPUT_SOURCES),
+    (KeyPlatform::Mac, "ctrl+alt+space", msg::SYS_INPUT_SOURCES),
+    (KeyPlatform::Mac, "cmd+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Mac, "shift+cmd+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Mac, "cmd+backquote", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Mac, "shift+cmd+backquote", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Mac, "alt+cmd+escape", msg::SYS_FORCE_QUIT),
+    (KeyPlatform::Mac, "shift+cmd+3", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+4", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+5", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "ctrl+shift+cmd+3", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "ctrl+shift+cmd+4", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Mac, "shift+cmd+q", msg::SYS_LOG_OUT),
+    (KeyPlatform::Mac, "ctrl+cmd+q", msg::SYS_LOCK_SCREEN),
+    (KeyPlatform::Mac, "ctrl+cmd+f", msg::SYS_FULL_SCREEN),
+    (KeyPlatform::Mac, "alt+cmd+d", msg::SYS_DOCK),
+    (KeyPlatform::Mac, "cmd+f5", msg::SYS_VOICEOVER),
+    (KeyPlatform::Mac, "shift+cmd+slash", msg::SYS_HELP),
+    (KeyPlatform::Mac, "ctrl+left", msg::SYS_SPACES),
+    (KeyPlatform::Mac, "ctrl+right", msg::SYS_SPACES),
+    (KeyPlatform::Mac, "ctrl+up", msg::SYS_MISSION_CONTROL),
+    (KeyPlatform::Mac, "ctrl+down", msg::SYS_MISSION_CONTROL),
+    (KeyPlatform::Mac, "ctrl+f1", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f2", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f3", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f4", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f5", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f6", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f7", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Mac, "ctrl+f8", msg::SYS_KEYBOARD_ACCESS),
+    (KeyPlatform::Windows, "alt+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "alt+shift+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "ctrl+alt+tab", msg::SYS_TASK_SWITCHER),
+    (KeyPlatform::Windows, "alt+escape", msg::SYS_WINDOWS),
+    (KeyPlatform::Windows, "alt+f4", msg::SYS_CLOSE_WINDOW),
+    (KeyPlatform::Windows, "alt+space", msg::SYS_WINDOW_MENU),
+    (KeyPlatform::Windows, "ctrl+escape", msg::SYS_START),
+    (KeyPlatform::Windows, "ctrl+shift+escape", msg::SYS_TASK_MANAGER),
+    (KeyPlatform::Windows, "ctrl+alt+delete", msg::SYS_WINDOWS_SECURITY),
+    (KeyPlatform::Windows, "f10", msg::MENU),
+    (KeyPlatform::Windows, "shift+f10", msg::SYS_CONTEXT_MENU),
+    (KeyPlatform::Windows, "printscreen", msg::SYS_SCREENSHOT),
+    (KeyPlatform::Linux, "alt+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Linux, "alt+shift+tab", msg::SYS_APP_SWITCHER),
+    (KeyPlatform::Linux, "ctrl+alt+tab", msg::SYS_SYSTEM_AREAS),
+    (KeyPlatform::Linux, "alt+f4", msg::SYS_CLOSE_WINDOW),
+    (KeyPlatform::Linux, "alt+f5", msg::SYS_UNMAXIMIZE),
+    (KeyPlatform::Linux, "alt+f6", msg::SYS_WINDOW_SWITCHER),
+    (KeyPlatform::Linux, "alt+f7", msg::SYS_MOVE_WINDOW),
+    (KeyPlatform::Linux, "alt+f8", msg::SYS_RESIZE_WINDOW),
+    (KeyPlatform::Linux, "alt+space", msg::SYS_WINDOW_MENU),
+    (KeyPlatform::Linux, "ctrl+alt+delete", msg::SYS_POWER_OFF),
+    (KeyPlatform::Linux, "ctrl+alt+t", msg::SYS_TERMINAL),
+    (KeyPlatform::Linux, "ctrl+alt+left", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+right", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+up", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+alt+down", msg::SYS_WORKSPACES),
+    (KeyPlatform::Linux, "ctrl+shift+u", msg::SYS_UNICODE_INPUT),
+    (KeyPlatform::Linux, "shift+f10", msg::SYS_CONTEXT_MENU),
+    (KeyPlatform::Linux, "f10", msg::MENU),
+    (KeyPlatform::Linux, "printscreen", msg::SYS_SCREENSHOT),
+];
+
+/// Who keeps `chord` on `p`, if the system does.
+pub fn reserved(chord: &Chord, p: KeyPlatform) -> Option<&'static str> {
+    if chord.has(ChordMod::Super) && p != KeyPlatform::Mac {
+        return Some(if p == KeyPlatform::Windows { t::sys_windows_itself() } else { t::sys_the_desktop() });
+    }
+    RESERVED.iter().find(|(q, k, _)| *q == p && k.parse::<Chord>().is_ok_and(|r| r.same_keys(chord, p))).map(|(_, _, who)| who.text())
+}
+
+/// Keys that belong to moving around and never take a command: Esc (each layer's own), F6 (the
+/// next region) and Tab, except where moving to the next place is what Tab does there (the next
+/// form field; the outline, where Tab indents as in every outliner).
+pub fn fixed(chord: &Chord, layer: Layer) -> bool {
+    match chord.key() {
+        ChordKey::Escape | ChordKey::Function(6) => true,
+        ChordKey::Tab => chord.mods_on(KeyPlatform::current()).iter().all(|m| *m == ChordMod::Shift) && !matches!(layer, Layer::FormField | Layer::Outline),
+        _ => false,
+    }
+}
+
+/// Whether commands `a` and `b` can both hear the key `chord` on `p` at once: in the same layer,
+/// or in layers open together where the higher doesn't block the lower nor stands in for it
+/// (`instead_of`), and where focus can be for both (`dispatch`'s rules).
+pub fn clash(a: &Command, b: &Command, chord: &Chord, p: KeyPlatform) -> bool {
+    let at = |c: &Command| ORDER.iter().position(|l| *l == c.layer()).unwrap_or(ORDER.len());
+    let (hi, lo) = if at(a) <= at(b) { (a, b) } else { (b, a) };
+    if hi.layer() == lo.layer() {
+        return true;
+    }
+    if hi.instead_of().contains(&lo.id()) || hi.layer().exclusive(lo.layer()) {
+        return false;
+    }
+    let blocked = ORDER[at(hi)..at(lo)].iter().any(|l| l.blocks()) && !lo.always();
+    if blocked {
+        return false;
+    }
+    let (rh, rl) = (hi.layer().regions(), lo.layer().regions());
+    let bare = chord.mods_on(p).iter().all(|m| *m == ChordMod::Shift) && !matches!(chord.key(), ChordKey::Function(_));
+    match (rh.is_empty(), rl.is_empty()) {
+        // Two parts of the window: only if they overlap.
+        (false, false) => rh.iter().any(|r| rl.contains(r)),
+        // A part and the page's layers: a chord with ⌘, Ctrl or Alt works anywhere in the page's.
+        _ if !bare => true,
+        _ => hi.layer().shares_region(lo.layer()),
+    }
+}
+
+impl Layer {
+    /// Layers that are never open together.
+    fn exclusive(self, other: Layer) -> bool {
+        use Layer::*;
+        let pair = |a, b| (self == a && other == b) || (self == b && other == a);
+        // One sidebar list has focus at a time.
+        pair(Thumbnails, Outline)
+            // Crop and a markup tool, the split chooser and the scan row each leave the others.
+            || [Crop, Markup, Sign, SplitChooser, Scan].contains(&self) && [Crop, Markup, Sign, SplitChooser, Scan].contains(&other) && self != other
+    }
+
+    /// Two layers' regions overlap: keys without modifiers can reach both.
+    fn shares_region(self, other: Layer) -> bool {
+        let (a, b) = (self.regions(), other.regions());
+        let page = |r: &[&str]| r.is_empty() || r.contains(&"document");
+        (page(a) && page(b)) || a.iter().any(|r| b.contains(r))
+    }
+}
+
+/// What `chord` is taken by now, other than command `except`: a command that can hear it at the
+/// same time (`clash`), a key that moves around, or the system.
+pub enum Taken {
+    Command(&'static Command),
+    Fixed,
+    System(&'static str),
+}
+
+pub fn taken(chord: &Chord, except: &Command) -> Option<Taken> {
+    let p = KeyPlatform::current();
+    if let Some(who) = reserved(chord, p) {
+        return Some(Taken::System(who));
+    }
+    if fixed(chord, except.layer()) {
+        return Some(Taken::Fixed);
+    }
+    commands::all().iter().filter(|c| c.id() != except.id()).find(|c| chords(c.id()).iter().any(|k| k.same_keys(chord, p)) && clash(c, except, chord, p)).map(Taken::Command)
+}
+
+/// The chord a key press is, as a command's would be written: its modifiers and the key it types
+/// without them under the current layout (`Tx::key_base`), or the key's name. `None` for a key
+/// that can't be one (a modifier alone, a character no key types without Shift or Option).
+pub fn chord_of(ev: &KeyEvent, tx: &Tx) -> Option<Chord> {
+    let key = match &ev.key {
+        Key::Text(_) | Key::Command(_) => {
+            let typed = match &ev.key {
+                Key::Command(c) => Some(*c),
+                Key::Text(t) if t.chars().count() == 1 => t.chars().next(),
+                _ => None,
+            };
+            let c = tx.key_base().or(typed.filter(|_| !ev.mods.shift && !ev.mods.alt))?;
+            ChordKey::Char(c.to_ascii_lowercase())
+        }
+        Key::Enter => ChordKey::Enter,
+        Key::Tab => ChordKey::Tab,
+        Key::Escape => ChordKey::Escape,
+        Key::Backspace => ChordKey::Backspace,
+        Key::Delete => ChordKey::Delete,
+        Key::Insert => ChordKey::Insert,
+        Key::Home => ChordKey::Home,
+        Key::End => ChordKey::End,
+        Key::PageUp => ChordKey::PageUp,
+        Key::PageDown => ChordKey::PageDown,
+        Key::Left => ChordKey::Left,
+        Key::Right => ChordKey::Right,
+        Key::Up => ChordKey::Up,
+        Key::Down => ChordKey::Down,
+        Key::Function(n) => ChordKey::Function(*n),
+        _ => return None,
+    };
+    let m = ev.mods;
+    let mac = cfg!(target_os = "macos");
+    let mut chord = Chord::new(key);
+    for (held, with) in [(m.cmd, ChordMod::Primary), (mac && m.ctrl, ChordMod::Ctrl), (m.alt, ChordMod::Alt), (m.shift, ChordMod::Shift), (!mac && m.logo, ChordMod::Super)] {
+        if held {
+            chord = chord.with(with);
+        }
+    }
+    Some(chord)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The keymap's guard, the owner's ask: on each platform no two commands that can hear a key
+    //! at once share a default chord, no default is the system's or a key that moves around, and
+    //! every command can be reached.
+    use super::*;
+
+    const PLATFORMS: [KeyPlatform; 3] = [KeyPlatform::Mac, KeyPlatform::Windows, KeyPlatform::Linux];
+
+    #[test]
+    fn defaults_read_clash_nowhere_and_leave_the_system_its_keys() {
+        let mut bad = Vec::new();
+        for p in PLATFORMS {
+            let all: Vec<(&Command, Vec<Chord>)> = commands::all()
+                .iter()
+                .map(|c| {
+                    let spec = c.default_keys().on(p);
+                    if parse(spec).is_none() {
+                        bad.push(format!("{p:?}: {}'s \"{spec}\" doesn't read", c.id()));
+                    }
+                    (c, defaults(c, p))
+                })
+                .collect();
+            for (i, (a, ka)) in all.iter().enumerate() {
+                for k in ka {
+                    if let Some(who) = reserved(k, p) {
+                        bad.push(format!("{p:?}: {} takes {k}, the system's ({who})", a.id()));
+                    }
+                    if fixed(k, a.layer()) {
+                        bad.push(format!("{p:?}: {} takes {k}, which moves around", a.id()));
+                    }
+                    for (b, kb) in &all[i + 1..] {
+                        if kb.iter().any(|x| x.same_keys(k, p)) && clash(a, b, k, p) {
+                            bad.push(format!("{p:?}: {} and {} both take {k}", a.id(), b.id()));
+                        }
+                    }
+                }
+                for other in a.instead_of() {
+                    if commands::by_id(other).is_none_or(|o| ORDER.iter().position(|l| *l == o.layer()) <= ORDER.iter().position(|l| *l == a.layer())) {
+                        bad.push(format!("{} stands in for {other}, which isn't a command in a lower layer", a.id()));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn every_command_is_reachable() {
+        let mut ids = std::collections::HashSet::new();
+        for c in commands::all().iter().filter(|c| c.is_command()) {
+            assert!(ids.insert(c.id()), "two commands are {}", c.id());
+            for p in PLATFORMS {
+                assert!(c.is_placed() || c.in_palette() || !defaults(c, p).is_empty(), "{p:?}: {} has no key and is in no menu or the palette", c.id());
+            }
+        }
+    }
+}

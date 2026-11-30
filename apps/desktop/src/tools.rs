@@ -10,8 +10,8 @@
 use reader_i18n::t;
 use crate::app::App;
 use crate::edit::markup::{self, Tool};
-use crate::menu::{self, Entry};
-use rune::{Drag, El, Icon, Key, KeyEvent, Live, Phase, PointerPress, Tx, col, el, row, text};
+use crate::commands::{self, Command};
+use rune::{Drag, El, Icon, Live, Phase, PointerPress, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement};
 use rune_theme_opencode::icons as ic;
 
@@ -37,17 +37,29 @@ pub static INTERLEAVE: Icon = Icon { name: "interleave", view: 16.0, body: r#"<p
 pub static DEINTERLEAVE: Icon = Icon { name: "deinterleave", view: 16.0, body: r#"<path d="M8 2.5V6.5M8 6.5L3.5 10V13.5M8 6.5L12.5 10V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static INSERT: Icon = Icon { name: "insert-pages", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5M8 8V12M6 10H10" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
+/// The toolbar as the settings file has it (`[toolbar]`): its own tools, and their words.
+pub fn load(s: &mut App) {
+    s.tool_ids = crate::config::list("toolbar.tools");
+    s.hide_labels = crate::config::switch("toolbar.labels") == Some(false);
+}
+
+/// The toolbar into the settings file: only what differs from the default.
+fn keep(s: &App) {
+    crate::config::set("toolbar.tools", s.tool_ids.as_ref().map(|v| crate::config::array(v.iter().map(String::as_str))));
+    crate::config::set("toolbar.labels", s.hide_labels.then_some(false));
+}
+
 /// The group's tools in order: the user's list or the default, ids no entry has skipped.
-fn items(s: &App) -> Vec<&'static Entry> {
+fn items(s: &App) -> Vec<&'static Command> {
     let own = s.tool_ids.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>());
-    own.unwrap_or_else(|| DEFAULT.to_vec()).into_iter().filter_map(menu::tool).collect()
+    own.unwrap_or_else(|| DEFAULT.to_vec()).into_iter().filter_map(commands::tool).collect()
 }
 
 /// The toolbar's ends and a tool's button with and without its words, about as wide as they draw
 /// (a 28 pt button, 2 apart; words about 7 pt a letter, figures 8, inside 50 of a labelled
 /// button's padding and icon): what fits is worked out from these without reading the layout
 /// back. The group sits in the middle, so it has what's left of twice the wider end.
-fn tool_w(e: &Entry, labels: bool) -> f32 {
+fn tool_w(e: &Command, labels: bool) -> f32 {
     // Highlight, Draw and Sign have an 18 pt ▾.
     let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign", _))) { 20.0 } else { 0.0 };
     arrow + if labels { 52.0 + label(e).chars().count() as f32 * 7.0 } else { 30.0 }
@@ -72,13 +84,13 @@ fn end_w(s: &App, labels: bool) -> f32 {
     lead.max(trail)
 }
 
-fn label(e: &Entry) -> &'static str {
+fn label(e: &Command) -> &'static str {
     e.title().trim_end_matches('…').trim_end()
 }
 
 /// How the group fits the toolbar now: with words or not, and how many tools before the rest
 /// go into ⋯.
-fn fit(s: &App, tools: &[&'static Entry]) -> (bool, usize) {
+fn fit(s: &App, tools: &[&'static Command]) -> (bool, usize) {
     // Before the first layout the width isn't known: everything, until it is.
     if s.canvas[0] <= 0.0 {
         return (!s.hide_labels, tools.len());
@@ -104,7 +116,7 @@ pub fn labels(s: &App) -> bool {
 }
 
 /// What the toolbar's tool runs: the command, but Highlight makes the mark its ▾ picked.
-fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
+fn run(s: &mut App, e: &'static Command, tx: &mut Tx) {
     match e.id() {
         "highlight" => {
             crate::reading::leave(s);
@@ -114,10 +126,10 @@ fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
     }
 }
 
-fn tool_button(s: &App, k: &Kit, e: &'static Entry, labels: bool) -> El {
+fn tool_button(s: &App, k: &Kit, e: &'static Command, labels: bool) -> El {
     let Some((id, glyph)) = e.tool else { return el() };
     let on = markup::pressed(s, id);
-    let keys = crate::shortcuts::label(id);
+    let keys = crate::keymap::label(id);
     let main = if labels {
         Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).pressed(on).help(e.name()).shortcut(keys).on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
     } else {
@@ -145,7 +157,7 @@ pub fn arrow_button(k: &Kit, key: &str, name: &str, open: bool, f: impl Fn(&mut 
 fn options(s: &App, k: &Kit, id: &'static str) -> Menu {
     let key = format!("{id}-options");
     let open = s.custom.menu == Some(id);
-    let name = menu::tool(id).map_or("", label);
+    let name = crate::commands::tool(id).map_or("", label);
     let trigger = arrow_button(k, &format!("{id}-arrow"), name, open, move |s: &mut App| s.custom.menu = if s.custom.menu == Some(id) { None } else { Some(id) });
     let mk = &s.edit.mk;
     let draw = id == "draw";
@@ -193,7 +205,7 @@ fn options(s: &App, k: &Kit, id: &'static str) -> Menu {
 
 /// The tool group, between the toolbar's ends; while it's customised, its tools to drag. The
 /// tools a narrow toolbar has no room for go into ⋯ (returned).
-pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Entry>) {
+pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Command>) {
     let tools = items(s);
     if s.custom.open {
         let r = row().key("tool-group").padding(2.0).radius(9.0).border(1.0, k.c.border_strong).child(edit_row(s, k));
@@ -207,7 +219,7 @@ pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Entry>) {
 /// ⋯ after Find: tools the toolbar had no room for, then Insert after page n, Pages, Add and
 /// Document, then Customize toolbar… and All commands… (the way in to every command where there's
 /// no menu bar).
-pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
+pub fn more(s: &App, k: &Kit, rest: &[&'static Command]) -> Menu {
     let open = s.custom.menu == Some("more");
     let trigger = IconButton::new(&ic::OUTLINE_DOTS)
         .variant(IconButtonVariant::GhostMuted)
@@ -218,7 +230,7 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
         .build(k)
         .key("more")
         .preserve_focus_on_press(true);
-    let item = |e: &'static Entry| {
+    let item = |e: &'static Command| {
         let mut i = MenuItem::new(e.title()).key(format!("more-{}", e.id())).on_select_tx(move |s: &mut App, tx: &mut Tx| {
             s.custom.menu = None;
             run(s, e, tx);
@@ -226,13 +238,13 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
         if let Some((_, glyph)) = e.tool {
             i = i.icon(glyph);
         }
-        let keys = crate::shortcuts::label(e.id());
+        let keys = crate::keymap::label(e.id());
         if keys.is_empty() { i } else { i.shortcut(keys) }
     };
     let mut m = Menu::new("more-menu").label(t::more()).trigger(trigger).open(open).placement(Placement::BottomEnd).min_width(220.0).on_close(|s: &mut App| s.custom.menu = None);
     // Reading mode, when a narrow toolbar has no room for its button.
     if crate::chrome::narrow_frame(s) {
-        let keys = crate::shortcuts::label("reading-mode");
+        let keys = crate::keymap::label("reading-mode");
         let i = MenuItem::new(t::reading_mode()).key("more-reading-mode").icon(&crate::reading::view::READER).checked(crate::reading::active(s)).on_select(|s: &mut App| {
             s.custom.menu = None;
             crate::nav::jump(s, crate::reading::toggle);
@@ -256,14 +268,14 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
     let groups: [(&str, &[&str]); 2] = [(t::more_add(), &["image"]), (t::more_document(), &["reduce", "encrypt", "print"])];
     for (title, ids) in groups {
         m = m.group_label(title);
-        for e in ids.iter().filter_map(|id| menu::by_id(id)) {
+        for e in ids.iter().filter_map(|id| crate::commands::by_id(id)) {
             m = m.item(item(e));
         }
         m = m.separator();
     }
     // These two have no tool icon: their own, so their words line up with the rows above.
     for (id, glyph) in [("customize-toolbar", &ic::OUTLINE_SLIDERS), ("all-commands", &ic::MAGNIFYING_GLASS_MENU)] {
-        if let Some(e) = menu::by_id(id) {
+        if let Some(e) = crate::commands::by_id(id) {
             m = m.item(item(e).icon(glyph));
         }
     }
@@ -293,7 +305,7 @@ pub fn context(s: &mut App, p: PointerPress, _tx: &mut Tx) {
         "customize" => customize(s),
         "labels" => {
             s.hide_labels = !s.hide_labels;
-            s.mark_dirty();
+            keep(s);
         }
         _ => {}
     });
@@ -369,9 +381,9 @@ pub fn close(s: &mut App) {
     s.custom.drag = None;
 }
 
-/// Every tool in the `entries` table, in its order: what the grid offers.
-fn all_tools() -> impl Iterator<Item = &'static Entry> {
-    menu::entries().iter().filter(|e| e.tool.is_some())
+/// Every tool in the commands' table, in its order: what the grid offers.
+fn all_tools() -> impl Iterator<Item = &'static Command> {
+    crate::commands::all().iter().filter(|e| e.tool.is_some())
 }
 
 /// The group's tool ids as it shows them.
@@ -390,11 +402,11 @@ fn base(s: &App, d: &Dragging) -> Vec<&'static str> {
     ids
 }
 
-/// The ids for the session: the default's unless changed.
+/// The ids for the settings file: none while they're the default's.
 fn save(s: &mut App, ids: Vec<&'static str>) {
     let ids: Vec<String> = ids.into_iter().map(String::from).collect();
     s.tool_ids = if ids.iter().map(String::as_str).eq(DEFAULT.iter().copied()) { None } else { Some(ids) };
-    s.mark_dirty();
+    keep(s);
 }
 
 fn inside(r: [f32; 4], p: [f32; 2], pad: [f32; 2]) -> bool {
@@ -467,23 +479,29 @@ fn on_drag(s: &mut App, d: &mut Drag, tx: &mut Tx, id: &'static str, from: Optio
     }
 }
 
-/// Keys on a tool in the row being customised: ⌫ or Delete gives it back to the grid, ⌥← and
-/// ⌥→ move it along the row.
-fn tile_key(s: &mut App, e: &KeyEvent, i: usize) -> bool {
+/// The row's tool with the keyboard on it, by its place.
+fn focused_tile(s: &App, tx: &Tx) -> Option<usize> {
+    let id = tx.focused()?.strip_prefix("tile-")?;
+    list(s).iter().position(|t| *t == id)
+}
+
+/// ⌫ on a tool in the row being customised: back to the grid.
+pub fn remove_focused(s: &mut App, tx: &mut Tx) {
+    let Some(i) = focused_tile(s, tx) else { return };
     let mut ids = list(s);
-    if i >= ids.len() {
-        return false;
-    }
-    match e.key {
-        Key::Backspace | Key::Delete => {
-            ids.remove(i);
-        }
-        Key::Left if e.mods.alt && i > 0 => ids.swap(i, i - 1),
-        Key::Right if e.mods.alt && i + 1 < ids.len() => ids.swap(i, i + 1),
-        _ => return false,
-    }
+    ids.remove(i);
     save(s, ids);
-    true
+}
+
+/// ⌥← and ⌥→ on a tool in the row being customised: one place along, the keyboard with it.
+pub fn move_focused(s: &mut App, tx: &mut Tx, forward: bool) {
+    let Some(i) = focused_tile(s, tx) else { return };
+    let mut ids = list(s);
+    let to = if forward { i + 1 } else { i.wrapping_sub(1) };
+    if to < ids.len() {
+        ids.swap(i, to);
+        save(s, ids);
+    }
 }
 
 /// A tool's square, as the row and the dragged overlay draw it.
@@ -493,7 +511,7 @@ fn square(k: &Kit, icon: &'static Icon) -> El {
 }
 
 fn icon_of(id: &str) -> &'static Icon {
-    menu::tool(id).and_then(|e| e.tool).map_or(&ic::OUTLINE_DOTS, |(_, i)| i)
+    crate::commands::tool(id).and_then(|e| e.tool).map_or(&ic::OUTLINE_DOTS, |(_, i)| i)
 }
 
 /// The row being customised: every tool at its place, the gap a dragged one would land in (or
@@ -524,12 +542,12 @@ fn edit_row(s: &App, k: &Kit) -> El {
             sq = sq.matched(format!("tool-{id}"));
         }
         // Its focus ring inside it: the row clips to the tools' height.
-        let t = el().key(key).focusable(true).focus_ring(2.0, -2.0, k.c.border_focus).focus_ring_radius(k.radius.md).on_key(move |s: &mut App, e: &KeyEvent, _: &mut Tx| tile_key(s, e, from)).absolute(at, 0.0).size(BUTTON, BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
+        let t = el().key(key).focusable(true).focus_ring(2.0, -2.0, k.c.border_focus).focus_ring_radius(k.radius.md).absolute(at, 0.0).size(BUTTON, BUTTON).opacity(shown).cursor(rune::Cursor::Grab).child(sq).on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| {
             // Where it was when pressed: its place in the row as it was then.
             let at = [s.custom.row_at[0] + from as f32 * STEP, s.custom.row_at[1]];
             on_drag(s, d, tx, id, Some(from), at, at)
         });
-        t.role("button").label(menu::tool(id).map_or(id, |e| e.name()).to_string())
+        t.role("button").label(crate::commands::tool(id).map_or_else(|| id.to_string(), |e| e.name()))
     };
     // Indices in the full row, for the drag each tile starts.
     let from = drag.and_then(|d| d.from);
@@ -558,7 +576,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
     }
     let c = &k.c;
     let in_row = list(s);
-    let pool: Vec<(&'static str, &'static str, &'static Icon)> =
+    let pool: Vec<(&'static str, String, &'static Icon)> =
         all_tools().filter_map(|e| e.tool.map(|(id, icon)| (id, e.name(), icon))).filter(|(id, _, _)| !in_row.contains(id)).collect();
     let dragging = s.custom.drag.as_ref().filter(|d| d.started);
     let width = (s.canvas[0] - 2.0 * crate::chrome::INSET - 24.0).max(TILE_W);
@@ -590,8 +608,8 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
             .radius(k.radius.md)
             .opacity(if lifted { 0.3 } else { 1.0 })
             .role("button")
-            .label(t::tools_add(name))
-            .help(t::tools_add_help(name))
+            .label(t::tools_add(&name))
+            .help(t::tools_add_help(&name))
             .cursor(rune::Cursor::Grab)
             .focusable(true)
             .focus_ring(2.0, 1.0, c.border_focus)
@@ -607,7 +625,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
                 on_drag(s, d, tx, id, None, tile, [tile[0] + (TILE_W - BUTTON) / 2.0, tile[1] + 6.0])
             })
             .child(sq)
-            .child(text(name.to_string()).font(k.ty.small).color(c.text_muted).max_lines(3).align(rune::Align::Center).max_w(TILE_W - 8.0));
+            .child(text(name.clone()).font(k.ty.small).color(c.text_muted).max_lines(3).align(rune::Align::Center).max_w(TILE_W - 8.0));
         grid = grid.child(tile);
     }
     let over = dragging.is_some_and(|d| d.zone == Zone::Grid);
@@ -616,10 +634,13 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         .gap(8.0)
         .center_y()
         .child(text(t::tools_customize_note()).font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
-        .child(Checkbox::new(!s.hide_labels).label(t::show_tool_labels()).on_toggle(|s: &mut App| s.hide_labels = !s.hide_labels).build(k).key("tools-labels"))
+        .child(Checkbox::new(!s.hide_labels).label(t::show_tool_labels()).on_toggle(|s: &mut App| {
+            s.hide_labels = !s.hide_labels;
+            keep(s);
+        }).build(k).key("tools-labels"))
         .children(s.tool_ids.is_some().then(|| Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
             s.tool_ids = None;
-            s.mark_dirty();
+            keep(s);
         }).build(k).key("tools-reset").preserve_focus_on_press(true)))
         .child(Button::new(t::done()).variant(ButtonVariant::Submit).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()

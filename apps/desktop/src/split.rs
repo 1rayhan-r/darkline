@@ -10,7 +10,7 @@ use crate::app::App;
 use crate::layout::{GAP, Layout};
 use crate::tab::View;
 use reader_i18n::t;
-use rune::{Cursor, Drag, El, Icon, KeyEvent, Phase, PointerPress, Tx, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, Phase, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::shell::SidebarRow;
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
@@ -542,26 +542,22 @@ fn choose(s: &mut App, c: Option<u64>) {
     }
 }
 
-/// The chooser's keys: arrows move its highlight, Return picks, Esc cancels the split.
-pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
-    use rune::Key;
-    if !choosing(s) {
-        return false;
+/// ↑ and ↓ in the chooser: the highlight to the row before or after, round the ends.
+pub fn chooser_step(s: &mut App, forward: bool) {
+    let n = choices(s).len();
+    if let Some(sp) = &mut s.split
+        && n > 0
+    {
+        sp.pick = if forward { (sp.pick + 1) % n } else { (sp.pick + n - 1) % n };
     }
+}
+
+/// Return in the chooser: the highlighted row.
+pub fn chooser_pick(s: &mut App) {
     let all = choices(s);
-    let n = all.len();
-    let Some(sp) = &mut s.split else { return false };
-    match e.key {
-        Key::Escape => separate(s),
-        Key::Down if n > 0 => sp.pick = (sp.pick + 1) % n,
-        Key::Up if n > 0 => sp.pick = (sp.pick + n - 1) % n,
-        Key::Enter if n > 0 => {
-            let c = all[sp.pick.min(n - 1)];
-            choose(s, c);
-        }
-        _ => return false,
+    if let Some(&c) = s.split.as_ref().and_then(|sp| all.get(sp.pick.min(all.len().saturating_sub(1)))) {
+        choose(s, c);
     }
-    true
 }
 
 /// Drop the second view of a document split against itself (the focused one stays).
@@ -1093,7 +1089,7 @@ fn header(s: &App, k: &Kit, side: usize, alone: bool) -> El {
                     .help(t::go_to_page_help())
                     .on_press_tx(move |s: &mut App, tx: &mut Tx| {
                         focus(s, side);
-                        crate::keys::open_goto(s, tx);
+                        crate::commands::open_goto(s, tx);
                     })
                     .build(k)
                     .key(format!("pane-page-{side}"))

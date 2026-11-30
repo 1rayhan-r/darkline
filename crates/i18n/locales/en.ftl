@@ -1100,17 +1100,19 @@ shortcuts-hint = { $esc } cancels, { $backspace } clears
 # Button: swap shortcuts with the command that has it.
 shortcuts-swap = Swap
 shortcuts-bad-key = Use a letter, a digit or a function key: this key types a character only some keyboards have.
-shortcuts-cant = That key can’t be a shortcut.
 # macOS: a shortcut needs a modifier key (the symbols are keys: Command, Control, Option).
 shortcuts-add-mods-mac = Add ⌘, ⌃ or ⌥.
 # Elsewhere; $ctrl and $alt are the keys' names.
 shortcuts-add-mods = Add { $ctrl } or { $alt }.
 # $keys is a shortcut (Ctrl+Alt+T), $owner what has it (Terminal, Windows, the desktop).
 shortcuts-taken-system = { $keys } is the system’s ({ $owner }).
-# $what is a fixed command (Show Tab 3).
-shortcuts-taken-fixed = { $keys } is { $what }, which doesn’t change.
-# $command is the command that has the shortcut.
-shortcuts-taken-command = { $keys } is { $command }’s. Swap them?
+# $command is the command that has the shortcut, $scope where its keys work (a heading of the list: Document, Tools).
+shortcuts-taken-command = { $keys } is { $command }’s, in { $scope }. Swap them?
+# Esc, Tab and F6 can't be a shortcut: they move around the window.
+shortcuts-moves-around = { $keys } moves around the window (Esc, Tab, F6), so it can’t be a shortcut.
+# Settings ▸ Keyboard shortcuts: ↑ and ↓ between the list's rows (their names in the list itself).
+previous-shortcut = Previous shortcut
+next-shortcut = Next shortcut
 # Fixed shortcuts: a tab by its place.
 show-tab-n = Show tab { $n }
 show-last-tab = Show last tab
@@ -2280,3 +2282,102 @@ mobile-export-failed = Couldn’t export: { $error }
 mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
 # Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
 mobile-export-no-tables = No tables found in this document.
+
+## Settings ▸ General ▸ Settings file: the person's settings and shortcuts in one file, and what in it is ignored.
+
+# Settings ▸ General: the row for the file that holds the person's settings and shortcuts.
+settings-file = Settings file
+settings-file-about = Your settings and shortcuts, in a file you can edit, back up or copy to another computer.
+# Button: replace the settings with a file the person picks.
+settings-file-import = Import…
+# Button: save a copy of the settings file.
+settings-file-export = Export…
+# Title of the file dialog Import opens.
+settings-file-import-title = Import settings
+# Title of the save dialog Export opens.
+settings-file-export-title = Export settings
+# $file is the picked file's name, $why the reason (technical, in English).
+settings-file-import-failed = { $file } doesn’t read ({ $why }), so nothing was imported.
+settings-file-export-failed = Can’t export the settings: { $why }
+settings-file-no-folder = This computer has no folder for settings.
+# $file is the settings file's name (settings.toml), $why where and why it doesn't read.
+settings-file-broken = { $file } doesn’t read ({ $why }). Until it’s fixed, the defaults apply and changes aren’t saved.
+# $version is the number the file states.
+settings-file-version = { $file } says version { $version }; this version of the app reads version 1.
+# $key is an entry's name in the file (reading.size); keep it as is. The next ones too.
+settings-file-unknown = { $key } isn’t a setting; it’s left as it is.
+settings-file-not-number = { $key } should be a whole number; it’s ignored.
+settings-file-not-text = { $key } should be text in quotes; it’s ignored.
+# Keep true and false as they are: they're what the file must say.
+settings-file-not-switch = { $key } should be true or false; it’s ignored.
+settings-file-not-list = { $key } should be a list of text in quotes; it’s ignored.
+# $keys is what the file says for it (cmd+shift+k).
+settings-file-not-shortcut = { $key }: “{ $keys }” isn’t a shortcut; it’s ignored.
+settings-file-not-command = { $key } isn’t a command; it’s left as it is.
+
+## The keymap: where a command's keys work (Settings ▸ Keyboard shortcuts groups them so), who keeps a system shortcut, and the commands that are keys only (in no menu).
+
+# Settings ▸ Keyboard shortcuts: the headings commands are grouped under, by where their keys work.
+scope-field = Text fields
+scope-menu = Menus and popovers
+scope-modal = Dialogs and Settings
+scope-selection = Selection and sidebar
+scope-tool = Tools
+scope-document = Document
+scope-global = General
+# What has a system shortcut (macOS: Help's search; Spaces; Mission Control; keyboard access to the menu bar and Dock. Linux: typing a character by its code).
+sys-help = Help
+sys-spaces = Desktops
+sys-mission-control = Mission Control
+sys-keyboard-access = Keyboard navigation
+sys-unicode-input = Unicode input
+# Commands that are keys only: their names in Settings and the palette.
+scroll-up = Scroll up
+scroll-down = Scroll down
+scroll-left = Scroll left
+scroll-right = Scroll right
+previous-screen = Previous screen
+next-screen = Next screen
+# Space: a screen down when let go; held, a drag moves the page.
+next-screen-or-pan = Next screen, or pan while held
+first-page = First page
+last-page = Last page
+page-above = Page above
+page-below = Page below
+page-left = Page to the left
+page-right = Page to the right
+open-the-page = Go to the page
+select-page-before = Select the page before
+select-page-after = Select the page after
+add-page-before = Add the page before
+add-page-after = Add the page after
+select-all-pages = Select all pages
+fold-or-parent = Fold, or go to the parent
+unfold-or-child = Unfold, or go to the first child
+fold-all-inside = Fold everything inside
+unfold-all-inside = Unfold everything inside
+delete-selected = Delete what’s selected
+remove-last-mark = Remove the last mark
+previous-choice = Previous choice
+next-choice = Next choice
+choose = Choose
+first-match = Go to the first match
+finish-editing = Finish editing
+next-field = Next field
+previous-field = Previous field
+press-field = Press the field
+previous-command = Previous command
+next-command = Next command
+run-command = Run the command
+previous-settings-page = Previous Settings page
+next-settings-page = Next Settings page
+remove-tool = Remove the tool
+move-tool-left = Move the tool left
+move-tool-right = Move the tool right
+stop-scanning = Stop scanning
+# The About window's ⌘W; "About" is that window.
+close-about = Close About
+previous-page = Previous page
+next-page = Next page
+# The palette and Settings: the next pages scanned replace the selected pages (the pages' menus say how many).
+rescan-selected-pages = Rescan selected pages

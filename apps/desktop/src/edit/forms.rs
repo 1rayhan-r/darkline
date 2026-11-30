@@ -90,7 +90,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                     .color(paper.c.text_base)
                     .caret(paper.c.text_base, paper.selection())
                     .on_edit(|s: &mut App| &mut s.edit.fm.text)
-                    .on_key_preview(move |s: &mut App, e: &KeyEvent, tx: &mut Tx| text_key(s, e, tx))
+                    .on_key_preview(limit)
                     .on_focus_change(move |s: &mut App, on, _tx: &mut Tx| {
                         if !on && s.edit.fm.focus.is_some_and(|f| (f.1, f.2) == (fi, wi)) {
                             commit(s);
@@ -129,7 +129,6 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                     .focusable(true)
                     .tab_index(-1)
                     .focus_ring(2.0, 1.0, k.c.border_focus)
-                    .on_key(move |s: &mut App, e: &KeyEvent, tx: &mut Tx| field_key(s, e, tx))
                     .on_focus_change(move |s: &mut App, on, _tx: &mut Tx| {
                         if !on && !s.edit.fm.choosing && s.edit.fm.focus.is_some_and(|f| (f.1, f.2) == (fi, wi)) {
                             s.edit.fm.focus = None;
@@ -208,7 +207,7 @@ fn focus(s: &mut App, fi: usize, wi: usize, tx: &mut Tx) {
 
 /// What a click or Space does to the focused field: a check box flips, a radio button is chosen,
 /// a combo or list box opens.
-fn act(s: &mut App) {
+pub fn act(s: &mut App) {
     let Some((fi, wi)) = focused(s) else { return };
     let Some(f) = field(s, fi) else { return };
     let on = f.widgets[wi].on.clone();
@@ -268,7 +267,7 @@ pub fn commit(s: &mut App) {
 }
 
 /// Tab or ⇧Tab: the next field in the form's order (wrapping), scrolled into view.
-fn step(s: &mut App, forward: bool, tx: &mut Tx) {
+pub fn step(s: &mut App, forward: bool, tx: &mut Tx) {
     commit(s);
     let Some(tab) = s.tab() else { return };
     let order = forms::tab_order(&tab.edit.fields);
@@ -310,31 +309,23 @@ fn reveal(s: &mut App, fi: usize, wi: usize) {
     crate::tiles::sync(s);
 }
 
-fn text_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    match e.key {
-        Key::Tab => step(s, !e.mods.shift, tx),
-        Key::Escape => s.edit.fm.focus = None,
-        // No more characters than the field takes (a paste is cut when written).
-        Key::Text(ref t) if !e.mods.cmd && !e.mods.ctrl => {
-            let max = focused(s).and_then(|(fi, _)| field(s, fi)).and_then(|f| match f.kind {
-                Kind::Text { max_len, .. } => max_len.filter(|n| *n > 0),
-                _ => None,
-            });
-            let te = &s.edit.fm.text;
-            return max.is_some_and(|n| te.anchor == te.focus && te.text.chars().count() + t.chars().count() > n);
-        }
-        _ => return false,
+/// No more characters than the field takes (a paste is cut when written): typing past its
+/// `MaxLen` is refused. The field's content, not a key binding (Rune's fields have no limit).
+fn limit(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
+    let Key::Text(ref t) = e.key else { return false };
+    if e.mods.cmd || e.mods.ctrl {
+        return false;
     }
-    true
+    let max = focused(s).and_then(|(fi, _)| field(s, fi)).and_then(|f| match f.kind {
+        Kind::Text { max_len, .. } => max_len.filter(|n| *n > 0),
+        _ => None,
+    });
+    let te = &s.edit.fm.text;
+    max.is_some_and(|n| te.anchor == te.focus && te.text.chars().count() + t.chars().count() > n)
 }
 
-fn field_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    match e.key {
-        Key::Tab => step(s, !e.mods.shift, tx),
-        Key::Enter => act(s),
-        Key::Text(ref t) if t == " " => act(s),
-        Key::Escape => s.edit.fm.focus = None,
-        _ => return false,
-    }
-    true
+/// The keyboard is on a check box, radio button or choice (not a text field): Return and Space
+/// act on it.
+pub fn on_widget(s: &App) -> bool {
+    focused(s).and_then(|(fi, _)| field(s, fi)).is_some_and(|f| !matches!(f.kind, Kind::Text { .. }))
 }

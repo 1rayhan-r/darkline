@@ -7,7 +7,7 @@ use reader_i18n::t;
 use crate::app::App;
 use crate::layout::Arrange;
 use crate::tab::Fit;
-use rune::{El, Icon, Key, Tx, col, el, row, text};
+use rune::{El, Icon, Tx, col, el, row, text};
 use rune_kit::{Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl};
 
 /// One page, two side by side, four small ones: the toolbar button's icon follows the count.
@@ -176,32 +176,27 @@ fn open_now(s: &mut App, page: usize) {
     to(s, b.per_row, zoom, fit, Some(anchor), Some(page));
 }
 
-/// The grid's keys: arrows move the current page by a cell (mirrored right to left), Return
-/// opens it.
-pub fn on_key(s: &mut App, key: &Key) -> bool {
+/// The grid's arrows: the current page a cell across (`dx`, mirrored right to left) or a row
+/// down (`dy`).
+pub fn step(s: &mut App, dx: isize, dy: isize) {
     let viewport = s.viewport;
-    let Some(tab) = s.tab() else { return false };
+    let Some(tab) = s.tab() else { return };
     let a = tab.view.layout.arrange;
     if !a.grid() {
-        return false;
+        return;
     }
-    let (c, len, n) = (tab.view.current_page(viewport), tab.view.layout.len(), a.per_row as isize);
-    let step: isize = match key {
-        Key::Enter => {
-            open(s, c);
-            return true;
-        }
-        Key::Left if a.r2l => 1,
-        Key::Left => -1,
-        Key::Right if a.r2l => -1,
-        Key::Right => 1,
-        Key::Up => -n,
-        Key::Down => n,
-        _ => return false,
-    };
-    let to = (c as isize + step).clamp(0, len as isize - 1) as usize;
+    let (c, len) = (tab.view.current_page(viewport), tab.view.layout.len());
+    let by = if a.r2l { -dx } else { dx } + dy * a.per_row as isize;
+    let to = (c as isize + by).clamp(0, len as isize - 1) as usize;
     s.go_to_page(to, None);
-    true
+}
+
+/// The grid's Return: the current page opened.
+pub fn open_current(s: &mut App) {
+    let viewport = s.viewport;
+    if let Some(c) = s.tab().filter(|t| t.view.layout.arrange.grid()).map(|t| t.view.current_page(viewport)) {
+        open(s, c);
+    }
 }
 
 /// The toolbar's Page Layout button, left of the zoom; its popover's content goes in the

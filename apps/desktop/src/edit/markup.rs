@@ -17,7 +17,7 @@ use reader_ops::edit::annots::{self, Markup, Shape};
 use reader_ops::edit::{Op, OpResult};
 use reader_ops::pdf::Ref;
 use rune::shape::Shape as Drawn;
-use rune::{Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, Phase, TextEdit, canvas, el, row, text, text_input};
+use rune::{Color, Cursor, Drag, El, Icon, LineCap, Phase, TextEdit, canvas, el, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover};
 use rune_theme_opencode::icons as ic;
 
@@ -562,32 +562,39 @@ pub fn cursor(s: &App) -> Option<Cursor> {
     (!(t == Tool::Select || t == Tool::Text || t.marks())).then_some(Cursor::Crosshair)
 }
 
-/// Keys for marking up: ⌫ deletes the picked annotation (or image, or the last redaction mark
-/// with the tool); Esc closes the colours, lets go of what's picked, then puts the tool down
-/// (leaving Drawing, or a text mark that was on). True when it took the key.
-pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
+/// The colours, the ink or the note editor is open (each a popover with its own Esc).
+pub fn popover_open(s: &App) -> bool {
     let mk = &s.edit.mk;
-    if mk.note_open || s.edit.rd.confirm || s.edit.sg.create.is_some() || s.edit.te.open.is_some() {
-        return false;
+    mk.color_open || mk.ink_open || mk.note_open
+}
+
+/// An annotation or an image is picked on the page.
+pub fn picked(s: &App) -> bool {
+    s.edit.mk.picked.is_some() || s.edit.pi.picked.is_some()
+}
+
+/// Esc on what's picked: let go of it.
+pub fn let_go(s: &mut App) {
+    if !super::picture::reset(s) {
+        s.edit.mk.picked = None;
     }
-    if e.key == Key::Escape && (super::sign::escape(s) || super::picture::reset(s)) {
-        return true;
+}
+
+/// ⌫ on what's picked: the image, else the annotation.
+pub fn delete_selected(s: &mut App) {
+    if !super::picture::delete(s) {
+        delete_picked(s);
     }
-    if matches!(e.key, Key::Backspace | Key::Delete) && super::picture::delete(s) {
-        return true;
-    }
-    let mk = &s.edit.mk;
-    match e.key {
-        Key::Backspace | Key::Delete if mk.picked.is_some() => delete_picked(s),
-        Key::Backspace | Key::Delete if mk.tool == Tool::Redact => {
-            super::redact::remove_last(s);
-        }
-        Key::Escape if mk.color_open || mk.ink_open => (s.edit.mk.color_open, s.edit.mk.ink_open) = (false, false),
-        Key::Escape if mk.picked.is_some() => s.edit.mk.picked = None,
-        Key::Escape if mk.tool != Tool::Select => set_tool(s, Tool::Select),
-        _ => return false,
-    }
-    true
+}
+
+/// A tool other than Select is armed (Esc puts it down, leaving Drawing or a text mark).
+pub fn armed(s: &App) -> bool {
+    s.edit.mk.tool != Tool::Select && s.tab().is_some_and(|t| t.doc.is_some())
+}
+
+/// Redaction is the tool (⌫ takes back its last mark).
+pub fn redacting(s: &App) -> bool {
+    s.edit.mk.tool == Tool::Redact
 }
 
 // ---- Where the action happens ----
@@ -675,7 +682,7 @@ fn text_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
         return None;
     }
     let r = rects.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, r| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]);
-    let key = |id: &str| crate::shortcuts::label(id);
+    let key = |id: &str| crate::keymap::label(id);
     let b = |glyph: &'static Icon, label: &'static str, id: &'static str, tool: Tool| {
         strip_button(k, Some(glyph), label, false).help(label.to_string()).shortcut(key(id)).on_press(move |s: &mut App| command(s, tool)).build(k).key(format!("strip-{id}")).preserve_focus_on_press(true)
     };
@@ -738,7 +745,7 @@ pub fn pill(s: &App, k: &Kit) -> Option<El> {
             strip_rule(k),
             colours(s, k, true).build(k, &mut Vec::new()),
             strip_rule(k),
-            strip_button(k, Some(&UNDO), t::undo(), false).shortcut(crate::shortcuts::label("undo")).on_press(super::undo).build(k).key("pill-undo").preserve_focus_on_press(true),
+            strip_button(k, Some(&UNDO), t::undo(), false).shortcut(crate::keymap::label("undo")).on_press(super::undo).build(k).key("pill-undo").preserve_focus_on_press(true),
             el().w(4.0),
             done,
         ]
@@ -791,16 +798,9 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .color(k.c.text_base)
             .caret(k.c.text_base, k.selection())
             .on_edit(|s: &mut App| &mut s.edit.mk.note)
-            // Esc closes it as Done does (its text kept; a text box left empty goes), as Esc closes
-            // the app's other fields; the field alone only let go of the focus, the editor still open.
-            .on_key_preview(|s: &mut App, e: &KeyEvent, tx: &mut rune::Tx| {
-                if e.key != Key::Escape {
-                    return false;
-                }
-                close_note(s);
-                tx.blur();
-                true
-            });
+            // Esc closes it as Done does (its text kept; a text box left empty goes): the popover's
+            // own, through `on_close` (`keymap.rs`'s Popup layer).
+            ;
         let actions = row()
             .w_full()
             .pt(8.0)

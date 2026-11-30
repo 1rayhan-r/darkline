@@ -25,7 +25,7 @@ const STARTUP_DELAY: Duration = Duration::from_secs(2 * 60);
 const FIRST_OFFER_DELAY_MS: i64 = 60 * 60 * 1000;
 /// Documents opened before it's offered: the app in real use.
 const DOCUMENTS: u32 = 2;
-/// Rune's prefs: the offer's [`History`].
+/// The machine's state (`config::state`): the offer's [`History`].
 const PREF: &str = "default-pdf-offer";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,7 +140,7 @@ impl Default for Offer {
     }
 }
 
-/// Kept in Rune's prefs.
+/// Kept in the machine's state, not the settings: what was offered here.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct History {
     /// Epoch milliseconds the app was first seen (`queue.rs` `first_seen`).
@@ -156,7 +156,7 @@ fn now_ms() -> i64 {
 }
 
 fn save(h: &History) {
-    if let Err(e) = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).set(PREF, h) {
+    if let Err(e) = crate::config::state().set(PREF, h) {
         tracing::warn!("couldn't keep the default PDF reader offer's state: {e:?}");
     }
 }
@@ -164,7 +164,7 @@ fn save(h: &History) {
 /// Read once a launch; the first launch is remembered as soon as it's read (`tips/lib.rs`).
 fn history(o: &mut Offer) -> &mut History {
     o.history.get_or_insert_with(|| {
-        let mut h: History = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(PREF).unwrap_or_default();
+        let mut h: History = crate::config::state().get(PREF).unwrap_or_default();
         if h.first_seen == 0 {
             h.first_seen = now_ms();
             save(&h);

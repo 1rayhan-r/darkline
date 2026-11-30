@@ -8,10 +8,10 @@ use serde::{Deserialize, Serialize};
 
 /// `queue.rs` `TIP_INTERVAL_MS`.
 const INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
-/// Rune's prefs: the queue's [`History`].
+/// The machine's state (`config::state`): the queue's [`History`].
 const PREF: &str = "offers";
 
-/// Kept in Rune's prefs.
+/// Kept in the machine's state, not the settings: what was offered here.
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct History {
     /// When an offer last showed (epoch milliseconds).
@@ -32,11 +32,11 @@ fn now_ms() -> i64 {
 }
 
 fn history(o: &mut Offers) -> &mut History {
-    o.history.get_or_insert_with(|| rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(PREF).unwrap_or_default())
+    o.history.get_or_insert_with(|| crate::config::state().get(PREF).unwrap_or_default())
 }
 
 fn save(h: &History) {
-    if let Err(e) = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).set(PREF, h) {
+    if let Err(e) = crate::config::state().set(PREF, h) {
         tracing::warn!("couldn't keep the offers' state: {e:?}");
     }
 }

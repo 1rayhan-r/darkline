@@ -386,7 +386,7 @@ fn reason(e: &reader_core::Error, op: Option<&Op>, pages: usize) -> String {
 pub fn result_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some((title, words)) = &s.recovery.result else { return };
     let close = |s: &mut App| s.recovery.result = None;
-    let actions = row().w_full().padding(16.0).gap(8.0).child(rune::el().grow(1.0)).child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("result-ok"));
+    let actions = row().w_full().padding(16.0).gap(8.0).child(rune::el().grow(1.0)).child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("result-ok").default_button());
     Dialog::new("recovery-result", title.clone())
         .close_label(t::close())
         .description(words.clone())
@@ -441,7 +441,7 @@ pub fn failed_dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 .build(k)
                 .key("failed-save-as"),
         )
-        .child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("failed-ok"));
+        .child(Button::new(t::ok()).shortcut("↩").on_press(close).build(k).key("failed-ok").default_button());
     Dialog::new("save-failed", t::save_failed(&tab.title)).close_label(t::close())
         .description(t::save_failed_about())
         .width(460.0)

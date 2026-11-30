@@ -11,7 +11,7 @@ use crate::app::App;
 use reader_core::Point;
 use reader_ops::edit::Op;
 use reader_ops::edit::crop::{Fit, content_bounds};
-use rune::{Color, Cursor, Drag, El, Icon, Key, KeyEvent, Phase, TextEdit, Tx, col, el, row, text};
+use rune::{Color, Cursor, Drag, El, Icon, Phase, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Field, Kit, SegmentedControl, TextInput};
 
 /// Space left around what a page draws when the box is fitted to it, in points.
@@ -308,18 +308,6 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
     )
 }
 
-/// Return crops, Esc leaves (a text field keeps its own keys). True when it took the key.
-pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
-    if !s.edit.cr.on || s.edit.cr.size_open {
-        return false;
-    }
-    match e.key {
-        Key::Enter => apply(s),
-        Key::Escape => close(s),
-        _ => return false,
-    }
-    true
-}
 
 // ---- The box ----
 

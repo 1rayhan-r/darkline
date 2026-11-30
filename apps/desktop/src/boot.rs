@@ -32,9 +32,6 @@ pub struct Boot {
     pub active: usize,
     pub sidebar: bool,
     pub recent: Vec<PathBuf>,
-    /// The toolbar's own tools, as the session left them.
-    pub tool_ids: Option<Vec<String>>,
-    pub hide_labels: bool,
     pub folds: Vec<crate::session::Folds>,
     pub reading: Vec<PathBuf>,
     /// The split the session left, and whether the next split of two documents starts synced.
@@ -153,8 +150,8 @@ pub fn start(session_on: bool) {
     }
     let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
     let settings_page = sess.as_ref().map(|s| s.settings_page.clone()).unwrap_or_default();
-    let (recent, tool_ids, hide_labels, folds, reading) = sess.map(|s| (s.recent, s.tool_ids, s.hide_labels, s.folds, s.reading)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, tool_ids, hide_labels, folds, reading, split, sync_two, settings_page });
+    let (recent, folds, reading) = sess.map(|s| (s.recent, s.folds, s.reading)).unwrap_or_default();
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, folds, reading, split, sync_two, settings_page });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

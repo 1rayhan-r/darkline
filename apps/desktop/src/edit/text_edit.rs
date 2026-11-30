@@ -15,7 +15,7 @@ use crate::app::App;
 use reader_ops::edit::Op;
 use reader_ops::edit::text::{self as engine, Coverage, Preview, Run};
 use rune::shape::Shape;
-use rune::{Color, Drag, El, Icon, Key, KeyEvent, Phase, TextEdit, Tx, canvas, el, row, text, text_input};
+use rune::{Color, Drag, El, Icon, Phase, TextEdit, Tx, canvas, el, row, text, text_input};
 use rune_kit::Kit;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -299,18 +299,6 @@ pub fn cancel(s: &mut App) {
     s.edit.error = None;
 }
 
-/// Return and Esc close the field; focus goes with it rather than on to the next control.
-fn field_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
-    match e.key {
-        Key::Enter => commit(s),
-        Key::Escape => cancel(s),
-        _ => return false,
-    }
-    if s.edit.te.open.is_none() {
-        tx.blur();
-    }
-    true
-}
 
 // ---- Drawing ----
 
@@ -373,8 +361,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         .color(clear)
         .caret(clear, clear)
         .on_edit(|s: &mut App| &mut s.edit.te.text)
-        .on_key_preview(field_key)
-        .on_submit(|s: &mut App, _tx: &mut Tx| commit(s))
+        // Return and Esc close it, focus going with it (`keymap.rs`'s TextEdit layer).
         .on_focus_change(|s: &mut App, on, _tx: &mut Tx| {
             if !on {
                 commit(s);

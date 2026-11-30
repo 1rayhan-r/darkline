@@ -97,6 +97,8 @@ pub struct App {
     pub palette: crate::palette::Palette,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
+    /// The pages have the keyboard (F6): the frame draws the focus ring over them.
+    pub document_focused: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
     /// The app's own pop-up menu, while one is open (`own_menu`).
@@ -106,6 +108,8 @@ pub struct App {
     pub keyed: bool,
     /// Space is held: Some, and true once a drag used it to pan (its release then doesn't page).
     pub space: Option<bool>,
+    /// A command waiting for its key to be let go (Space, `keymap::dispatch`), and the key.
+    pub held: Option<(&'static crate::commands::Command, rune::Key)>,
     /// A hand pan (Space or the middle button) in progress: where the pointer was last.
     pub panning: Option<[f32; 2]>,
     /// Two panes (split.rs), and the canvas they share: its size (`viewport` is the focused
@@ -173,6 +177,36 @@ pub(crate) fn outline_rows(items: &[OutlineItem]) -> Vec<OutlineRow> {
 /// The app's folders (state, data, cache, logs).
 pub fn app_dirs() -> Option<AppDirs> {
     AppDirs::new(brand::BUNDLE_ID)
+}
+
+/// The window came back: the settings file again if it changed on disk, and what it sets in use
+/// at once (the language, reading style, toolbar, agents and shortcuts).
+pub fn reload_config(s: &mut App) {
+    let before = agents_prefs();
+    if crate::config::reload() {
+        apply_config(s, before);
+    }
+}
+
+/// Whether OpenCode is connected and the local server on, as the settings file says.
+pub fn agents_prefs() -> [bool; 2] {
+    [crate::agents::PREF_OPENCODE, crate::agents::PREF_LOCAL].map(crate::agents::pref)
+}
+
+/// The settings file read again (changed on disk, or imported): what it sets in use at once.
+/// `agents`: `agents_prefs` before, to start or stop only what changed.
+pub fn apply_config(s: &mut App, agents: [bool; 2]) {
+    crate::i18n::reread();
+    crate::reading::reread(s);
+    crate::tools::load(s);
+    crate::keymap::reread();
+    let [opencode, local] = agents_prefs();
+    if opencode != agents[0] {
+        crate::agents::set_opencode(opencode);
+    }
+    if local != agents[1] {
+        crate::agents::set_local(local);
+    }
 }
 
 pub fn init() -> App {
@@ -265,10 +299,12 @@ pub fn init() -> App {
         custom: Default::default(),
         palette: Default::default(),
         drop_hover: false,
+        document_focused: false,
         popup: None,
         own_menu: None,
         keyed: false,
         space: None,
+        held: None,
         panning: None,
         split: None,
         compare: None,
@@ -282,13 +318,12 @@ pub fn init() -> App {
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
+    crate::tools::load(&mut app);
     // A normal launch: `boot` read the session and arguments in `main` and is already opening
     // the document on screen.
     if let Some(b) = boot {
         app.sidebar = b.sidebar;
         app.recent = b.recent.clone();
-        app.tool_ids = b.tool_ids.clone();
-        app.hide_labels = b.hide_labels;
         app.folds = b.folds.clone();
         app.reading_docs = b.reading.clone();
         app.viewport = crate::boot::viewport_guess(b.sidebar);
@@ -331,8 +366,6 @@ pub fn init() -> App {
     if let Some(sess) = restored {
         app.sidebar = sess.sidebar;
         app.recent = sess.recent.clone();
-        app.tool_ids = sess.tool_ids.clone();
-        app.hide_labels = sess.hide_labels;
         app.folds = sess.folds.clone();
         app.reading_docs = sess.reading.clone();
         for t in &sess.tabs {
@@ -941,8 +974,6 @@ impl App {
             active,
             sidebar: self.sidebar,
             recent: self.recent.clone(),
-            tool_ids: self.tool_ids.clone(),
-            hide_labels: self.hide_labels,
             folds: self.folds.clone(),
             reading: self.reading_docs.clone(),
             tabs: kept()
