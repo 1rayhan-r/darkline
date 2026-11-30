@@ -72,6 +72,13 @@ pub struct Processed {
 const COLOUR_DPI: f32 = 200.0;
 const GREY_DPI: f32 = 300.0;
 
+/// A black-and-white page with more of it dark than this (at a glance: [`encode::dark_share`]) is
+/// kept as compact grey, at this resolution: on the owner's book pages, the five with the table,
+/// a hand or the book's edge beside the page (9-19% dark; text pages 0.2-1.6%), OCR found 89-91%
+/// of grey's words in black and white, 97% at 150 dpi (88 KB a page).
+const DARK_SHARE: f32 = 0.04;
+const COMPACT_GREY_DPI: f32 = 150.0;
+
 /// Process one page.
 pub fn process(page: &Page, o: &Options) -> Result<Processed> {
     let dpi = if page.dpi[0] >= 50.0 { page.dpi[0] } else { 300.0 };
@@ -120,6 +127,7 @@ pub fn process(page: &Page, o: &Options) -> Result<Processed> {
     if jpeg_fits && !changed && dpi <= target + 1.0 {
         return Ok(Processed { image: unchanged(page, &r, dpi), class, blank, skew, cropped, rotate });
     }
+    let mut class = class;
     let image = match class {
         ColourMode::BlackAndWhite => {
             // Normalised again only if straightening or cropping changed the pixels.
@@ -127,21 +135,17 @@ pub fn process(page: &Page, o: &Options) -> Result<Processed> {
                 Some(n) if !changed => n,
                 _ => analyse::normalize(&grey, r.w, r.h, dpi, paper),
             };
-            let ink = encode::threshold(&n.data, r.w, r.h);
-            encode::bilevel(&ink, r.w, r.h, dpi)?
-        }
-        ColourMode::Grey => {
-            // The paper whitened (nearly paper is paper): smaller, and cleaner to look at.
-            let white = (paper as u32 * 85 / 100) as u8;
-            let mut g: Vec<u8> = grey.iter().map(|&v| if v >= white { 255 } else { ((v as u32 * 255) / paper as u32).min(255) as u8 }).collect();
-            let (mut w, mut h, mut d) = (r.w, r.h, dpi);
-            if dpi > GREY_DPI + 1.0 {
-                let k = GREY_DPI / dpi;
-                let s = Raster { w, h, ch: 1, data: g }.shrink(((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
-                (w, h, d, g) = (s.w, s.h, GREY_DPI, s.data);
+            // A page dark in places (a photo, a shaded box, the table or a hand beside a book's
+            // page) loses what's there in black and white: kept as compact grey instead.
+            if encode::dark_share(&n.data, r.w, r.h, dpi) > DARK_SHARE {
+                class = ColourMode::Grey;
+                grey_jpeg(&grey, r.w, r.h, dpi, paper, COMPACT_GREY_DPI, 50)?
+            } else {
+                let ink = encode::threshold(&n.data, r.w, r.h, dpi);
+                encode::bilevel(&ink, r.w, r.h, dpi)?
             }
-            encode::jpeg(&g, w, h, 1, d, 65)?
         }
+        ColourMode::Grey => grey_jpeg(&grey, r.w, r.h, dpi, paper, GREY_DPI, 65)?,
         ColourMode::Colour => {
             let (s, d) = if dpi > COLOUR_DPI + 1.0 {
                 let k = COLOUR_DPI / dpi;
@@ -179,6 +183,20 @@ impl Processed {
             data: reader_ops::pdf::Data::Bytes(i.data.clone()),
         }
     }
+}
+
+/// `grey` as a JPEG at `target` dpi at most, quality `q`: the paper whitened (nearly paper is
+/// paper), smaller and cleaner to look at.
+fn grey_jpeg(grey: &[u8], w: u32, h: u32, dpi: f32, paper: u8, target: f32, q: u8) -> Result<Encoded> {
+    let white = (paper as u32 * 85 / 100) as u8;
+    let mut g: Vec<u8> = grey.iter().map(|&v| if v >= white { 255 } else { ((v as u32 * 255) / paper as u32).min(255) as u8 }).collect();
+    let (mut w, mut h, mut d) = (w, h, dpi);
+    if dpi > target + 1.0 {
+        let k = target / dpi;
+        let s = Raster { w, h, ch: 1, data: g }.shrink(((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
+        (w, h, d, g) = (s.w, s.h, target, s.data);
+    }
+    encode::jpeg(&g, w, h, 1, d, q)
 }
 
 fn unchanged(page: &Page, r: &Raster, dpi: f32) -> Encoded {
