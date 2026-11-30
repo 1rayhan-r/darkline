@@ -811,7 +811,6 @@ key-down = Aşağı Ok
 mobile-open-file = Dosya aç
 mobile-empty-title = Henüz belge yok
 mobile-empty-body = Okumaya başlamak için bir PDF açın. Açtığınız dosyalar burada görünür.
-mobile-home-hint = Açtığınız PDF’ler burada görünür.
 mobile-open-a-pdf = PDF Aç
 mobile-nothing-to-read = Henüz okunacak bir şey yok
 mobile-nothing-to-read-body = Başlamak için bir PDF açın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.
@@ -854,6 +853,11 @@ mobile-log-empty = Henüz günlüğe bir şey yazılmadı. Hata ayıklama günl�
 mobile-about = Hakkında
 mobile-version = Sürüm
 mobile-licences = Açık kaynak lisansları
+mobile-licence-text = { $app }, tercihinize göre MIT veya Apache 2.0 lisansı altında sunulan özgür bir yazılımdır.
+mobile-crates = { $count ->
+    [one] Kendi lisansı altındaki bir açık kaynak crate ile oluşturulmuştur:
+   *[other] Her biri kendi lisansı altındaki { $count } açık kaynak crate ile oluşturulmuştur:
+}
 mobile-recent-meta = Sayfa { $page } / { $count }
 mobile-page-count = { $count ->
     [one] { $count } sayfa

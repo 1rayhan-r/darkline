@@ -14,8 +14,6 @@ enum Strings {
     static var emptyTitle: String { NSLocalizedString("mobile-empty-title", comment: "") }
     /// Android, under that title.
     static var emptyBody: String { NSLocalizedString("mobile-empty-body", comment: "") }
-    /// iOS, under that title.
-    static var homeHint: String { NSLocalizedString("mobile-home-hint", comment: "") }
     /// Both apps, Home's button that opens the system's file picker (iOS's + button too).
     static var openAPdf: String { NSLocalizedString("mobile-open-a-pdf", comment: "") }
     /// Both apps, Home with no documents yet: its title.
@@ -100,7 +98,15 @@ enum Strings {
     static var version: String { NSLocalizedString("mobile-version", comment: "") }
     /// Both apps, a Settings row and its screen: the licences of the open-source code the app is built with.
     static var licences: String { NSLocalizedString("mobile-licences", comment: "") }
-    /// Android, a recent document's line under its name: the page it was left on.
+    /// iOS, the open-source licences screen: the app's own licence; $app is the app's name.
+    static func licenceText(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-licence-text", comment: ""), locale: locale, app)
+    }
+    /// iOS, that screen: over the list of crates.
+    static func crates(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-crates", comment: ""), locale: locale, count)
+    }
+    /// Both apps, a recent document's line under its name: the page it was left on.
     static func recentMeta(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-recent-meta", comment: ""), locale: locale, page, count)
     }

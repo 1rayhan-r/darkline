@@ -88,7 +88,7 @@
     <string name="version">Version</string>
     <!-- Both apps, a Settings row and its screen: the licences of the open-source code the app is built with. -->
     <string name="licences">Open-source licences</string>
-    <!-- Android, a recent document's line under its name: the page it was left on. -->
+    <!-- Both apps, a recent document's line under its name: the page it was left on. -->
     <string name="recent_meta">Page %1$d of %2$d</string>
     <!-- Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack. -->
     <plurals name="page_count">

@@ -754,7 +754,6 @@ key-down = 아래쪽 화살표
 mobile-open-file = 파일 열기
 mobile-empty-title = 아직 문서 없음
 mobile-empty-body = PDF를 열어 읽기를 시작할 수 있습니다. 연 파일이 여기에 표시됩니다.
-mobile-home-hint = 연 PDF가 여기에 표시됩니다.
 mobile-open-a-pdf = PDF 열기
 mobile-nothing-to-read = 아직 읽을 문서 없음
 mobile-nothing-to-read-body = PDF를 열어 시작하세요. 연 문서는 마지막으로 본 페이지 그대로 여기에 남아 있습니다.
@@ -796,6 +795,10 @@ mobile-log-empty = 아직 기록된 로그가 없습니다. 디버그 로그를 
 mobile-about = 정보
 mobile-version = 버전
 mobile-licences = 오픈 소스 라이선스
+mobile-licence-text = { $app }은(는) MIT 또는 Apache 2.0 라이선스 중 원하는 것을 선택해 사용할 수 있는 자유 소프트웨어입니다.
+mobile-crates = { $count ->
+    *[other] 각각 고유한 라이선스를 따르는 오픈 소스 크레이트 { $count }개를 사용하여 제작되었습니다:
+}
 mobile-recent-meta = { $count }페이지 중 { $page }페이지
 mobile-page-count = { $count ->
    *[other] { $count }페이지

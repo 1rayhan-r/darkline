@@ -1307,8 +1307,6 @@ mobile-open-file = Open file
 mobile-empty-title = No documents yet
 # Android, under that title.
 mobile-empty-body = Open a PDF to start reading. Files you open appear here.
-# iOS, under that title.
-mobile-home-hint = PDFs you open appear here.
 # Both apps, Home's button that opens the system's file picker (iOS's + button too).
 mobile-open-a-pdf = Open a PDF
 # Both apps, Home with no documents yet: its title.
@@ -1390,7 +1388,14 @@ mobile-about = About
 mobile-version = Version
 # Both apps, a Settings row and its screen: the licences of the open-source code the app is built with.
 mobile-licences = Open-source licences
-# Android, a recent document's line under its name: the page it was left on.
+# iOS, the open-source licences screen: the app's own licence; $app is the app's name.
+mobile-licence-text = { $app } is free software, under the MIT or Apache 2.0 licence, at your choice.
+# iOS, that screen: over the list of crates.
+mobile-crates = { $count ->
+    [one] Built with one open-source crate, under its own licence:
+   *[other] Built with { $count } open-source crates, each under its own licence:
+}
+# Both apps, a recent document's line under its name: the page it was left on.
 mobile-recent-meta = Page { $page } of { $count }
 # Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack.
 mobile-page-count = { $count ->

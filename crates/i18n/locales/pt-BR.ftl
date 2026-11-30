@@ -826,7 +826,6 @@ key-down = Seta para baixo
 mobile-open-file = Abrir arquivo
 mobile-empty-title = Nenhum documento
 mobile-empty-body = Abra um PDF para começar a ler. Os arquivos abertos aparecem aqui.
-mobile-home-hint = Os PDFs abertos aparecem aqui.
 mobile-open-a-pdf = Abrir um PDF
 mobile-nothing-to-read = Nada para ler ainda
 mobile-nothing-to-read-body = Abra um PDF para começar. O que você abrir fica aqui, na página em que parou.
@@ -870,6 +869,12 @@ mobile-log-empty = Nada registrado ainda. Ative os Logs de depuração e tente n
 mobile-about = Sobre
 mobile-version = Versão
 mobile-licences = Licenças de código aberto
+mobile-licence-text = O { $app } é software livre, sob a licença MIT ou Apache 2.0, à sua escolha.
+mobile-crates = { $count ->
+    [one] Feito com um crate de código aberto, sob sua própria licença:
+    [many] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
+   *[other] Feito com { $count } crates de código aberto, cada um sob sua própria licença:
+}
 mobile-recent-meta = Página { $page } de { $count }
 mobile-page-count = { $count ->
     [one] { $count } página

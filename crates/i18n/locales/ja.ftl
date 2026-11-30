@@ -754,7 +754,6 @@ key-down = ↓
 mobile-open-file = ファイルを開く
 mobile-empty-title = 書類はまだありません
 mobile-empty-body = PDFを開いて読み始めましょう。開いたファイルはここに表示されます。
-mobile-home-hint = 開いたPDFはここに表示されます。
 mobile-open-a-pdf = PDFを開く
 mobile-nothing-to-read = 読むものはまだありません
 mobile-nothing-to-read-body = PDFを開いて始めましょう。開いたファイルはここに残り、前回のページから読めます。
@@ -796,6 +795,10 @@ mobile-log-empty = まだログはありません。「デバッグログ」を�
 mobile-about = このアプリについて
 mobile-version = バージョン
 mobile-licences = オープンソースライセンス
+mobile-licence-text = { $app }はフリーソフトウェアです。MITまたはApache 2.0ライセンスのいずれかを選択して利用できます。
+mobile-crates = { $count ->
+   *[other] { $count }個のオープンソースcrateを使用しています。それぞれ独自のライセンスに従います：
+}
 mobile-recent-meta = { $page }／{ $count }ページ
 mobile-page-count = { $count ->
    *[other] { $count }ページ

@@ -754,7 +754,6 @@ key-down = 向下键
 mobile-open-file = 打开文件
 mobile-empty-title = 尚无文稿
 mobile-empty-body = 打开 PDF 即可开始阅读。您打开的文件会显示在这里。
-mobile-home-hint = 您打开的 PDF 会显示在这里。
 mobile-open-a-pdf = 打开 PDF
 mobile-nothing-to-read = 尚无可读内容
 mobile-nothing-to-read-body = 打开 PDF 即可开始。您打开的文件会保留在这里，并停在您上次阅读的页面。
@@ -796,6 +795,10 @@ mobile-log-empty = 尚无日志。请打开“调试日志”，然后重试。
 mobile-about = 关于
 mobile-version = 版本
 mobile-licences = 开源许可
+mobile-licence-text = { $app } 是自由软件，可任选 MIT 或 Apache 2.0 许可证。
+mobile-crates = { $count ->
+   *[other] 使用 { $count } 个开源 crate 构建，各自遵循其许可证：
+}
 mobile-recent-meta = 第 { $page } 页，共 { $count } 页
 mobile-page-count = { $count ->
    *[other] { $count } 页
