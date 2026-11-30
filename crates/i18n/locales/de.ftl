@@ -990,7 +990,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] Ausgewählte Seite
    *[other] { $count } ausgewählte Seiten
 }
-mobile-stamp-cant-set = Die Standardschriften können einige dieser Zeichen nicht darstellen: Sie enthalten nur westeuropäische Buchstaben
+mobile-stamp-cant-set = Einige dieser Zeichen können nicht gestempelt werden: Die Schrift des Stempels enthält nur westeuropäische Buchstaben.
 mobile-go-to-page-number = Gehe zu Seite { $page }
 mobile-save = Sichern
 mobile-save-copy = Kopie sichern …

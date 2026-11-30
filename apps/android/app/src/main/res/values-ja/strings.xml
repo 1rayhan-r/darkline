@@ -156,7 +156,7 @@
     <plurals name="stamp_selected_pages">
         <item quantity="other">選択した%1$dページ</item>
     </plurals>
-    <string name="stamp_cant_set">標準フォントでは一部の文字を表示できません: 西ヨーロッパの文字のみに対応しています</string>
+    <string name="stamp_cant_set">一部の文字はスタンプできません。スタンプのフォントには西ヨーロッパの文字しかありません。</string>
     <string name="go_to_page_number">ページ%1$dへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>

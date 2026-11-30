@@ -162,7 +162,7 @@
         <item quantity="many">%1$d pages sélectionnées</item>
         <item quantity="other">%1$d pages sélectionnées</item>
     </plurals>
-    <string name="stamp_cant_set">Les polices standard ne peuvent pas afficher certains de ces caractères : elles n’ont que les lettres d’Europe occidentale</string>
+    <string name="stamp_cant_set">Certains de ces caractères ne peuvent pas être tamponnés : la police du tampon ne contient que des lettres d’Europe occidentale.</string>
     <string name="go_to_page_number">Aller à la page %1$d</string>
     <string name="save">Enregistrer</string>
     <string name="save_copy">Enregistrer une copie…</string>

@@ -162,7 +162,7 @@
         <item quantity="many">%1$d páginas selecionadas</item>
         <item quantity="other">%1$d páginas selecionadas</item>
     </plurals>
-    <string name="stamp_cant_set">As fontes padrão não conseguem mostrar alguns destes caracteres: elas têm apenas letras da Europa Ocidental</string>
+    <string name="stamp_cant_set">Alguns destes caracteres não podem ser carimbados: a fonte do carimbo só tem letras da Europa Ocidental.</string>
     <string name="go_to_page_number">Ir para a página %1$d</string>
     <string name="save">Salvar</string>
     <string name="save_copy">Salvar uma cópia…</string>

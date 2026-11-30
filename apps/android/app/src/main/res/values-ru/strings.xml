@@ -165,7 +165,7 @@
         <item quantity="many">Выбрано %1$d страниц</item>
         <item quantity="other">Выбрано %1$d страницы</item>
     </plurals>
-    <string name="stamp_cant_set">Стандартные шрифты не могут показать некоторые из этих символов: в них есть только западноевропейские буквы</string>
+    <string name="stamp_cant_set">Некоторые из этих символов нельзя поставить штампом: в шрифте штампа есть только западноевропейские буквы.</string>
     <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>

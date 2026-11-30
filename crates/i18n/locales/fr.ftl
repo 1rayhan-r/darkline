@@ -1003,7 +1003,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] { $count } page sélectionnée
    *[other] { $count } pages sélectionnées
 }
-mobile-stamp-cant-set = Les polices standard ne peuvent pas afficher certains de ces caractères : elles n’ont que les lettres d’Europe occidentale
+mobile-stamp-cant-set = Certains de ces caractères ne peuvent pas être tamponnés : la police du tampon ne contient que des lettres d’Europe occidentale.
 mobile-go-to-page-number = Aller à la page { $page }
 mobile-save = Enregistrer
 mobile-save-copy = Enregistrer une copie…

@@ -930,7 +930,7 @@ mobile-stamp-all-pages = すべてのページ
 mobile-stamp-selected-pages = { $count ->
    *[other] 選択した{ $count }ページ
 }
-mobile-stamp-cant-set = 標準フォントでは一部の文字を表示できません: 西ヨーロッパの文字のみに対応しています
+mobile-stamp-cant-set = 一部の文字はスタンプできません。スタンプのフォントには西ヨーロッパの文字しかありません。
 mobile-save = 保存
 mobile-save-copy = コピーを保存…
 mobile-edited = 編集済み

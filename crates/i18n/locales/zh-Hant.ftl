@@ -929,7 +929,7 @@ mobile-stamp-all-pages = 所有頁面
 mobile-stamp-selected-pages = { $count ->
    *[other] 已選的 { $count } 頁
 }
-mobile-stamp-cant-set = 標準字型無法顯示其中某些字元：它們只包含西歐字母
+mobile-stamp-cant-set = 部分字元無法蓋印：印章字型只包含西歐字母。
 mobile-go-to-page-number = 前往第 { $page } 頁
 mobile-save = 儲存
 mobile-save-copy = 儲存副本…

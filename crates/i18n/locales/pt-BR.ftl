@@ -1009,7 +1009,7 @@ mobile-stamp-selected-pages = { $count ->
     [many] { $count } páginas selecionadas
    *[other] { $count } páginas selecionadas
 }
-mobile-stamp-cant-set = As fontes padrão não conseguem mostrar alguns destes caracteres: elas têm apenas letras da Europa Ocidental
+mobile-stamp-cant-set = Alguns destes caracteres não podem ser carimbados: a fonte do carimbo só tem letras da Europa Ocidental.
 mobile-go-to-page-number = Ir para a página { $page }
 mobile-save = Salvar
 mobile-save-copy = Salvar uma cópia…

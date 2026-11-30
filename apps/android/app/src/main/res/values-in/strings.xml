@@ -156,7 +156,7 @@
     <plurals name="stamp_selected_pages">
         <item quantity="other">%1$d halaman dipilih</item>
     </plurals>
-    <string name="stamp_cant_set">Font standar tidak dapat menampilkan beberapa karakter ini: font tersebut hanya memiliki huruf Eropa Barat</string>
+    <string name="stamp_cant_set">Beberapa karakter ini tidak dapat dicap: font cap hanya memiliki huruf Eropa Barat.</string>
     <string name="go_to_page_number">Pergi ke halaman %1$d</string>
     <string name="save">Simpan</string>
     <string name="save_copy">Simpan salinan…</string>

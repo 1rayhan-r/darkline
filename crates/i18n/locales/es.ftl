@@ -1007,7 +1007,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] Página seleccionada
    *[other] { $count } páginas seleccionadas
 }
-mobile-stamp-cant-set = Las fuentes estándar no pueden mostrar algunos de estos caracteres: solo tienen letras de Europa occidental
+mobile-stamp-cant-set = Algunos de estos caracteres no se pueden estampar: la fuente del sello solo tiene letras de Europa occidental.
 mobile-go-to-page-number = Ir a la página { $page }
 mobile-save = Guardar
 mobile-save-copy = Guardar una copia…

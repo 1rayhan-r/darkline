@@ -162,7 +162,7 @@
         <item quantity="many">%1$d pagine selezionate</item>
         <item quantity="other">%1$d pagine selezionate</item>
     </plurals>
-    <string name="stamp_cant_set">I font standard non possono mostrare alcuni di questi caratteri: hanno solo lettere dell’Europa occidentale</string>
+    <string name="stamp_cant_set">Alcuni di questi caratteri non possono essere timbrati: il font del timbro ha solo lettere dell’Europa occidentale.</string>
     <string name="go_to_page_number">Vai alla pagina %1$d</string>
     <string name="save">Salva</string>
     <string name="save_copy">Salva una copia…</string>

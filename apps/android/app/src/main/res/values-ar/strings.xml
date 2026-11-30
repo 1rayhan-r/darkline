@@ -171,7 +171,7 @@
         <item quantity="many">⁨%1$d⁩ صفحة محددة</item>
         <item quantity="other">⁨%1$d⁩ صفحة محددة</item>
     </plurals>
-    <string name="stamp_cant_set">لا تستطيع الخطوط القياسية عرض بعض هذه الأحرف: فهي تضم حروف أوروبا الغربية فقط</string>
+    <string name="stamp_cant_set">تعذّر ختم بعض هذه الأحرف: لا يحتوي خط الختم إلا على أحرف أوروبا الغربية.</string>
     <string name="go_to_page_number">الانتقال إلى الصفحة ⁨%1$d⁩</string>
     <string name="save">حفظ</string>
     <string name="save_copy">حفظ نسخة…</string>

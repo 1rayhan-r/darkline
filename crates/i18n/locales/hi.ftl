@@ -990,7 +990,7 @@ mobile-stamp-selected-pages = { $count ->
     [one] { $count } चयनित पृष्ठ
    *[other] { $count } चयनित पृष्ठ
 }
-mobile-stamp-cant-set = मानक फ़ॉन्ट इनमें से कुछ वर्ण नहीं दिखा सकते: उनमें केवल पश्चिमी यूरोपीय अक्षर हैं
+mobile-stamp-cant-set = इनमें से कुछ वर्ण मुहर में नहीं लगाए जा सकते: मुहर के फ़ॉन्ट में केवल पश्चिमी यूरोपीय अक्षर हैं।
 mobile-go-to-page-number = पृष्ठ { $page } पर जाएँ
 mobile-save = सहेजें
 mobile-save-copy = प्रति सहेजें…
