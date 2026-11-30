@@ -1570,6 +1570,15 @@ mobile-exporting = جارٍ التصدير…
 mobile-export-failed = تعذر التصدير: { $error }
 mobile-export-cant-write = تعذر التصدير: تعذرت كتابة الملف.
 mobile-export-no-tables = لم يُعثر على جداول في هذا المستند.
+mobile-open-image = فتح الصورة
+mobile-image-position = الصورة { $n } من { $count } · الصفحة { $page }
+mobile-image-next = الصورة التالية
+mobile-image-previous = الصورة السابقة
+mobile-image-save = حفظ الصورة…
+mobile-image-copy = نسخ الصورة
+mobile-image-file-name = { $name } صورة { $n }
+mobile-image-copied = تم النسخ
+mobile-image-save-failed = تعذّر حفظ الصورة
 
 settings-file = ملف الإعدادات
 settings-file-about = إعداداتك واختصاراتك في ملف يمكنك تعديله أو نسخه احتياطيًا أو نقله إلى حاسوب آخر.

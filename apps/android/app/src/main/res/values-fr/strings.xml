@@ -362,4 +362,13 @@
     <string name="export_failed">Impossible d’exporter : %1$s</string>
     <string name="export_cant_write">Impossible d’exporter : le fichier n’a pas pu être écrit.</string>
     <string name="export_no_tables">Aucun tableau trouvé dans ce document.</string>
+    <string name="open_image">Ouvrir l’image</string>
+    <string name="image_position">Image %1$s sur %2$d · page %3$d</string>
+    <string name="image_next">Image suivante</string>
+    <string name="image_previous">Image précédente</string>
+    <string name="image_save">Enregistrer l’image…</string>
+    <string name="image_copy">Copier l’image</string>
+    <string name="image_file_name">%1$s image %2$s</string>
+    <string name="image_copied">Copiée</string>
+    <string name="image_save_failed">Impossible d’enregistrer l’image</string>
 </resources>

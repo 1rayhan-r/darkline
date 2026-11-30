@@ -349,4 +349,13 @@
     <string name="export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="export_cant_write">Export fehlgeschlagen: Die Datei konnte nicht geschrieben werden.</string>
     <string name="export_no_tables">In diesem Dokument wurden keine Tabellen gefunden.</string>
+    <string name="open_image">Bild öffnen</string>
+    <string name="image_position">Bild %1$s von %2$d · Seite %3$d</string>
+    <string name="image_next">Nächstes Bild</string>
+    <string name="image_previous">Vorheriges Bild</string>
+    <string name="image_save">Bild sichern …</string>
+    <string name="image_copy">Bild kopieren</string>
+    <string name="image_file_name">%1$s Bild %2$s</string>
+    <string name="image_copied">Kopiert</string>
+    <string name="image_save_failed">Das Bild konnte nicht gesichert werden</string>
 </resources>

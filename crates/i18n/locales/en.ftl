@@ -2302,6 +2302,24 @@ mobile-export-failed = Couldn’t export: { $error }
 mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
 # Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
 mobile-export-no-tables = No tables found in this document.
+# Both apps, reading mode: a figure's or tile's action (TalkBack and VoiceOver), opening the image viewer.
+mobile-open-image = Open image
+# Both apps, the image viewer's title and its accessibility name: the picture's place among the document's ($n of $count, numbers) and its page ($page).
+mobile-image-position = Image { $n } of { $count } · page { $page }
+# Both apps, the image viewer: the accessibility action (and button) that steps to the next picture.
+mobile-image-next = Next image
+# Both apps, the image viewer: the accessibility action (and button) that steps to the previous picture.
+mobile-image-previous = Previous image
+# Both apps, the image viewer: shares the picture through the system's share sheet (to save it to Photos or Files).
+mobile-image-save = Save image…
+# Both apps, the image viewer: copies the picture to the clipboard.
+mobile-image-copy = Copy image
+# Both apps, the file name a shared picture gets: the document's name ($name, without .pdf) and the picture's number ($n).
+mobile-image-file-name = { $name } image { $n }
+# Both apps, the image viewer: said for a moment once the picture is copied.
+mobile-image-copied = Copied
+# Both apps, the image viewer: said when the picture couldn't be saved or shared.
+mobile-image-save-failed = Couldn’t save the image
 
 ## Settings ▸ General ▸ Settings file: the person's settings and shortcuts in one file, and what in it is ignored.
 

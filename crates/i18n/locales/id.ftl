@@ -1295,6 +1295,15 @@ mobile-exporting = Mengekspor…
 mobile-export-failed = Tidak dapat mengekspor: { $error }
 mobile-export-cant-write = Tidak dapat mengekspor: file tidak dapat ditulis.
 mobile-export-no-tables = Tidak ada tabel di dokumen ini.
+mobile-open-image = Buka gambar
+mobile-image-position = Gambar { $n } dari { $count } · halaman { $page }
+mobile-image-next = Gambar berikutnya
+mobile-image-previous = Gambar sebelumnya
+mobile-image-save = Simpan gambar…
+mobile-image-copy = Salin gambar
+mobile-image-file-name = { $name } gambar { $n }
+mobile-image-copied = Tersalin
+mobile-image-save-failed = Gambar tidak dapat disimpan
 
 settings-file = File pengaturan
 settings-file-about = Pengaturan dan pintasan Anda, dalam file yang bisa Anda edit, cadangkan, atau salin ke komputer lain.
