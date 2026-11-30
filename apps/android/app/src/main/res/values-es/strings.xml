@@ -114,6 +114,7 @@
     <string name="fit_width">Ajustar al ancho</string>
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
+    <string name="select_all">Seleccionar todo</string>
     <string name="export_to_word">Exportar a Word</string>
     <string name="share_pages">Compartir páginas…</string>
     <string name="export_to_excel">Exportar a Excel</string>
@@ -331,6 +332,10 @@
         <item quantity="many">%1$d seleccionadas</item>
         <item quantity="other">%1$d seleccionadas</item>
     </plurals>
+    <string name="insert_after_page">Insertar después de la página %1$d</string>
+    <string name="blank_page">Página en blanco</string>
+    <string name="select_page_range">Seleccionar páginas %1$d–%2$d</string>
+    <string name="select_one_page">Seleccionar la página %1$d</string>
     <string name="extract">Extraer</string>
     <plurals name="extracted_name">
         <item quantity="one">%2$s, página %3$s</item>

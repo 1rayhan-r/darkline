@@ -1318,6 +1318,10 @@ mobile-pages-selected = { $count ->
     [one] { $count } seçildi
    *[other] { $count } seçildi
 }
+mobile-insert-after-page = { $page }. sayfadan sonra ekle
+mobile-blank-page = Boş sayfa
+mobile-select-page-range = { $from }–{ $to }. sayfaları seç
+mobile-select-one-page = { $page }. sayfayı seç
 mobile-extract = Çıkar
 mobile-extracted-name = { $count ->
     [one] { $name }, sayfa { $pages }

@@ -112,6 +112,7 @@
     <string name="fit_width">Genişliğe sığdır</string>
     <string name="choose_again">Dosyayı yeniden seç</string>
     <string name="try_again">Yeniden dene</string>
+    <string name="select_all">Tümünü Seç</string>
     <string name="export_to_word">Word’e aktar</string>
     <string name="share_pages">Sayfaları paylaş…</string>
     <string name="export_to_excel">Excel’e aktar</string>
@@ -319,6 +320,10 @@
         <item quantity="one">%1$d seçildi</item>
         <item quantity="other">%1$d seçildi</item>
     </plurals>
+    <string name="insert_after_page">%1$d. sayfadan sonra ekle</string>
+    <string name="blank_page">Boş sayfa</string>
+    <string name="select_page_range">%1$d–%2$d. sayfaları seç</string>
+    <string name="select_one_page">%1$d. sayfayı seç</string>
     <string name="extract">Çıkar</string>
     <plurals name="extracted_name">
         <item quantity="one">%2$s, sayfa %3$s</item>

@@ -1318,6 +1318,10 @@ mobile-pages-selected = { $count ->
     [one] { $count } ausgewählt
    *[other] { $count } ausgewählt
 }
+mobile-insert-after-page = Nach Seite { $page } einfügen
+mobile-blank-page = Leere Seite
+mobile-select-page-range = Seiten { $from }–{ $to } auswählen
+mobile-select-one-page = Seite { $page } auswählen
 mobile-extract = Extrahieren
 mobile-extracted-name = { $count ->
     [one] { $name }, Seite { $pages }

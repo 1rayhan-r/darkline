@@ -120,6 +120,7 @@
     <string name="fit_width">ملاءمة العرض</string>
     <string name="choose_again">اختيار الملف مرة أخرى</string>
     <string name="try_again">إعادة المحاولة</string>
+    <string name="select_all">تحديد الكل</string>
     <string name="export_to_word">التصدير إلى Word</string>
     <string name="share_pages">مشاركة صفحات…</string>
     <string name="export_to_excel">التصدير إلى Excel</string>
@@ -367,6 +368,10 @@
         <item quantity="many">⁨%1$d⁩ محددة</item>
         <item quantity="other">⁨%1$d⁩ محددة</item>
     </plurals>
+    <string name="insert_after_page">إدراج بعد الصفحة ⁨%1$d⁩</string>
+    <string name="blank_page">صفحة فارغة</string>
+    <string name="select_page_range">تحديد الصفحات ⁨%1$d⁩–⁨%2$d⁩</string>
+    <string name="select_one_page">تحديد الصفحة ⁨%1$d⁩</string>
     <string name="extract">استخراج</string>
     <plurals name="extracted_name">
         <item quantity="zero">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>

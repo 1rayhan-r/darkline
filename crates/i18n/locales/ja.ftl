@@ -1239,6 +1239,10 @@ mobile-select-pages = ページを選択
 mobile-pages-selected = { $count ->
    *[other] { $count }ページを選択中
 }
+mobile-insert-after-page = ページ{ $page }の後に挿入
+mobile-blank-page = 白紙ページ
+mobile-select-page-range = ページ{ $from }–{ $to }を選択
+mobile-select-one-page = ページ{ $page }を選択
 mobile-extract = 抽出
 mobile-extracted-name = { $count ->
    *[other] { $name }、{ $pages }ページ

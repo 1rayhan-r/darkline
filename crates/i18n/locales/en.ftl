@@ -1461,7 +1461,7 @@ mobile-crates = { $count ->
 }
 # Both apps, a recent document's line under its name: the page it was left on.
 mobile-recent-meta = Page { $page } of { $count }
-# Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack.
+# Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack; the Pages sheet's header in Select mode, how many are picked.
 mobile-page-count = { $count ->
     [one] { $count } page
    *[other] { $count } pages
@@ -1604,7 +1604,7 @@ mobile-hide-sidebar = Hide sidebar
 mobile-open-in-new-window = Open in new window
 # iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”).
 mobile-look-up = Look up
-# iOS, the menu over selected text: selects the whole document's text.
+# Both apps, the menu over selected text: selects the whole document's text; the Pages sheet's header in Select mode: picks every page.
 mobile-select-all = Select all
 # iOS, a link on a page, as a screen reader names it when no text is under it.
 mobile-link-to-page = Link to page { $page }
@@ -1778,7 +1778,7 @@ mobile-stamp-selected-pages = { $count ->
 }
 # Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
 mobile-stamp-cant-set = Some of these characters can’t be stamped: the stamp’s font has Western European letters only.
-# Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
+# Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.
 mobile-save = Save
@@ -2076,6 +2076,14 @@ mobile-pages-selected = { $count ->
     [one] { $count } selected
    *[other] { $count } selected
 }
+# Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap.
+mobile-insert-after-page = Insert after page { $page }
+# Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it.
+mobile-blank-page = Blank page
+# Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page.
+mobile-select-page-range = Select pages { $from }–{ $to }
+# Both apps, the same, for a section that's one page.
+mobile-select-one-page = Select page { $page }
 # Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
 mobile-extract = Extract
 # Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").

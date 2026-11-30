@@ -110,6 +110,7 @@
     <string name="fit_width">符合寬度</string>
     <string name="choose_again">重新選擇檔案</string>
     <string name="try_again">再試一次</string>
+    <string name="select_all">全選</string>
     <string name="export_to_word">匯出為 Word</string>
     <string name="share_pages">分享頁面…</string>
     <string name="export_to_excel">匯出為 Excel</string>
@@ -307,6 +308,10 @@
     <plurals name="pages_selected">
         <item quantity="other">已選取 %1$d 頁</item>
     </plurals>
+    <string name="insert_after_page">在第 %1$d 頁後插入</string>
+    <string name="blank_page">空白頁</string>
+    <string name="select_page_range">選取第 %1$d–%2$d 頁</string>
+    <string name="select_one_page">選取第 %1$d 頁</string>
     <string name="extract">擷取</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s，第 %3$s 頁</item>

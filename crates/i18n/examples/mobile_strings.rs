@@ -35,7 +35,7 @@ const LANGS: &[(&str, &str, bool, &[&str])] = &[
 const ENGLISH: &[&str] = &["one", "other"];
 
 /// Variables that are numbers (`%d`, `%lld`); the rest are strings.
-const NUMBERS: &[&str] = &["count", "page", "current"];
+const NUMBERS: &[&str] = &["count", "page", "current", "from", "to"];
 
 /// A message's text: pieces, or per plural category pieces (the selector a variable).
 enum Text {
