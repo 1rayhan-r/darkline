@@ -317,7 +317,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val (top, bottom) = s.padding(b.kind, sz)
         b.region?.let { r ->
             if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w) + bottom)
-            return Row(b, null, top + (if (asText) cellsHeight(b, sz) else regionHeight(r, w)) + controls + bottom, asText)
+            return Row(b, null, top + (if (asText) cells(b, sz, textWidth(w)).height else regionHeight(r, w)) + controls + bottom, asText)
         }
         if (b.kind == FlowBlock.Kind.PAGE) return Row(b, null, markerHeight + if (!b.reflows) bannerHeight else 0)
         val t = s.text(b, c, sz, links) ?: return Row(b, null, 0)
@@ -633,9 +633,13 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return hi >= host.pageCount
     }
 
-    /** The page of the line at the middle of the view (in the space under the bars): the page being read. */
+    /**
+     * The page of the line at the middle of the view (in the space under the bars): the page being read. At the
+     * document's start, its first page (a short first page, a cover, never reaches the middle of a tall view).
+     */
     fun middlePage(): Int? {
         if (rows.isEmpty()) return null
+        if (lo == 0 && !list.canScrollVertically(-1)) return rows.first().block.page
         val y = list.paddingTop + (list.height - list.paddingTop - list.paddingBottom) / 2f
         val v = list.findChildViewUnder(list.width / 2f, y) ?: return if (rows.isNotEmpty() && (layoutManager.findLastVisibleItemPosition() == rows.size - 1)) rows.last().block.page else null
         val i = list.getChildAdapterPosition(v)
@@ -1000,12 +1004,29 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             var placeholder = 0
             private val to = android.graphics.Rect()
+            private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+            private var downX = 0f
+            private var downY = 0f
+            private var swiped = false
 
             override fun onDraw(c: Canvas) {
                 val b = bitmap
                 to.set(0, 0, width, height)
                 if (b == null) c.drawColor(placeholder) else c.drawBitmap(b, null, to, paint)
             }
+
+            // A tap, not a swipe across it: the list takes only up and down, so a sideways swipe that stays
+            // on the picture would otherwise end as a click and open the page.
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiped = false }
+                    MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) swiped = true
+                    MotionEvent.ACTION_UP -> if (!swiped) performClick()
+                }
+                return true
+            }
+
+            override fun performClick() = super.performClick()
         }
         private val grid = HorizontalScrollView(context)
         private val buttons = LinearLayout(context)
@@ -1059,7 +1080,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
             grid.removeAllViews()
             grid.visibility = if (asGrid) VISIBLE else GONE
-            if (asGrid) grid.addView(cellsView(b, c))
+            if (asGrid) grid.addView(cellsView(cells(b, size, textWidth()), c))
             buttons.visibility = if (table) VISIBLE else GONE
             if (table) {
                 asText.text = underlined(if (cells) host.strings.asOnPage else host.strings.asText)
@@ -1080,40 +1101,113 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     private fun underlined(s: String) = SpannableString(s).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
 
-    /** A table's cells as text: a grid, one line a cell, scrolling sideways when wider than the text; header rows bold. */
-    private fun cellsView(b: FlowBlock, c: ReadingStyle.Colors): View {
-        val font = size * 0.8f
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = font }
+    /** A table's cells laid out at a width: each cell's box and words, [width] past the column's when it scrolls sideways. */
+    private class Cells(val width: Int, val height: Int, val line: Int, val pad: Int, val vpad: Int, val font: Float, val cells: List<Cell>)
+
+    private class Cell(val text: String, val header: Boolean, val x: Int, val y: Int, val w: Int, val h: Int)
+
+    /**
+     * A table's cells as text at [room] wide, as the desktop's: only the columns that hold something, each at least
+     * as wide as its longest word (28 to 160 dp) and a share of the rest by how much it holds, past the column
+     * (scrolling sideways) only when those least widths don't fit. A merged cell takes its columns' width and its
+     * rows' height, the cells under it left out; a long cell wraps. On the flow's thread too (its row's height).
+     */
+    private fun cells(b: FlowBlock, sz: Float, room: Int): Cells {
+        val font = sz * 0.8f
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = font; typeface = Typeface.DEFAULT }
         val bold = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
+        val n = b.rows.size
         val cols = b.rows.maxOfOrNull { it.size } ?: 0
-        val pad = (16 * dp).roundToInt()
-        val widths = (0 until cols).map { k -> b.rows.withIndex().maxOf { (r, row) -> if (k < row.size) (if (r < b.headerRows) bold else paint).measureText(row[k]).roundToInt() else 0 } + pad }
-        val rowH = (font * 1.25f + 10 * dp).roundToInt()
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            for ((r, row) in b.rows.withIndex()) {
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    for ((k, cell) in row.withIndex()) {
-                        if (k >= widths.size) break
-                        addView(TextView(context).apply {
-                            text = cell
-                            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, font)
-                            if (r < b.headerRows) typeface = Typeface.DEFAULT_BOLD
-                            setTextColor(c.ink)
-                            maxLines = 1
-                            gravity = Gravity.CENTER_VERTICAL
-                        }, LinearLayout.LayoutParams(widths[k], rowH))
-                    }
-                }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, rowH))
-                addView(View(context).apply { setBackgroundColor(c.line) }, LinearLayout.LayoutParams(widths.sum(), max(1, (dp / 2).roundToInt())))
+        // Each cell's rows and columns: 1 by 1, a merged cell's more, a cell under one 0.
+        val down = Array(n) { IntArray(cols) { 1 } }
+        val across = Array(n) { IntArray(cols) { 1 } }
+        for (m in b.merged) {
+            val (r0, c0) = m[0] to m[1]
+            if (r0 !in 0 until n || c0 !in 0 until cols) continue
+            val r1 = min(n, r0 + max(1, m[2]))
+            val c1 = min(cols, c0 + max(1, m[3]))
+            for (r in r0 until r1) for (c in c0 until c1) { down[r][c] = 0; across[r][c] = 0 }
+            down[r0][c0] = r1 - r0
+            across[r0][c0] = c1 - c0
+        }
+        fun text(r: Int, c: Int) = b.rows[r].getOrNull(c)?.trim().orEmpty()
+        fun paint(r: Int) = if (r < b.headerRows) bold else paint
+        val kept = (0 until cols).filter { c -> (0 until n).any { r -> across[r][c] > 0 && text(r, c).isNotEmpty() } }
+        val at = IntArray(cols) { -1 }.also { a -> kept.forEachIndexed { k, c -> a[c] = k } }
+        // A cell's kept columns: the first, and how many.
+        fun place(r: Int, c: Int): Pair<Int, Int>? = (c until c + across[r][c]).map { at[it] }.filter { it >= 0 }.takeIf { it.isNotEmpty() }?.let { it.first() to it.size }
+        val pad = (12 * dp).roundToInt()
+        val vpad = (5 * dp).roundToInt()
+        val least = FloatArray(kept.size) { 28 * dp }
+        val share = FloatArray(kept.size) { 4f }
+        // A merged cell's over its columns: its share split between them, its longest word in their least widths together.
+        val wide = ArrayList<Triple<Int, Int, Float>>()
+        for (r in 0 until n) for (c in 0 until cols) {
+            if (across[r][c] == 0) continue
+            val (k, w) = place(r, c) ?: continue
+            val t = text(r, c)
+            val word = min(t.split(WHITESPACE).maxOf { paint(r).measureText(it) }, 160 * dp)
+            for (j in k until k + w) share[j] = max(share[j], min(t.length, 40).toFloat() / w)
+            if (w == 1) least[k] = max(least[k], word) else wide += Triple(k, w, word)
+        }
+        for ((k, w, word) in wide) {
+            // Its text is as wide as its columns less one pad.
+            val short = word - (w - 1) * pad - (k until k + w).sumOf { least[it].toDouble() }.toFloat()
+            if (short > 0) for (j in k until k + w) least[j] += short / w
+        }
+        for (k in least.indices) least[k] += pad
+        val widths = least.copyOf()
+        if (least.sum() <= room) {
+            // A share of the room by how much each holds; one that would be under its least keeps its least, the rest shared again.
+            val held = BooleanArray(kept.size)
+            while (true) {
+                val left = room - kept.indices.filter { held[it] }.sumOf { least[it].toDouble() }
+                val shares = kept.indices.filter { !held[it] }.sumOf { share[it].toDouble() }
+                val short = kept.indices.filter { !held[it] && left * share[it] / shares < least[it] }
+                if (short.isNotEmpty()) { short.forEach { held[it] = true }; continue }
+                for (k in kept.indices) if (!held[k]) widths[k] = (left * share[k] / shares).toFloat()
+                break
             }
         }
+        val xs = IntArray(kept.size + 1).also { x -> var sum = 0f; for (k in kept.indices) { sum += widths[k]; x[k + 1] = sum.roundToInt() } }
+        class Placed(val r: Int, val k: Int, val rows: Int, val cols: Int, val text: String, val h: Int)
+        val placed = ArrayList<Placed>()
+        for (r in 0 until n) for (c in 0 until cols) {
+            if (across[r][c] == 0) continue
+            val (k, w) = place(r, c) ?: continue
+            val t = text(r, c)
+            // Set as its TextView sets it.
+            val h = StaticLayout.Builder.obtain(t, 0, t.length, paint(r), max(1, xs[k + w] - xs[k] - pad))
+                .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                .setUseLineSpacingFromFallbacks(true).build().height
+            placed += Placed(r, k, down[r][c], w, t, h + 2 * vpad)
+        }
+        val line = max(1, (dp / 2).roundToInt())
+        // Each row as tall as its tallest cell; a merged cell taller than its rows makes its last row taller.
+        val heights = IntArray(n)
+        for (p in placed) if (p.rows == 1) heights[p.r] = max(heights[p.r], p.h)
+        for (p in placed.filter { it.rows > 1 }.sortedBy { it.rows }) {
+            val have = (p.r until p.r + p.rows).sumOf { heights[it] } + (p.rows - 1) * line
+            if (p.h > have) heights[p.r + p.rows - 1] += p.h - have
+        }
+        val ys = IntArray(n + 1).also { y -> for (r in 0 until n) y[r + 1] = y[r] + heights[r] + line }
+        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, xs[it.k], ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line) })
     }
 
-    private fun cellsHeight(b: FlowBlock, sz: Float = size): Int {
-        val rowH = (sz * 0.8f * 1.25f + 10 * dp).roundToInt()
-        return b.rows.size * (rowH + max(1, (dp / 2).roundToInt()))
+    /** A table's cells as text: each in its box, a rule under it; header rows bold. */
+    private fun cellsView(t: Cells, c: ReadingStyle.Colors): View = FrameLayout(context).apply {
+        for (cell in t.cells) {
+            addView(TextView(context).apply {
+                text = cell.text
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.font)
+                typeface = if (cell.header) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                setTextColor(c.ink)
+                breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
+                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+                setPaddingRelative(0, t.vpad, t.pad, t.vpad)
+            }, FrameLayout.LayoutParams(cell.w, cell.h).apply { leftMargin = cell.x; topMargin = cell.y })
+            addView(View(context).apply { setBackgroundColor(c.line) }, FrameLayout.LayoutParams(cell.w, t.line).apply { leftMargin = cell.x; topMargin = cell.y + cell.h })
+        }
     }
 
     /** A table between its page region and its cells as text: measured again, the place kept. */
@@ -1123,7 +1217,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val r = rows[i]
         r.asText = !r.asText
         val (top, bottom) = style.padding(b.kind, size)
-        r.height = top + (if (r.asText) cellsHeight(b) else regionSize(b.region!!).second) + controls + bottom
+        r.height = top + (if (r.asText) cells(b, size, textWidth()).height else regionSize(b.region!!).second) + controls + bottom
         adapter.notifyItemChanged(i)
         if (place != null && place.first != i) scroll(place.first, place.second)
     }
@@ -1138,6 +1232,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         private const val TAG = "reader"
         /** What a sentence or a lead-in ends with: such a paragraph isn't one of a run set close. */
         private val SENTENCE_ENDS = setOf('.', '!', '?', ':')
+        private val WHITESPACE = Regex("\\s+")
         private const val PAGE = 0
         private const val REGION = 1
         private const val TEXT = 2

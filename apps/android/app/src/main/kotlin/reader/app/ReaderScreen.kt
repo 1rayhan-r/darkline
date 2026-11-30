@@ -144,6 +144,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -210,7 +211,8 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onOpen) }
     CompositionLocalProvider(LocalBar provides barHeight(), LocalBarRow provides barRow()) {
         // The pages draw their own surround (each pixel once); the other states sit on it.
-        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(t.surround)) {
+        // Behind the password prompt the theme's surface (the grey around pages is for pages).
+        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(if (state is ReaderModel.State.Password) t.bgBase else t.surround)) {
             when (val s = state) {
                 ReaderModel.State.Opening -> Opening()
                 is ReaderModel.State.Password -> PasswordPrompt(s, onCancel = onBack, onOpen = model::unlock)
@@ -657,11 +659,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     Row(Modifier.fillMaxSize()) {
         if (showPane) {
-            Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-                Contents(model, pages, count, pageState, pageActions, picks, pagesNote, Modifier.weight(1f), onGo)
+            // While reading, in the reading theme as the bars are: its paper, and the status bar's
+            // icons (set by the bars) readable over it too.
+            ReadingChrome(reading, window, bars = false) {
+                val p = LocalTokens.current
+                Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(p.bgBase)) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
+                    Contents(model, pages, count, pageState, pageActions, picks, pagesNote, Modifier.weight(1f), onGo)
+                }
+                VerticalDivider(color = p.border, thickness = 1.dp)
             }
-            VerticalDivider(color = t.border, thickness = 1.dp)
             if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -890,22 +897,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
                                 if (tablet) MenuRow(R.drawable.ic_m_article, stringResource(R.string.reading_mode), checked = reading.on, onClick = act(toggleReading))
                                 MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
-                                // A wide window has no dock: what its Add has (Note and Text box are in the row).
-                                if (toolRow) {
+                                // A wide window has no dock: what its Add has (Note and Text box are in the row). Not
+                                // while reading: they're the page view's.
+                                if (toolRow && !reading.on) {
                                     MenuDivider()
-                                    // Page tools: back to the pages first while reading.
-                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act {
-                                        toPages()
-                                        pickImage()
-                                    })
-                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act {
-                                        toPages()
-                                        stampFor = StampFor(picks.list())
-                                    })
-                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act {
-                                        toPages()
-                                        scanIn()
-                                    })
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(picks.list()) })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
                                 }
                                 MenuDivider()
                                 if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
@@ -920,10 +918,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
                                     }
                                 }
-                                MenuDivider()
-                                // Names what it switches to.
-                                MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
-                                MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
+                                // How the pages look: the page view's (reading has its own, in Aa).
+                                if (!reading.on) {
+                                    MenuDivider()
+                                    // Names what it switches to.
+                                    MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
+                                    MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
+                                }
                             }
                         }
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
@@ -961,7 +962,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
                     }
                     mode == ON_DRAW && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        DrawPill(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
+                        DrawPill(tool, colour, canUndo = edits?.canUndo == true, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
                     }
                     else -> {
                         // The dock with the chrome, and while a tool is on (Highlight, a note's place).
@@ -1678,9 +1679,15 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
     }
     AlertDialog(
         onDismissRequest = onCancel,
+        // On the theme's surface, nothing dimmed: a card with its border, not a box on grey.
+        modifier = Modifier.border(1.dp, t.border, MaterialTheme.shapes.large),
         containerColor = t.bgBase,
         shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium) },
+        title = {
+            val view = LocalView.current
+            SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+            Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium)
+        },
         text = {
             Column {
                 Text(stringResource(R.string.password_body), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)

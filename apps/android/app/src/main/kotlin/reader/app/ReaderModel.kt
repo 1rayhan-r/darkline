@@ -502,6 +502,19 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _recoverable.value = 0
         _certified.value = 0
         readOnly = false
+        // Everything said about the document before goes with it (a new intent reuses the reader):
+        // its notices, alerts, sheet and the pages just scanned in.
+        _restoredFirst.value = false
+        _repaired.value = false
+        repairedClosed = false
+        _saveCopy.value = null
+        _saveError.value = null
+        pickingCopy = false
+        _leaveFailed.value = null
+        exportCancel?.cancel()
+        _export.value = null
+        _exported.value = null
+        _added.value = null
         // The session ends after any change it's making (its own thread); unsaved edits stay journaled.
         oldEdit?.let(::endEdit)
         // The workers stop before the document closes, off the main thread.

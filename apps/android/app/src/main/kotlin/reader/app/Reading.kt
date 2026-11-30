@@ -2,8 +2,8 @@ package reader.app
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,7 +34,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -78,7 +81,6 @@ import reader.engine.Document
 import reader.engine.FlowBlock
 import reader.engine.OutlineItem
 import reader.engine.flow
-import kotlin.math.roundToInt
 
 /**
  * Reading mode's state for a document: on or off (remembered per document: it reopens in the mode it
@@ -215,7 +217,8 @@ fun AaButton(style: ReadingStyle, wide: Boolean, onStyle: (ReadingStyle) -> Unit
     var open by remember { mutableStateOf(false) }
     Box {
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button) { open = true }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-            Text("Aa", color = t.icon, fontSize = 17.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
+            // An icon, as the bar's others are: its size in dp, so a large font size doesn't make it outgrow them.
+            Text("Aa", color = t.icon, fontSize = with(LocalDensity.current) { 17.dp.toSp() }, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Serif)
         }
         if (open && wide) {
             DropdownMenu(open, onDismissRequest = { open = false }, containerColor = t.bgBase, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, t.border), modifier = Modifier.width(340.dp)) {
@@ -332,8 +335,9 @@ private fun ThemeButton(theme: ReadingStyle.Theme, on: Boolean, modifier: Modifi
             .selectable(on, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val label = Modifier.then(if (theme == ReadingStyle.Theme.AUTO) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(light.background)).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier)
-        Text(name, label, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Clear of its edges, smaller before it's cut (a long word at a large font size: "Dunkel").
+        val label = Modifier.padding(horizontal = 6.dp).then(if (theme == ReadingStyle.Theme.AUTO) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(light.background)).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier)
+        Text(name, label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
     }
 }
 
