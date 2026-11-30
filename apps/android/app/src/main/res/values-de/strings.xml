@@ -105,6 +105,7 @@
     <string name="fit_width">Seitenbreite</string>
     <string name="choose_again">Datei erneut auswählen</string>
     <string name="try_again">Erneut versuchen</string>
+    <string name="export_to_word">Nach Word exportieren</string>
     <string name="markup">Markup</string>
     <string name="highlight">Hervorheben</string>
     <string name="underline">Unterstreichen</string>

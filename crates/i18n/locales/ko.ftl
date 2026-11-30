@@ -879,6 +879,7 @@ mobile-link-to-page = { $page }페이지 링크
 mobile-link-to-site = { $site } 링크
 mobile-print-dialog = 프린트…
 mobile-copy-page-text = 페이지 텍스트 복사
+mobile-export-to-word = Word로 내보내기
 mobile-show-in-files = 파일 앱에서 보기
 mobile-in-folder = “{ $folder }” 폴더
 mobile-match-total = { $count ->

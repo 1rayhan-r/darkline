@@ -105,6 +105,7 @@
     <string name="fit_width">चौड़ाई फ़िट करें</string>
     <string name="choose_again">फ़ाइल फिर से चुनें</string>
     <string name="try_again">फिर से कोशिश करें</string>
+    <string name="export_to_word">Word में एक्सपोर्ट करें</string>
     <string name="markup">मार्कअप</string>
     <string name="highlight">हाइलाइट</string>
     <string name="underline">रेखांकित करें</string>

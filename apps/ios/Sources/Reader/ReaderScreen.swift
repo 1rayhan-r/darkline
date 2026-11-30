@@ -24,6 +24,7 @@ struct ReaderScreen: View {
     @State private var readingPanelShown = false
     @State private var readingPanelHeight: CGFloat = 300
     @State private var contentsShown = false
+    @State private var exportShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -170,6 +171,22 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
+        // Share's export: its progress over the reader (the Export sheet's is in its button).
+        .overlay { if let job = session.exporting, !job.toFiles { ExportProgress(job: job) { session.cancelExport() } } }
+        .sheet(isPresented: $exportShown) { ExportSheet(session: session) }
+        .sheet(item: $session.exported, onDismiss: { session.exportShared() }) { f in
+            ShareFile(url: f.url) { session.exportShared() }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+        .alert(session.exportProblem?.message ?? "", isPresented: Binding(get: { session.exportProblem != nil }, set: { if !$0 { session.exportProblem = nil } }), presenting: session.exportProblem) { p in
+            if p == .noTables {
+                Button(Strings.exportToWord) { session.export(.word, toFiles: false) }
+                Button(Strings.cancel, role: .cancel) {}
+            } else {
+                Button(Strings.ok, role: .cancel) {}
+            }
+        }
         .sheet(isPresented: $contentsShown) { ContentsSheet(session: session) }
         .photosPicker(isPresented: $session.imagePicking, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
@@ -250,6 +267,7 @@ struct ReaderScreen: View {
             }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
+            Button(Strings.exportMenu, systemImage: "square.and.arrow.up.on.square") { exportShown = true }
             // The iPad's tool group has no Add: what it holds is here.
             if regular, !session.readingText { Section(Strings.add) { AddItems(session: session) } }
             Picker(selection: $fitPage) {

@@ -109,6 +109,7 @@
     <string name="fit_width">По ширине</string>
     <string name="choose_again">Выбрать файл снова</string>
     <string name="try_again">Повторить</string>
+    <string name="export_to_word">Экспорт в Word</string>
     <string name="markup">Разметка</string>
     <string name="highlight">Выделение</string>
     <string name="underline">Подчёркивание</string>

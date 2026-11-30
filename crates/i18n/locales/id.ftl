@@ -879,6 +879,7 @@ mobile-link-to-page = Tautan ke halaman { $page }
 mobile-link-to-site = Tautan ke { $site }
 mobile-print-dialog = Cetak…
 mobile-copy-page-text = Salin teks halaman
+mobile-export-to-word = Ekspor ke Word
 mobile-show-in-files = Tampilkan di File
 mobile-in-folder = Di “{ $folder }”
 mobile-match-total = { $count ->

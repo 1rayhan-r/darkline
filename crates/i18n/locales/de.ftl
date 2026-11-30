@@ -939,6 +939,7 @@ mobile-link-to-page = Link zu Seite { $page }
 mobile-link-to-site = Link zu { $site }
 mobile-print-dialog = Drucken …
 mobile-copy-page-text = Seitentext kopieren
+mobile-export-to-word = Nach Word exportieren
 mobile-show-in-files = In „Dateien“ zeigen
 mobile-in-folder = In „{ $folder }“
 mobile-match-total = { $count ->

@@ -879,6 +879,7 @@ mobile-link-to-page = ページ{ $page }へのリンク
 mobile-link-to-site = { $site }へのリンク
 mobile-print-dialog = プリント…
 mobile-copy-page-text = ページのテキストをコピー
+mobile-export-to-word = Word に書き出す
 mobile-show-in-files = 「ファイル」Appで表示
 mobile-in-folder = 「{ $folder }」内
 mobile-match-total = { $count ->

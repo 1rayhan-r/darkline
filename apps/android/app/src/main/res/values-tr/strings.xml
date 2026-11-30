@@ -105,6 +105,7 @@
     <string name="fit_width">Genişliğe sığdır</string>
     <string name="choose_again">Dosyayı yeniden seç</string>
     <string name="try_again">Yeniden dene</string>
+    <string name="export_to_word">Word’e aktar</string>
     <string name="markup">İşaretleme</string>
     <string name="highlight">Vurgula</string>
     <string name="underline">Altını Çiz</string>

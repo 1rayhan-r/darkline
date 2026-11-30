@@ -939,6 +939,7 @@ mobile-link-to-page = Sayfa { $page } bağlantısı
 mobile-link-to-site = { $site } bağlantısı
 mobile-print-dialog = Yazdır…
 mobile-copy-page-text = Sayfa metnini kopyala
+mobile-export-to-word = Word’e aktar
 mobile-show-in-files = Dosyalar’da göster
 mobile-in-folder = “{ $folder }” klasöründe
 mobile-match-total = { $count ->
