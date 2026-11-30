@@ -914,6 +914,20 @@ pub unsafe extern "C" fn reader_edit_hit(edit: *const ReaderEdit, page: u32, x: 
     })
 }
 
+/// The session's id (as `reader_edit_annots` gives it) for the annotation at place `index` of
+/// page `page`'s `/Annots`: what `reader_document_annots` or `reader_document_hit` found on
+/// the document the session shows.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_annot_id(edit: *const ReaderEdit, page: u32, index: u32, id: *mut u64) -> ReaderStatus {
+    call(|| unsafe {
+        let found = session(edit, std::ptr::null_mut(), |s| {
+            let page = s.page(page)?;
+            annots::at(&s.doc, page, index as usize).map(id_of).ok_or_else(|| bad(&format!("no annotation at {index} on page {page}")))
+        })?;
+        out(id, found)
+    })
+}
+
 /// Move annotation `id` of page `page` so its rectangle is `rect`: moved when it's the same size
 /// (READER_ANNOT_MOVABLE), stretched to it when not (READER_ANNOT_RESIZABLE).
 #[unsafe(no_mangle)]

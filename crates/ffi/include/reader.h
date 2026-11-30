@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 16
+#define READER_ABI_VERSION 17
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -546,6 +546,17 @@ typedef struct ReaderOutlineItem {
    */
   uint32_t open;
 } ReaderOutlineItem;
+
+/**
+ * An annotation a tap could pick: its place in the page's `/Annots` (`reader_edit_annot_id`
+ * gives an edit session's id for it), what it is by its subtype (a READER_MARKUP_ kind; what can
+ * be changed comes from `reader_edit_annots`), and its rectangle.
+ */
+typedef struct ReaderPageAnnot {
+  uint32_t index;
+  uint32_t kind;
+  struct ReaderRect rect;
+} ReaderPageAnnot;
 
 /**
  * A link: its area, and a page (0-based, with `top` or NaN) or a URI (`page` -1, `uri_len` > 0)
@@ -1129,6 +1140,28 @@ const uint8_t *reader_outline_strings(const struct ReaderOutline *outline, size_
 void reader_outline_free(struct ReaderOutline *outline);
 
 /**
+ * Page `page`'s annotations a tap could pick (not links, form fields or popups), bottom to top,
+ * with no edit session: read from the page once and kept, a few microseconds after that.
+ * Returns how many there are and writes up to `capacity` of them into `annots` (null with 0:
+ * just the count).
+ */
+size_t reader_document_annots(const struct ReaderDocument *document,
+                              uint32_t page,
+                              struct ReaderPageAnnot *annots,
+                              size_t capacity);
+
+/**
+ * The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a
+ * text mark by its lines, the rest by their rectangles, a little slack around (as
+ * `reader_edit_hit`). Writes it to `annot` and returns true, or false when there's none.
+ */
+bool reader_document_hit(const struct ReaderDocument *document,
+                         uint32_t page,
+                         float x,
+                         float y,
+                         struct ReaderPageAnnot *annot);
+
+/**
  * Page `page`'s links (free them with reader_links_free).
  */
 enum ReaderStatus reader_links_open(const struct ReaderDocument *document,
@@ -1489,6 +1522,16 @@ enum ReaderStatus reader_edit_hit(const struct ReaderEdit *edit,
                                   float x,
                                   float y,
                                   uint64_t *id);
+
+/**
+ * The session's id (as `reader_edit_annots` gives it) for the annotation at place `index` of
+ * page `page`'s `/Annots`: what `reader_document_annots` or `reader_document_hit` found on
+ * the document the session shows.
+ */
+enum ReaderStatus reader_edit_annot_id(const struct ReaderEdit *edit,
+                                       uint32_t page,
+                                       uint32_t index,
+                                       uint64_t *id);
 
 /**
  * Move annotation `id` of page `page` so its rectangle is `rect`: moved when it's the same size

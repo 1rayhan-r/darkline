@@ -524,6 +524,16 @@ pub fn list(d: &EditDoc, page: usize) -> Result<Vec<PageAnnot>> {
     Ok(out)
 }
 
+/// The annotation at place `index` of page `page`'s `/Annots`: the one a shown document's
+/// `reader_core::outline::PageAnnot` with that index is (the shown document is this one's list
+/// written out, in its order, where new objects take other numbers).
+pub fn at(d: &EditDoc, page: usize, index: usize) -> Option<Ref> {
+    match annots(d, d.page(page).ok()?).1.get(index)? {
+        Obj::Ref(r) => Some(*r),
+        _ => None,
+    }
+}
+
 /// The annotation under page point `pt` of page `page`, topmost first: a text mark by its lines,
 /// anything else by its rectangle, with a little slack (the desktop's and the mobile apps' pick).
 pub fn pick(d: &EditDoc, page: usize, pt: [f64; 2]) -> Option<Ref> {

@@ -1,7 +1,7 @@
 //! Outline (bookmarks), links within the document, and destinations.
 
 use super::strings::decode_text_string;
-use crate::outline::{LinkTarget, OutlineItem, PageLink};
+use crate::outline::{LinkTarget, OutlineItem, PageAnnot, PageLink};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::hayro_syntax::Pdf;
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjRef, String as PdfString};
@@ -42,6 +42,42 @@ pub(crate) fn has_markup(pdf: &Pdf, page: usize) -> bool {
     let Some(p) = pdf.pages().get(page) else { return false };
     let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else { return false };
     annots.iter::<Dict<'_>>().take(MAX_ITEMS).any(|a| a.get::<Name<'_>>(b"Subtype").is_some_and(|s| !matches!(s.as_str(), "Link" | "Widget" | "Popup")))
+}
+
+/// Page `page`'s annotations a click could pick, bottom to top, in page space.
+pub(crate) fn annots(pdf: &Pdf, page: usize) -> Vec<PageAnnot> {
+    let Some(p) = pdf.pages().get(page) else { return Vec::new() };
+    let Some(list) = p.raw().get::<Array<'_>>(b"Annots") else { return Vec::new() };
+    let tr = p.initial_transform(true).to_kurbo();
+    let bounds = |pts: &[(f64, f64)]| {
+        let pts: Vec<kurbo::Point> = pts.iter().map(|&(x, y)| tr * kurbo::Point::new(x, y)).collect();
+        let (xs, ys) = (pts.iter().map(|p| p.x as f32), pts.iter().map(|p| p.y as f32));
+        [xs.clone().fold(f32::MAX, f32::min), ys.clone().fold(f32::MAX, f32::min), xs.fold(f32::MIN, f32::max), ys.fold(f32::MIN, f32::max)]
+    };
+    let mut out = Vec::new();
+    // Every entry counts for its place, whatever it is: the editor's list is the same array.
+    for (index, item) in list.raw_iter().take(MAX_ITEMS).enumerate() {
+        let a = match item {
+            MaybeRef::Ref(r) => pdf.xref().get::<Dict<'_>>(r.into()),
+            MaybeRef::NotRef(Object::Dict(d)) => Some(d),
+            MaybeRef::NotRef(_) => None,
+        };
+        let Some(a) = a else { continue };
+        let Some(subtype) = a.get::<Name<'_>>(b"Subtype").map(|s| s.as_str().to_string()) else { continue };
+        // Hidden (annotation flag 2) draws nothing and takes no clicks.
+        if matches!(subtype.as_str(), "Link" | "Widget" | "Popup") || a.get::<i64>(b"F").is_some_and(|f| f & 2 != 0) {
+            continue;
+        }
+        let Some(r) = a.get::<Array<'_>>(b"Rect").map(|r| r.iter::<f64>().collect::<Vec<_>>()).filter(|r| r.len() == 4) else { continue };
+        let rect = bounds(&[(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])]);
+        let mut annot = PageAnnot { subtype, index, rect, lines: Vec::new() };
+        if annot.text_mark() {
+            let q: Vec<f64> = a.get::<Array<'_>>(b"QuadPoints").map(|q| q.iter::<f64>().collect()).unwrap_or_default();
+            annot.lines = q.as_chunks::<8>().0.iter().map(|c| bounds(&[(c[0], c[1]), (c[2], c[3]), (c[4], c[5]), (c[6], c[7])])).collect();
+        }
+        out.push(annot);
+    }
+    out
 }
 
 /// How many form fields' boxes (widget annotations) page `page` has.

@@ -77,6 +77,9 @@ struct Inner {
     /// What OCR would recognise on each analysed page (from its own text and images).
     regions: Mutex<HashMap<usize, Vec<OcrRegion>>>,
     ocr: Mutex<HashMap<usize, Arc<OcrPage>>>,
+    /// Each page's annotations, as read once (`Document::annots`): a document never changes, and
+    /// an edit shows a new one.
+    annots: Mutex<HashMap<usize, Arc<[crate::outline::PageAnnot]>>>,
     index: TextIndex,
     /// BLAKE3 of the file's bytes, for the OCR cache (worked out on first use, or in the
     /// background: `hash_file_in_background`).
@@ -208,6 +211,7 @@ impl Document {
                 analysis: Mutex::new(HashMap::new()),
                 regions: Mutex::new(HashMap::new()),
                 ocr: Mutex::new(HashMap::new()),
+                annots: Mutex::new(HashMap::new()),
                 index: TextIndex::new(pages),
                 #[cfg(feature = "ocr")]
                 file_hash: std::sync::OnceLock::new(),
@@ -304,6 +308,22 @@ impl Document {
 
     pub fn links(&self, page: usize) -> Vec<crate::outline::PageLink> {
         self.inner.backend.links(page)
+    }
+
+    /// Page `page`'s annotations a click could pick, bottom to top, for hit-testing (no editor
+    /// needed): read from its `/Annots` once, then kept. A few microseconds.
+    pub fn annots(&self, page: usize) -> Arc<[crate::outline::PageAnnot]> {
+        if let Some(a) = self.inner.annots.lock().unwrap().get(&page) {
+            return a.clone();
+        }
+        let a: Arc<[crate::outline::PageAnnot]> = if page < self.page_count() { self.inner.backend.annots(page).into() } else { Arc::new([]) };
+        self.inner.annots.lock().unwrap().insert(page, a.clone());
+        a
+    }
+
+    /// The topmost annotation under page point `pt` of page `page` (`PageAnnot::under`).
+    pub fn annot_at(&self, page: usize, pt: [f32; 2]) -> Option<crate::outline::PageAnnot> {
+        crate::outline::PageAnnot::under(&self.annots(page), pt).cloned()
     }
 
     /// Whether page `page` has annotations other than links, form fields and popups: something a
