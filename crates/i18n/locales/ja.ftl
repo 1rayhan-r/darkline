@@ -1119,6 +1119,4 @@ agents-updating-opencode = OpenCodeをアップデート中…
 agents-restarting-server = OpenCodeサーバーを再起動中…
 agents-update-failed = OpenCodeをアップデートできませんでした：{ $reason }
 agents-restart-failed = OpenCodeサーバーを再起動できませんでした：{ $reason }
-agents-password-title = { $agent }が「{ $name }」のパスワードを必要としています
-agents-password-about = ここに入力すると、{ $agent }がこのファイルを操作できるようになります。パスワードは{ $agent }には見えません。
 

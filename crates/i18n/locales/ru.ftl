@@ -1271,6 +1271,4 @@ agents-updating-opencode = Обновление OpenCode…
 agents-restarting-server = Перезапуск сервера OpenCode…
 agents-update-failed = Не удалось обновить OpenCode: { $reason }
 agents-restart-failed = Не удалось перезапустить сервер OpenCode: { $reason }
-agents-password-title = { $agent } запрашивает пароль от «{ $name }»
-agents-password-about = Введите его здесь, чтобы разрешить { $agent } работать с файлом. { $agent } не видит пароль.
 

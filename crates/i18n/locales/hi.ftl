@@ -1187,6 +1187,4 @@ agents-updating-opencode = OpenCode अपडेट हो रहा है…
 agents-restarting-server = OpenCode सर्वर रीस्टार्ट हो रहा है…
 agents-update-failed = OpenCode अपडेट नहीं हो सका: { $reason }
 agents-restart-failed = OpenCode सर्वर रीस्टार्ट नहीं हो सका: { $reason }
-agents-password-title = { $agent } को “{ $name }” का पासवर्ड चाहिए
-agents-password-about = { $agent } को फ़ाइल के साथ काम करने देने के लिए इसे यहाँ टाइप करें। { $agent } पासवर्ड नहीं देखता है।
 

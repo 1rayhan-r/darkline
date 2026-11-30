@@ -1119,6 +1119,4 @@ agents-updating-opencode = Memperbarui OpenCode…
 agents-restarting-server = Memulai ulang server OpenCode…
 agents-update-failed = Tidak dapat memperbarui OpenCode: { $reason }
 agents-restart-failed = Tidak dapat memulai ulang server OpenCode: { $reason }
-agents-password-title = { $agent } memerlukan kata sandi untuk “{ $name }”
-agents-password-about = Ketik di sini agar { $agent } dapat bekerja dengan file ini. { $agent } tidak melihat kata sandinya.
 

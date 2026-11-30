@@ -1212,6 +1212,4 @@ agents-updating-opencode = Atualizando o OpenCode…
 agents-restarting-server = Reiniciando o servidor do OpenCode…
 agents-update-failed = Não foi possível atualizar o OpenCode: { $reason }
 agents-restart-failed = Não foi possível reiniciar o servidor do OpenCode: { $reason }
-agents-password-title = { $agent } precisa da senha de “{ $name }”
-agents-password-about = Digite-a aqui para que { $agent } possa trabalhar com o arquivo. { $agent } não vê a senha.
 

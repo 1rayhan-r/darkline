@@ -1119,6 +1119,4 @@ agents-updating-opencode = 正在更新 OpenCode……
 agents-restarting-server = 正在重启 OpenCode 服务器……
 agents-update-failed = 无法更新 OpenCode：{ $reason }
 agents-restart-failed = 无法重启 OpenCode 服务器：{ $reason }
-agents-password-title = { $agent } 需要“{ $name }”的密码
-agents-password-about = 在此输入密码，让 { $agent } 处理该文件。{ $agent } 看不到密码。
 

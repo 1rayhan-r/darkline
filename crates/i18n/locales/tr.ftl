@@ -1187,6 +1187,4 @@ agents-updating-opencode = OpenCode güncelleniyor…
 agents-restarting-server = OpenCode sunucusu yeniden başlatılıyor…
 agents-update-failed = OpenCode güncellenemedi: { $reason }
 agents-restart-failed = OpenCode sunucusu yeniden başlatılamadı: { $reason }
-agents-password-title = { $agent } “{ $name }” dosyasının parolasını istiyor
-agents-password-about = { $agent } uygulamasının dosyayla çalışabilmesi için parolayı buraya yazın. { $agent } parolayı görmez.
 
