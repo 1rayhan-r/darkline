@@ -368,14 +368,17 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         let size = median(ws.iter().map(|w| w.bbox.height()).collect());
         let mut rows = rows_of(ws);
         // A caption under the top rule ("TABLE 3.1 White-space characters"): not a row, but the
-        // table's caption, left to the page's lines.
+        // table's caption, left to the page's lines. Also over a header alone, the rows on the
+        // next page (the PDF Reference's TABLE 3.4): the header stays a table of its own.
         let mut region = region;
-        if rows.len() >= 3 && crate::doc::caption(&cell_text(&mut rows[0].clone())) {
+        let mut captioned = false;
+        if rows.len() >= 2 && crate::doc::caption(&cell_text(&mut rows[0].clone())) {
             let cap = rows.remove(0);
             mine.retain(|&k| !cap.iter().any(|w| std::ptr::eq(*w, &words[k])));
             region.y0 = rows[0].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - 2.0;
+            captioned = true;
         }
-        if rows.len() < 2 {
+        if rows.len() < 2 && !captioned {
             continue;
         }
         // The header: the rows above the second rule, when there are three or more.
