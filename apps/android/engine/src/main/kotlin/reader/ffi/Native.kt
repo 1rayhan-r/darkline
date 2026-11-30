@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 8
+    const val ABI = 9
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)

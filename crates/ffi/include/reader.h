@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 8
+#define READER_ABI_VERSION 9
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
