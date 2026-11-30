@@ -130,6 +130,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -995,7 +996,8 @@ private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClic
             Text(
                 stringResource(R.string.page_of, page + 1, count),
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics {},
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                // Left to right in every language: in an RTL one "1 / 74" read as "74 / 1".
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
                 color = t.text,
             )
         }
