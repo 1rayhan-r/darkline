@@ -268,6 +268,17 @@ mod imp {
             self.shared.0.lock().unwrap().waker = Some(w);
         }
 
+        /// The app's waker, saying something landed first: the poll it wakes draws a frame (a
+        /// due wake alone draws only when the poll changed something).
+        pub fn landed_waker(&self) -> Option<Waker> {
+            let w = self.shared.0.lock().unwrap().waker.clone()?;
+            let landed = self.landed.clone();
+            Some(std::sync::Arc::new(move || {
+                landed.store(true, Ordering::Release);
+                w();
+            }))
+        }
+
         /// A scene landed since the last call.
         pub fn take_landed(&self) -> bool {
             self.landed.swap(false, Ordering::AcqRel)
@@ -809,7 +820,8 @@ mod imp {
                     if trace {
                         eprintln!("trace: {:>7.1} ms gpu: pipeline build starts in the frame", crate::app::process_ms());
                     }
-                    f.gpu_handle().map(|h| build(h, trace, f.rt.state.waker.clone()))
+                    let wake = f.rt.state.gpu.as_ref().and_then(|s| s.landed_waker()).or_else(|| f.rt.state.waker.clone());
+                    f.gpu_handle().map(|h| build(h, trace, wake))
                 };
                 let mut rx = start(f);
                 // A window doesn't wait: its first pages come from whichever path has them first
@@ -1094,9 +1106,11 @@ mod imp {
         }
 
         fn animating(&self) -> bool {
-            // Keep frames coming while a frame's report, the background compile or the work
-            // buffers' release is due.
-            self.pending.is_some() || self.eng.as_ref().is_some_and(|e| e.unchecked || e.busy)
+            // Keep frames coming while a frame's report or the work buffers' release is due. Not
+            // for a window's background compile: its end wakes the window (`landed_waker`), which
+            // otherwise drew every frame of it at the display's rate with nothing changing (12-16 s
+            // each launch on a UHD 620, where D3D12 keeps no pipeline cache).
+            (self.pending.is_some() && rune::is_headless()) || self.eng.as_ref().is_some_and(|e| e.unchecked || e.busy)
         }
     }
 
