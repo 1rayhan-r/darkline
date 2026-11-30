@@ -28,34 +28,35 @@ pub struct Signature {
     points: Vec<([f32; 2], [u64; 4])>,
 }
 
-/// A signature built a piece at a time (`Build::step`, one a frame while a page is held still), so
-/// no one frame carries it all: the page sampled in `BANDS` bands of rows, FAST scored in as many,
-/// then its corners picked and described. All of it on one frame is `Signature::of`.
+/// A signature built a piece at a time (`Build::step`, one a frame while a page is followed), so no
+/// one frame carries much of it: the page sampled in `BANDS` bands of rows, each with the quad it
+/// has on its frame (the page's own place in it, however the camera drifts), FAST scored in as many,
+/// its corners picked, then described in two halves. All of it on one frame is `Signature::of`.
 #[derive(Clone, Debug)]
 pub struct Build {
-    quad: [f32; 8],
     rotation: u32,
     page: Vec<u8>,
     score: Vec<u16>,
+    smooth: Vec<u8>,
+    corners: Vec<(usize, usize)>,
+    points: Vec<([f32; 2], [u64; 4])>,
     done: usize,
-    signature: Option<Signature>,
 }
 
-/// Bands of rows each piece of sampling and of FAST takes.
-const BANDS: usize = 3;
-/// Pieces in all: sampling, FAST, then the corners picked and described.
-const PIECES: usize = 2 * BANDS + 1;
+/// Bands of rows each piece of sampling and of FAST takes (about 0.12 ms each on a laptop).
+const BANDS: usize = 5;
+/// Pieces in all: sampling, FAST, the corners picked, and described in two halves.
+const PIECES: usize = 2 * BANDS + 3;
 
 impl Build {
-    /// For the page within `quad` (TL, TR, BR, BL, normalised to the frame turned upright by
-    /// `rotation`).
-    pub fn new(quad: [f32; 8], rotation: u32) -> Build {
-        Build { quad, rotation, page: vec![0u8; W * H], score: vec![0u16; W * H], done: 0, signature: None }
+    /// For a frame turned upright by `rotation`.
+    pub fn new(rotation: u32) -> Build {
+        Build { rotation, page: vec![0u8; W * H], score: vec![0u16; W * H], smooth: Vec::new(), corners: Vec::new(), points: Vec::new(), done: 0 }
     }
 
-    /// Its quad.
-    pub fn quad(&self) -> [f32; 8] {
-        self.quad
+    /// One already built (`signature` gives it back as it is).
+    pub fn of_signature(signature: &Signature, rotation: u32) -> Build {
+        Build { rotation, page: Vec::new(), score: Vec::new(), smooth: Vec::new(), corners: Vec::new(), points: signature.points.clone(), done: PIECES }
     }
 
     /// The pieces left.
@@ -68,32 +69,37 @@ impl Build {
         self.done == PIECES
     }
 
-    /// The next piece, sampling from a luma plane `w` x `h`, rows `stride` apart (the frame the
-    /// page is held still in).
-    pub fn step(&mut self, luma: &[u8], w: usize, h: usize, stride: usize) {
+    /// The next piece, sampling the page within `quad` (TL, TR, BR, BL, normalised to the frame
+    /// turned upright) from a luma plane `w` x `h`, rows `stride` apart.
+    pub fn step(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, quad: &[f32; 8]) {
         let k = self.done;
         if k < BANDS {
             let (j0, j1) = (H * k / BANDS, H * (k + 1) / BANDS);
-            sample(&mut self.page, luma, w, h, stride, self.rotation, &self.quad, j0..j1);
+            sample(&mut self.page, luma, w, h, stride, self.rotation, quad, j0..j1);
         } else if k < 2 * BANDS {
             let m = REACH as usize + 1;
             let b = k - BANDS;
             let (y0, y1) = (m + (H - 2 * m) * b / BANDS, m + (H - 2 * m) * (b + 1) / BANDS);
             score(&self.page, &mut self.score, y0..y1);
         } else if k == 2 * BANDS {
-            self.signature = Some(describe(&self.page, pick(&self.score)));
+            self.corners = pick(&self.score);
+            self.smooth = smooth(&self.page);
+        } else if k < PIECES {
+            let half = self.corners.len().div_ceil(2);
+            let part = if k == 2 * BANDS + 1 { &self.corners[..half] } else { &self.corners[half..] };
+            self.points.extend(describe(&self.smooth, part));
         } else {
             return;
         }
         self.done += 1;
     }
 
-    /// The signature, the pieces left done first.
-    pub fn signature(mut self, luma: &[u8], w: usize, h: usize, stride: usize) -> Signature {
+    /// The signature, the pieces left done first (sampling within `quad`).
+    pub fn signature(mut self, luma: &[u8], w: usize, h: usize, stride: usize, quad: &[f32; 8]) -> Signature {
         while !self.ready() {
-            self.step(luma, w, h, stride);
+            self.step(luma, w, h, stride, quad);
         }
-        self.signature.unwrap_or_default()
+        Signature { points: self.points }
     }
 }
 
@@ -101,7 +107,7 @@ impl Signature {
     /// The page within `quad` (TL, TR, BR, BL, normalised to the frame turned upright by
     /// `rotation`) in a luma plane `w` x `h`, rows `stride` apart.
     pub fn of(luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, quad: &[f32; 8]) -> Signature {
-        Build::new(*quad, rotation).signature(luma, w, h, stride)
+        Build::new(rotation).signature(luma, w, h, stride, quad)
     }
 
     /// How many corners it has.
@@ -269,9 +275,8 @@ fn sample(page: &mut [u8], luma: &[u8], w: usize, h: usize, stride: usize, rotat
     }
 }
 
-/// The page's corners described (BRIEF's 256 comparisons each).
-fn describe(page: &[u8], corners: Vec<(usize, usize)>) -> Signature {
-    // BRIEF reads a 3 x 3 mean (one pixel's noise flips a comparison).
+/// The page's 3 x 3 means: what BRIEF reads (one pixel's noise flips a comparison).
+fn smooth(page: &[u8]) -> Vec<u8> {
     let mut smooth = vec![0u8; W * H];
     for y in 1..H - 1 {
         for x in 1..W - 1 {
@@ -279,10 +284,15 @@ fn describe(page: &[u8], corners: Vec<(usize, usize)>) -> Signature {
             smooth[y * W + x] = (s / 9) as u8;
         }
     }
+    smooth
+}
+
+/// Corners described: BRIEF's 256 comparisons each, of the page's 3 x 3 means.
+fn describe(smooth: &[u8], corners: &[(usize, usize)]) -> Vec<([f32; 2], [u64; 4])> {
     let pairs = pattern();
-    let points = corners
-        .into_iter()
-        .map(|(x, y)| {
+    corners
+        .iter()
+        .map(|&(x, y)| {
             let mut d = [0u64; 4];
             for (k, &(a, b)) in pairs.iter().enumerate() {
                 let p = |(dx, dy): (i8, i8)| smooth[(y as i32 + dy as i32) as usize * W + (x as i32 + dx as i32) as usize];
@@ -292,8 +302,7 @@ fn describe(page: &[u8], corners: Vec<(usize, usize)>) -> Signature {
             }
             ([x as f32, y as f32], d)
         })
-        .collect();
-    Signature { points }
+        .collect()
 }
 
 /// BRIEF's 256 comparisons: pairs of points within `REACH` of the corner, the same every time (a

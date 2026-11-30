@@ -1,4 +1,4 @@
-//! The duplicate check's signature: built a piece a frame (while a page is held still) it's the one
+//! The duplicate check's signature: built a piece a frame (while a page is followed) it's the one
 //! built all at once on a frame.
 
 use reader_scan::same::{Build, Signature};
@@ -31,14 +31,15 @@ fn a_signature_built_a_piece_at_a_time_is_the_same_as_at_once() {
     let quad = [0.25, 0.17, 0.75, 0.17, 0.75, 0.87, 0.25, 0.87];
     let whole = Signature::of(&luma, w, h, w, 0, &quad);
     assert!(whole.len() >= 25, "{} corners", whole.len());
-    // Two pieces, then the rest when it's wanted; and every piece first.
-    for first in [2, 7] {
-        let mut b = Build::new(quad, 0);
+    // A few pieces, then the rest when it's wanted; and every piece first.
+    let all = Build::new(0).left();
+    for first in [3, all] {
+        let mut b = Build::new(0);
         for _ in 0..first {
-            b.step(&luma, w, h, w);
+            b.step(&luma, w, h, w, &quad);
         }
-        assert_eq!(b.ready(), first == 7);
-        let built = b.signature(&luma, w, h, w);
+        assert_eq!(b.ready(), first == all);
+        let built = b.signature(&luma, w, h, w, &quad);
         assert_eq!(format!("{built:?}"), format!("{whole:?}"));
     }
 }
