@@ -165,8 +165,10 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         assert!(super::listener_is_ours(port, Some(std::process::id())));
         assert!(!super::listener_is_ours(port, Some(1)), "a listener that isn't the registered process");
-        drop(l);
-        assert!(!super::listener_is_ours(port, None), "nothing listens there");
+        // Nothing listening: a connection's own port, bound for as long as it's checked (a port
+        // let go first could be another process's listener by the time it's looked at).
+        let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        assert!(!super::listener_is_ours(c.local_addr().unwrap().port(), None), "nothing listens there");
     }
 
     #[cfg(unix)]
