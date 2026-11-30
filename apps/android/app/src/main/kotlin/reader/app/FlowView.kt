@@ -1344,9 +1344,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private fun underlined(s: String) = SpannableString(s).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
 
     /** A table's cells laid out at a width: each cell's box and words, [width] past the column's when it scrolls sideways. */
-    private class Cells(val width: Int, val height: Int, val line: Int, val pad: Int, val vpad: Int, val font: Float, val cells: List<Cell>)
+    private class Cells(val width: Int, val height: Int, val line: Int, val pad: Int, val vpad: Int, val font: Float, val cells: List<Cell>, val rows: Int, val cols: Int)
 
-    private class Cell(val text: String, val header: Boolean, val x: Int, val y: Int, val w: Int, val h: Int)
+    /** A cell's text and box, and its place in the grid for TalkBack: its row and column (the columns kept), and how many each it spans. */
+    private class Cell(val text: String, val header: Boolean, val x: Int, val y: Int, val w: Int, val h: Int, val row: Int, val col: Int, val rowSpan: Int, val colSpan: Int)
 
     /**
      * A table's cells as text at [room] wide, as the desktop's: only the columns that hold something, each at least
@@ -1425,21 +1426,35 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             placed += Placed(r, k, down[r][c], w, t, h + 2 * vpad)
         }
         val line = max(1, (dp / 2).roundToInt())
-        // Each row as tall as its tallest cell; a merged cell taller than its rows makes its last row taller.
+        // Each row as tall as its tallest cell; a merged cell taller than its rows shares what more it needs among them (as
+        // the desktop and iOS lay it: f1040's line numbers beside its merged line items, not one pushed below them).
         val heights = IntArray(n)
         for (p in placed) if (p.rows == 1) heights[p.r] = max(heights[p.r], p.h)
         for (p in placed.filter { it.rows > 1 }.sortedBy { it.rows }) {
-            val have = (p.r until p.r + p.rows).sumOf { heights[it] } + (p.rows - 1) * line
-            if (p.h > have) heights[p.r + p.rows - 1] += p.h - have
+            val more = p.h - (p.r until p.r + p.rows).sumOf { heights[it] } - (p.rows - 1) * line
+            if (more > 0) for (j in 0 until p.rows) heights[p.r + j] += more / p.rows + if (j < more % p.rows) 1 else 0
         }
         val ys = IntArray(n + 1).also { y -> for (r in 0 until n) y[r + 1] = y[r] + heights[r] + line }
-        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, xs[it.k], ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line) })
+        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, xs[it.k], ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size)
     }
 
-    /** A table's cells as text: each in its box, a rule under it; header rows bold. */
+    /** A table's cells as text: each in its box, a rule under it; header rows bold. To TalkBack a grid, each cell with its row, column and span. */
+    @Suppress("DEPRECATION") // CollectionInfo.obtain and CollectionItemInfo.obtain: their builders are API 33's.
     private fun cellsView(t: Cells, c: ReadingStyle.Colors): View = FrameLayout(context).apply {
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.collectionInfo = AccessibilityNodeInfo.CollectionInfo.obtain(t.rows, t.cols, false)
+            }
+        }
         for (cell in t.cells) {
             addView(TextView(context).apply {
+                accessibilityDelegate = object : AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.collectionItemInfo = AccessibilityNodeInfo.CollectionItemInfo.obtain(cell.row, cell.rowSpan, cell.col, cell.colSpan, cell.header)
+                    }
+                }
                 text = cell.text
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.font)
                 typeface = if (cell.header) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
