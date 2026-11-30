@@ -57,6 +57,9 @@ impl Src {
     }
 }
 
+/// A line near a page's edge: its page, size, box, band (`band`) and very text (`exact`).
+type EdgeLine = (usize, f32, Rect, u8, u64);
+
 /// The document's own measures, from the pages read: body size, vocabulary (for broken words),
 /// running heads and feet, and the lines the heading heuristic reads. A sample's stand in for the
 /// whole document's when only some of its pages are converted (a reflow window).
@@ -65,7 +68,10 @@ pub(crate) struct Measures {
     pages: HashSet<usize>,
     sizes: HashMap<i32, usize>,
     vocab: HashSet<String>,
-    furniture: HashMap<String, HashSet<usize>>,
+    /// Lines in a page's outer fifths or drawn across it, by their text (numbers aside).
+    furniture: HashMap<String, Vec<EdgeLine>>,
+    /// Figures' pages and places (a logo every slide repeats).
+    figures: Vec<(usize, Rect)>,
     heading_lines: Vec<HeadingLines>,
 }
 
@@ -81,6 +87,9 @@ impl Measures {
             return;
         }
         for it in &d.items {
+            if let Item::Figure { bbox, .. } = it {
+                self.figures.push((d.page, *bbox));
+            }
             let Item::Lines(lines) = it else { continue };
             for l in lines {
                 *self.sizes.entry((l.size * 2.0).round() as i32).or_default() += l.text.chars().count();
@@ -99,8 +108,8 @@ impl Measures {
                     }
                     self.vocab.insert(t);
                 }
-                if l.bbox.y0 < 0.1 * d.size.h || l.bbox.y1 > 0.9 * d.size.h {
-                    self.furniture.entry(furniture_key(&l.text)).or_default().insert(d.page);
+                if l.bbox.y0 < 0.2 * d.size.h || l.bbox.y1 > 0.8 * d.size.h || across(l) {
+                    self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text)));
                 }
             }
         }
@@ -113,9 +122,11 @@ impl Measures {
     /// neighbours: a chapter's running head, which a sample of the document rarely meets).
     pub(crate) fn edges(&mut self, tp: &reader_core::TextPage) {
         let h = tp.size.h;
-        for l in tp.lines.iter().filter(|l| l.bbox.y0 < 0.1 * h || l.bbox.y1 > 0.9 * h) {
-            let text: String = tp.chars[l.chars.clone()].iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
-            self.furniture.entry(furniture_key(&text)).or_default().insert(tp.page);
+        for l in tp.lines.iter().filter(|l| l.bbox.y0 < 0.2 * h || l.bbox.y1 > 0.8 * h) {
+            let chars = &tp.chars[l.chars.clone()];
+            let text: String = chars.iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
+            let size = chars.iter().find(|c| !c.synthetic).map_or(0.0, |c| c.size);
+            self.furniture.entry(furniture_key(&text)).or_default().push((tp.page, size, l.bbox, band(&l.bbox, h), exact(&text)));
         }
     }
 }
@@ -143,7 +154,31 @@ fn median(mut v: Vec<f32>) -> f32 {
     v[v.len() / 2]
 }
 
-/// A page number on its own: "12", "- 12 -", "Page 3 of 9", "iv".
+/// A box's band on a page `h` tall: 1 in its top tenth, 2 in its bottom tenth, else 0.
+fn band(r: &Rect, h: f32) -> u8 {
+    if r.y0 < 0.1 * h {
+        1
+    } else if r.y1 > 0.9 * h {
+        2
+    } else {
+        0
+    }
+}
+
+/// A line's very text, spaces aside (as a page's lines and its text layer's read it).
+fn exact(t: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    t.split_whitespace().for_each(|w| w.hash(&mut h));
+    h.finish()
+}
+
+/// A line drawn across the page, its box taller than three of its lines: a diagonal watermark.
+fn across(l: &Line) -> bool {
+    l.bbox.height() > 3.0 * l.size.max(1.0)
+}
+
+/// A page number on its own: "12", "- 12 -", "Page 3 of 9", "Seite 1 von 2", "iv".
 pub(crate) fn page_number(t: &str) -> bool {
     let t = t.trim().trim_matches(|c: char| c == '-' || c == '–' || c == '—' || c.is_whitespace()).to_lowercase();
     let t = t.strip_prefix("page").map(|s| s.trim()).unwrap_or(&t);
@@ -156,7 +191,9 @@ pub(crate) fn page_number(t: &str) -> bool {
             return num(a.trim()) && num(b.trim());
         }
     }
-    false
+    // In other languages: "Seite 1 von 2", "Página 1 de 2".
+    let word = |s: &str, most: usize| s.chars().count() <= most && s.chars().all(char::is_alphabetic);
+    matches!(t.split_whitespace().collect::<Vec<_>>()[..], [w, a, sep, b] if word(w, 10) && word(sep, 4) && num(a) && num(b))
 }
 
 /// Ends a sentence (so the next block starts a new paragraph).
@@ -470,7 +507,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             own.measure(d, false);
         }
     }
-    let Measures { sizes: mut by_size, mut vocab, mut furniture, .. } = own;
+    let Measures { pages: mut seen, sizes: mut by_size, mut vocab, mut furniture, mut figures, .. } = own;
     for s in context {
         for (k, n) in &s.sizes {
             *by_size.entry(*k).or_default() += n;
@@ -479,11 +516,33 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         for (k, ps) in &s.furniture {
             furniture.entry(k.clone()).or_default().extend(ps);
         }
+        seen.extend(&s.pages);
+        figures.extend(&s.figures);
     }
     let body = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
+    // Running heads and feet: a line in a page's outer tenths on three pages (both of two) at its
+    // size, or further in (a fifth) word for word (a page number its digits aside) at its place on
+    // most pages (a statement's account block, "1 of 5"), or a watermark across the page there. Copies are set alike, or another size at its
+    // place (PLOS ONE's name larger over the paper): a title set larger elsewhere is kept (a
+    // section's label on its first page, Full Circle's "NEWS"; the census's cover title, its feet
+    // below). A small or thin figure at its place on most pages (a logo, a band every slide repeats)
+    // is furniture too; a chart the size of a paragraph isn't.
     let edge = |l: &Line, h: f32| l.bbox.y0 < 0.1 * h || l.bbox.y1 > 0.9 * h;
-    let repeated = |l: &Line| furniture.get(&furniture_key(&l.text)).is_some_and(|s| s.len() >= 3);
-    let is_furniture = |l: &Line, h: f32| edge(l, h) && (repeated(l) || page_number(&l.text));
+    let need = if seen.len() == 2 { 2 } else { 3 };
+    let copies = |l: &Line, h: f32, place: bool| {
+        let sized = |s: f32, r: &Rect, b: u8| (s - l.size).abs() <= 0.15 * l.size || (b == band(&l.bbox, h) && (r.x0 - l.bbox.x0).abs() <= 0.5 * l.size);
+        let alike = |&&(_, s, r, b, t): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
+        furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<HashSet<usize>>().len())
+    };
+    let repeated = |l: &Line, h: f32| copies(l, h, false) >= need;
+    // Further in, on most pages: a heading or a code line at one place on many pages of a manual
+    // (PostgreSQL's "Synopsis") is the text, a statement's account block on all of them isn't.
+    let most = seen.len().div_ceil(2).max(need);
+    let repeated_figure = |r: &Rect| {
+        let here = |o: &Rect| (o.x0 - r.x0).abs() <= 2.0 && (o.y0 - r.y0).abs() <= 2.0 && (o.x1 - r.x1).abs() <= 2.0 && (o.y1 - r.y1).abs() <= 2.0;
+        figures.iter().filter(|(_, o)| here(o)).map(|e| e.0).collect::<HashSet<usize>>().len() >= most
+    };
+    let is_furniture = |l: &Line, h: f32| (edge(l, h) && (repeated(l, h) || page_number(&l.text))) || ((l.bbox.y0 < 0.2 * h || l.bbox.y1 > 0.8 * h || across(l)) && copies(l, h, true) >= most);
 
     // Headings.
     let mut hs: Vec<H> = Vec::new();
@@ -609,10 +668,14 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let top = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y0).fold(f32::MAX, f32::min);
         let bottom = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y1).fold(f32::MIN, f32::max);
         let outermost = |r: &Rect| r.y0 <= top + 0.5 * r.height() || r.y1 >= bottom - 0.5 * r.height();
-        let heads: Vec<(Rect, f32)> = all.iter().filter(|l| edge(l, h) && repeated(l) && outermost(&l.bbox)).map(|l| (l.bbox, l.size)).collect();
+        let heads: Vec<(Rect, f32)> = all.iter().filter(|l| edge(l, h) && repeated(l, h) && outermost(&l.bbox)).map(|l| (l.bbox, l.size)).collect();
         let beside_head = |l: &Line| {
             edge(l, h) && heads.iter().any(|(r, s)| l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
         };
+        // A one-page document's foot, which no other page repeats: its last lines, in the page's
+        // bottom 6% and far below the rest of the text (a letter's date and name).
+        let text_end = all.iter().filter(|l| l.bbox.y0 <= 0.94 * h).map(|l| l.bbox.y1).fold(f32::MIN, f32::max);
+        let lone_foot = |l: &Line| seen.len() == 1 && l.bbox.y0 > 0.94 * h && l.bbox.y0 - text_end > 0.08 * h;
         // A diagram drawn in boxes and lines read as a table: its cells mostly empty (labels in a
         // few, "• • •" in some), a figure's caption beside it. The PDF Reference's Figure 3.5.
         // Or of marks only, any size: a halftone grid's asterisks, an axis's X (Figures 6.2-6.4).
@@ -676,11 +739,15 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                     let rows = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
                     runs.push(Run::Float(Block::Table { rows, header_rows, method, spans, widths }, Src::region(page, bbox, lines)))
                 }
+                Item::Figure { bbox, lines, .. } if !opts.keep_furniture && (bbox.width() < 0.15 * d.size.w || bbox.height() < 0.15 * h) && repeated_figure(&bbox) => {
+                    counts.furniture += 1;
+                    left_out.extend(Src::region(page, bbox, lines).lines);
+                }
                 Item::Figure { path, bbox, lines } => runs.push(Run::Float(Block::Figure { path, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Lines(lines) => {
                     let mut cur: Vec<Line> = Vec::new();
                     for mut l in lines {
-                        if !opts.keep_furniture && (is_furniture(&l, h) || beside_head(&l)) {
+                        if !opts.keep_furniture && (is_furniture(&l, h) || beside_head(&l) || lone_foot(&l)) {
                             counts.furniture += 1;
                             left_out.extend(Src::of(page, std::slice::from_ref(&l)).lines);
                             continue;
