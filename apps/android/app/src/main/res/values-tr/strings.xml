@@ -12,6 +12,7 @@
     <string name="default_offer">Diğer uygulamalardaki PDF dosyalarını %1$s ile açın</string>
     <string name="set_up">Ayarla</string>
     <string name="recent">Son kullanılanlar</string>
+    <string name="scans">Taramalar</string>
     <string name="password_protected">Parola korumalı</string>
     <string name="settings">Ayarlar</string>
     <string name="general">Genel</string>

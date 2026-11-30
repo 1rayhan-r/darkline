@@ -12,6 +12,7 @@
     <string name="default_offer">他のアプリのPDFを%1$sで開く</string>
     <string name="set_up">設定する</string>
     <string name="recent">最近使った項目</string>
+    <string name="scans">Scans</string>
     <string name="password_protected">パスワード保護</string>
     <string name="settings">設定</string>
     <string name="general">一般</string>

@@ -51,6 +51,13 @@ val signatureFont = tasks.register<SignatureFont>("signatureFont") {
 }
 androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(signatureFont, SignatureFont::out) }
 
+// Home's Try a sample: both apps' sample document (apps/sample/Sample.pdf, scripts/mobile-sample.sh),
+// packed the same way.
+val sampleDocument = tasks.register<SignatureFont>("sampleDocument") {
+    files.from(rootProject.file("../sample/Sample.pdf"))
+}
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(sampleDocument, SignatureFont::out) }
+
 dependencies {
     implementation(project(":pages"))
     implementation(libs.androidx.core.ktx)

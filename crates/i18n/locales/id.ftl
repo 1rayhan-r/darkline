@@ -762,6 +762,7 @@ mobile-try-sample = Coba contoh
 mobile-default-offer = Buka PDF dari aplikasi lain dengan { $app }
 mobile-set-up = Siapkan
 mobile-recent = Terbaru
+mobile-scans = Pindaian
 mobile-password-protected = Dilindungi kata sandi
 mobile-settings = Pengaturan
 mobile-general = Umum

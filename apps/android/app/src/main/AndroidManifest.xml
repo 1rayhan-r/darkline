@@ -11,6 +11,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="vnd.android.document/directory" />
         </intent>
+        <!-- Settings ▸ Default PDF reader says which app opens PDF files. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
+        </intent>
     </queries>
 
     <!-- The scanner's own camera (asked when it opens). A phone without one reads documents all the same. -->
@@ -72,6 +77,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Settings, from Home: its groups as desktop's; two panes on a tablet. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="false" />
 
         <!-- A PDF opened from another app (Files, a browser's download, a mail attachment) or shared to us. -->
         <!-- Resizing, rotating, unfolding and a keyboard coming or going reflow the same views in place

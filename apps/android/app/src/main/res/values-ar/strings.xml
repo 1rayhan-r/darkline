@@ -12,6 +12,7 @@
     <string name="default_offer">فتح ملفات PDF من التطبيقات الأخرى باستخدام ⁨%1$s⁩</string>
     <string name="set_up">إعداد</string>
     <string name="recent">الحديثة</string>
+    <string name="scans">الممسوحات</string>
     <string name="password_protected">محمي بكلمة سر</string>
     <string name="settings">الإعدادات</string>
     <string name="general">عام</string>

@@ -12,6 +12,7 @@
     <string name="default_offer">다른 앱에서 PDF를 열 때 %1$s 사용</string>
     <string name="set_up">설정하기</string>
     <string name="recent">최근 항목</string>
+    <string name="scans">스캔</string>
     <string name="password_protected">암호로 보호됨</string>
     <string name="settings">설정</string>
     <string name="general">일반</string>

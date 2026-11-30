@@ -32,6 +32,8 @@ enum Strings {
     static var setUp: String { NSLocalizedString("mobile-set-up", comment: "") }
     /// Both apps, the heading over Home's recent documents.
     static var recent: String { NSLocalizedString("mobile-recent", comment: "") }
+    /// Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+    static var scans: String { NSLocalizedString("mobile-scans", comment: "") }
     /// Both apps, the lock on a recent document that needs a password, as a screen reader names it.
     static var passwordProtected: String { NSLocalizedString("mobile-password-protected", comment: "") }
     /// Both apps, Home's button that opens Settings, and the Settings screen's title.

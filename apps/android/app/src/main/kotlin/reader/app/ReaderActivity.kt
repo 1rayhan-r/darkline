@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,6 +39,10 @@ class ReaderActivity : ComponentActivity() {
         }
         model.open(uris.first())
         model.queue(uris.drop(1))
+        // Settings ▸ Keep the screen on: read beside the opening, the flag set once it's known.
+        thread(name = "keep screen on") {
+            if (Prefs.prefs(this, Prefs.READER).getBoolean(Prefs.KEEP_ON, false)) runOnUiThread { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
         setContent {
             ReaderTheme {
                 ReaderScreen(

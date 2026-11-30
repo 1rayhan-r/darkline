@@ -943,6 +943,7 @@ mobile-try-sample = تجربة ملف نموذجي
 mobile-default-offer = فتح ملفات PDF من التطبيقات الأخرى باستخدام { $app }
 mobile-set-up = إعداد
 mobile-recent = الحديثة
+mobile-scans = الممسوحات
 mobile-password-protected = محمي بكلمة سر
 mobile-settings = الإعدادات
 mobile-general = عام

@@ -18,9 +18,10 @@ import org.json.JSONObject
  * has one: the same file reached another way (the picker's Recent or Downloads, Files, a share)
  * has another URI but the same [file], and stays one recent. A provider with no such address (the
  * downloads list's own ids, another app's) is matched by [name] and [size] (bytes; -1 unknown).
+ * [locked]: it took a password to open (Home shows a lock).
  */
 @Immutable
-data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long, val offset: Float = 0f, val from: String? = null, val file: String? = null, val size: Long = -1) {
+data class Recent(val uri: Uri, val name: String, val page: Int, val pages: Int, val opened: Long, val offset: Float = 0f, val from: String? = null, val file: String? = null, val size: Long = -1, val locked: Boolean = false) {
     /** The same file as [o]: the same URI, the same media store file, or (one has none) the same name and size. */
     fun same(o: Recent) = uri == o.uri || if (file != null && o.file != null) file == o.file else size > 0 && size == o.size && name == o.name
 }
@@ -40,7 +41,7 @@ class Recents(private val context: Context) {
         val a = JSONArray(prefs.getString("list", "[]"))
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)
-            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"), o.optDouble("offset", 0.0).toFloat(), o.optString("from").ifEmpty { null }, o.optString("file").ifEmpty { null }, o.optLong("size", -1))
+            Recent(Uri.parse(o.getString("uri")), o.getString("name"), o.optInt("page"), o.optInt("pages"), o.optLong("opened"), o.optDouble("offset", 0.0).toFloat(), o.optString("from").ifEmpty { null }, o.optString("file").ifEmpty { null }, o.optLong("size", -1), o.optBoolean("locked"))
         }
     }
 
@@ -139,7 +140,7 @@ class Recents(private val context: Context) {
 
     private fun save(list: List<Recent>) {
         val a = JSONArray()
-        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened).put("offset", r.offset.toDouble()).put("from", r.from ?: "").put("file", r.file ?: "").put("size", r.size))
+        for (r in list) a.put(JSONObject().put("uri", r.uri.toString()).put("name", r.name).put("page", r.page).put("pages", r.pages).put("opened", r.opened).put("offset", r.offset.toDouble()).put("from", r.from ?: "").put("file", r.file ?: "").put("size", r.size).put("locked", r.locked))
         prefs.edit { putString("list", a.toString()) }
     }
 

@@ -834,6 +834,7 @@ mobile-try-sample = Experimentar um exemplo
 mobile-default-offer = Abra PDFs de outros apps com o { $app }
 mobile-set-up = Configurar
 mobile-recent = Recentes
+mobile-scans = Digitalizações
 mobile-password-protected = Protegido por senha
 mobile-settings = Ajustes
 mobile-general = Geral

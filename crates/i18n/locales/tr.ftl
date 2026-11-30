@@ -819,6 +819,7 @@ mobile-try-sample = Örnek belgeyi dene
 mobile-default-offer = Diğer uygulamalardaki PDF dosyalarını { $app } ile açın
 mobile-set-up = Ayarla
 mobile-recent = Son kullanılanlar
+mobile-scans = Taramalar
 mobile-password-protected = Parola korumalı
 mobile-settings = Ayarlar
 mobile-general = Genel

@@ -23,6 +23,8 @@
     <string name="set_up">Set up</string>
     <!-- Both apps, the heading over Home's recent documents. -->
     <string name="recent">Recent</string>
+    <!-- Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it. -->
+    <string name="scans">Scans</string>
     <!-- Both apps, the lock on a recent document that needs a password, as a screen reader names it. -->
     <string name="password_protected">Password protected</string>
     <!-- Both apps, Home's button that opens Settings, and the Settings screen's title. -->

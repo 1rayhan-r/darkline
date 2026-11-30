@@ -762,6 +762,7 @@ mobile-try-sample = 試用範例
 mobile-default-offer = 使用 { $app } 開啟其他應用程式中的 PDF
 mobile-set-up = 設定
 mobile-recent = 最近使用
+mobile-scans = 掃描
 mobile-password-protected = 受密碼保護
 mobile-settings = 設定
 mobile-general = 一般

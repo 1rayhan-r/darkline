@@ -819,6 +819,7 @@ mobile-try-sample = नमूना आज़माएँ
 mobile-default-offer = दूसरे ऐप्स से PDF { $app } में खोलें
 mobile-set-up = सेट अप करें
 mobile-recent = हाल ही के
+mobile-scans = स्कैन
 mobile-password-protected = पासवर्ड से सुरक्षित
 mobile-settings = सेटिंग्स
 mobile-general = सामान्य

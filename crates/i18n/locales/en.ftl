@@ -1323,6 +1323,8 @@ mobile-default-offer = Open PDFs from other apps with { $app }
 mobile-set-up = Set up
 # Both apps, the heading over Home's recent documents.
 mobile-recent = Recent
+# Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+mobile-scans = Scans
 # Both apps, the lock on a recent document that needs a password, as a screen reader names it.
 mobile-password-protected = Password protected
 # Both apps, Home's button that opens Settings, and the Settings screen's title.

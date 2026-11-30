@@ -12,6 +12,7 @@
     <string name="default_offer">Открывайте PDF из других приложений в %1$s</string>
     <string name="set_up">Настроить</string>
     <string name="recent">Недавние</string>
+    <string name="scans">Сканы</string>
     <string name="password_protected">Защищено паролем</string>
     <string name="settings">Настройки</string>
     <string name="general">Основные</string>

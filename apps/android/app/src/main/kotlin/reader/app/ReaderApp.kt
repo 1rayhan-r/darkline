@@ -17,6 +17,8 @@ class ReaderApp : Application(), CameraXConfig.Provider {
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
             StrictMode.setVmPolicy(StrictMode.VmPolicy.Builder().detectLeakedClosableObjects().detectActivityLeaks().penaltyLog().build())
         }
+        // Settings ▸ Debug logs, when on: the process's log to a file, from a thread of its own.
+        DebugLogs.resume(this)
     }
 
     // The scanner uses the back camera alone: only it is opened and checked when the camera starts

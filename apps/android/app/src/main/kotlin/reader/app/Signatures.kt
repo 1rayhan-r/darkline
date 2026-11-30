@@ -223,7 +223,7 @@ private fun DrawnPreview(strokes: List<FloatArray>, color: Color, modifier: Modi
 
 /** A kept signature as it looks, in its box. */
 @Composable
-private fun SignaturePreview(s: Signature, modifier: Modifier) {
+internal fun SignaturePreview(s: Signature, modifier: Modifier) {
     when (s.kind) {
         Signature.DRAW -> DrawnPreview(s.strokes, Color(s.color), modifier)
         Signature.TYPE -> Box(modifier, contentAlignment = Alignment.Center) {

@@ -12,6 +12,7 @@
     <string name="default_offer">Abre PDF de otras apps con %1$s</string>
     <string name="set_up">Configurar</string>
     <string name="recent">Recientes</string>
+    <string name="scans">Escaneos</string>
     <string name="password_protected">Protegido con contraseña</string>
     <string name="settings">Ajustes</string>
     <string name="general">General</string>
