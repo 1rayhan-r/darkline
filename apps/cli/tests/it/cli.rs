@@ -771,6 +771,37 @@ fn a_ruled_off_header_heads_the_rows_under_it() {
     assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
 }
 
+/// A form's grid reaches as far as its rules: rows ruled across the page and columns only inside
+/// keep the labels beside the columns in its cells (the W-4's "Step 1": its picture was cropped
+/// and the labels made a second table over it), but not a label the grid's edge runs through
+/// (the 1040's "Third Party / Designee"), which stays text, once.
+#[test]
+fn a_forms_grid_reaches_as_far_as_its_rules() {
+    let d = tmp("form-grid");
+    let grid = |label: &str| {
+        let mut s = String::from("0.5 w\n");
+        for y in [700, 680, 660, 640] {
+            s.push_str(&format!("72 {y} m 540 {y} l S\n"));
+        }
+        for x in [200, 300, 400] {
+            s.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+        }
+        for (y, row) in [(686, ["Name", "Last", "Number"]), (666, ["Address", "Apt", "Phone"]), (646, ["City", "State", "ZIP"])] {
+            for (x, cell) in [204, 304, 404].into_iter().zip(row) {
+                s.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({cell}) Tj ET\n"));
+            }
+        }
+        s + label
+    };
+    let f = heading_page(&d, &grid("BT /F2 10 Tf 76 686 Td (Step 1:) Tj ET\n"), "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| Step 1: | Name | Last | Number |") && md.matches("Step 1:").count() == 1, "{md}");
+    std::fs::remove_file(&f).unwrap();
+    let f = heading_page(&d, &grid("BT /F2 10 Tf 76 638 Td (Third Party) Tj ET\nBT /F2 10 Tf 76 627 Td (Designee) Tj ET\n"), "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| Name | Last | Number |") && md.matches("Third Party").count() == 1 && md.lines().all(|l| !(l.starts_with('|') && l.contains("Third"))), "{md}");
+}
+
 /// Placeholders made of dots ("......", a statement's nothing) don't vote for the decimal mark:
 /// they made a column's 3,192 read 3.192.
 #[test]
