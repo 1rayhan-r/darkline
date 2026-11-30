@@ -290,6 +290,109 @@ struct G {
     hidden: bool,
 }
 
+/// Pieces of one line drawn apart, each a run of its own: justified text drawn a run at a time, its
+/// lines' pieces interleaved (the census report's footnotes read "per c ent", "Na tiv e", in any
+/// direction). Runs in one direction, size and baseline, end to end with at most 0.8 em between them
+/// (a word space; a gutter between columns is wider), are one, where the first of them was, when
+/// one of them splits a word. Pieces split only at spaces stay apart (an invoice's labels and values
+/// drawn a word at a time: the export reads those as pairs).
+fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
+    struct Piece {
+        dir: Point,
+        size: f32,
+        across: f32,
+        lo: f32,
+        hi: f32,
+        hidden: bool,
+    }
+    let pieces: Vec<Option<Piece>> = runs
+        .iter()
+        .map(|r| {
+            let size = r.iter().map(|g| g.size).fold(0.0, f32::max);
+            // Its baseline: a glyph in its own size, not a script's.
+            let base = r.iter().find(|g| g.size >= 0.85 * size)?;
+            let lo = r.iter().map(|g| g.along.min(g.end)).fold(f32::MAX, f32::min);
+            let hi = r.iter().map(|g| g.along.max(g.end)).fold(f32::MIN, f32::max);
+            Some(Piece { dir: base.quad.direction(), size, across: base.across, lo, hi, hidden: base.hidden })
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..runs.len()).filter(|&i| pieces[i].is_some()).collect();
+    let across = |i: usize| pieces[i].as_ref().map_or(0.0, |p| p.across);
+    order.sort_by(|&a, &b| across(a).total_cmp(&across(b)).then(a.cmp(&b)));
+    let mut parent: Vec<usize> = (0..runs.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    // Pairs that could join, and whether they split a word: letters on both sides, no word gap.
+    let mut joins: Vec<(usize, usize, bool)> = Vec::new();
+    // A piece's glyph at its end (or start), and whether a space is there after (before) it.
+    let edge = |r: &[G], last: bool| -> Option<(G, bool)> {
+        let ink = |g: &&G| !g.c.is_whitespace();
+        let (g, outer) = if last {
+            (r.iter().filter(ink).max_by(|a, b| a.end.total_cmp(&b.end))?, r.iter().max_by(|a, b| a.end.total_cmp(&b.end))?)
+        } else {
+            (r.iter().filter(ink).min_by(|a, b| a.along.total_cmp(&b.along))?, r.iter().min_by(|a, b| a.along.total_cmp(&b.along))?)
+        };
+        Some((*g, outer.c.is_whitespace()))
+    };
+    for (k, &i) in order.iter().enumerate() {
+        let Some(a) = &pieces[i] else { continue };
+        for &j in &order[k + 1..] {
+            let Some(b) = &pieces[j] else { continue };
+            // Sorted by baseline: past 0.2 em of the larger size (at most 1.3 times a's), none further.
+            if b.across - a.across > 0.26 * a.size {
+                break;
+            }
+            let s = a.size.max(b.size);
+            let gap = (b.lo - a.hi).max(a.lo - b.hi);
+            if a.dir.x * b.dir.x + a.dir.y * b.dir.y > 0.95
+                && a.hidden == b.hidden
+                && s <= 1.3 * a.size.min(b.size)
+                && (b.across - a.across).abs() <= 0.2 * s
+                && gap <= 0.8 * s
+                && gap >= -0.15 * s
+            {
+                let (l, r) = if b.lo >= a.hi - 0.15 * s { (i, j) } else { (j, i) };
+                let word = match (edge(&runs[l], true), edge(&runs[r], false)) {
+                    (Some((p, sp)), Some((q, sq))) => !sp && !sq && p.c.is_alphanumeric() && q.c.is_alphanumeric() && q.along - p.end < WORD_GAP * s,
+                    _ => false,
+                };
+                joins.push((i, j, word));
+            }
+        }
+    }
+    // A line's pieces, joined when one of them splits a word.
+    let mut tried: Vec<usize> = (0..runs.len()).collect();
+    for &(i, j, _) in &joins {
+        let (ra, rb) = (root(&mut tried, i), root(&mut tried, j));
+        tried[ra.max(rb)] = ra.min(rb);
+    }
+    let mut split = vec![false; runs.len()];
+    for &(i, _, word) in &joins {
+        if word {
+            split[root(&mut tried, i)] = true;
+        }
+    }
+    for &(i, j, _) in &joins {
+        if split[root(&mut tried, i)] {
+            let (ra, rb) = (root(&mut parent, i), root(&mut parent, j));
+            parent[ra.max(rb)] = ra.min(rb);
+        }
+    }
+    let n = runs.len();
+    let mut groups: Vec<Vec<G>> = vec![Vec::new(); n];
+    for (i, run) in runs.into_iter().enumerate() {
+        let r = root(&mut parent, i);
+        groups[r].extend(run);
+    }
+    // Each group at its root, the least of its runs: where its first piece was drawn.
+    groups.into_iter().filter(|g| !g.is_empty()).collect()
+}
+
 fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
     let o = q.points[3]; // bottom-left: origin at the descent
     let e = q.points[2];
@@ -414,6 +517,8 @@ impl TextPage {
         if !cur.is_empty() {
             runs.push(cur);
         }
+
+        let runs = join_pieces(runs);
 
         // 2. Each run is a line: order visually, then logically, and find words. A run that
         // repeats the one before it at almost the same place is simulated bold; drop it.
