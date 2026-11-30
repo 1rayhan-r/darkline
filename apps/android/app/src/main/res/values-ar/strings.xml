@@ -183,6 +183,8 @@
     <string name="restore">استعادة</string>
     <string name="discard">تجاهل</string>
     <string name="add">إضافة</string>
+    <string name="save_read_only">لا يمكن تغييره في مكانه. احفظ نسخة للاحتفاظ بالتغييرات، ويُحتفظ بها هنا إلى ذلك الحين.</string>
+    <string name="leave_anyway">المغادرة على أي حال</string>
     <string name="sign">توقيع</string>
     <string name="signatures">التوقيعات</string>
     <string name="sign_here">التوقيع هنا</string>

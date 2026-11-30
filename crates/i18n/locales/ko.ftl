@@ -960,6 +960,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = 복원
 mobile-recovery-discard = 버리기
 mobile-save-read-only = 현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 복사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다.
+mobile-leave-anyway = 그래도 나가기
 mobile-sign = 서명 추가
 mobile-signatures = 저장된 서명
 mobile-sign-new = 새 서명

@@ -1097,6 +1097,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Восстановить
 mobile-recovery-discard = Отменить
 mobile-save-read-only = Файл нельзя изменить там, где он хранится. Сохраните копию, чтобы не потерять изменения, — до тех пор они хранятся здесь.
+mobile-leave-anyway = Всё равно выйти
 mobile-sign = Подписать
 mobile-signatures = Подписи
 mobile-sign-new = Новая подпись

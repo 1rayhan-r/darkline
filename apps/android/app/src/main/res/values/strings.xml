@@ -332,6 +332,10 @@
     <string name="discard">Discard</string>
     <!-- Both apps, the reader's Add (iOS's bar, Android's dock), its menu of what can be put on a page; on iOS also the button that puts a note or text box on the page once its text is typed. -->
     <string name="add">Add</string>
+    <!-- Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder). -->
+    <string name="save_read_only">It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.</string>
+    <!-- Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time). -->
+    <string name="leave_anyway">Leave anyway</string>
     <!-- Both apps, the markup bar's button that opens the signatures. -->
     <string name="sign">Sign</string>
     <!-- Both apps, the signatures sheet's title. -->

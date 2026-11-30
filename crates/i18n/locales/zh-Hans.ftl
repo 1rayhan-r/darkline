@@ -960,6 +960,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = 恢复
 mobile-recovery-discard = 丢弃
 mobile-save-read-only = 无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。
+mobile-leave-anyway = 仍然离开
 mobile-sign = 签名
 mobile-signatures = 签名
 mobile-sign-new = 新建签名

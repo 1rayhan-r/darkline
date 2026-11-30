@@ -171,6 +171,8 @@
     <string name="restore">Wiederherstellen</string>
     <string name="discard">Verwerfen</string>
     <string name="add">Hinzufügen</string>
+    <string name="save_read_only">Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.</string>
+    <string name="leave_anyway">Trotzdem verlassen</string>
     <string name="sign">Signieren</string>
     <string name="signatures">Signaturen</string>
     <string name="sign_here">Hier unterschreiben</string>

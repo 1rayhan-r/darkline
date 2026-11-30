@@ -268,6 +268,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val exportSheet by model.export.collectAsStateWithLifecycle()
     val exported by model.exported.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
+    val leaveFailed by model.leaveFailed.collectAsStateWithLifecycle()
+    // Leaving saves first: Back and the bar's arrow go once the edits are in the file (or the alert says why not).
+    val leave = { model.leave(onBack) }
     val restoredFirst by model.restoredFirst.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     // The tool on (ON_*), drawing's tool (PageView.TOOL_*) and the colour marks are made in (SWATCHES).
@@ -447,6 +450,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         onDispose {}
     }
 
+    // Declared first, so search, a field, a tool and a pick take Back before it.
+    BackHandler(enabled = edits?.unsaved == true) { leave() }
     BackHandler(enabled = searching) {
         searching = false
         model.closeSearch()
@@ -714,7 +719,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
                             }
                             TopBar(
-                                name, edited = edits?.unsaved == true, onBack, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
+                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
                                 tools = if (!toolRow) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
@@ -909,6 +914,18 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
+    leaveFailed?.let { readOnly ->
+        LeaveFailed(name, readOnly, onSaveCopy = {
+            model.dismissLeaveFailed()
+            model.askSaveCopy()
+        }, onTryAgain = {
+            model.dismissLeaveFailed()
+            leave()
+        }, onLeave = {
+            model.dismissLeaveFailed()
+            onBack()
+        }, onStay = model::dismissLeaveFailed)
+    }
     if (restoredFirst) RestoredFirst(onDismiss = model::dismissRestoredFirst)
     stampFor?.let { at ->
         StampSheet(stampChoice, at.picked, onStamp = { list, text, place, c, size, opacity, done ->

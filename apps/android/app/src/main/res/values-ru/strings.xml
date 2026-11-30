@@ -177,6 +177,8 @@
     <string name="restore">Восстановить</string>
     <string name="discard">Отменить</string>
     <string name="add">Добавить</string>
+    <string name="save_read_only">Файл нельзя изменить там, где он хранится. Сохраните копию, чтобы не потерять изменения, — до тех пор они хранятся здесь.</string>
+    <string name="leave_anyway">Всё равно выйти</string>
     <string name="sign">Подписать</string>
     <string name="signatures">Подписи</string>
     <string name="sign_here">Подпишите здесь</string>

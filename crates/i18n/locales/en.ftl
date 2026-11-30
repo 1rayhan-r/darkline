@@ -1711,8 +1711,10 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Restore
 # iOS, that banner's button: drops the changes.
 mobile-recovery-discard = Discard
-# iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+# Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
 mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
+# Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time).
+mobile-leave-anyway = Leave anyway
 # Both apps, the markup bar's button that opens the signatures.
 mobile-sign = Sign
 # Both apps, the signatures sheet's title.

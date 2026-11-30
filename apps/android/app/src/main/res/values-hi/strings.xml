@@ -171,6 +171,8 @@
     <string name="restore">पुनर्स्थापित करें</string>
     <string name="discard">खारिज करें</string>
     <string name="add">जोड़ें</string>
+    <string name="save_read_only">इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक प्रति सहेजें; तब तक वे यहाँ रखे जाते हैं।</string>
+    <string name="leave_anyway">फिर भी बाहर निकलें</string>
     <string name="sign">हस्ताक्षर करें</string>
     <string name="signatures">हस्ताक्षर</string>
     <string name="sign_here">यहाँ हस्ताक्षर करें</string>

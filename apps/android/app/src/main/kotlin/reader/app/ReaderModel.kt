@@ -902,8 +902,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /**
      * Saves into the file where it is (a "rw" descriptor, closed once the core has synced it); a file
      * that can't be written there (another app's, shared for reading) asks for a copy instead.
+     * [done] hears whether it was saved, on the main thread.
      */
-    fun save(quiet: Boolean = false) {
+    fun save(quiet: Boolean = false, done: (Boolean) -> Unit = {}) {
         val e = edit ?: return
         val u = uri ?: return
         editScope.launch {
@@ -913,6 +914,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     readOnly = true
                     if (!quiet) _saveCopy.value = name ?: app.getString(R.string.document)
+                    done(false)
                 }
                 return@launch
             }
@@ -932,8 +934,26 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 } else if (!quiet) {
                     _saveError.value = error
                 }
+                done(c != null && c.ok)
             }
         }
+    }
+
+    private val _leaveFailed = MutableStateFlow<Boolean?>(null)
+    /** Leaving couldn't save the edits: the alert's, true when the file can't be written where it is. */
+    val leaveFailed: StateFlow<Boolean?> = _leaveFailed
+
+    /**
+     * Leaving (Back, the bar's arrow): edits not saved yet are saved where the file is first, and
+     * [done] leaves once they are; if they can't be, the screen says so ([leaveFailed]) and stays.
+     */
+    fun leave(done: () -> Unit) {
+        if (_edits.value?.unsaved != true || pickingCopy || edit == null) return done()
+        save(quiet = true) { ok -> if (ok) done() else _leaveFailed.value = readOnly }
+    }
+
+    fun dismissLeaveFailed() {
+        _leaveFailed.value = null
     }
 
     /** Saves the document as edited to [target] (chosen in the system's picker), and reads on from it. */

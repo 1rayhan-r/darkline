@@ -1023,6 +1023,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = पुनर्स्थापित करें
 mobile-recovery-discard = खारिज करें
 mobile-save-read-only = इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक प्रति सहेजें; तब तक वे यहाँ रखे जाते हैं।
+mobile-leave-anyway = फिर भी बाहर निकलें
 mobile-sign = हस्ताक्षर करें
 mobile-signatures = हस्ताक्षर
 mobile-sign-new = नया हस्ताक्षर

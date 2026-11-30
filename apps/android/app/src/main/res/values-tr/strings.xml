@@ -171,6 +171,8 @@
     <string name="restore">Geri Yükle</string>
     <string name="discard">At</string>
     <string name="add">Ekle</string>
+    <string name="save_read_only">Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır.</string>
+    <string name="leave_anyway">Yine de çık</string>
     <string name="sign">İmzala</string>
     <string name="signatures">İmzalar</string>
     <string name="sign_here">Burayı imzalayın</string>

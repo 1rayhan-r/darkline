@@ -1023,6 +1023,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Geri Yükle
 mobile-recovery-discard = At
 mobile-save-read-only = Bulunduğu yerde değiştirilemiyor. Değişikliklerinizi korumak için bir kopyasını kaydedin; o zamana kadar değişiklikler burada saklanır.
+mobile-leave-anyway = Yine de çık
 mobile-sign = İmzala
 mobile-signatures = İmzalar
 mobile-sign-new = Yeni İmza

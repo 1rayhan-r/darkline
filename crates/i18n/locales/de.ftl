@@ -1023,6 +1023,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Wiederherstellen
 mobile-recovery-discard = Verwerfen
 mobile-save-read-only = Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.
+mobile-leave-anyway = Trotzdem verlassen
 mobile-sign = Signieren
 mobile-signatures = Signaturen
 mobile-sign-new = Neue Signatur

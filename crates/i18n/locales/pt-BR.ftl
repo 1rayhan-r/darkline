@@ -1044,6 +1044,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Restaurar
 mobile-recovery-discard = Descartar
 mobile-save-read-only = Não é possível alterá-lo nesse local. Salve uma cópia para manter suas alterações; enquanto isso, elas ficam guardadas aqui.
+mobile-leave-anyway = Sair mesmo assim
 mobile-sign = Assinar
 mobile-signatures = Assinaturas
 mobile-sign-new = Nova assinatura

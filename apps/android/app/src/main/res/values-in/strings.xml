@@ -168,6 +168,8 @@
     <string name="restore">Pulihkan</string>
     <string name="discard">Buang</string>
     <string name="add">Tambahkan</string>
+    <string name="save_read_only">File tidak dapat diubah di lokasinya. Simpan salinan agar perubahan tidak hilang; sementara itu, perubahan tetap tersimpan di sini.</string>
+    <string name="leave_anyway">Tetap keluar</string>
     <string name="sign">Tanda tangan</string>
     <string name="signatures">Tanda tangan</string>
     <string name="sign_here">Tanda tangan di sini</string>

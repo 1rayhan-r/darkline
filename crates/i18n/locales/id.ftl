@@ -960,6 +960,7 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Pulihkan
 mobile-recovery-discard = Buang
 mobile-save-read-only = File tidak dapat diubah di lokasinya. Simpan salinan agar perubahan tidak hilang; sementara itu, perubahan tetap tersimpan di sini.
+mobile-leave-anyway = Tetap keluar
 mobile-sign = Tanda tangan
 mobile-signatures = Tanda tangan
 mobile-sign-new = Tanda tangan baru

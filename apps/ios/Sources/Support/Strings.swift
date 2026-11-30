@@ -456,8 +456,10 @@ enum Strings {
     static var recoveryRestore: String { NSLocalizedString("mobile-recovery-restore", comment: "") }
     /// iOS, that banner's button: drops the changes.
     static var recoveryDiscard: String { NSLocalizedString("mobile-recovery-discard", comment: "") }
-    /// iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+    /// Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
     static var saveReadOnly: String { NSLocalizedString("mobile-save-read-only", comment: "") }
+    /// Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time).
+    static var leaveAnyway: String { NSLocalizedString("mobile-leave-anyway", comment: "") }
     /// Both apps, the markup bar's button that opens the signatures.
     static var sign: String { NSLocalizedString("mobile-sign", comment: "") }
     /// Both apps, the signatures sheet's title.

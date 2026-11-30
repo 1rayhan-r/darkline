@@ -168,6 +168,8 @@
     <string name="restore">復元</string>
     <string name="discard">破棄</string>
     <string name="add">追加</string>
+    <string name="save_read_only">現在の場所では変更できません。変更を残すにはコピーを保存してください。それまで変更はここに保持されます。</string>
+    <string name="leave_anyway">このまま閉じる</string>
     <string name="sign">署名</string>
     <string name="signatures">署名</string>
     <string name="sign_here">ここに署名</string>

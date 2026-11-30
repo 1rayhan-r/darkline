@@ -168,6 +168,8 @@
     <string name="restore">恢复</string>
     <string name="discard">丢弃</string>
     <string name="add">添加</string>
+    <string name="save_read_only">无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。</string>
+    <string name="leave_anyway">仍然离开</string>
     <string name="sign">签名</string>
     <string name="signatures">签名</string>
     <string name="sign_here">在此签名</string>

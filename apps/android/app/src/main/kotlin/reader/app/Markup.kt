@@ -300,6 +300,30 @@ internal fun SaveFailed(name: String, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Leaving with edits that couldn't be saved where the file is (iOS's alert): a copy somewhere
+ * else, again (not when the file can't be written there), leave anyway (they stay kept, offered
+ * again next time), or stay. Stacked, as there are more than two.
+ */
+@Composable
+internal fun LeaveFailed(name: String, readOnly: Boolean, onSaveCopy: () -> Unit, onTryAgain: () -> Unit, onLeave: () -> Unit, onStay: () -> Unit) {
+    val t = LocalTokens.current
+    AlertDialog(
+        onDismissRequest = onStay,
+        containerColor = t.bgBase,
+        title = { Text(stringResource(R.string.save_failed, name), color = t.text) },
+        text = { Text(stringResource(if (readOnly) R.string.save_read_only else R.string.save_failed_about), color = t.textMuted) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onSaveCopy, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.save_copy)) }
+                if (!readOnly) TextButton(onClick = onTryAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again)) }
+                TextButton(onClick = onLeave, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.leave_anyway)) }
+                TextButton(onClick = onStay, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) }
+            }
+        },
+    )
+}
+
 @Composable
 internal fun EditedDot() {
     val t = LocalTokens.current
