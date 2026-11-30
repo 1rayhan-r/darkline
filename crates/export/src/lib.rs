@@ -392,6 +392,12 @@ pub struct Pass {
 }
 
 impl Pass {
+    /// The document's body text size in points, from the sample (none without text): a reader
+    /// draws a page's figure or table at the scale its own text has to the page's.
+    pub fn body_size(&self) -> Option<f32> {
+        self.measures.body_size()
+    }
+
     pub fn sample(doc: &Document, cancel: &CancelToken) -> Result<Pass> {
         let n = doc.page_count();
         let pages: Vec<usize> = if n <= SAMPLE { (0..n).collect() } else { (0..SAMPLE).map(|k| k * (n - 1) / (SAMPLE - 1)).collect() };

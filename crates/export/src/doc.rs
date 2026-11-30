@@ -70,6 +70,11 @@ pub(crate) struct Measures {
 }
 
 impl Measures {
+    /// The size most of the text is set in (the smaller of two as common), as `build` takes it.
+    pub(crate) fn body_size(&self) -> Option<f32> {
+        self.sizes.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0)
+    }
+
     /// Page `d`'s measures added (once a page); `headings`: its heading lines kept too.
     pub(crate) fn measure(&mut self, d: &PageDraft, headings: bool) {
         if !self.pages.insert(d.page) {
