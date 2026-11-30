@@ -302,6 +302,8 @@ fn flow_report(f: &Flow) -> Report {
 /// Export `pages` (0-based, in order) of `doc` as `opts` says, into `out`.
 pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&dyn ImageWriter>, cancel: &CancelToken, out: &mut dyn std::io::Write) -> Result<Report> {
     let t0 = Instant::now();
+    // Nothing written once cancelled, however far the work got.
+    let go = || if cancel.is_cancelled() { Err(Error::cancelled()) } else { Ok(()) };
     let (s, mut report) = match (opts.format, opts.text_mode) {
         (Format::Text, TextMode::Lines | TextMode::Layout) => {
             let mut s = String::new();
@@ -324,6 +326,7 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
             // their regions.
             let f = flow(doc, pages, &Pass::sample(doc, cancel)?, cancel)?;
             let (bytes, media, chars) = docx::write(&f, doc, opts, cancel)?;
+            go()?;
             out.write_all(&bytes)?;
             return Ok(Report { images: media, chars, ms: t0.elapsed().as_secs_f64() * 1000.0, ..flow_report(&f) });
         }
@@ -331,7 +334,8 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
         (Format::Xlsx, _) => {
             // The flow reading mode shows, so both read a document alike.
             let f = flow(doc, pages, &Pass::sample(doc, cancel)?, cancel)?;
-            let (bytes, _, chars) = xlsx::write(&f, opts)?;
+            let (bytes, _, chars) = xlsx::write(&f, opts, cancel)?;
+            go()?;
             out.write_all(&bytes)?;
             return Ok(Report { chars, ms: t0.elapsed().as_secs_f64() * 1000.0, ..flow_report(&f) });
         }
@@ -344,6 +348,7 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
             (s, report)
         }
     };
+    go()?;
     out.write_all(s.as_bytes())?;
     report.chars = s.chars().count();
     report.ms = t0.elapsed().as_secs_f64() * 1000.0;
