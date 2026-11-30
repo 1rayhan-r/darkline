@@ -369,6 +369,8 @@ pub fn after(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn run(s: &mut App, ev: &KeyEvent, tx: &mut Tx, phase: Phase) -> bool {
+    // A key while Alt is down: Alt was a modifier, not a tap.
+    s.alt_tap = false;
     // Another key: a key held for its release (Space) whose release went elsewhere is let go.
     if s.held.as_ref().is_some_and(|(_, k)| *k != ev.key) {
         s.held = None;
@@ -647,7 +649,6 @@ const RESERVED: &[(KeyPlatform, &str, Msg)] = &[
     (KeyPlatform::Windows, "ctrl+escape", msg::SYS_START),
     (KeyPlatform::Windows, "ctrl+shift+escape", msg::SYS_TASK_MANAGER),
     (KeyPlatform::Windows, "ctrl+alt+delete", msg::SYS_WINDOWS_SECURITY),
-    (KeyPlatform::Windows, "f10", msg::MENU),
     (KeyPlatform::Windows, "shift+f10", msg::SYS_CONTEXT_MENU),
     (KeyPlatform::Windows, "printscreen", msg::SYS_SCREENSHOT),
     (KeyPlatform::Linux, "alt+tab", msg::SYS_APP_SWITCHER),
@@ -667,9 +668,34 @@ const RESERVED: &[(KeyPlatform, &str, Msg)] = &[
     (KeyPlatform::Linux, "ctrl+alt+down", msg::SYS_WORKSPACES),
     (KeyPlatform::Linux, "ctrl+shift+u", msg::SYS_UNICODE_INPUT),
     (KeyPlatform::Linux, "shift+f10", msg::SYS_CONTEXT_MENU),
-    (KeyPlatform::Linux, "f10", msg::MENU),
     (KeyPlatform::Linux, "printscreen", msg::SYS_SCREENSHOT),
 ];
+
+/// A tap of Alt alone opens the ≡ menu on Windows and Linux, as F10 does (the menu command):
+/// Alt down from nothing, then up with no key between (`run` lets go of it), no other modifier,
+/// and no pane moved alone by it (a synced split's Alt). True when it opened.
+pub fn alt_tap(s: &mut App, m: rune::Mods, tx: &mut Tx) -> bool {
+    let before = std::mem::replace(&mut s.last_mods, m);
+    if cfg!(target_os = "macos") {
+        return false;
+    }
+    let alt_only = rune::Mods { alt: true, ..Default::default() };
+    if m == alt_only {
+        s.alt_tap = before == rune::Mods::default();
+        return false;
+    }
+    let moved = s.split.as_ref().is_some_and(|sp| sp.adjusted);
+    if !(std::mem::take(&mut s.alt_tap) && before == alt_only && m == rune::Mods::default() && !moved) {
+        return false;
+    }
+    match commands::by_id("menu").and_then(|c| c.action()) {
+        Some(f) => {
+            f(s, tx);
+            true
+        }
+        None => false,
+    }
+}
 
 /// Who keeps `chord` on `p`, if the system does.
 pub fn reserved(chord: &Chord, p: KeyPlatform) -> Option<&'static str> {
@@ -909,7 +935,8 @@ mod tests {
         for c in commands::all().iter().filter(|c| c.is_command()) {
             assert!(ids.insert(c.id()), "two commands are {}", c.id());
             for p in PLATFORMS {
-                assert!(c.is_placed() || c.in_palette() || !defaults(c, p).is_empty(), "{p:?}: {} has no key and is in no menu or the palette", c.id());
+                let system = parse(c.system_keys().on(p)).is_some_and(|k| !k.is_empty());
+                assert!(c.is_placed() || c.in_palette() || !defaults(c, p).is_empty() || system, "{p:?}: {} has no key and is in no menu or the palette", c.id());
             }
         }
     }

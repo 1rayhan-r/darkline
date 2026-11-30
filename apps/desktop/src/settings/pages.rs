@@ -22,13 +22,24 @@ pub(crate) fn reveal_words() -> &'static str {
     }
 }
 
-/// The log file as the person knows it: `~/Library/Logs/…/app.log`.
+/// A path as the platform writes it for people: `~/Library/…` on macOS and Linux, `%APPDATA%\…`
+/// on Windows (where `~` means nothing), else whole. A zero-width space after each separator
+/// lets it wrap there, not mid-name (Unicode breaks after `/` but not after `\`); `copied`
+/// takes them out again.
 fn shown(path: &std::path::Path) -> String {
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
-    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
-        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+    let sep = std::path::MAIN_SEPARATOR;
+    let (var, name) = if cfg!(windows) { ("APPDATA", "%APPDATA%") } else { ("HOME", "~") };
+    let base = std::env::var_os(var).map(std::path::PathBuf::from);
+    let whole = match base.as_deref().and_then(|b| path.strip_prefix(b).ok()) {
+        Some(rest) => format!("{name}{sep}{}", rest.display()),
         None => path.display().to_string(),
-    }
+    };
+    whole.replace(sep, &format!("{sep}\u{200B}"))
+}
+
+/// A shown path's selection as it's copied: without `shown`'s break points.
+fn copied(sel: &rune::TextSelection) -> Option<String> {
+    Some(sel.text().replace('\u{200B}', ""))
 }
 
 /// The default PDF reader: whether it's this app, else the button that makes it so (and what
@@ -106,7 +117,7 @@ fn settings_file(s: &App, k: &Kit) -> El {
     let mut about = rune::col().w_full().gap(4.0).child(text(t::settings_file_about()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     if let Some(p) = crate::config::path() {
         // A path reads left to right in every language (right to left its "~/" landed at the end).
-        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap_anywhere().selectable(true).w_full().dir(rune::Direction::Ltr));
+        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap().selectable(true).selection_copy(copied).w_full().dir(rune::Direction::Ltr));
     }
     for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::keymap::problems()) {
         about = about.child(text(p).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());

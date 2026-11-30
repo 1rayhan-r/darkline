@@ -585,6 +585,9 @@ fn table() -> Vec<Command> {
         // A tab by its place: ⌘1–8 and ⌘9 for the last, as browsers; Alt on Windows, as
         // SumatraPDF, where Ctrl+0 and Ctrl+2 fit the page.
         key(Global, msg::SHOW_LAST_TAB, per("mod+9", "alt+9", "mod+9"), |s, _| show_tab(s, usize::MAX)),
+        // The ≡ menu, as a menu bar's key opens it on Windows and Linux (a tap of Alt too:
+        // keymap::alt_tap); macOS has the system's menu bar, which Ctrl+F2 reaches.
+        key(Global, msg::MENU, per("", "f10", "f10"), |s, tx| crate::chrome::open_menu(s, tx, true)).id_("menu").system_(per("ctrl+f2", "", "")),
         // The page view: arrows by a line, Page Up and Down and Space by a screen (Space pans
         // while held, so it pages when let go), Home and End to the ends; ⌘↑ and ⌘↓ on macOS
         // (Safari, Finder).

@@ -206,9 +206,11 @@ fn main() {
         .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
         // Every key goes to the keymap first, before whatever has focus (keymap.rs).
         .on_key_capture(keymap::dispatch)
-        // ⌥ (Alt) held moves one pane of a synced split alone.
+        // ⌥ (Alt) held moves one pane of a synced split alone; a tap of Alt alone opens the ≡
+        // menu off macOS.
         .on_modifiers(|s: &mut App, m: rune::Mods, tx: &mut Tx| {
-            if !split::alt(s, m.alt) {
+            let tapped = keymap::alt_tap(s, m, tx);
+            if !split::alt(s, m.alt) && !tapped {
                 tx.live_only();
             }
         });
