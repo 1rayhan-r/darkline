@@ -1323,6 +1323,7 @@ reading-contents = Indice
 reading-no-headings = Nessun titolo trovato
 reading-finding-headings = Ricerca dei titoli
 mobile-export = Esporta
+mobile-export-menu = Esporta…
 mobile-export-word = Word
 mobile-export-word-about = Titoli, elenchi, tabelle e figure, pronti da modificare.
 mobile-export-excel = Excel

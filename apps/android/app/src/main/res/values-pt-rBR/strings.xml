@@ -312,6 +312,7 @@
     <string name="tool_options">Opções de %1$s</string>
     <string name="restored_first">As alterações da última vez foram restauradas. Tente de novo.</string>
     <string name="export">Exportar</string>
+    <string name="export_menu">Exportar…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">Títulos, listas, tabelas e figuras, prontos para editar.</string>
     <string name="export_excel">Excel</string>

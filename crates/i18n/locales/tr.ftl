@@ -1293,6 +1293,7 @@ reading-contents = İçindekiler
 reading-no-headings = Başlık bulunamadı
 reading-finding-headings = Başlıklar aranıyor
 mobile-export = Dışa aktar
+mobile-export-menu = Dışa aktar…
 mobile-export-word = Word
 mobile-export-word-about = Başlıklar, listeler, tablolar ve şekiller, düzenlemeye hazır.
 mobile-export-excel = Excel

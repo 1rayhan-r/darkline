@@ -1219,6 +1219,7 @@ reading-contents = 目次
 reading-no-headings = 見出しが見つかりません
 reading-finding-headings = 見出しを探しています
 mobile-export = 書き出す
+mobile-export-menu = 書き出す…
 mobile-export-word = Word
 mobile-export-word-about = 見出し、リスト、表、図をそのまま編集できます。
 mobile-export-excel = Excel

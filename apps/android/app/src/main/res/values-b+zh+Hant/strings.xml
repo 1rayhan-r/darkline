@@ -286,6 +286,7 @@
     <string name="tool_options">%1$s選項</string>
     <string name="restored_first">已復原上次的變更。請再試一次。</string>
     <string name="export">匯出</string>
+    <string name="export_menu">匯出…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">標題、清單、表格和圖片，可直接編輯。</string>
     <string name="export_excel">Excel</string>

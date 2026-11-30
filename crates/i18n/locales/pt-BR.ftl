@@ -1325,6 +1325,7 @@ reading-contents = Sumário
 reading-no-headings = Nenhum título encontrado
 reading-finding-headings = Procurando os títulos
 mobile-export = Exportar
+mobile-export-menu = Exportar…
 mobile-export-word = Word
 mobile-export-word-about = Títulos, listas, tabelas e figuras, prontos para editar.
 mobile-export-excel = Excel

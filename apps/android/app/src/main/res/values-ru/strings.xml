@@ -325,6 +325,7 @@
     <string name="tool_options">Параметры: %1$s</string>
     <string name="restored_first">Изменения с прошлого раза восстановлены. Повторите действие.</string>
     <string name="export">Экспорт</string>
+    <string name="export_menu">Экспортировать…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">Заголовки, списки, таблицы и рисунки — можно сразу редактировать.</string>
     <string name="export_excel">Excel</string>

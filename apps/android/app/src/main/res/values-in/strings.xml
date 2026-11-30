@@ -286,6 +286,7 @@
     <string name="tool_options">Opsi %1$s</string>
     <string name="restored_first">Perubahan dari terakhir kali telah dipulihkan. Coba lagi.</string>
     <string name="export">Ekspor</string>
+    <string name="export_menu">Ekspor…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">Judul, daftar, tabel, dan gambar, siap disunting.</string>
     <string name="export_excel">Excel</string>

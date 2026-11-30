@@ -1293,6 +1293,7 @@ reading-contents = Inhalt
 reading-no-headings = Keine Überschriften gefunden
 reading-finding-headings = Überschriften werden gesucht
 mobile-export = Exportieren
+mobile-export-menu = Exportieren …
 mobile-export-word = Word
 mobile-export-word-about = Überschriften, Listen, Tabellen und Abbildungen, bereit zum Bearbeiten.
 mobile-export-excel = Excel

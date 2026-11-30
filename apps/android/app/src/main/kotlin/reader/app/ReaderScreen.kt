@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,8 +56,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -152,6 +149,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
+import reader.app.ui.MenuCaption
+import reader.app.ui.MenuDivider
+import reader.app.ui.MenuRow
 import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 import reader.engine.Annot
@@ -737,90 +737,42 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     )
                                 }),
                             ) { close ->
+                                // In groups: where the file is | redo, go to page | (a wide window) add | save, copy, export |
+                                // share, print | how the pages look. What doesn't apply isn't there (nothing greyed).
+                                val act: (() -> Unit) -> () -> Unit = { f -> { close(); f() } }
                                 // Where the file is, and (when something can) a way to show it there.
                                 source?.let { src ->
-                                    Text(
-                                        stringResource(R.string.from, src.place),
-                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 260.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = t.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    src.open?.let { open ->
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.open_location)) }, onClick = {
-                                            close()
-                                            runCatching { context.startActivity(open) }
-                                        })
-                                    }
-                                    HorizontalDivider(color = t.border, thickness = 1.dp)
+                                    MenuCaption(R.drawable.ic_m_source, stringResource(R.string.from, src.place))
+                                    src.open?.let { open -> MenuRow(R.drawable.ic_m_open_location, stringResource(R.string.open_location), onClick = act { runCatching { context.startActivity(open) } }) }
+                                    MenuDivider()
                                 }
                                 // Redo while there's something to redo (Undo is in the bar).
-                                if (edits?.canRedo == true) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.redo)) }, onClick = {
-                                        close()
-                                        model.redo()
-                                    })
-                                }
-                                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
-                                    close()
-                                    goTo = true
-                                })
+                                if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
+                                MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
                                 // A wide window has no dock: what its Add has (Note and Text box are in the row).
                                 if (toolRow) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.image)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_image), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        pickImage()
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.stamp)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_stamp), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        stampFor = StampFor(null)
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_scan), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        scanIn()
-                                    })
+                                    MenuDivider()
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(null) })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
                                 }
-                                if (edits?.unsaved == true) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.save)) }, onClick = {
-                                        close()
-                                        model.save()
-                                    })
-                                }
-                                if (edits != null) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.save_copy)) }, onClick = {
-                                        close()
-                                        model.askSaveCopy()
-                                    })
-                                }
-                                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
-                                    close()
-                                    onShare()
-                                })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = {
-                                    close()
-                                    model.askExport()
-                                })
+                                MenuDivider()
+                                if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
+                                if (edits != null) MenuRow(R.drawable.ic_m_save_copy, stringResource(R.string.save_copy), onClick = act { model.askSaveCopy() })
+                                MenuRow(R.drawable.ic_m_export, stringResource(R.string.export_menu), onClick = act { model.askExport() })
+                                MenuDivider()
+                                MenuRow(R.drawable.ic_m_share, stringResource(R.string.share), onClick = act { onShare() })
                                 // The original file goes to the printer; a password-protected one can't be previewed there.
                                 if (!model.encrypted) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
+                                    MenuRow(R.drawable.ic_m_print, stringResource(R.string.print)) {
                                         close()
                                         context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
-                                    })
+                                    }
                                 }
+                                MenuDivider()
                                 // Names what it switches to.
-                                DropdownMenuItem(text = { Text(stringResource(if (fitPage) R.string.fit_width else R.string.fit_page)) }, onClick = {
-                                    close()
-                                    model.setFitPage(!fitPage)
-                                })
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.dim_pages)) },
-                                    trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },
-                                    onClick = {
-                                        close()
-                                        model.setDim(!dim)
-                                    },
-                                )
+                                MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
+                                MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
                             }
                         }
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)

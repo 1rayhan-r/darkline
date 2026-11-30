@@ -742,6 +742,8 @@ enum Strings {
     static var restoredFirst: String { NSLocalizedString("mobile-restored-first", comment: "") }
     /// Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save.
     static var export: String { NSLocalizedString("mobile-export", comment: "") }
+    /// Both apps, the reader's More menu: opens the Export sheet (Word or Excel).
+    static var exportMenu: String { NSLocalizedString("mobile-export-menu", comment: "") }
     /// Both apps, the Export sheet, a choice: a Word document (.docx).
     static var exportWord: String { NSLocalizedString("mobile-export-word", comment: "") }
     /// Both apps, under Word in the Export sheet: what the file has.

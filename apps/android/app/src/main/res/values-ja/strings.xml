@@ -286,6 +286,7 @@
     <string name="tool_options">%1$sのオプション</string>
     <string name="restored_first">前回の変更を復元しました。もう一度操作してください。</string>
     <string name="export">書き出す</string>
+    <string name="export_menu">書き出す…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">見出し、リスト、表、図をそのまま編集できます。</string>
     <string name="export_excel">Excel</string>

@@ -2148,6 +2148,8 @@ reading-no-headings = No headings found
 reading-finding-headings = Finding the headings
 # Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save.
 mobile-export = Export
+# Both apps, the reader's More menu: opens the Export sheet (Word or Excel).
+mobile-export-menu = Export…
 # Both apps, the Export sheet, a choice: a Word document (.docx).
 mobile-export-word = Word
 # Both apps, under Word in the Export sheet: what the file has.

@@ -1219,6 +1219,7 @@ reading-contents = 목차
 reading-no-headings = 제목을 찾지 못했습니다
 reading-finding-headings = 제목을 찾는 중
 mobile-export = 내보내기
+mobile-export-menu = 내보내기…
 mobile-export-word = Word
 mobile-export-word-about = 제목, 목록, 표, 그림을 바로 편집할 수 있습니다.
 mobile-export-excel = Excel

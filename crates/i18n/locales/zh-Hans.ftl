@@ -1219,6 +1219,7 @@ reading-contents = 目录
 reading-no-headings = 未找到标题
 reading-finding-headings = 正在查找标题
 mobile-export = 导出
+mobile-export-menu = 导出…
 mobile-export-word = Word
 mobile-export-word-about = 标题、列表、表格和图片，可直接编辑。
 mobile-export-excel = Excel

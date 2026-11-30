@@ -1293,6 +1293,7 @@ reading-contents = विषय-सूची
 reading-no-headings = कोई शीर्षक नहीं मिला
 reading-finding-headings = शीर्षक ढूँढे जा रहे हैं
 mobile-export = निर्यात करें
+mobile-export-menu = निर्यात करें…
 mobile-export-word = Word
 mobile-export-word-about = शीर्षक, सूचियाँ, तालिकाएँ और चित्र, संपादन के लिए तैयार।
 mobile-export-excel = Excel

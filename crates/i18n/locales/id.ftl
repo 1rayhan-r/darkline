@@ -1219,6 +1219,7 @@ reading-contents = Daftar Isi
 reading-no-headings = Tidak ada judul yang ditemukan
 reading-finding-headings = Mencari judul
 mobile-export = Ekspor
+mobile-export-menu = Ekspor…
 mobile-export-word = Word
 mobile-export-word-about = Judul, daftar, tabel, dan gambar, siap disunting.
 mobile-export-excel = Excel

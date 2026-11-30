@@ -1389,6 +1389,7 @@ reading-contents = Содержание
 reading-no-headings = Заголовки не найдены
 reading-finding-headings = Поиск заголовков
 mobile-export = Экспорт
+mobile-export-menu = Экспортировать…
 mobile-export-word = Word
 mobile-export-word-about = Заголовки, списки, таблицы и рисунки — можно сразу редактировать.
 mobile-export-excel = Excel

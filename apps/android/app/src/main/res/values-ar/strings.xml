@@ -351,6 +351,7 @@
     <string name="tool_options">خيارات ⁨%1$s⁩</string>
     <string name="restored_first">تمت استعادة تغييرات المرة الماضية. أعد المحاولة.</string>
     <string name="export">تصدير</string>
+    <string name="export_menu">تصدير…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">العناوين والقوائم والجداول والأشكال، جاهزة للتحرير.</string>
     <string name="export_excel">Excel</string>

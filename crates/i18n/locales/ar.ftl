@@ -1486,6 +1486,7 @@ reading-contents = المحتويات
 reading-no-headings = لم يُعثر على عناوين
 reading-finding-headings = جارٍ البحث عن العناوين
 mobile-export = تصدير
+mobile-export-menu = تصدير…
 mobile-export-word = Word
 mobile-export-word-about = العناوين والقوائم والجداول والأشكال، جاهزة للتحرير.
 mobile-export-excel = Excel

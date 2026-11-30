@@ -299,6 +299,7 @@
     <string name="tool_options">%1$s seçenekleri</string>
     <string name="restored_first">Geçen seferki değişiklikler geri yüklendi. Yeniden deneyin.</string>
     <string name="export">Dışa aktar</string>
+    <string name="export_menu">Dışa aktar…</string>
     <string name="export_word">Word</string>
     <string name="export_word_about">Başlıklar, listeler, tablolar ve şekiller, düzenlemeye hazır.</string>
     <string name="export_excel">Excel</string>

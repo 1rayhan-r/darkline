@@ -558,6 +558,8 @@
     <string name="restored_first">Changes from last time are back. Try that again.</string>
     <!-- Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save. -->
     <string name="export">Export</string>
+    <!-- Both apps, the reader's More menu: opens the Export sheet (Word or Excel). -->
+    <string name="export_menu">Export…</string>
     <!-- Both apps, the Export sheet, a choice: a Word document (.docx). -->
     <string name="export_word">Word</string>
     <!-- Both apps, under Word in the Export sheet: what the file has. -->

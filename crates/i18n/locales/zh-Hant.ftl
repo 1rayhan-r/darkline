@@ -1219,6 +1219,7 @@ reading-contents = 目錄
 reading-no-headings = 找不到標題
 reading-finding-headings = 正在尋找標題
 mobile-export = 匯出
+mobile-export-menu = 匯出…
 mobile-export-word = Word
 mobile-export-word-about = 標題、清單、表格和圖片，可直接編輯。
 mobile-export-excel = Excel
