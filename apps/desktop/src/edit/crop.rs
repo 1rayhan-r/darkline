@@ -243,23 +243,11 @@ fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
     r
 }
 
-/// The note at the end of the crop row's tools, on up to two lines. It says what Crop's tooltip
-/// says, so where it hasn't room for its words (a long translation, a narrow window) it goes
-/// rather than show a stub: too narrow, it wraps onto a second line, under a zero-width first
-/// item and out of its clipped row. An error always shows, cut short if need be.
-fn hint(note: String, error: bool, k: &Kit) -> El {
-    let h = crate::chrome::ROW_H - 1.0;
-    let words = text(note.clone()).font(k.ty.small).color(if error { k.c.text_base } else { k.c.text_muted }).max_lines(2).help_when_truncated(note.clone()).px(6.0).shrink().key("crop-note");
-    let full = rune::text::measure(&note, &[], k.ty.small, None).0;
-    let least = if error { 0.0 } else { (full / 2.0 + 24.0).min(full) + 12.0 };
-    row()
-        .flex_wrap()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(h)
-        .clip_soft(0.0)
-        .child(el().h(h))
-        .child(row().h(h).grow(1.0).min_w(least).center_y().child(words))
+/// What Crop does, or what went wrong, in a pill at the foot of the pages while the crop row is
+/// up (it had squeezed into two small lines at the end of the row).
+pub fn pill(s: &App) -> Option<String> {
+    let cr = &s.edit.cr;
+    (cr.on && !s.tabs.is_empty()).then(|| cr.error.clone().unwrap_or_else(|| t::crop_note().into()))
 }
 
 /// The mode's row under the toolbar.
@@ -269,8 +257,6 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         return None;
     }
     let small = |label: &str, key: &'static str, f: fn(&mut App)| Button::new(label).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).on_press(f).build(k).key(key).preserve_focus_on_press(true);
-    let note = cr.error.clone().unwrap_or_else(|| t::crop_note().into());
-    // The note gives way first in a narrow window; the buttons keep their size.
     let left = row()
         .gap(4.0)
         .center_y()
@@ -280,8 +266,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .child(el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted))
         .child(small(t::crop_fit_to_content(), "crop-auto", fit_box))
         .child(small(t::crop_reset(), "crop-reset", reset))
-        .child(small(t::page_size(), "crop-size", show_size))
-        .child(hint(note, cr.error.is_some(), k));
+        .child(small(t::page_size(), "crop-size", show_size));
     let right = row()
         .gap(4.0)
         .center_y()

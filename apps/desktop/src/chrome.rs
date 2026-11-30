@@ -731,7 +731,8 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             })
             .build(k)
             .key("outline-find");
-        list = list.header(row().key("outline-tools").w_full().center_y().child(text(t::outline()).font(k.ty.text_xsmall_medium).color(c.text_muted).grow(1.0)).child(find).child(generate).child(add));
+        // Its tools at the end: the switch above already says Outline.
+        list = list.header(row().key("outline-tools").w_full().center_y().justify_end().child(find).child(generate).child(add));
         if crate::outline::filtering(s) {
             let field = text_input(&s.edit.ol.filter, k.ty.ui)
                 .key("outline-filter")
@@ -784,7 +785,9 @@ fn disclosure(tab: &crate::tab::Tab, r: usize, k: &Kit) -> El {
         return el().size(16.0, 16.0);
     }
     let open = tab.ov.open[r];
-    let glyph = if open { k.glyph.triangle_down } else { k.glyph.triangle_right };
+    // The file tree's chevrons, at the icons' size and ink (the filled triangles drew about
+    // 4 pt, and faint): pointing along the reading direction when folded.
+    let glyph = if open { &ic::CHEVRON_DOWN } else { &ic::CHEVRON_RIGHT };
     row()
         .key("disclosure")
         .size(16.0, 16.0)
@@ -793,7 +796,7 @@ fn disclosure(tab: &crate::tab::Tab, r: usize, k: &Kit) -> El {
         .label(if open { t::collapse() } else { t::expand() })
         .expanded(open)
         .focusable(false)
-        .child(icon(glyph, 12.0).color(k.c.icon_faint))
+        .child(icon(glyph, 16.0).color(k.c.icon_muted).mirror_in_rtl())
         .on_press_tx(move |s: &mut App, tx: &mut Tx| crate::outline::toggle(s, r, tx.mods().alt))
 }
 
@@ -871,7 +874,9 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
 pub fn body(s: &App, k: &Kit, dark: bool, content: El) -> El {
     let side = sidebar(s, k, dark);
     let shown = side.is_some();
-    row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, content))
+    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, content));
+    // Under Settings: Tab doesn't walk into the toolbar and pages it covers.
+    if s.settings.open { body.inert() } else { body }
 }
 
 /// No document: what to do, the files closed last, and the drop target (the whole window).
