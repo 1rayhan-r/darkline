@@ -1049,6 +1049,19 @@ save-image-as = Save image as…
 copy-image = Copy image
 copy-image-address = Copy image address
 
+## Settings ▸ Sounds.
+
+# Settings' page of sounds: its name in the list of pages and over it.
+sounds = Sounds
+# Settings ▸ Sounds, the switch for all of them: off, the app makes no sound at all.
+sounds-play = Play sounds
+# Under that switch.
+sounds-play-about = Short, quiet sounds at a few moments.
+# Settings ▸ Sounds, a switch: a sound when an agent starts working in the app, and one when it stops.
+sounds-agent = Agent takes or hands back control
+# Under that switch.
+sounds-agent-about = Rising notes when an agent starts working in a window; falling notes when it finishes or is stopped.
+
 ## Settings ▸ Keyboard Shortcuts, and the system's own shortcuts it won't take.
 
 # The section's heading.
@@ -1325,6 +1338,8 @@ mobile-default-offer = Open PDFs from other apps with { $app }
 mobile-set-up = Set up
 # Both apps, the heading over Home's recent documents.
 mobile-recent = Recent
+# Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+mobile-scans = Scans
 # Both apps, the lock on a recent document that needs a password, as a screen reader names it.
 mobile-password-protected = Password protected
 # Both apps, Home's button that opens Settings, and the Settings screen's title.
@@ -1370,6 +1385,20 @@ mobile-signatures-kept = { $count ->
 }
 # Both apps, under that row with none kept.
 mobile-no-signatures = None yet. Signatures you save while signing appear here.
+# Both apps, a Settings group: the app's sounds, and the taps it makes that are felt.
+mobile-sounds = Sounds and haptics
+# Both apps, a Settings switch: off, the app makes no sound at all.
+mobile-play-sounds = Play sounds
+# Both apps, under that switch.
+mobile-play-sounds-about = Short, quiet sounds. Silent mode mutes them.
+# Both apps, a Settings switch: a sound when the scanner's Auto-capture takes a page.
+mobile-sound-page-added = Page added by Auto-capture
+# Both apps, under that switch.
+mobile-sound-page-added-about = A soft note when a page is taken without a tap.
+# Both apps, a Settings switch: the taps the phone makes, felt.
+mobile-haptics = Haptics
+# Both apps, under that switch.
+mobile-haptics-about = Taps you feel when a page is scanned or moved.
 # Android, a Settings group: space the app uses.
 mobile-storage = Storage
 # Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows.

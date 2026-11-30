@@ -12,6 +12,7 @@
     <string name="default_offer">Buka PDF dari aplikasi lain dengan %1$s</string>
     <string name="set_up">Siapkan</string>
     <string name="recent">Terbaru</string>
+    <string name="scans">Pindaian</string>
     <string name="password_protected">Dilindungi kata sandi</string>
     <string name="settings">Pengaturan</string>
     <string name="general">Umum</string>
@@ -35,6 +36,13 @@
         <item quantity="other">%1$d disimpan di perangkat ini</item>
     </plurals>
     <string name="no_signatures">Belum ada. Tanda tangan yang Anda simpan saat menandatangani akan muncul di sini.</string>
+    <string name="sounds">Suara dan haptik</string>
+    <string name="play_sounds">Putar suara</string>
+    <string name="play_sounds_about">Suara singkat dan pelan. Mode senyap membisukannya.</string>
+    <string name="sound_page_added">Halaman ditambahkan oleh Ambil otomatis</string>
+    <string name="sound_page_added_about">Nada lembut saat halaman diambil tanpa ketukan.</string>
+    <string name="haptics">Haptik</string>
+    <string name="haptics_about">Ketukan terasa saat halaman dipindai atau dipindahkan.</string>
     <string name="storage">Penyimpanan</string>
     <string name="page_images">Gambar halaman dan miniatur</string>
     <string name="troubleshooting">Pemecahan masalah</string>

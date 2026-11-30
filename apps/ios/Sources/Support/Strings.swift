@@ -34,6 +34,8 @@ enum Strings {
     static var setUp: String { NSLocalizedString("mobile-set-up", comment: "") }
     /// Both apps, the heading over Home's recent documents.
     static var recent: String { NSLocalizedString("mobile-recent", comment: "") }
+    /// Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+    static var scans: String { NSLocalizedString("mobile-scans", comment: "") }
     /// Both apps, the lock on a recent document that needs a password, as a screen reader names it.
     static var passwordProtected: String { NSLocalizedString("mobile-password-protected", comment: "") }
     /// Both apps, Home's button that opens Settings, and the Settings screen's title.
@@ -80,6 +82,20 @@ enum Strings {
     }
     /// Both apps, under that row with none kept.
     static var noSignatures: String { NSLocalizedString("mobile-no-signatures", comment: "") }
+    /// Both apps, a Settings group: the app's sounds, and the taps it makes that are felt.
+    static var sounds: String { NSLocalizedString("mobile-sounds", comment: "") }
+    /// Both apps, a Settings switch: off, the app makes no sound at all.
+    static var playSounds: String { NSLocalizedString("mobile-play-sounds", comment: "") }
+    /// Both apps, under that switch.
+    static var playSoundsAbout: String { NSLocalizedString("mobile-play-sounds-about", comment: "") }
+    /// Both apps, a Settings switch: a sound when the scanner's Auto-capture takes a page.
+    static var soundPageAdded: String { NSLocalizedString("mobile-sound-page-added", comment: "") }
+    /// Both apps, under that switch.
+    static var soundPageAddedAbout: String { NSLocalizedString("mobile-sound-page-added-about", comment: "") }
+    /// Both apps, a Settings switch: the taps the phone makes, felt.
+    static var haptics: String { NSLocalizedString("mobile-haptics", comment: "") }
+    /// Both apps, under that switch.
+    static var hapticsAbout: String { NSLocalizedString("mobile-haptics-about", comment: "") }
     /// Android, a Settings group: space the app uses.
     static var storage: String { NSLocalizedString("mobile-storage", comment: "") }
     /// Android, a Settings row: drawn pages and recent documents' thumbnails kept to show them faster; its size follows.
