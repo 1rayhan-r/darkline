@@ -37,6 +37,13 @@
         <item quantity="other">इस डिवाइस पर %1$d सहेजे गए</item>
     </plurals>
     <string name="no_signatures">अभी कोई नहीं। हस्ताक्षर करते समय आप जो हस्ताक्षर सहेजेंगे, वे यहाँ दिखेंगे।</string>
+    <string name="sounds">ध्वनियाँ और हैप्टिक्स</string>
+    <string name="play_sounds">ध्वनियाँ चलाएँ</string>
+    <string name="play_sounds_about">छोटी, धीमी ध्वनियाँ। साइलेंट मोड इन्हें बंद कर देता है।</string>
+    <string name="sound_page_added">ऑटो कैप्चर से पेज जोड़ा गया</string>
+    <string name="sound_page_added_about">बिना टैप किए पेज लिए जाने पर एक हल्का सुर।</string>
+    <string name="haptics">हैप्टिक्स</string>
+    <string name="haptics_about">पेज स्कैन होने या खिसकाए जाने पर महसूस होने वाले हल्के टैप।</string>
     <string name="storage">स्टोरेज</string>
     <string name="page_images">पृष्ठ छवियाँ और थंबनेल</string>
     <string name="troubleshooting">समस्या निवारण</string>

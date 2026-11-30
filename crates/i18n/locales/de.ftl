@@ -634,6 +634,11 @@ copy-link = Link kopieren
 save-image-as = Bild sichern unter …
 copy-image = Bild kopieren
 copy-image-address = Bildadresse kopieren
+sounds = Töne
+sounds-play = Töne abspielen
+sounds-play-about = Kurze, leise Töne in wenigen Momenten.
+sounds-agent = Agent übernimmt oder gibt Kontrolle ab
+sounds-agent-about = Aufsteigende Töne, wenn ein Agent in einem Fenster zu arbeiten beginnt; absteigende, wenn er fertig ist oder gestoppt wird.
 shortcuts-title = Tastaturkurzbefehle
 shortcuts-search = Kurzbefehle suchen
 shortcuts-no-match = Kein Befehl gefunden
@@ -854,6 +859,13 @@ mobile-signatures-kept = { $count ->
    *[other] { $count } auf diesem Gerät gespeichert
 }
 mobile-no-signatures = Noch keine. Beim Signieren gespeicherte Signaturen erscheinen hier.
+mobile-sounds = Töne und Haptik
+mobile-play-sounds = Töne abspielen
+mobile-play-sounds-about = Kurze, leise Töne. Im Stummmodus sind sie aus.
+mobile-sound-page-added = Seite durch automatische Aufnahme hinzugefügt
+mobile-sound-page-added-about = Ein sanfter Ton, wenn eine Seite ohne Tippen aufgenommen wird.
+mobile-haptics = Haptik
+mobile-haptics-about = Spürbares Feedback beim Scannen und Verschieben von Seiten.
 mobile-storage = Speicher
 mobile-page-images = Seitenbilder und Miniaturansichten
 mobile-troubleshooting = Fehlerbehebung

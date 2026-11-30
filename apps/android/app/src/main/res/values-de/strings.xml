@@ -37,6 +37,13 @@
         <item quantity="other">%1$d auf diesem Gerät gespeichert</item>
     </plurals>
     <string name="no_signatures">Noch keine. Beim Signieren gespeicherte Signaturen erscheinen hier.</string>
+    <string name="sounds">Töne und Haptik</string>
+    <string name="play_sounds">Töne abspielen</string>
+    <string name="play_sounds_about">Kurze, leise Töne. Im Stummmodus sind sie aus.</string>
+    <string name="sound_page_added">Seite durch automatische Aufnahme hinzugefügt</string>
+    <string name="sound_page_added_about">Ein sanfter Ton, wenn eine Seite ohne Tippen aufgenommen wird.</string>
+    <string name="haptics">Haptik</string>
+    <string name="haptics_about">Spürbares Feedback beim Scannen und Verschieben von Seiten.</string>
     <string name="storage">Speicher</string>
     <string name="page_images">Seitenbilder und Miniaturansichten</string>
     <string name="troubleshooting">Fehlerbehebung</string>

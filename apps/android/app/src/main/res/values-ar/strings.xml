@@ -41,6 +41,13 @@
         <item quantity="other">⁨%1$d⁩ توقيع محفوظ على هذا الجهاز</item>
     </plurals>
     <string name="no_signatures">لا توجد توقيعات بعد. تظهر هنا التوقيعات التي تُحفظ أثناء التوقيع.</string>
+    <string name="sounds">الأصوات والحس اللمسي</string>
+    <string name="play_sounds">تشغيل الأصوات</string>
+    <string name="play_sounds_about">أصوات قصيرة وهادئة. يكتمها الوضع الصامت.</string>
+    <string name="sound_page_added">صفحة أضافها الالتقاط التلقائي</string>
+    <string name="sound_page_added_about">نغمة ناعمة عند التقاط صفحة دون نقر.</string>
+    <string name="haptics">الحس اللمسي</string>
+    <string name="haptics_about">نقرات محسوسة عند مسح صفحة أو نقلها.</string>
     <string name="storage">مساحة التخزين</string>
     <string name="page_images">صور الصفحات والصور المصغّرة</string>
     <string name="troubleshooting">استكشاف الأخطاء وإصلاحها</string>
