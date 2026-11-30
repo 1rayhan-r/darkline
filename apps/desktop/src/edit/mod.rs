@@ -426,8 +426,10 @@ pub(crate) fn show(s: &mut App, i: usize) {
                 for &p in to.get(&(k.page as usize)).into_iter().flatten() {
                     map.insert(TileKey { doc: n, page: p as u32, ..k }, Shown { px: sh.px.clone(), lent: sh.lent.clone(), ..sh });
                 }
+                // Not lent: a lent tile isn't rendered again (`tiles::sync`), and these are the
+                // page as it was, to be replaced (the edit never showed until the page was let go).
                 if redrawn.contains(&(k.page as usize)) && !map.contains_key(&TileKey { doc: n, ..k }) {
-                    map.insert(TileKey { doc: n, ..k }, Shown { provisional: true, ..sh });
+                    map.insert(TileKey { doc: n, ..k }, Shown { provisional: true, lent: None, ..sh });
                 }
             }
         }
