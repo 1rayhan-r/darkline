@@ -49,6 +49,9 @@ enum Feedback {
     static func prepare() {
         guard player == nil, pageAddedSound, let url = Bundle.main.url(forResource: "page-added", withExtension: "caf") else { return }
         // Ambient: muted by the Ring/Silent switch, and mixed with other audio rather than stopping it.
+        // Focus (Do Not Disturb) doesn't silence an app's own sounds while it's in front, by Apple's
+        // design; reading it (INFocusStatusCenter) takes a prompt and the Communication Notifications
+        // entitlement, which is for calling and messaging apps. The switch is the control.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
         player = try? AVAudioPlayer(contentsOf: url)
         player?.prepareToPlay()
