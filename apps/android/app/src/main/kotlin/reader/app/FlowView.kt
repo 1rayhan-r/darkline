@@ -347,6 +347,17 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     private fun closeGap(sz: Float) = (0.2f * sz).roundToInt()
 
+    /** A caption beside row [i]'s figure or table (a figure's under it, a table's usually over it),
+     *  past the run of figures it's one of (attention's Figure 2 is two pictures, one caption). */
+    private fun captioned(i: Int): Boolean {
+        fun from(step: Int): Boolean {
+            var j = i + step
+            while (rows.getOrNull(j)?.block?.kind == FlowBlock.Kind.FIGURE) j += step
+            return rows.getOrNull(j)?.block?.kind == FlowBlock.Kind.CAPTION
+        }
+        return from(1) || from(-1)
+    }
+
     /** A row's padding above and below: its kind's, less below when it's set close to the next. */
     private fun padding(r: Row): Pair<Int, Int> {
         val (top, bottom) = style.padding(r.block.kind, size)
@@ -869,7 +880,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 is MarkerRow -> v.show(b, colors)
                 is RegionRow -> {
                     v.setPadding(left, top, right, bottom)
-                    v.show(b, r.asText, colors)
+                    v.show(b, r.asText, colors, captioned(i))
                     val key = regionKey(b)
                     v.key = key
                     if (!r.asText || b.kind != FlowBlock.Kind.TABLE) key?.let { regions.get(it) }?.let(v::set) ?: render(b)
@@ -1014,7 +1025,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             onPage.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
         }
 
-        fun show(b: FlowBlock, cells: Boolean, c: ReadingStyle.Colors) {
+        fun show(b: FlowBlock, cells: Boolean, c: ReadingStyle.Colors, captioned: Boolean) {
             block = b
             val r = b.region ?: return
             val table = b.kind == FlowBlock.Kind.TABLE
@@ -1025,7 +1036,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             picture.visibility = if (asGrid) GONE else VISIBLE
             picture.layoutParams = LayoutParams(w, h).apply { gravity = Gravity.CENTER_HORIZONTAL }
             val page = r.page + 1
-            picture.contentDescription = (if (table) host.strings.tablePage(page) else host.strings.figurePage(page)) + (b.alt?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: "")
+            // Named "Figure, page 3" (or "Table, page 6"); its alt text only when no caption shows, so
+            // TalkBack doesn't read the caption twice.
+            val alt = b.alt?.takeIf { it.isNotBlank() && it != "Figure" && !captioned }
+            picture.contentDescription = (if (table) host.strings.tablePage(page) else host.strings.figurePage(page)) + (alt?.let { ", $it" } ?: "")
             picture.accessibilityDelegate = object : AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
