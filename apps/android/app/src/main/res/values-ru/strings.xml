@@ -294,4 +294,5 @@
     </plurals>
     <string name="extracted">«%1$s» сохранён</string>
     <string name="keep_one_page">В документе должна остаться хотя бы одна страница</string>
+    <string name="tool_options">Параметры: %1$s</string>
 </resources>

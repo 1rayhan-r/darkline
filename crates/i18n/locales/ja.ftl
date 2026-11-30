@@ -1155,3 +1155,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = 「{ $name }」を保存しました
 mobile-keep-one-page = 書類には少なくとも1ページが必要です
+mobile-tool-options = { $name }のオプション

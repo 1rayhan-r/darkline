@@ -1319,3 +1319,4 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = «{ $name }» сохранён
 mobile-keep-one-page = В документе должна остаться хотя бы одна страница
+mobile-tool-options = Параметры: { $name }

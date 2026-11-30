@@ -1911,6 +1911,8 @@ mobile-extracted-name = { $count ->
 mobile-extracted = Saved “{ $name }”
 # Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
 mobile-keep-one-page = A document keeps at least one page
+# Both apps, a wide window's top bar: the small ▾ beside a tool, which opens its options; $name is the tool (Highlight), as the desktop's tool-options.
+mobile-tool-options = { $name } options
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 
