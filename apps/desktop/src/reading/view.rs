@@ -128,6 +128,10 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
             super::current_page(s) != before
         });
     let colw = measure(&st);
+    // While more of the document is to come below, room for a view's height under the rows: a
+    // switch lands its paragraph at the top at once, without waiting for the window below, and
+    // the rows put back above it can't pull it down (the scroll is never clamped).
+    let room = if tab.doc.as_ref().is_some_and(|d| r.more_below(d)) { app.viewport[1].max(72.0) } else { 72.0 };
     pane.child(
         col()
             .key("reading")
@@ -136,7 +140,7 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .scroll_anchor()
-            .child(row().w_full().justify_center().child(col().w(colw).max_w(colw).shrink().min_w(0.0).px(18.0).pb(72.0).child(list))),
+            .child(row().w_full().justify_center().child(col().w(colw).max_w(colw).shrink().min_w(0.0).px(18.0).pb(room).child(list))),
     )
 }
 
@@ -214,7 +218,13 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             };
             para(t_, sans(em * size, 650.0), i.text).mt(em).mb(em * 0.3).role("heading")
         }
-        Block::Para(t_) => para(t_, body(st), i.text).mb(em * 0.7),
+        Block::Para(t_) => {
+            // A run of short lines, as a title block's names and affiliations (attention.pdf's
+            // author grid, a paragraph each in the flow): set close, as lines of one block.
+            let short = |row: &super::Row| matches!(row.block.block, Block::Para(_)) && row.block.source.len() <= 2 && row.text.split_whitespace().count() <= 10 && !row.text.trim_end().ends_with(['.', '!', '?', ':']);
+            let next_short = r.rows.iter().position(|x| x.key == rw.key).and_then(|i| r.rows.get(i + 1)).is_some_and(short);
+            para(t_, body(st), i.text).mb(if short(rw) && next_short { em * 0.2 } else { em * 0.7 })
+        }
         Block::Caption(t_) => {
             let mut f = sans(em * 0.78, 400.0);
             f.italic = true;
@@ -285,7 +295,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
     // Every block sits in the same holder (its margins inside it, so the list measures them),
     // so the mark coming and going moves nothing.
     let mark = landed.then(|| el().key("landed").absolute(-12.0, 2.0).w(3.0).h(em * 1.2).radius(1.5).fill(i.accent).a11y_hidden());
-    col().w_full().child(e.w_full()).children(mark)
+    // Each block reads in its own text's direction (an English paper under an Arabic interface
+    // stays left to right, its full stops and marks in place); numbers alone follow the window.
+    col().w_full().dir(rune::Direction::Auto).child(e.w_full()).children(mark)
 }
 
 /// Inline spans as one text: bold, italic, code, raised marks, links (a footnote mark opens its
@@ -446,7 +458,23 @@ pub fn toggle(s: &App, k: &Kit, labels: bool) -> El {
     } else {
         IconButton::new(&READER).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).pressed(on).help(t::reading_mode()).shortcut(keys).on_press(press).build(k)
     };
-    b.key("reading-toggle").preserve_focus_on_press(true)
+    // Read ahead once the pointer stays on it (not passing over it), or when it has the
+    // keyboard's focus.
+    b.key("reading-toggle")
+        .preserve_focus_on_press(true)
+        .on_hover_change(|s: &mut App, inside: bool, tx: &mut Tx| {
+            if let Some(t) = s.tab_mut() {
+                t.reading.ahead = inside.then(std::time::Instant::now);
+            }
+            if inside {
+                tx.wake_after(super::AHEAD);
+            }
+        })
+        .on_focus_change(|s: &mut App, focused: bool, _tx: &mut Tx| {
+            if focused {
+                super::prefetch(s);
+            }
+        })
 }
 
 /// Aa: the text's size, face and theme.
@@ -489,11 +517,15 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .child(text(t::reading_points(format!("{:.0}", st.size))).font(k.ty.small.features("'tnum' 1")).color(c.text_muted).grow(1.0).align(rune::Align::Center))
             .child(step("A+", t::reading_bigger(), super::bigger, "reading-bigger", crate::shortcuts::label("zoom-in")));
         let faces = [t::reading_serif(), t::reading_sans()];
-        let face = SegmentedControl::new(&faces, Some(st.sans as usize)).width(Some(232.0)).label(t::reading_face().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_sans(s, i == 1));
         let themes = [t::reading_theme_auto(), t::reading_theme_light(), t::reading_theme_sepia(), t::reading_theme_dark()];
+        // As wide as the words need, from 232 points (German's "Automatisch", French's "Avec
+        // empattements" were cut short), the two controls alike.
+        let fits = |w: f32| SegmentedControl::new(&faces, None).width(Some(w)).labels_fit(k) && SegmentedControl::new(&themes, None).width(Some(w)).labels_fit(k);
+        let w = (0..=12).map(|n| 232.0 + 16.0 * n as f32).find(|&w| fits(w)).unwrap_or(424.0);
+        let face = SegmentedControl::new(&faces, Some(st.sans as usize)).width(Some(w)).label(t::reading_face().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_sans(s, i == 1));
         let at = Theme::ALL.iter().position(|t_| *t_ == st.theme).unwrap_or(0);
-        let theme = SegmentedControl::new(&themes, Some(at)).width(Some(232.0)).label(t::reading_theme().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_theme(s, Theme::ALL[i.min(3)]));
-        let body = col().w(232.0).gap(10.0).child(size).child(face.build(k)).child(theme.build(k)).on_press(|_: &mut App| {}).role("group");
+        let theme = SegmentedControl::new(&themes, Some(at)).width(Some(w)).label(t::reading_theme().to_string()).on_pick(|s: &mut App, i, _tx: &mut Tx| super::set_theme(s, Theme::ALL[i.min(3)]));
+        let body = col().w(w).gap(10.0).child(size).child(face.build(k)).child(theme.build(k)).on_press(|_: &mut App| {}).role("group");
         let _ = aa(s, k).padding(12.0).child(body).build(k, layer);
     }
     note(s, k, layer);

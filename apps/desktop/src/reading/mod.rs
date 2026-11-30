@@ -31,6 +31,10 @@ pub const MARK: Duration = Duration::from_secs(2);
 pub const HOLD: Duration = Duration::from_millis(150);
 /// A frame or so between a landing's aims.
 const SETTLE_STEP: Duration = Duration::from_millis(12);
+/// The pointer on Read this long: it means to press it, so the place is read ahead.
+pub const AHEAD: Duration = Duration::from_millis(80);
+/// Windows kept flowed (their blocks, not their pictures).
+const FLOWED: usize = 24;
 /// Blocks from either end of the loaded windows at which the next window is asked for.
 const NEAR: usize = 12;
 /// Windows kept loaded: the farthest from the reader goes when another comes, with its rendered
@@ -135,9 +139,15 @@ pub struct Reading {
     pub on: bool,
     /// Its document was left in reading mode and opened again: into it once it's shown.
     pub resume: bool,
+    /// The pointer on Read since: reading ahead once it stays (AHEAD).
+    pub ahead: Option<Instant>,
     /// The document the flow is of (`Document::id`): another (an edit saved, a reload) starts over.
     doc: u64,
     pass: Option<Arc<Pass>>,
+    /// Windows already flowed, by window, the latest last: a switch or jump back to one shows it
+    /// at once (the pictures drawn again), and so does one read ahead.
+    flowed: HashMap<usize, Flow>,
+    flowed_order: Vec<usize>,
     /// The loaded windows' blocks, in order.
     pub rows: Vec<Row>,
     /// The windows loaded: `lo..hi`.
@@ -192,6 +202,18 @@ impl Reading {
         self.cancel.cancel();
         *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, from_page: self.from_page, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
+
+    /// More of the document to come below the loaded windows.
+    pub fn more_below(&self, doc: &Document) -> bool {
+        self.hi < windows(doc)
+    }
+
+    /// Start over elsewhere in the same document: its measures and the windows flowed kept.
+    fn restart(&mut self) {
+        let (pass, flowed, order, doc) = (self.pass.take(), std::mem::take(&mut self.flowed), std::mem::take(&mut self.flowed_order), self.doc);
+        self.reset();
+        (self.pass, self.flowed, self.flowed_order, self.doc) = (pass, flowed, order, doc);
+    }
 }
 
 fn window_of(page: usize) -> usize {
@@ -229,18 +251,44 @@ pub fn toggle(s: &mut App) {
     if s.tab().is_some_and(|t| t.reading.on) { to_page(s) } else { to_text(s) }
 }
 
+/// Where the page view is: the line a tenth of the way down the view, what the eye is on.
+fn place(s: &App) -> Option<Spot> {
+    let tab = s.tab()?;
+    let l = &tab.view.layout;
+    if l.len() == 0 {
+        return None;
+    }
+    let y = tab.view.scroll[1] + s.viewport[1] * 0.1;
+    let page = l.page_at(y);
+    Some(Spot { page, top: ((y - l.tops[page]) / l.zoom).max(0.0) })
+}
+
+/// Read ahead (DESIGN.md: on hover and keyboard focus, in a queue that never delays a press):
+/// the measures and the window where the page view is, so the switch finds them flowed.
+pub fn prefetch(s: &mut App) {
+    let Some(spot) = place(s) else { return };
+    let Some(tab) = s.tab_mut() else { return };
+    let Some(doc) = tab.doc.clone() else { return };
+    let r = &mut tab.reading;
+    if r.on {
+        return;
+    }
+    if r.doc != doc.id() {
+        r.reset();
+        r.doc = doc.id();
+    }
+    let w = window_of(spot.page);
+    if r.flowed.contains_key(&w) || (!r.rows.is_empty() && (r.lo..r.hi).contains(&w)) {
+        return;
+    }
+    request(r, &doc, w);
+}
+
 /// Reading mode, at the paragraph at the top of the page view.
 pub fn to_text(s: &mut App) {
     let Some(tab) = s.tab() else { return };
     let Some(doc) = tab.doc.clone() else { return };
-    let l = &tab.view.layout;
-    if l.len() == 0 {
-        return;
-    }
-    // The line a tenth of the way down the view: what the eye is on.
-    let y = tab.view.scroll[1] + s.viewport[1] * 0.1;
-    let page = l.page_at(y);
-    let top = ((y - l.tops[page]) / l.zoom).max(0.0);
+    let Some(Spot { page, top }) = place(s) else { return };
     if s.style.is_none() {
         s.style = Some(Style::load());
     }
@@ -315,8 +363,7 @@ fn land(r: &mut Reading, doc: &Document, spot: Spot) {
         return;
     }
     if !r.rows.is_empty() && !(w + 1 == r.lo || w == r.hi) {
-        r.reset();
-        r.doc = doc.id();
+        r.restart();
         r.want = Some(spot);
         // The column opens there afresh (a loader if the read takes longer than the hold).
         r.from_page = r.from_page && r.entering;
@@ -345,10 +392,14 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
     let (tx, doc, pass, cancel) = (r.tx.clone().expect("tx"), doc.clone(), r.pass.clone(), r.cancel.clone());
     // The page the reader lands on: its figures first.
     let near = r.want.map_or(w * WINDOW, |s| s.page);
+    let cached = r.flowed.get(&w).cloned();
     let need_contents = !r.contents_asked && !r.outline;
     r.contents_asked |= need_contents;
     let _ = std::thread::Builder::new().name("reading".into()).spawn(move || {
         let wake = crate::ocr::wake;
+        let flow = match cached {
+            Some(f) => Ok(f),
+            None => {
         let pass = match pass {
             Some(p) => p,
             None => match Pass::sample(&doc, &cancel) {
@@ -365,7 +416,9 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
             },
         };
         let pages: Vec<usize> = (w * WINDOW..((w + 1) * WINDOW).min(doc.page_count())).collect();
-        let flow = reader_export::flow(&doc, &pages, &pass, &cancel).map_err(|e| e.to_string());
+        reader_export::flow(&doc, &pages, &pass, &cancel).map_err(|e| e.to_string())
+            }
+        };
         let mut regions: Vec<(String, usize, reader_core::Rect)> = flow.as_ref().map(|f| f.blocks.iter().enumerate().filter_map(|(i, b)| b.region.map(|(p, rect)| (format!("r{w}.{i}"), p, rect))).collect()).unwrap_or_default();
         regions.sort_by_key(|(_, p, _)| p.abs_diff(near));
         // Each region on the rasteriser's threads (as print's renders): a heavy figure on the
@@ -405,6 +458,17 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
         }
         to_text(s);
         changed = true;
+    }
+    // The pointer stayed on Read: read ahead.
+    if let Some(at) = s.tab().and_then(|t| t.reading.ahead) {
+        if at.elapsed() >= AHEAD {
+            if let Some(t) = s.tab_mut() {
+                t.reading.ahead = None;
+            }
+            prefetch(s);
+        } else {
+            tx.wake_after(AHEAD - at.elapsed());
+        }
     }
     for tab in &mut s.tabs {
         let Some(doc) = tab.doc.clone() else { continue };
@@ -463,10 +527,16 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                         }
                     };
                     tracing::debug!("reading: window {w} ({} blocks) in {:.1} ms", flow.blocks.len(), since.unwrap_or_default().as_secs_f64() * 1000.0);
+                    // Kept, the latest last: put in the column or not (read ahead elsewhere).
+                    r.flowed_order.retain(|&k| k != w);
+                    r.flowed_order.push(w);
+                    r.flowed.insert(w, flow.clone());
+                    if r.flowed_order.len() > FLOWED {
+                        let old = r.flowed_order.remove(0);
+                        r.flowed.remove(&old);
+                    }
                     let rows: Vec<Row> = flow.blocks.into_iter().enumerate().map(|(i, b)| Row { key: format!("r{w}.{i}"), text: plain(&b.block), block: b }).collect();
                     if r.rows.is_empty() {
-                        // The switch's time: from the press to the column (the measures included the first time).
-                        tracing::debug!("reading: shown {:.1} ms after the switch", r.asked.map_or(0.0, |a| a.elapsed().as_secs_f64() * 1000.0));
                         r.rows = rows;
                         r.lo = w;
                         r.hi = w + 1;
@@ -511,20 +581,14 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             && (r.lo..r.hi).contains(&window_of(spot.page))
         {
             let key = nearest(&r.rows, spot);
-            // Near the loaded rows' end the column can't bring the paragraph to its top: the next
-            // window first (the page view or the column stays as it is meanwhile).
-            let below = key.as_ref().and_then(|k| r.rows.iter().position(|x| x.key == *k)).map_or(usize::MAX, |i| r.rows.len() - i);
-            if below < 2 * NEAR && r.hi < windows(&doc) {
-                if r.loading.is_none() {
-                    request(r, &doc, r.hi);
-                }
-                continue;
-            }
             r.want = None;
             match key {
                 // A column not yet shown opens on the paragraph at its top: the rows above it held
                 // aside (unmeasured, they'd misplace it), put back once it's in view.
                 Some(key) if r.entering => {
+                    // The switch's time: from the press to the column (a read ahead's or a kept
+                    // window's: no wait; the measures included the first time otherwise).
+                    tracing::debug!("reading: shown {:.1} ms after the switch", r.asked.map_or(0.0, |a| a.elapsed().as_secs_f64() * 1000.0));
                     let at = r.rows.iter().position(|x| x.key == key).unwrap_or(0);
                     r.held = r.rows.drain(..at).collect();
                     // To the top from wherever the viewport was the column's last time.
