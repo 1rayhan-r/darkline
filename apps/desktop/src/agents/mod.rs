@@ -65,6 +65,8 @@ pub struct Agents {
     pub idle: bool,
     /// The working agent's latest call was less than `ACT` ago: its grid plays the call's figure.
     pub acting: bool,
+    /// Just stopped: the pose its grid was moving in, fading away over the stop square, and when.
+    pub fading: Option<(grid::Pose, Instant)>,
     /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
     pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
     /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
@@ -191,6 +193,16 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     changed |= std::mem::replace(&mut s.agents.idle, idle) != idle;
     let acting = s.agents.working.as_ref().is_some_and(|w| w.at.elapsed() < ACT);
     changed |= std::mem::replace(&mut s.agents.acting, acting) != acting;
+    if let Some((_, at)) = s.agents.fading {
+        match grid::FADE.checked_sub(at.elapsed()).filter(|left| !left.is_zero()) {
+            Some(left) => tx.wake_after(left),
+            // Faded: its loops go too, so the stopped grid draws nothing more.
+            None => {
+                s.agents.fading = None;
+                changed = true;
+            }
+        }
+    }
     changed | undo_title(s)
 }
 
@@ -206,6 +218,12 @@ pub fn stopped_now(s: &App) -> bool {
 
 /// Stop a session: its later calls are refused until [`resume`]; the strip says so.
 pub fn stop(s: &mut App) {
+    let Some(w) = &s.agents.working else { return };
+    // What its grid was moving in fades away over the stop square (`grid::grid`).
+    let from = view::pose(s, w);
+    if matches!(from, grid::Pose::Acting(_) | grid::Pose::Waiting) {
+        s.agents.fading = Some((from, Instant::now()));
+    }
     let Some(w) = &mut s.agents.working else { return };
     if !s.agents.stopped.contains(&w.session) {
         s.agents.stopped.push(w.session.clone());
@@ -225,6 +243,23 @@ pub fn resume(s: &mut App) {
     let session = w.session.clone();
     s.agents.stopped.retain(|x| *x != session);
     s.agents.working = None;
+    s.agents.fading = None;
+    s.mark_dirty();
+}
+
+/// A host disconnected: its agent can't call any more, so it isn't shown working, a password it
+/// waits for isn't asked, and the documents it held are free (else the pill stays until `QUIET`).
+pub fn let_go(s: &mut App, host: &Host) {
+    if s.agents.password.as_ref().is_some_and(|p| p.session.host == *host) {
+        live::decline_password(s);
+    }
+    if s.agents.working.as_ref().is_some_and(|w| w.session.host == *host) {
+        s.agents.working = None;
+        s.agents.pointers = None;
+        s.agents.fading = None;
+    }
+    s.agents.owners.retain(|_, o| o.host != *host);
+    s.agents.stopped.retain(|x| x.host != *host);
     s.mark_dirty();
 }
 
@@ -262,7 +297,7 @@ pub fn undo_title_now() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::live::{Action, Request, run};
-    use super::{Host, Session, resume, stop, undo_stopped};
+    use super::{Host, Session, let_go, resume, stop, undo_stopped};
     use crate::app::App;
     use reader_ops::edit::annots::Shape;
 
@@ -305,7 +340,8 @@ mod tests {
 
     /// The person stays in control of an agent: its edits are refused once the document moved on
     /// under it, another session can't take a document it works in, Stop refuses its next calls,
-    /// Undo its changes takes back only what it did, and Resume lets it go on.
+    /// Undo its changes takes back only what it did, and Resume lets it go on; disconnected, it's
+    /// shown working no more and lets go of the document.
     #[test]
     fn stop_refuses_the_session_and_undo_takes_back_its_edits() {
         // The app's folders under a scratch root: set for this test run again in a process of its
@@ -342,6 +378,14 @@ mod tests {
         resume(&mut s);
         ask(&mut s, &a, Action::Status).unwrap();
         password_requests(&mut s, &root, &a);
+        let rev = |s: &App| s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.revision());
+        let at = rev(&s);
+        ask(&mut s, &a, highlight(doc, at)).unwrap();
+        let_go(&mut s, &Host::OpenCode);
+        assert!(s.agents.working.is_none(), "still shown working after Disconnect");
+        let other = Session { host: Host::Local("other".into()), id: "local-1".into() };
+        let at = rev(&s);
+        ask(&mut s, &other, highlight(doc, at)).unwrap();
     }
 
     /// Calls' work waiting for the UI thread, done.
