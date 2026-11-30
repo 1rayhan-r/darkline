@@ -966,8 +966,8 @@ recovery-some-apply = { $all ->
 }
 # Pills at the foot of the pages while text recognition (OCR) runs.
 ocr-preparing = Preparing text recognition (first run)…
-ocr-running = Recognizing text…
-ocr-failed = Text in this page couldn’t be recognized
+ocr-running = Recognising text…
+ocr-failed = Text in this page couldn’t be recognised
 # A link's address in a pill, when it won't be opened.
 link-not-opened = { $address } (not opened)
 # The open dialog's title.
@@ -1241,8 +1241,8 @@ scan-restore = Restore
 # A new scan's name until it's saved: "Scan 2026-11-28 14.32".
 scan-untitled = Scan { $date } { $time }
 scan-saving-waits = { $count ->
-    [one] Recognizing text before saving · one page left
-   *[other] Recognizing text before saving · { $count } pages left
+    [one] Recognising text before saving · one page left
+   *[other] Recognising text before saving · { $count } pages left
 }
 scan-colour = Colour
 scan-colour-auto = Auto
@@ -1259,7 +1259,7 @@ scan-dpi = { $dpi } dpi
 scan-straighten = Straighten and crop
 scan-upright = Turn pages upright
 scan-remove-blank = Remove blank pages
-scan-recognize = Recognize text
+scan-recognize = Recognise text
 scan-keep-images = Keep the scanner’s images
 # Under the options: they're kept for this scanner ($name).
 scan-remembered = Remembered for { $name }

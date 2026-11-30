@@ -19,6 +19,9 @@ use std::sync::{Arc, Condvar, Mutex};
 
 type Key = (u64, usize);
 
+/// "No recogniser" has been logged this launch.
+static UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Queued,
@@ -27,6 +30,9 @@ pub enum State {
     Done(usize),
     /// Nothing to recognise (a text page).
     Nothing,
+    /// No recogniser on this machine (no models): nothing is said, as for a text page. The person
+    /// didn't ask, and Settings' Text recognition says how to get one.
+    Unavailable,
     Failed,
 }
 
@@ -34,6 +40,7 @@ enum Event {
     Started(Key),
     Finished(Key, usize, f32),
     Nothing(Key),
+    Unavailable(Key, String),
     Failed(Key, String),
     Cancelled(Key),
 }
@@ -308,15 +315,16 @@ fn worker(
         let event = match doc.ocr_regions(page) {
             Ok(r) if r.is_empty() => Event::Nothing(key),
             Ok(_) => {
-                recognised = true;
-                job_started.store(true, Ordering::Relaxed);
-                let _ = tx.send(Event::Started(key));
                 // Windows: PP-OCR's models come with the first scan that needs them.
                 #[cfg(windows)]
                 crate::ocr_models::needed();
+                // Without a recogniser the page isn't started (no "Recognising…" pill).
                 match shared_engine(&engine) {
-                    Err(e) => Event::Failed(key, e),
+                    Err(e) => Event::Unavailable(key, e),
                     Ok(engine) => {
+                        recognised = true;
+                        job_started.store(true, Ordering::Relaxed);
+                        let _ = tx.send(Event::Started(key));
                         let marker = dir.as_deref().and_then(|d| vision_marker(d, &engine)).filter(|m| !m.exists());
                         // Started during preparation: Vision isn't prepared yet, or another page
                         // that started before it was is still waiting.
@@ -339,6 +347,7 @@ fn worker(
                         match result {
                             Ok(o) => Event::Finished(key, o.word_count(), o.ms),
                             Err(e) if e.kind == reader_core::ErrorKind::Cancelled => Event::Cancelled(key),
+                            Err(e) if e.kind == reader_core::ErrorKind::Unsupported => Event::Unavailable(key, e.to_string()),
                             Err(e) => Event::Failed(key, e.to_string()),
                         }
                     }
@@ -350,6 +359,8 @@ fn worker(
         match &event {
             // Cold path, always logged: the page shows as not recognised.
             Event::Failed(_, msg) => tracing::error!("OCR: page {} not recognised: {msg}", page + 1),
+            // Once a launch: every scanned page would say the same.
+            Event::Unavailable(_, msg) if !UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) => tracing::info!("OCR: no recogniser here, scans keep no text: {msg}"),
             Event::Cancelled(_) if trace => eprintln!("trace: {:>7.1} ms OCR page {} cancelled", crate::app::process_ms(), page + 1),
             _ => {}
         }
@@ -483,6 +494,10 @@ pub fn finished(s: &mut App) -> Vec<(u64, usize)> {
             }
             Event::Nothing(k) => {
                 s.ocr.state.insert(k, State::Nothing);
+            }
+            Event::Unavailable(k, _) => {
+                s.ocr.state.insert(k, State::Unavailable);
+                changed.push(k);
             }
             Event::Failed(k, msg) => {
                 tracing::warn!("OCR failed on page {} of document {}: {msg}", k.1 + 1, k.0);
