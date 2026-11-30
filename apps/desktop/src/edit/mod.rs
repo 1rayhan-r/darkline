@@ -126,6 +126,8 @@ pub struct Edit {
     pub ol: bookmarks::State,
     /// Crop mode and the Page Size dialog.
     pub cr: crop::State,
+    /// The keyboard is on the page sidebar's thumbnails (Select All selects pages there).
+    pub pages_focused: bool,
 }
 
 /// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
