@@ -137,6 +137,13 @@
     <string name="read_as_text">テキストとして読む</string>
     <string name="read_as_page">ページとして読む</string>
     <string name="page_no_text">このページにはテキストがありません</string>
+    <string name="text_options">テキストのオプション</string>
+    <string name="text_size">文字サイズ</string>
+    <string name="size_from_system">サイズはシステムの文字サイズを基準にします</string>
+    <string name="serif">セリフ</string>
+    <string name="sans">サンセリフ</string>
+    <string name="theme_auto">自動</string>
+    <string name="sepia">セピア</string>
     <string name="insert_blank_page">白紙ページを挿入</string>
     <string name="stamp">スタンプ</string>
     <string name="add_stamp">スタンプを追加</string>

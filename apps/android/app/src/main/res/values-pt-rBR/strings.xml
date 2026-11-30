@@ -141,6 +141,13 @@
     <string name="read_as_text">Ler como texto</string>
     <string name="read_as_page">Ler como página</string>
     <string name="page_no_text">Nenhum texto nesta página</string>
+    <string name="text_options">Opções de texto</string>
+    <string name="text_size">Tamanho do texto</string>
+    <string name="size_from_system">O tamanho parte do tamanho de texto do sistema</string>
+    <string name="serif">Serifa</string>
+    <string name="sans">Sem serifa</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Sépia</string>
     <string name="insert_blank_page">Inserir página em branco</string>
     <string name="stamp">Carimbo</string>
     <string name="add_stamp">Adicionar carimbo</string>

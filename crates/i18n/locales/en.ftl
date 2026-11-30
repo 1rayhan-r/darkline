@@ -1635,6 +1635,20 @@ mobile-read-as-text = Read as text
 mobile-read-as-page = Read as page
 # Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
 mobile-page-no-text = No text on this page
+# Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme.
+mobile-text-options = Text options
+# Both apps, reading mode's Aa panel: the slider that makes the text smaller or larger (screen reader).
+mobile-text-size = Text size
+# Both apps, under reading mode's Aa panel: the text's size begins at the system's text size (Dynamic Type, font size), then follows the slider.
+mobile-size-from-system = Size starts from the system text size
+# Both apps, reading mode's Aa panel: text set in a typeface with serifs (one short word).
+mobile-serif = Serif
+# Both apps, reading mode's Aa panel: text set in a typeface without serifs (one short word).
+mobile-sans = Sans
+# Both apps, reading mode's theme: light or dark as the system is (one short word).
+mobile-theme-auto = Auto
+# Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word).
+mobile-sepia = Sepia
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
 # Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

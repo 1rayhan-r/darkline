@@ -139,6 +139,13 @@
     <string name="read_as_text">Als Text lesen</string>
     <string name="read_as_page">Als Seite lesen</string>
     <string name="page_no_text">Kein Text auf dieser Seite</string>
+    <string name="text_options">Textoptionen</string>
+    <string name="text_size">Textgröße</string>
+    <string name="size_from_system">Die Größe geht von der Textgröße des Systems aus</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Sepia</string>
     <string name="insert_blank_page">Leere Seite einfügen</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Stempel hinzufügen</string>

@@ -141,6 +141,13 @@
     <string name="read_as_text">Leggi come testo</string>
     <string name="read_as_page">Leggi come pagina</string>
     <string name="page_no_text">Nessun testo in questa pagina</string>
+    <string name="text_options">Opzioni testo</string>
+    <string name="text_size">Dimensione testo</string>
+    <string name="size_from_system">La dimensione parte da quella del testo di sistema</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Auto</string>
+    <string name="sepia">Seppia</string>
     <string name="insert_blank_page">Inserisci pagina vuota</string>
     <string name="stamp">Timbro</string>
     <string name="add_stamp">Aggiungi timbro</string>

@@ -137,6 +137,13 @@
     <string name="read_as_text">Baca sebagai teks</string>
     <string name="read_as_page">Baca sebagai halaman</string>
     <string name="page_no_text">Tidak ada teks di halaman ini</string>
+    <string name="text_options">Opsi teks</string>
+    <string name="text_size">Ukuran teks</string>
+    <string name="size_from_system">Ukuran dimulai dari ukuran teks sistem</string>
+    <string name="serif">Serif</string>
+    <string name="sans">Sans</string>
+    <string name="theme_auto">Otomatis</string>
+    <string name="sepia">Sepia</string>
     <string name="insert_blank_page">Sisipkan halaman kosong</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Tambahkan stempel</string>

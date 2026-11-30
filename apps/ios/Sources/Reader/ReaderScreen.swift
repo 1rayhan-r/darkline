@@ -21,6 +21,7 @@ struct ReaderScreen: View {
     @State private var pagesShown = false
     /// Reading mode's size, font and theme (Aa), for every document.
     @State private var readingStyle = ReadingStyle.saved
+    @State private var readingPanelShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -78,6 +79,20 @@ struct ReaderScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Strings.undo, systemImage: "arrow.uturn.backward") { session.undoOrSay() }
                         .accessibilityIdentifier("undo")
+                }
+            }
+            // Aa while reading: size, font, theme.
+            if session.readingText {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(Strings.textOptions, systemImage: "textformat.size") { readingPanelShown = true }
+                        .accessibilityIdentifier("reading-options")
+                        .popover(isPresented: $readingPanelShown) {
+                            ReadingPanel(style: $readingStyle)
+                                .presentationCompactAdaptation(.sheet)
+                                .presentationDetents([.height(300)])
+                                // The flow stays clear above it, to see each change.
+                                .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+                        }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -151,6 +166,7 @@ struct ReaderScreen: View {
             photo = nil
             Task { if let data = try? await item.loadTransferable(type: Data.self) { session.addImage(data) } }
         }
+        .onChange(of: readingStyle) { _, s in s.save() }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }

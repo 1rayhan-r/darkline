@@ -271,6 +271,20 @@
     <string name="read_as_page">Read as page</string>
     <!-- Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text). -->
     <string name="page_no_text">No text on this page</string>
+    <!-- Both apps, reading mode's Aa button and its panel's name (screen reader): the text's size, font and theme. -->
+    <string name="text_options">Text options</string>
+    <!-- Both apps, reading mode's Aa panel: the slider that makes the text smaller or larger (screen reader). -->
+    <string name="text_size">Text size</string>
+    <!-- Both apps, under reading mode's Aa panel: the text's size begins at the system's text size (Dynamic Type, font size), then follows the slider. -->
+    <string name="size_from_system">Size starts from the system text size</string>
+    <!-- Both apps, reading mode's Aa panel: text set in a typeface with serifs (one short word). -->
+    <string name="serif">Serif</string>
+    <!-- Both apps, reading mode's Aa panel: text set in a typeface without serifs (one short word). -->
+    <string name="sans">Sans</string>
+    <!-- Both apps, reading mode's theme: light or dark as the system is (one short word). -->
+    <string name="theme_auto">Auto</string>
+    <!-- Both apps, reading mode's theme: warm, paper-coloured background with brown text (one short word). -->
+    <string name="sepia">Sepia</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page). -->
     <string name="insert_blank_page">Insert blank page</string>
     <!-- Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice. -->

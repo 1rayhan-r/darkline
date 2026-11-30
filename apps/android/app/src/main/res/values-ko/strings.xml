@@ -137,6 +137,13 @@
     <string name="read_as_text">텍스트로 읽기</string>
     <string name="read_as_page">페이지로 읽기</string>
     <string name="page_no_text">이 페이지에는 텍스트가 없습니다</string>
+    <string name="text_options">텍스트 옵션</string>
+    <string name="text_size">텍스트 크기</string>
+    <string name="size_from_system">크기는 시스템 텍스트 크기에서 시작합니다</string>
+    <string name="serif">세리프</string>
+    <string name="sans">산세리프</string>
+    <string name="theme_auto">자동</string>
+    <string name="sepia">세피아</string>
     <string name="insert_blank_page">빈 페이지 삽입</string>
     <string name="stamp">스탬프</string>
     <string name="add_stamp">스탬프 추가</string>

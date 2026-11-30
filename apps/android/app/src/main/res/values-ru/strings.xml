@@ -143,6 +143,13 @@
     <string name="read_as_text">Читать как текст</string>
     <string name="read_as_page">Читать как страницу</string>
     <string name="page_no_text">На этой странице нет текста</string>
+    <string name="text_options">Параметры текста</string>
+    <string name="text_size">Размер текста</string>
+    <string name="size_from_system">Размер отсчитывается от системного размера текста</string>
+    <string name="serif">С засечками</string>
+    <string name="sans">Без засечек</string>
+    <string name="theme_auto">Авто</string>
+    <string name="sepia">Сепия</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>

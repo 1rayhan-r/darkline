@@ -157,6 +157,14 @@ struct ReadingStyle: Equatable, Sendable {
         default:
             add(b.spans)
         }
+        // Code (an address, a name) is never broken with a hyphen.
+        if b.spans.contains(where: \.code) || b.items.contains(where: { $0.spans.contains(where: \.code) }) {
+            out.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: out.length)) { v, range, _ in
+                guard let p = (v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+                p.hyphenationFactor = 0
+                out.addAttribute(.paragraphStyle, value: p, range: range)
+            }
+        }
         return out
     }
 }
