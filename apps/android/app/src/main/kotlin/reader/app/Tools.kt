@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -384,32 +386,41 @@ internal fun pageRuns(pages: List<Int>): String {
 
 /** Drawing's pill over the dock's place: Pen, Rectangle, Arrow, the colour, Undo, and Done (the dock back). */
 @Composable
-internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+internal fun DrawPill(tool: Int, colour: Int, canUndo: Boolean, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     var colours by remember { mutableStateOf(false) }
-    // Its names fit their cells beside Done (about 100 dp), or it's icons only, as the dock is.
     val names = DRAW_TOOLS.map { stringResource(it.third) } + listOf(stringResource(R.string.colour), stringResource(R.string.undo))
-    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val named = labelsFit(names, min(window - 32.dp, 480.dp) - 112.dp)
-    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = t.layer02, shadowElevation = 3.dp) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton, named = named) { onTool(id) }
-            Box(Modifier.weight(1f)) {
-                Row {
-                    Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }, named = named) { colours = true }
-                }
-                Menu(colours, onDismissRequest = { colours = false }) {
-                    SWATCHES.forEachIndexed { i, s ->
-                        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
-                            colours = false
-                            onColour(i)
-                        })
+    val done = stringResource(R.string.done)
+    BoxWithConstraints(modifier.widthIn(max = 480.dp).fillMaxWidth()) {
+        // Its names when each fits its cell (the pill's width less Done's), as the dock's do; else icons only.
+        val measurer = rememberTextMeasurer()
+        val named = with(LocalDensity.current) {
+            val cells = maxWidth.roundToPx() - (12 + 42).dp.roundToPx() - measurer.measure(done, TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)).size.width
+            names.all { measurer.measure(it, TextStyle(fontSize = LABEL, fontWeight = FontWeight.Medium), maxLines = 1).size.width <= cells / names.size }
+        }
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = t.layer02, shadowElevation = 3.dp) {
+            Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton, named = named) { onTool(id) }
+                Box(Modifier.weight(1f)) {
+                    Row {
+                        Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }, named = named) { colours = true }
+                    }
+                    Menu(colours, onDismissRequest = { colours = false }) {
+                        SWATCHES.forEachIndexed { i, s ->
+                            DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
+                                colours = false
+                                onColour(i)
+                            })
+                        }
                     }
                 }
-            }
-            Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, named = named, onClick = onUndo)
-            Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).clickable(role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.done), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                // Undo only with something to undo (as iOS's); its place kept, so the tools don't move when it comes.
+                Row(Modifier.weight(1f).alpha(if (canUndo) 1f else 0f).then(if (canUndo) Modifier else Modifier.clearAndSetSemantics {})) {
+                    Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, named = named, onClick = { if (canUndo) onUndo() })
+                }
+                Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).clickable(role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.done), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
             }
         }
     }

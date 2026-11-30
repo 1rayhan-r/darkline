@@ -960,7 +960,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
                     }
                     mode == ON_DRAW && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        DrawPill(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
+                        DrawPill(tool, colour, canUndo = edits?.canUndo == true, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
                     }
                     else -> {
                         // The dock with the chrome, and while a tool is on (Highlight, a note's place).
