@@ -45,8 +45,9 @@ pub(crate) struct PageDraft {
     pub source: TextSource,
     /// For the heading heuristic (untagged documents).
     pub heading_lines: Option<HeadingLines>,
-    /// The tagged headings on this page: level, top (when found) and text.
-    pub tagged: Vec<(u8, Option<f32>, String)>,
+    /// The tagged headings on this page: level, the box their marked content covers (when
+    /// found) and text.
+    pub tagged: Vec<(u8, Option<Rect>, String)>,
     /// Characters it has (0: no text).
     pub chars: usize,
     /// Glyphs drawn with no Unicode mapping.
@@ -332,7 +333,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     let chars = tp.chars.iter().filter(|c| !c.synthetic).count();
     let page_area = size.w * size.h;
     let heading_lines = how.headings.then(|| HeadingLines::new(page, size.h, &content.glyphs));
-    let tagged: Vec<(u8, Option<f32>, String)> = how
+    let tagged: Vec<(u8, Option<Rect>, String)> = how
         .tagged
         .and_then(|t| t.get(&page))
         .map(|hs| {
@@ -340,7 +341,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
                 .filter_map(|(level, mcids, alt)| {
                     let found = reader_core::outline::heading_text(&content.glyphs, mcids);
                     match found {
-                        Some((t, top)) => Some((*level, Some(top), t)),
+                        Some((t, bbox)) => Some((*level, Some(bbox), t)),
                         None => alt.clone().map(|t| (*level, None, t)),
                     }
                 })

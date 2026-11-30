@@ -473,10 +473,10 @@ pub fn heading_near(doc: &crate::Document, page: usize, top: f32, height: f32) -
         .map(|l| l.text.trim().to_string())
 }
 
-/// The text of a heading's marked content on its page, and where it starts.
-pub fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(String, f32)> {
+/// The text of a heading's marked content on its page, and the box it covers (all its lines).
+pub fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Option<(String, crate::geom::Rect)> {
     let mine: Vec<&crate::backend::RawGlyph> = glyphs.iter().filter(|g| g.mcid.is_some_and(|m| mcids.contains(&m)) && !g.invisible).collect();
-    let top = mine.iter().map(|g| g.quad.points[0].y).fold(f32::MAX, f32::min);
+    let bbox = mine.iter().fold(crate::geom::Rect::EMPTY, |r, g| r.union(&g.quad.bbox()));
     let mut text = String::new();
     let mut right = f32::MIN;
     let mut base = f32::MIN;
@@ -490,7 +490,7 @@ pub fn heading_text(glyphs: &[crate::backend::RawGlyph], mcids: &[i32]) -> Optio
         base = bl.y;
     }
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!text.is_empty()).then_some((text, top))
+    (!text.is_empty()).then_some((text, bbox))
 }
 
 /// Generate an outline: from the structure tree's headings when the document is tagged, else
@@ -534,8 +534,8 @@ fn tagged_headings(doc: &crate::Document, cancel: &crate::CancelToken) -> crate:
         let Some(p) = h.page.filter(|p| *p < n) else { continue };
         let glyphs = cache.entry(p).or_insert_with(|| doc.backend().content_styled(p).map(|c| c.glyphs).unwrap_or_default());
         let found = heading_text(glyphs, &h.mcids);
-        let Some((title, top)) = found.or_else(|| h.text.clone().map(|t| (t, f32::MAX))) else { continue };
-        flat.push((h.level, p, (top < f32::MAX).then_some(top), title));
+        let Some((title, top)) = found.map(|(t, b)| (t, Some(b.y0))).or_else(|| h.text.clone().map(|t| (t, None))) else { continue };
+        flat.push((h.level, p, top, title));
     }
     Ok((flat.len() >= 2).then_some(flat))
 }

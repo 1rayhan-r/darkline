@@ -392,8 +392,8 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     if tagged {
         source = Some(HeadingSource::Tagged);
         for d in &drafts {
-            for (level, top, title) in &d.tagged {
-                hs.push(H { level: (*level).clamp(1, 6), page: d.page, top: *top, bottom: None, folded: fold(title), title: title.clone() });
+            for (level, bbox, title) in &d.tagged {
+                hs.push(H { level: (*level).clamp(1, 6), page: d.page, top: bbox.map(|b| b.y0), bottom: bbox.map(|b| b.y1), folded: fold(title), title: title.clone() });
             }
         }
     } else {
@@ -454,6 +454,13 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         if f.chars().count() < 2 {
             return None;
         }
+        // A drop cap read into the line's first word (the PDF Reference's appendices: "BOperators
+        // in Type 4", "EPDF Name Registry"): the line without it.
+        let mut cs = l.text.trim_start().chars();
+        let capped = match (cs.next(), cs.clone().next()) {
+            (Some(a), Some(b)) if a.is_uppercase() && b.is_uppercase() => Some(fold(cs.as_str())),
+            _ => None,
+        };
         by_page.get(&page)?.iter().copied().find(|&i| {
             let h = &hs[i];
             let near = match (h.top, h.bottom) {
@@ -461,7 +468,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 (Some(t), None) => l.bbox.y1 >= t - 2.0 && l.bbox.y0 <= t + 3.0 * l.size,
                 _ => l.size >= body * 0.95,
             };
-            near && whole_words(&h.title, &h.folded, &f)
+            near && (whole_words(&h.title, &h.folded, &f) || capped.as_ref().is_some_and(|c| c.chars().count() >= 2 && whole_words(&h.title, &h.folded, c)))
         })
     };
     // Where an internal link goes: a heading at (or just below) its destination.
