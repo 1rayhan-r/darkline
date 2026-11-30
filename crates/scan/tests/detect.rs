@@ -68,6 +68,21 @@ fn no_page_found_says_what_would_help() {
 }
 
 #[test]
+fn a_plain_desk_isnt_a_page_running_off() {
+    // A light desk under a dark monitor (a long straight edge along the top) with a mug on it:
+    // light along three edges of the frame, but no page's side with print inside it.
+    let mut f = vec![190u8; W * H];
+    for y in 0..H {
+        for x in 0..W {
+            let (dx, dy) = ((x as f32 - 320.0) / 90.0, (y as f32 - 300.0) / 70.0);
+            let r = (dx * dx + dy * dy).sqrt();
+            f[y * W + x] = if y < 120 { 25 } else if r < 0.8 { 150 } else if r < 1.0 { 60 } else { 190 };
+        }
+    }
+    assert_ne!(tip(&f), Tip::PartlyOut);
+}
+
+#[test]
 fn a_tip_holds_until_another_has_lasted() {
     // Dark, then dark and blurred by turns: the tip stays, not one then the other.
     let (dark, blurred) = (frame(12, 30, PAGE), smear(&frame(60, 220, PAGE), 40));

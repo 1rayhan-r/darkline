@@ -99,6 +99,8 @@ pub struct Detector {
     votes: Vec<u32>,
     /// The frame's edge points: x, y and gradient.
     edges: Vec<[f32; 4]>,
+    /// This frame's strongest lines (what a tip looks at when there's no page).
+    lines: Vec<Line>,
     last: Option<[f32; 8]>,
     /// When the last frame was (seconds, the caller's clock).
     at: Option<f64>,
@@ -352,8 +354,10 @@ impl Detector {
         if split < 40.0 || all > 0.8 {
             return Tip::LowContrast;
         }
+        // Light along an edge of the frame is a page running off it only with a page's side in
+        // view, print just inside it (a light desk under a dark monitor, with a mug, isn't).
         if [top, bottom, left, right].iter().any(|&s| s > 0.25) {
-            return Tip::PartlyOut;
+            return if self.lines.iter().any(|l| self.paper_edge(w, h, l, paper) >= 0.3) { Tip::PartlyOut } else { Tip::NoPage };
         }
         match miss {
             Miss::Weak => Tip::LowContrast,
@@ -361,10 +365,49 @@ impl Detector {
         }
     }
 
+    /// How much of `line` within the frame is a page's side: an edge with paper 6 px to one side,
+    /// 20 levels darker 6 px to the other, and print 10 to 34 px in on the paper's side (past a
+    /// margin).
+    fn paper_edge(&self, w: usize, h: usize, l: &Line, paper: u8) -> f32 {
+        // Points along the line (from its foot, either way), those 8 px or more inside the frame.
+        let (dx, dy) = (-l.s, l.c);
+        let (x0, y0) = (l.c * l.rho, l.s * l.rho);
+        let span = (w + h) as f32;
+        let n = 80;
+        let (mut inside, mut hits) = (0, 0);
+        for i in 0..n {
+            let t = (i as f32 / n as f32 - 0.5) * 2.0 * span;
+            let (x, y) = (x0 + dx * t, y0 + dy * t);
+            if x < 8.0 || y < 8.0 || x >= (w - 8) as f32 || y >= (h - 8) as f32 {
+                continue;
+            }
+            inside += 1;
+            let at = |x: f32, y: f32| self.blur[y as usize * w + x as usize];
+            let (a, b) = (at(x + l.c * 6.0, y + l.s * 6.0), at(x - l.c * 6.0, y - l.s * 6.0));
+            let (light, dark) = (a.max(b), a.min(b));
+            if light > paper && light >= dark.saturating_add(20) {
+                let k = y as usize * w + x as usize;
+                let (gx, gy) = (self.gx[k] as f32, self.gy[k] as f32);
+                let edge = (gx * l.c + gy * l.s).abs() >= 0.56 * (gx.abs() + gy.abs()).max(1.0) && gx.abs() + gy.abs() >= EDGE;
+                let toward = if a >= b { 1.0 } else { -1.0 };
+                let printed = (10..=34).step_by(4).any(|d| {
+                    let (px, py) = (x + l.c * toward * d as f32, y + l.s * toward * d as f32);
+                    px >= 1.0 && py >= 1.0 && px < (w - 1) as f32 && py < (h - 1) as f32 && {
+                        let k = py as usize * w + px as usize;
+                        (self.gx[k] as f32).abs() + (self.gy[k] as f32).abs() >= EDGE
+                    }
+                });
+                hits += (edge && printed) as u32;
+            }
+        }
+        if inside < 20 { 0.0 } else { hits as f32 / inside as f32 }
+    }
+
     /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one; `paper` the light
     /// that's paper.
     fn find(&mut self, w: usize, h: usize, paper: u8) -> Result<[f32; 8], Miss> {
         // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
+        self.lines.clear();
         self.gx.clear();
         self.gx.resize(w * h, 0);
         self.gy.clear();
@@ -416,6 +459,9 @@ impl Detector {
         for &(_, k, r) in peaks.iter().take(60) {
             let (c, s) = trig[k];
             let line = Line { c, s, rho: r as f32 * 2.0 - diag as f32 };
+            if self.lines.len() < 24 {
+                self.lines.push(line);
+            }
             let deg = k as f32 * 180.0 / ANGLES as f32;
             let group = if (55.0..=125.0).contains(&deg) {
                 // Near level: its height at the middle.
