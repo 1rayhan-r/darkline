@@ -103,6 +103,10 @@ pub struct Detector {
     votes: Vec<u32>,
     /// The frame's edge points: x, y and gradient.
     edges: Vec<[f32; 4]>,
+    /// An open book's two pages when the last frame found its spread split at the spine (the
+    /// working frame's pixels; the one offered is the nearer the middle), and upright.
+    halves: Option<[[f32; 8]; 2]>,
+    spread: Option<[[f32; 8]; 2]>,
     /// This frame's strongest lines (what a tip looks at when there's no page).
     lines: Vec<Line>,
     last: Option<[f32; 8]>,
@@ -151,6 +155,7 @@ impl Detector {
         self.coarse.clear();
         self.stir.clear();
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
+        (self.halves, self.spread) = (None, None);
         (self.signature, self.pending) = (None, None);
     }
 
@@ -163,6 +168,13 @@ impl Detector {
         // Only what happens after: the frames that brought the page in aren't its turn.
         self.stir.clear();
         self.window.clear();
+    }
+
+    /// An open book's two pages, when the last frame found the spread split at its spine (TL, TR,
+    /// BR, BL each, normalised to the frame turned upright, the left page first): the frame's page
+    /// is the one nearer the middle; Book mode will want both.
+    pub fn spread(&self) -> Option<[[f32; 8]; 2]> {
+        self.spread
     }
 
     /// Progress towards steady (0 to 1): what an app shows filling as the page is held still.
@@ -217,8 +229,9 @@ impl Detector {
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;
         let (paper, split) = otsu(&self.blur);
-        let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper) };
+        let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper, (rotation / 90 % 2) as usize) };
         let raw = found.ok();
+        self.spread = self.halves.take().filter(|_| raw.is_some()).map(|hs| hs.map(|q| upright(q, sw as f32, sh as f32, rotation)));
         // Sharpness where the page is: blur from a moving hand or a focus hunt.
         let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
         let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
@@ -483,8 +496,8 @@ impl Detector {
     }
 
     /// The page in the working frame (pixels, TL, TR, BR, BL), if there's one; `paper` the light
-    /// that's paper.
-    fn find(&mut self, w: usize, h: usize, paper: u8) -> Result<[f32; 8], Miss> {
+    /// that's paper, `up` the working frame's way up (0: as it is or upside down, 1: on its side).
+    fn find(&mut self, w: usize, h: usize, paper: u8, up: usize) -> Result<[f32; 8], Miss> {
         // Gradients (Sobel), and the edges' lines voted for near each edge's own direction.
         self.lines.clear();
         self.gx.clear();
@@ -614,6 +627,26 @@ impl Detector {
                 (found, spine) = (Some((score, lines)), Some(g));
             }
         }
+        // An open book seen whole: the four edges round its spread, its spine a crease across
+        // it. The page nearer the middle is the one taken (the other kept for Book mode).
+        if spine.is_none()
+            && let Some((score, lines)) = found
+            && let Some((g, crease)) = self.split(w, h, paper, lines, up)
+        {
+            let [t, r, b, l] = lines;
+            // The pages either side of the crease (g 0: it runs top to bottom), each with the
+            // crease as its spine side.
+            let (first, second, sf, ss) = if g == 0 { ([t, crease, b, l], [t, r, b, crease], 1, 3) } else { ([t, r, crease, l], [crease, r, b, l], 2, 0) };
+            if let (Some((qa, _)), Some((qb, _))) = (quad(w, h, first), quad(w, h, second)) {
+                let near = |q: &[[f32; 2]; 4]| {
+                    let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+                    (mx - w as f32 / 2.0).powi(2) + (my - h as f32 / 2.0).powi(2)
+                };
+                let flat = |q: [[f32; 2]; 4]| -> [f32; 8] { std::array::from_fn(|i| q[i / 2][i % 2]) };
+                self.halves = Some([flat(qa), flat(qb)]);
+                (found, spine) = if near(&qa) <= near(&qb) { (Some((score, first)), Some(sf)) } else { (Some((score, second)), Some(ss)) };
+            }
+        }
         // The four sides fitted to their edge points (the votes' angles are 2 degrees apart: a
         // long side's end would be pixels off), then met again; a spine to its crease's (it was
         // found in steps of 2 pixels; strong edges near it are the text beside it).
@@ -632,7 +665,187 @@ impl Detector {
             }
         });
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
+        // A page's paper is near the frame's bright end (the corpus's pages found: 0.81 and up; a
+        // row of book spines in a dark room taken by Auto, the Android agent's find: 0.71).
+        if self.bright(w, &q) < 0.76 {
+            self.halves = None;
+            return Err(Miss::Weak);
+        }
+        // And its sides are a page's: paper against what's round it, along most of at least three.
+        if self.sided(w, h, &q) < 0.4 {
+            self.halves = None;
+            return Err(Miss::Weak);
+        }
         Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
+    }
+
+    /// A crease across a four-edge quad (its sides `lines`: top, right, bottom, left) splitting it
+    /// into the two pages of an open book's spread: running up and down the frame as it's held
+    /// (`up`: a book held up to the camera), 35% to 65% of the way along the top and bottom and
+    /// near parallel to the sides, a faint edge with paper either side (`crease`) along 70% of it,
+    /// the light dipping toward it from both sides at 80% of the places along it (a gutter's
+    /// shadow; print crossing a line is here and there, a column's gap has no dip) and shallow (not
+    /// a printed rule: under 40 levels at the middle of its places). The quad wider than tall by a
+    /// tenth, and both pages page-shaped (taller than wide, by no more than 2.5) and mostly paper:
+    /// a sheet or a card has no such crease. The pair it runs between (0: top to bottom in the
+    /// working frame, 1: left to right) and its line; none when there's no such crease.
+    fn split(&self, w: usize, h: usize, paper: u8, lines: [Line; 4], up: usize) -> Option<(usize, Line)> {
+        let (q, _) = quad(w, h, lines)?;
+        let at = |a: [f32; 2], b: [f32; 2], u: f32| [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        let len = |a: [f32; 2], b: [f32; 2]| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        // Top to bottom: along TL-TR and BL-BR; left to right: along TL-BL and TR-BR.
+        let (g, (a0, a1), (b0, b1)) = if up == 0 { (0, (q[0], q[1]), (q[3], q[2])) } else { (1, (q[0], q[3]), (q[1], q[2])) };
+        // Along the crease and across it, for the spread and each page: a spread is wider than
+        // tall by a tenth (most sheets are no spread: looked at no further).
+        let sides = |q: &[[f32; 2]; 4]| if g == 0 { (len(q[0], q[3]) + len(q[1], q[2]), len(q[0], q[1]) + len(q[3], q[2])) } else { (len(q[0], q[1]) + len(q[3], q[2]), len(q[0], q[3]) + len(q[1], q[2])) };
+        let (along, across) = sides(&q);
+        if across < 1.1 * along {
+            return None;
+        }
+        let n = len(a0, a1).min(len(b0, b1)).max(1.0);
+        let try_at = |u: f32, v: f32, need: f32| -> Option<f32> {
+            if !(0.35..=0.65).contains(&u) || !(0.35..=0.65).contains(&v) || (u - v).abs() * n > 8.0 {
+                return None;
+            }
+            let s = self.crease(w, h, at(a0, a1, u), at(b0, b1, v), paper, need);
+            (s >= need).then_some(s)
+        };
+        let px = |x: f32, y: f32| (x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32).then(|| self.blur[y as usize * w + x as usize] as f32);
+        // How the light dips toward the line u-v: at 32 places, the paper 7 to 10 px either side
+        // (the darker side's) less the darkest within 3; the share dipping 4 or more, and the
+        // middle depth.
+        let dip = |u: f32, v: f32| -> Option<(f32, f32)> {
+            let (p, e) = (at(a0, a1, u), at(b0, b1, v));
+            let (dx, dy) = (e[0] - p[0], e[1] - p[1]);
+            let l = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (nx, ny) = (-dy / l, dx / l);
+            let mut dips: Vec<f32> = (0..32)
+                .filter_map(|i| {
+                    let t = 0.08 + 0.84 * (i as f32 + 0.5) / 32.0;
+                    let (x, y) = (p[0] + dx * t, p[1] + dy * t);
+                    let side = |s: f32| -> Option<f32> { Some((7..=10).map(|o| px(x + nx * s * o as f32, y + ny * s * o as f32)).sum::<Option<f32>>()? / 4.0) };
+                    let low = (-3..=3).filter_map(|o| px(x + nx * o as f32, y + ny * o as f32)).fold(f32::MAX, f32::min);
+                    Some(side(1.0)?.min(side(-1.0)?) - low)
+                })
+                .collect();
+            if dips.len() < 20 {
+                return None;
+            }
+            let share = dips.iter().filter(|&&d| d >= 4.0).count() as f32 / dips.len() as f32;
+            dips.sort_by(f32::total_cmp);
+            Some((share, dips[dips.len() / 2]))
+        };
+        // Every other step, three tilts either way: of the lines that are a crease (a text block's
+        // edge beside the gutter is one as much as the gutter is), the one the light dips toward
+        // most.
+        let mut best: Option<(f32, f32, f32)> = None;
+        let mut u = 0.35;
+        while u <= 0.65 {
+            for dk in [-6.0, -3.0, 0.0, 3.0, 6.0] {
+                let v = u + dk / n;
+                if try_at(u, v, 0.6).is_some()
+                    && let Some((share, _)) = dip(u, v)
+                    && best.is_none_or(|b| share > b.0)
+                {
+                    best = Some((share, u, v));
+                }
+            }
+            u += 2.0 / n;
+        }
+        let (_, u0, v0) = best?;
+        // Of its neighbours that are a crease, again the one the light dips toward most.
+        let mut fine: Option<(f32, f32, f32, f32)> = None;
+        for du in -2..=2 {
+            for dv in -2..=2 {
+                let (u, v) = (u0 + du as f32 / n, v0 + dv as f32 / n);
+                if try_at(u, v, 0.7).is_some()
+                    && let Some((share, depth)) = dip(u, v)
+                    && fine.is_none_or(|f| share > f.0)
+                {
+                    fine = Some((share, depth, u, v));
+                }
+            }
+        }
+        let (share, depth, u, v) = fine?;
+        if share < 0.8 || depth >= 40.0 {
+            return None;
+        }
+        let (p, e) = (at(a0, a1, u), at(b0, b1, v));
+        let (dx, dy) = (e[0] - p[0], e[1] - p[1]);
+        let l = (dx * dx + dy * dy).sqrt().max(1.0);
+        let crease = Line { c: -dy / l, s: dx / l, rho: -dy / l * p[0] + dx / l * p[1] };
+        let [t, r, b, lf] = lines;
+        let halves = if g == 0 { [[t, crease, b, lf], [t, r, b, crease]] } else { [[t, r, crease, lf], [crease, r, b, lf]] };
+        for half in halves {
+            let (hq, _) = quad(w, h, half)?;
+            let (ha, hc) = sides(&hq);
+            if ha < 0.9 * hc || ha > 2.5 * hc || self.paper(w, &hq, paper) < 0.7 {
+                return None;
+            }
+        }
+        Some((g, crease))
+    }
+
+    /// How bright quad `q`'s inside is for the frame: the median light of a grid over it (in 12% from
+    /// its sides) over the frame's 90th percentile. A page's paper is near the frame's bright end;
+    /// "paper" being the lighter of the frame's two lights (`otsu`), a row of book spines in a dark
+    /// room passes for it.
+    fn bright(&self, w: usize, q: &[[f32; 2]; 4]) -> f32 {
+        let mut hist = [0u32; 256];
+        for &p in &self.blur {
+            hist[p as usize] += 1;
+        }
+        let (mut seen, top) = (0usize, self.blur.len() * 9 / 10);
+        let p90 = hist.iter().position(|&n| {
+            seen += n as usize;
+            seen > top
+        }).unwrap_or(255) as f32;
+        let n = 12;
+        let mut inside: Vec<u8> = (0..n * n)
+            .filter_map(|k| {
+                let (u, v) = (0.12 + 0.76 * ((k % n) as f32 + 0.5) / n as f32, 0.12 + 0.76 * ((k / n) as f32 + 0.5) / n as f32);
+                let x = (1.0 - u) * (1.0 - v) * q[0][0] + u * (1.0 - v) * q[1][0] + u * v * q[2][0] + (1.0 - u) * v * q[3][0];
+                let y = (1.0 - u) * (1.0 - v) * q[0][1] + u * (1.0 - v) * q[1][1] + u * v * q[2][1] + (1.0 - u) * v * q[3][1];
+                (x >= 0.0 && y >= 0.0).then(|| self.blur.get(y as usize * w + x as usize).copied()).flatten()
+            })
+            .collect();
+        if inside.is_empty() {
+            return 0.0;
+        }
+        let mid = inside.len() / 2;
+        *inside.select_nth_unstable(mid).1 as f32 / p90.max(1.0)
+    }
+
+    /// How much quad `q` is a page by its sides: for each side, the share of 24 places along it
+    /// where the paper 4 to 8 px inside is 20 levels lighter than what's 4 to 8 px outside (a side
+    /// with fewer than 8 places in the frame passes: it can't be judged); the least of the best
+    /// three (a book's spine side is paper meeting paper).
+    fn sided(&self, w: usize, h: usize, q: &[[f32; 2]; 4]) -> f32 {
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        let px = |x: f32, y: f32| (x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32).then(|| self.blur[y as usize * w + x as usize] as f32);
+        let mut shares: [f32; 4] = std::array::from_fn(|i| {
+            let (a, b) = (q[i], q[(i + 1) % 4]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (mut nx, mut ny) = (-dy / len, dx / len);
+            if nx * (mx - a[0]) + ny * (my - a[1]) < 0.0 {
+                (nx, ny) = (-nx, -ny);
+            }
+            let (mut hits, mut n) = (0, 0);
+            for k in 0..24 {
+                let t = 0.08 + 0.84 * k as f32 / 23.0;
+                let (x, y) = (a[0] + dx * t, a[1] + dy * t);
+                let side = |s: f32| -> Option<f32> { Some([4.0, 6.0, 8.0].iter().map(|o| px(x + nx * s * o, y + ny * s * o)).sum::<Option<f32>>()? / 3.0) };
+                if let (Some(inside), Some(outside)) = (side(1.0), side(-1.0)) {
+                    n += 1;
+                    hits += (inside - outside >= 20.0) as u32;
+                }
+            }
+            // A side whose outside is mostly past the frame (a page filling it) can't be judged.
+            if n < 8 { 1.0 } else { hits as f32 / n as f32 }
+        });
+        shares.sort_by(f32::total_cmp);
+        shares[1]
     }
 
     /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the

@@ -151,6 +151,79 @@ fn a_page_far_off_is_found_a_strip_isnt() {
     assert!(s.quad.is_none(), "{s:?}");
 }
 
+/// An open book seen whole on `back`: two pages over `x0..x1` × `y0..y1`, the spine at `spine`
+/// (a gutter's shadow 30 levels deep, 16 px either side), lines of print on each page clear of it.
+fn spread(back: u8, (x0, x1, y0, y1): (usize, usize, usize, usize), spine: usize) -> Vec<u8> {
+    let mut f = vec![back; W * H];
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let d = x.abs_diff(spine);
+            let paper = 212 - (30 * 16usize.saturating_sub(d) / 16) as u8;
+            let print = (y - y0) % 14 < 3 && y > y0 + 20 && y + 20 < y1 && x > x0 + 20 && x + 20 < x1 && d > 28 && (x / 5) % 4 != 0;
+            f[y * W + x] = if print { 40 } else { paper };
+        }
+    }
+    f
+}
+
+#[test]
+fn an_open_books_page_is_taken_from_its_spread() {
+    // The spread off to the left: its right page is the nearer the middle, and the one taken; both
+    // pages are kept.
+    let mut d = Detector::new();
+    let s = d.look(&spread(50, (60, 520, 60, 420), 290), W, H, W, 0, 0.0).unwrap();
+    let want = [290.0 / 640.0, 60.0 / 480.0, 520.0 / 640.0, 60.0 / 480.0, 520.0 / 640.0, 420.0 / 480.0, 290.0 / 640.0, 420.0 / 480.0];
+    assert!(s.quad.is_some_and(|q| q.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02)), "{s:?}");
+    let pages = d.spread().expect("the spread's pages");
+    assert!((pages[0][0] - 60.0 / 640.0).abs() < 0.02 && (pages[0][2] - 290.0 / 640.0).abs() < 0.02, "{pages:?}");
+}
+
+#[test]
+fn a_sheet_isnt_split_into_pages() {
+    // A landscape sheet of print with nothing down its middle but the gaps between words.
+    let mut d = Detector::new();
+    let s = d.look(&frame(60, 215, (100, 540, 80, 400)), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| (q[0] - 100.0 / 640.0).abs() < 0.02 && (q[2] - 540.0 / 640.0).abs() < 0.02) && d.spread().is_none(), "{s:?}");
+}
+
+#[test]
+fn a_page_filling_the_frame_is_found() {
+    // Its sides a few pixels in from the frame's edges, nothing round it to be lighter than; its
+    // print well inside its margins.
+    let mut f = vec![60u8; W * H];
+    for y in 6..474 {
+        for x in 6..634 {
+            let print = (60..420).contains(&y) && (70..570).contains(&x) && (y - 60) % 14 < 3 && (x / 5) % 4 != 0;
+            f[y * W + x] = if print { 40 } else { 220 };
+        }
+    }
+    let s = Detector::new().look(&f, W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| q[0] < 0.03 && q[2] > 0.97 && q[1] < 0.03 && q[5] > 0.97), "{s:?}");
+}
+
+#[test]
+fn a_dark_room_isnt_paper() {
+    // A shelf of grey book spines (white titles on them) in a dark room, a lamp's blurred glow at
+    // the frame's edge: the spines are the lighter of the frame's two lights, but no paper.
+    let mut f = vec![15u8; W * H];
+    for y in 0..H {
+        for x in 0..W {
+            let glow = 230.0 - ((x as f32).powi(2) + (y as f32 - 240.0).powi(2)).sqrt() * 0.7;
+            f[y * W + x] = glow.max(15.0) as u8;
+        }
+    }
+    for y in 120..420 {
+        for x in 220..520 {
+            let title = (x - 220) % 40 > 16 && (x - 220) % 40 < 24 && (y - 120) % 60 < 30;
+            f[y * W + x] = if title { 225 } else { 90 };
+        }
+    }
+    // Held a moment, as Auto would see it: never outlined.
+    let mut d = Detector::new();
+    let seen = run(&[&f], 10, &mut d, 0);
+    assert!(seen.iter().all(|s| s.quad.is_none()), "{seen:?}");
+}
+
 #[test]
 fn a_page_running_off_the_frame_is_not_outlined() {
     // The same page with no facing page and no spine: it runs on past the frame's left edge.
