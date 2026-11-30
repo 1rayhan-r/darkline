@@ -80,6 +80,7 @@ import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.NeutralButton
 import reader.app.ui.ReaderTheme
+import reader.app.ui.tabularDigits
 
 /** Settings, from Home's Settings button: desktop's groups, in each platform's own controls and Rune's colours. */
 class SettingsActivity : ComponentActivity() {
@@ -330,7 +331,7 @@ private fun ValueRow(title: String, value: String?, onClick: (() -> Unit)?) {
     val said = listOfNotNull(title, value).joinToString(", ")
     Column(Modifier.fillMaxWidth().semantics { contentDescription = said }.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
-        if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+        if (value != null) Text(tabularDigits(value), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
     }
 }
 
@@ -376,7 +377,7 @@ private fun ActionRow(title: String, about: String, action: String, onAction: ()
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
-            Text(about, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
+            Text(tabularDigits(about), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
         }
     }
     if (LocalDensity.current.fontScale > 1.3f) {
