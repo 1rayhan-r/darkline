@@ -11,13 +11,15 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import kotlin.concurrent.thread
 
 /**
  * The app's one sound and its haptics (Settings ▸ Sounds and haptics). The sound is a quiet boop
  * when Auto-capture adds a page. It plays only with the app in front, at most once a second, and
  * not in silent or vibrate mode or under Do Not Disturb. Haptics are the system's own feedback
  * constants, never patterns of ours, so the system's touch feedback setting applies to them too.
- * Nothing loads until the scanner opens with sounds on.
+ * Nothing loads until the scanner opens with sounds on. The switches are read off the main thread
+ * first ([warm]), so reading them afterwards doesn't touch the disk.
  */
 object Feedback {
     /** Settings' store and its keys (the desktop and iOS use the same keys). A key that isn't set is on. */
@@ -26,14 +28,20 @@ object Feedback {
     const val SOUND_PAGE_ADDED = "sound-page-added"
     const val HAPTICS = "haptics"
 
-    private var pool: SoundPool? = null
-    private var pageAdded = 0
-    private var ready = false
+    @Volatile private var pool: SoundPool? = null
+    @Volatile private var pageAdded = 0
+    @Volatile private var ready = false
     private var last = 0L
 
     private fun on(context: Context, key: String) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, true)
 
     private fun soundOn(context: Context) = on(context, SOUNDS) && on(context, SOUND_PAGE_ADDED)
+
+    /** An activity opened: the switches read into memory on a thread of their own. */
+    fun warm(context: Context) {
+        val app = context.applicationContext
+        thread(name = "feedback switches") { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all }
+    }
 
     /** A haptic, unless Haptics is off. */
     fun haptic(view: View, constant: Int) {
@@ -45,7 +53,7 @@ object Feedback {
         if (Build.VERSION.SDK_INT >= 30) haptic(view, HapticFeedbackConstants.GESTURE_END)
     }
 
-    /** The scanner opened: the boop loaded, if it may play (on the main thread). */
+    /** The scanner opened: the boop loaded, if it may play. Off the main thread: it reads the sound's file. */
     fun prepare(context: Context) {
         if (pool != null || !soundOn(context)) return
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -63,7 +71,7 @@ object Feedback {
         if (!soundOn(c) || !quiet(c)) return
         val now = SystemClock.elapsedRealtime()
         if (now - last < GAP_MS) return
-        val p = pool ?: return prepare(c)
+        val p = pool ?: return
         if (!ready) return
         last = now
         Log.i(TAG, "sound: page added (" + (if (p.play(pageAdded, 1f, 1f, 0, 0, 1f) != 0) "played" else "didn't play") + ")")

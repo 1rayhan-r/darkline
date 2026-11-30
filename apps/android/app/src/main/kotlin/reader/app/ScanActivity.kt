@@ -78,6 +78,7 @@ class ScanActivity : ComponentActivity() {
     private val detector = CoreDetector()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Feedback.warm(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // The preview is the screen: no status bar over it, as the system camera (a swipe shows it).
@@ -168,7 +169,7 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         if (allowed && !started) {
             started = true
             camera.start { failed = true }
-            Feedback.prepare(context)
+            withContext(Dispatchers.IO) { Feedback.prepare(context) }
         }
     }
     // The camera stays warm under the review and the corners; it only stops looking for pages.

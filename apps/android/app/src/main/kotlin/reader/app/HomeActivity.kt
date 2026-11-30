@@ -98,6 +98,7 @@ import reader.app.ui.mainButtonColors
 /** The documents read lately, and the system's picker for another. */
 class HomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        Feedback.warm(this)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent { ReaderTheme { Home() } }
