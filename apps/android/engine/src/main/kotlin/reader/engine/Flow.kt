@@ -1,0 +1,147 @@
+package reader.engine
+
+import org.json.JSONArray
+import org.json.JSONObject
+import reader.ffi.Native
+
+/**
+ * A document's pages flowed for reading (reading mode): the core's blocks in reading order
+ * (reader_flow, `reader.flow/1`), parsed off the main thread. Pages are 0-based here; the JSON's
+ * are 1-based and are converted as it's read.
+ */
+class FlowBlock(
+    val kind: Kind,
+    /** The page it starts on (a page marker's own page). */
+    val page: Int,
+    /** Where it is on its pages: its lines, page points from the top left. */
+    val source: List<Source>,
+    val spans: List<Span> = emptyList(),
+    val items: List<ListItem> = emptyList(),
+    val lines: List<String> = emptyList(),
+    /** A figure's or table's place on its page, to draw at screen size. */
+    val region: Region? = null,
+    val alt: String? = null,
+    val rows: List<List<String>> = emptyList(),
+    val headerRows: Int = 0,
+    /** A heading's level (1-6). */
+    val level: Int = 0,
+    /** A list's numbering. */
+    val ordered: Boolean = false,
+    /** A page marker's page has no text; [reflows] false: it's mostly a form, read and filled as the page. */
+    val empty: Boolean = false,
+    val reflows: Boolean = true,
+    /** A footnote's number (what a span's [Span.note] refers to) and its mark. */
+    val note: Int = 0,
+    val mark: String = "",
+) {
+    enum class Kind { PAGE, TITLE, HEADING, PARA, CAPTION, CODE, LIST, FOOTNOTE, FIGURE, TABLE }
+
+    /** A run of text: its style, and a footnote it marks or a link it holds ([page] -1: none; [top] NaN: the page's top). */
+    class Span(val text: String, val bold: Boolean, val italic: Boolean, val code: Boolean, val sup: Boolean, val note: Int?, val uri: String?, val page: Int, val top: Float)
+
+    class ListItem(val depth: Int, val number: String?, val spans: List<Span>)
+
+    /** A page's part of the block: its lines' boxes, four floats each (x0, y0, x1, y1). */
+    class Source(val page: Int, val rects: FloatArray) {
+        val lineCount get() = rects.size / 4
+    }
+
+    class Region(val page: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+        val width get() = x1 - x0
+        val height get() = y1 - y0
+    }
+
+    /** Which block it is, the same whichever window flowed it: its page and its first line's place. */
+    val key: String = run {
+        val s = source.firstOrNull()?.rects
+        val (x, y) = if (s != null && s.size >= 4) s[0] to s[1] else (region?.x0 ?: 0f) to (region?.y0 ?: 0f)
+        "$page:${x.toInt()}:${y.toInt()}:$kind"
+    }
+
+    /** Its words as plain text (search, Contents). */
+    val text: String
+        get() = when (kind) {
+            Kind.LIST -> items.joinToString("\n") { i -> i.spans.joinToString("") { it.text } }
+            Kind.CODE -> lines.joinToString("\n")
+            Kind.FIGURE -> alt.orEmpty()
+            Kind.TABLE -> rows.joinToString("\n") { it.joinToString(" ") }
+            else -> spans.joinToString("") { it.text }
+        }
+}
+
+/** Pages [first] to [first] + [count] (0-based) flowed for reading, or null when cancelled or failed. */
+fun Document.flow(first: Int, count: Int, cancel: Cancel): List<FlowBlock>? = withHandle(null) { h ->
+    Native.flow(h, first, count, cancel.handle)
+}?.let { json -> runCatching { Flow.parse(json) }.getOrNull() }
+
+object Flow {
+    fun parse(json: String): List<FlowBlock> {
+        val blocks = JSONObject(json).optJSONArray("blocks") ?: return emptyList()
+        return (0 until blocks.length()).mapNotNull { block(blocks.getJSONObject(it)) }
+    }
+
+    private fun rect(a: JSONArray?): FloatArray? =
+        if (a == null || a.length() != 4) null else FloatArray(4) { a.getDouble(it).toFloat() }
+
+    private fun spans(a: JSONArray?): List<FlowBlock.Span> = if (a == null) emptyList() else (0 until a.length()).map { i ->
+        val s = a.getJSONObject(i)
+        val link = s.optJSONObject("link")
+        FlowBlock.Span(
+            s.optString("text"), s.optBoolean("bold"), s.optBoolean("italic"), s.optBoolean("code"), s.optBoolean("sup"),
+            if (s.has("note")) s.getInt("note") else null,
+            link?.optString("uri")?.takeIf { link.has("uri") },
+            if (link != null && link.has("page")) link.getInt("page") - 1 else -1,
+            if (link != null && link.has("top")) link.getDouble("top").toFloat() else Float.NaN,
+        )
+    }
+
+    private fun block(b: JSONObject): FlowBlock? {
+        val source = b.optJSONArray("source")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val s = a.getJSONObject(i)
+                if (!s.has("page")) return@mapNotNull null
+                val r = s.optJSONArray("rects")
+                val boxes = if (r == null) emptyList() else (0 until r.length()).mapNotNull { rect(r.optJSONArray(it)) }
+                FlowBlock.Source(s.getInt("page") - 1, FloatArray(boxes.size * 4) { boxes[it / 4][it % 4] })
+            }
+        } ?: emptyList()
+        val region = b.optJSONObject("region")?.let { r ->
+            val rr = rect(r.optJSONArray("rect")) ?: return@let null
+            if (!r.has("page")) null else FlowBlock.Region(r.getInt("page") - 1, rr[0], rr[1], rr[2], rr[3])
+        }
+        val page = if (b.has("page")) b.getInt("page") - 1 else source.firstOrNull()?.page ?: region?.page ?: 0
+        val kind = when (b.optString("kind")) {
+            "page" -> FlowBlock.Kind.PAGE
+            "title" -> FlowBlock.Kind.TITLE
+            "heading" -> FlowBlock.Kind.HEADING
+            "caption" -> FlowBlock.Kind.CAPTION
+            "code" -> FlowBlock.Kind.CODE
+            "list" -> FlowBlock.Kind.LIST
+            "footnote" -> FlowBlock.Kind.FOOTNOTE
+            "figure" -> if (region != null) FlowBlock.Kind.FIGURE else FlowBlock.Kind.PARA
+            "table" -> if (region != null) FlowBlock.Kind.TABLE else FlowBlock.Kind.PARA
+            else -> FlowBlock.Kind.PARA
+        }
+        val items = b.optJSONArray("items")?.let { a ->
+            (0 until a.length()).map { i ->
+                val it = a.getJSONObject(i)
+                val number = if (it.has("number")) it.get("number").toString() else null
+                FlowBlock.ListItem(it.optInt("depth"), number, spans(it.optJSONArray("spans")))
+            }
+        } ?: emptyList()
+        val lines = b.optJSONArray("lines")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        val rows = b.optJSONArray("rows")?.let { a -> (0 until a.length()).map { r -> a.getJSONArray(r).let { c -> (0 until c.length()).map { c.optString(it) } } } } ?: emptyList()
+        val spans = spans(b.optJSONArray("spans"))
+        // A block of unknown kind with no words of its own (and no region to draw) shows nothing.
+        if (kind == FlowBlock.Kind.PARA && spans.isEmpty() && items.isEmpty() && lines.isEmpty()) return null
+        val n = b.optInt("n")
+        return FlowBlock(
+            kind, page, source, spans, items, lines, region,
+            alt = if (b.has("alt") && !b.isNull("alt")) b.getString("alt") else null,
+            rows = rows, headerRows = b.optInt("header_rows"),
+            level = b.optInt("level", 2).coerceIn(1, 6), ordered = b.optBoolean("ordered"),
+            empty = b.optBoolean("empty"), reflows = b.optBoolean("reflows", true),
+            note = n, mark = if (b.has("mark")) b.getString("mark") else n.toString(),
+        )
+    }
+}

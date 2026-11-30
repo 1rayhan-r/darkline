@@ -1,0 +1,1069 @@
+package reader.app
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.graphics.text.LineBreaker
+import android.text.Layout
+import android.text.PrecomputedText
+import android.text.Selection
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.method.ArrowKeyMovementMethod
+import android.text.style.BackgroundColorSpan
+import android.text.style.ClickableSpan
+import android.util.Log
+import android.util.LruCache
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.core.graphics.createBitmap
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import reader.engine.Cancel
+import reader.engine.Document
+import reader.engine.FlowBlock
+import reader.engine.flow
+import java.text.Normalizer
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Reading mode: the document's text flowed to the screen's width, the core's blocks in reading order
+ * (reader_flow), in the reading style. Pages are flowed a window at a time off the main thread as the
+ * reader nears either end, their text measured there too (PrecomputedText), a window still to come
+ * dropped when the reader scrolls away from it. A window put in above keeps the rows on screen where
+ * they are (the list keeps its first visible row in place); far windows go again past a limit, so a
+ * long read keeps a bounded number of rows. Figures and tables are drawn from their pages at a size
+ * known before their pixels come, so nothing moves when they do.
+ */
+@SuppressLint("ViewConstructor")
+class FlowView(context: Context, private val host: Host) : FrameLayout(context) {
+    interface Host {
+        val document: Document?
+        val pageCount: Int
+        /** The page of the line at the top changed. */
+        fun onPage(page: Int)
+        /** The first window is on screen, at [page]. */
+        fun onShown(page: Int)
+        /** Back to the pages at [page], [y] (page points) at the top: a figure or table opened there. */
+        fun onShowPage(page: Int, y: Float)
+        fun onUri(uri: String)
+        /** A scroll ended (where reading is is saved). */
+        fun onSettled()
+        val pageLabel: (Int) -> String
+        val strings: Strings
+    }
+
+    /** The words the flow shows itself (the app's language). */
+    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String)
+
+    /** A block as shown: its text in the reading style (measured: [height] at the width it was set for), a table shown as its cells. */
+    private class Row(val block: FlowBlock, var text: CharSequence?, var height: Int, var asText: Boolean = false)
+
+    private val list = RecyclerView(context)
+    private val layoutManager = object : LinearLayoutManager(context) {
+        // A screen laid out beyond each end: rows are bound, and their figures asked for, before they show.
+        override fun calculateExtraLayoutSpace(state: RecyclerView.State, extra: IntArray) {
+            extra[0] = height
+            extra[1] = height
+        }
+    }
+    private val adapter = Adapter()
+    private val spinner = ProgressBar(context)
+    private val main = Handler(Looper.getMainLooper())
+    private val flowing = Executors.newSingleThreadExecutor { r -> Thread(r, "reading-flow").apply { priority = Thread.NORM_PRIORITY } }
+    private val drawing = Executors.newSingleThreadExecutor { r -> Thread(r, "reading-regions") }
+
+    private var rows = ArrayList<Row>()
+    /** The pages flowed, [lo] until [hi]. */
+    private var lo = 0
+    private var hi = 0
+    private var above: Cancel? = null
+    private var below: Cancel? = null
+    /** Bumped when the flow starts again elsewhere or is set again: windows asked for before are dropped. */
+    private var generation = 0
+    private var shown = false
+    private var startedAt = 0L
+    /** A place the view couldn't reach yet (too little text above it): put there as more comes in above, until the reader moves. */
+    private var pending: Pair<Int, Float>? = null
+
+    var style = ReadingStyle.saved(context)
+        private set
+    private var systemDark = false
+    private var colors = ReadingStyle.Colors.light
+    private var size = 0f
+    private var setWidth = 0
+
+    /** Figures and tables drawn from their pages, the most recent kept. */
+    private val regions = object : LruCache<String, Bitmap>(24) {}
+    private val rendering = HashMap<String, Cancel>()
+
+    var padTop = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            list.setPadding(0, v, 0, padBottom)
+        }
+    var padBottom = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            list.setPadding(0, padTop, 0, v)
+        }
+
+    init {
+        list.layoutManager = layoutManager
+        list.adapter = adapter
+        list.clipToPadding = false
+        list.itemAnimator = null
+        list.setItemViewCacheSize(8)
+        addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        spinner.isIndeterminate = true
+        spinner.visibility = GONE
+        addView(spinner, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) pending = null
+                if (state == RecyclerView.SCROLL_STATE_IDLE) host.onSettled()
+            }
+
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (!shown) return
+                pagePlace()?.first?.let(host::onPage)
+                loadMore()
+            }
+        })
+        // A fling asks for the next window at once: it goes further than a window's margin.
+        list.onFlingListener = object : RecyclerView.OnFlingListener() {
+            override fun onFling(vx: Int, vy: Int): Boolean {
+                loadMore(fling = vy)
+                return false
+            }
+        }
+        // The page shows until the flow is ready (up to 150 ms; then the flow, with progress).
+        visibility = INVISIBLE
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (list.itemDecorationCount == 0) list.addItemDecoration(marker)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        generation++
+        above?.cancel()
+        below?.cancel()
+        rendering.values.forEach { it.cancel() }
+        flowing.shutdown()
+        drawing.shutdown()
+    }
+
+    // ---- Style
+
+    /** The text's width: the view's less its margins, at most a comfortable line's. */
+    private fun textWidth(w: Int = width): Int {
+        val dp = resources.displayMetrics.density
+        val margin = (if (w > 500 * dp) 32 else 20) * dp
+        return max(80 * dp, min(w - 2 * margin, style.maxLineWidth(context))).roundToInt()
+    }
+
+    private fun leftMargin(w: Int = width) = (w - textWidth(w)) / 2
+
+    /** The reading style or the system's light or dark changed: every row set again, the place kept. */
+    fun setStyle(s: ReadingStyle, dark: Boolean) {
+        val first = size == 0f
+        if (!first && s == style && dark == systemDark && size == s.size(context)) return
+        style = s
+        systemDark = dark
+        colors = s.colors(dark)
+        size = s.size(context)
+        setBackgroundColor(colors.background)
+        list.setBackgroundColor(colors.background)
+        if (first || rows.isEmpty()) return
+        // Set again off the main thread, the place kept.
+        remake(topPlace())
+    }
+
+    /** Every row set and measured again off the main thread (a new size or face), then put back at [place]. */
+    private fun remake(place: Pair<Int, Float>?) {
+        val gen = ++generation
+        val blocks = rows.map { it.block }
+        val asText = rows.map { it.asText }
+        val w = width
+        val s = style
+        val c = colors
+        val sz = size
+        params(true, s, sz)
+        params(false, s, sz)
+        flowing.execute {
+            val made = blocks.map { make(it, s, c, sz, w) }
+            main.post {
+                if (gen != generation) return@post
+                rows = ArrayList(made.mapIndexed { i, r -> r.also { it.asText = asText[i] } })
+                setWidth = w
+                adapter.notifyItemRangeChanged(0, rows.size)
+                place?.let { scroll(it.first, it.second) }
+                loadMore()
+            }
+        }
+    }
+
+    // ---- Rows
+
+    private val links = object : ReadingStyle.Links {
+        override fun note(n: Int) = object : ClickableSpan() {
+            override fun onClick(v: View) = showNote(n, v, this)
+            override fun updateDrawState(ds: TextPaint) {}
+        }
+
+        override fun page(page: Int, top: Float) = object : ClickableSpan() {
+            override fun onClick(v: View) = show(page, if (top.isNaN()) 0f else top)
+            override fun updateDrawState(ds: TextPaint) {
+                ds.isUnderlineText = true
+            }
+        }
+
+        override fun uri(uri: String) = object : ClickableSpan() {
+            // Checked again as it's opened.
+            override fun onClick(v: View) {
+                if (linkAllowed(uri)) host.onUri(uri)
+            }
+
+            override fun updateDrawState(ds: TextPaint) {
+                ds.isUnderlineText = true
+            }
+        }
+    }
+
+    /** A text view as the rows use it, so text measured for one fits all. */
+    private fun configure(tv: TextView, hyphenated: Boolean, s: ReadingStyle = style, sz: Float = size) {
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sz)
+        tv.typeface = s.body
+        tv.includeFontPadding = false
+        tv.breakStrategy = LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
+        tv.hyphenationFrequency = if (hyphenated) Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE
+        tv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+    }
+
+    private val templates = HashMap<String, PrecomputedText.Params>()
+
+    /** Measures for a style (made on the main thread, used on the flow's). */
+    private fun params(hyphenated: Boolean, s: ReadingStyle, sz: Float): PrecomputedText.Params {
+        val key = "$hyphenated:${s.sans}:$sz"
+        synchronized(templates) { templates[key]?.let { return it } }
+        val tv = TextView(context)
+        configure(tv, hyphenated, s, sz)
+        val p = tv.textMetricsParams
+        synchronized(templates) { templates[key] = p }
+        return p
+    }
+
+    /** [text] measured (off the main thread), and its height at width [w]'s text width. */
+    private fun precompute(text: CharSequence, b: FlowBlock, w: Int, s: ReadingStyle = style, sz: Float = size): Pair<CharSequence, Int> {
+        val p = synchronized(templates) { templates["${s.hyphenated(b)}:${s.sans}:$sz"] } ?: return text to 0
+        val pre = runCatching { PrecomputedText.create(text, p) }.getOrNull() ?: return text to 0
+        if (w <= 0) return pre to 0
+        val tw = textWidth(w)
+        val l = StaticLayout.Builder.obtain(pre, 0, pre.length, p.textPaint, tw)
+            .setBreakStrategy(p.breakStrategy).setHyphenationFrequency(p.hyphenationFrequency).setIncludePad(false).setTextDirection(p.textDirection).build()
+        return pre to l.height
+    }
+
+    /** A block's row: its text set and measured (on the flow's thread), its height at width [w]. */
+    private fun make(b: FlowBlock, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int): Row {
+        val (top, bottom) = s.padding(b.kind, sz)
+        b.region?.let { r -> return Row(b, null, top + regionHeight(r, w) + (if (b.kind == FlowBlock.Kind.TABLE) controls else 0) + bottom) }
+        if (b.kind == FlowBlock.Kind.PAGE) return Row(b, null, markerHeight + if (!b.reflows) bannerHeight else 0)
+        val t = s.text(b, c, sz, links) ?: return Row(b, null, 0)
+        val (pre, h) = precompute(t, b, w, s, sz)
+        return Row(b, pre, top + h + bottom)
+    }
+
+    private val dp get() = resources.displayMetrics.density
+    private val markerHeight get() = (40 * dp).roundToInt()
+    private val bannerHeight get() = (72 * dp).roundToInt()
+    private val controls get() = (44 * dp).roundToInt()
+
+    /** A region's size on screen: the text's width, at most 1.6 times its size on the page (a small picture isn't blown up), its shape kept. */
+    private fun regionSize(r: FlowBlock.Region, w: Int = width): Pair<Int, Int> {
+        val rw = min(textWidth(w).toFloat(), r.width * 1.6f * dp)
+        return rw.roundToInt() to (rw * r.height / max(r.width, 1f)).roundToInt()
+    }
+
+    private fun regionHeight(r: FlowBlock.Region, w: Int) = regionSize(r, w).second
+
+    private fun regionKey(b: FlowBlock): String? = b.region?.let { r -> "${r.page}:${r.x0.toInt()}:${r.y0.toInt()}:${r.width.toInt()}:${regionSize(r).first}" }
+
+    /** The region drawn from its page at the screen's pixels, off the main thread. */
+    private fun render(b: FlowBlock) {
+        val r = b.region ?: return
+        val key = regionKey(b) ?: return
+        val doc = host.document ?: return
+        if (regions.get(key) != null || rendering.containsKey(key)) return
+        val (w, _) = regionSize(r)
+        // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
+        val scale = min(w / max(r.width, 1f), 2048f / max(r.height, 1f))
+        val x = (r.x0 * scale).toInt()
+        val y = (r.y0 * scale).toInt()
+        val pw = max(1, (r.width * scale).roundToInt())
+        val ph = max(1, (r.height * scale).roundToInt())
+        val cancel = Cancel()
+        rendering[key] = cancel
+        drawing.execute {
+            val bmp = runCatching { createBitmap(pw, ph) }.getOrNull()
+            val ok = bmp != null && runCatching { doc.renderInto(r.page, scale, x, y, pw, ph, bmp, cancel) }.getOrDefault(-1) == 0
+            main.post {
+                rendering.remove(key)
+                cancel.close()
+                if (!ok || bmp == null) return@post
+                regions.put(key, bmp)
+                for (i in 0 until list.childCount) (list.getChildAt(i) as? RegionRow)?.takeIf { it.key == key }?.set(bmp)
+            }
+        }
+    }
+
+    // ---- Loading
+
+    /** The flow begins again at page [page], [y] (page points) on it, the window there first; [mark]: the place marked for a moment. */
+    fun start(page: Int, y: Float, mark: Boolean = false) {
+        val doc = host.document ?: return
+        val n = host.pageCount
+        val p = page.coerceIn(0, max(n - 1, 0))
+        val gen = ++generation
+        above?.cancel()
+        below?.cancel()
+        above = null
+        startedAt = SystemClock.uptimeMillis()
+        // From the page before, so there's text above the place to put at the view's top.
+        val from = max(0, p - 1)
+        val count = min(FIRST_WINDOW + p - from, n - from)
+        if (count <= 0) return
+        val cancel = Cancel()
+        below = cancel
+        if (!shown) main.postDelayed({
+            if (!shown && gen == generation) {
+                visibility = VISIBLE
+                spinner.visibility = VISIBLE
+            }
+        }, 150)
+        val s = style
+        val c = colors
+        val sz = size
+        val w = width
+        params(true, s, sz)
+        params(false, s, sz)
+        flowing.execute {
+            val t0 = SystemClock.uptimeMillis()
+            val blocks = doc.flow(from, count, cancel)
+            val ms = SystemClock.uptimeMillis() - t0
+            val made = blocks?.map { make(it, s, c, sz, w) }
+            main.post {
+                cancel.close()
+                if (gen != generation || made == null) return@post
+                below = null
+                val old = rows.size
+                rows = ArrayList(made)
+                setWidth = w
+                lo = from
+                hi = from + count
+                adapter.notifyItemRangeRemoved(0, old)
+                adapter.notifyItemRangeInserted(0, rows.size)
+                val target = row(p, y)
+                pending = if (scroll(target.first, target.second)) null else p to y
+                spinner.visibility = GONE
+                visibility = VISIBLE
+                if (mark && target.first in rows.indices) mark(target.first, target.second)
+                val first = !shown
+                shown = true
+                Log.i(TAG, "reading window-ms=$ms shown-ms=${SystemClock.uptimeMillis() - startedAt} pages=$count blocks=${made.size}")
+                host.onShown(pagePlace()?.first ?: p)
+                if (first) post { focusRow(target.first) }
+                post { loadMore() }
+            }
+        }
+    }
+
+    /** Pixels of rows past the view's bottom (or above its top), as measured when they were set. */
+    private fun beyond(bottom: Boolean): Int {
+        if (rows.isEmpty()) return 0
+        if (bottom) {
+            val last = layoutManager.findLastVisibleItemPosition()
+            if (last == RecyclerView.NO_POSITION) return 0
+            val v = layoutManager.findViewByPosition(last)
+            var px = (v?.bottom ?: 0) - (list.height - list.paddingBottom)
+            for (i in last + 1 until rows.size) px += rows[i].height
+            return px
+        }
+        val first = layoutManager.findFirstVisibleItemPosition()
+        if (first == RecyclerView.NO_POSITION) return 0
+        val v = layoutManager.findViewByPosition(first)
+        var px = list.paddingTop - (v?.top ?: 0)
+        for (i in 0 until first) px += rows[i].height
+        return px
+    }
+
+    /** Windows asked for where the reader is near an end (further for a fling); one far from the reader let go. */
+    private fun loadMore(fling: Int = 0) {
+        if (rows.isEmpty() || width == 0) return
+        val screen = max(list.height, 1)
+        val n = host.pageCount
+        val down = beyond(true)
+        val up = beyond(false)
+        val margin = AHEAD * screen
+        if (hi < n && below == null && (down < margin || fling > 0)) load(hi, min(WINDOW, n - hi), false)
+        if (lo > 0 && above == null && (up < margin || fling < 0)) load(max(0, lo - WINDOW), lo - max(0, lo - WINDOW), true)
+        // Scrolled away from a window still to come: it's let go, and asked for again on return.
+        if (down > 2 * margin) below?.let { it.cancel(); below = null }
+        if (up > 2 * margin) above?.let { it.cancel(); above = null }
+    }
+
+    private fun load(first: Int, count: Int, isAbove: Boolean) {
+        if (count <= 0) return
+        val doc = host.document ?: return
+        val cancel = Cancel()
+        val gen = generation
+        if (isAbove) above = cancel else below = cancel
+        val s = style
+        val c = colors
+        val sz = size
+        val w = width
+        flowing.execute {
+            if (gen != generation) return@execute
+            val blocks = doc.flow(first, count, cancel)
+            val made = blocks?.map { make(it, s, c, sz, w) }
+            main.post {
+                cancel.close()
+                if (gen != generation || made == null || (if (isAbove) above else below) !== cancel) return@post
+                val t0 = SystemClock.uptimeMillis()
+                if (isAbove) {
+                    above = null
+                    if (first + count != lo) return@post
+                    // Put in above: the list keeps its first visible row where it is.
+                    rows.addAll(0, made)
+                    adapter.notifyItemRangeInserted(0, made.size)
+                    lo = first
+                    pending?.let { (p, y) ->
+                        val t = row(p, y)
+                        if (scroll(t.first, t.second)) pending = null
+                    }
+                } else {
+                    below = null
+                    if (first != hi) return@post
+                    val at = rows.size
+                    rows.addAll(made)
+                    adapter.notifyItemRangeInserted(at, made.size)
+                    hi = first + count
+                }
+                trim()
+                Log.i(TAG, "reading window above=$isAbove pages=$count blocks=${made.size} main-ms=${SystemClock.uptimeMillis() - t0} rows=${rows.size}")
+                post { loadMore() }
+            }
+        }
+    }
+
+    /** Past [KEPT_PAGES] flowed, the windows farthest from the reader go. */
+    private fun trim() {
+        if (hi - lo <= KEPT_PAGES) return
+        val top = topPlace() ?: return
+        val page = rows[top.first].block.page
+        if (page - lo > hi - page) {
+            val cut = lo + WINDOW
+            val n = rows.indexOfFirst { it.block.page >= cut }.takeIf { it >= 0 } ?: return
+            if (n <= 0 || n >= top.first) return
+            repeat(n) { rows.removeAt(0) }
+            adapter.notifyItemRangeRemoved(0, n)
+            lo = cut
+        } else {
+            val cut = hi - WINDOW
+            val first = rows.indexOfFirst { it.block.page >= cut }
+            if (first < 0 || first <= top.first + 1) return
+            val gone = rows.size - first
+            while (rows.size > first) rows.removeAt(rows.size - 1)
+            adapter.notifyItemRangeRemoved(first, gone)
+            hi = cut
+        }
+    }
+
+    // ---- Places
+
+    /** The row at the view's top and how far down it the top is (0 to 1). */
+    fun topPlace(): Pair<Int, Float>? {
+        val i = layoutManager.findFirstVisibleItemPosition()
+        if (i == RecyclerView.NO_POSITION || i !in rows.indices) return null
+        val v = layoutManager.findViewByPosition(i) ?: return null
+        val f = if (v.height > 0) ((list.paddingTop - v.top).toFloat() / v.height).coerceIn(0f, 1f) else 0f
+        return i to f
+    }
+
+    /** The row holding page [page] at [y] (page points), and how far down it: the first block on the page whose lines reach [y], the line there. */
+    private fun row(page: Int, y: Float): Pair<Int, Float> {
+        var last = -1
+        for ((i, r) in rows.withIndex()) {
+            val src = r.block.source
+            val at = src.indexOfFirst { it.page == page }
+            if (at < 0) continue
+            last = i
+            val total = src.sumOf { it.lineCount }
+            val before = src.take(at).sumOf { it.lineCount }
+            val here = src[at]
+            for (k in 0 until here.lineCount) if (here.rects[k * 4 + 3] > y) return i to if (total == 0) 0f else (before + k).toFloat() / total
+        }
+        if (last >= 0) return last to 0f
+        return (rows.indexOfFirst { it.block.page >= page }.takeIf { it >= 0 } ?: 0) to 0f
+    }
+
+    /** Row [i], [fraction] down it, at the top of the view; false when the view couldn't go there (too little text below it). */
+    private fun scroll(i: Int, fraction: Float): Boolean {
+        if (i !in rows.indices) return true
+        val h = layoutManager.findViewByPosition(i)?.height ?: rows[i].height
+        layoutManager.scrollToPositionWithOffset(i, -(fraction * h).roundToInt())
+        // Whether it got there shows once it's laid out; with more rows below to come it will.
+        var below = 0
+        for (k in i until rows.size) {
+            below += rows[k].height
+            if (below > list.height) return true
+        }
+        return hi >= host.pageCount
+    }
+
+    /** The page and point the top of the view shows (page points), from the top row's lines. */
+    fun pagePlace(): Pair<Int, Float>? {
+        val (i, f) = topPlace() ?: return null
+        val b = rows[i].block
+        val lines = b.source.flatMap { s -> (0 until s.lineCount).map { s.page to s.rects[it * 4 + 1] } }
+        if (lines.isEmpty()) return b.page to (b.region?.y0 ?: 0f)
+        return lines[min((f * lines.size).toInt(), lines.size - 1)]
+    }
+
+    /** The lines the top of the view shows on their page (up to three: page, x0, y0, x1, y1), to mark there when going back to the pages. */
+    fun pageMark(): Pair<Int, RectF>? {
+        val (i, f) = topPlace() ?: return null
+        val b = rows[i].block
+        val lines = b.source.flatMap { s -> (0 until s.lineCount).map { k -> s.page to RectF(s.rects[k * 4], s.rects[k * 4 + 1], s.rects[k * 4 + 2], s.rects[k * 4 + 3]) } }
+        if (lines.isEmpty()) return b.region?.let { r -> r.page to RectF(r.x0, r.y0, r.x1, min(r.y1, r.y0 + 40)) }
+        val at = min((f * lines.size).toInt(), lines.size - 1)
+        val page = lines[at].first
+        val shown = lines.drop(at).takeWhile { it.first == page }.take(3).map { it.second }
+        return page to RectF(shown[0]).apply { shown.drop(1).forEach { union(it) } }
+    }
+
+    /** Goes to page [page] at [y]: scrolled there if it's flowed, else flowed there. */
+    fun show(page: Int, y: Float) {
+        if (page in lo until hi && rows.any { it.block.page == page }) {
+            val t = row(page, y)
+            pending = if (scroll(t.first, t.second)) null else page to y
+            post { loadMore() }
+        } else start(page, y)
+    }
+
+    /** TalkBack goes on from the paragraph the page showed (as VoiceOver does on iOS), once, as the flow first shows. */
+    @SuppressLint("AccessibilityFocus")
+    private fun focusRow(i: Int) {
+        layoutManager.findViewByPosition(i)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    // ---- The place marked: a thin bar beside the lines for 2 s, shown at once, then faded.
+
+    private val marker by lazy { Marker() }
+
+    private inner class Marker : RecyclerView.ItemDecoration() {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MARK }
+        var key: String? = null
+        var fraction = 0f
+        var alpha = 0f
+
+        override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            val k = key ?: return
+            if (alpha <= 0f) return
+            val i = rows.indexOfFirst { it.block.key == k }.takeIf { it >= 0 } ?: return
+            val v = layoutManager.findViewByPosition(i) ?: return
+            val (top, bottom) = style.padding(rows[i].block.kind, size)
+            val textH = max(v.height - top - bottom, 1)
+            var at = max(0f, fraction * v.height - top)
+            var line = size * 1.2f
+            (v as? TextView)?.layout?.let { l ->
+                val n = l.getLineForVertical(at.toInt().coerceAtMost(textH - 1))
+                at = l.getLineTop(n).toFloat()
+                line = (l.getLineBottom(n) - l.getLineTop(n)).toFloat()
+            }
+            val h = max(min(textH - at, line * 3), min(line, textH.toFloat()))
+            val x = max(4 * dp, leftMargin() - 14 * dp)
+            paint.alpha = (alpha * 255).roundToInt()
+            val y0 = v.top + top + at
+            c.drawRoundRect(x, y0, x + 3 * dp, y0 + h, 1.5f * dp, 1.5f * dp, paint)
+        }
+    }
+    private var fade: ValueAnimator? = null
+
+    private fun mark(i: Int, fraction: Float) {
+        fade?.cancel()
+        marker.key = rows[i].block.key
+        marker.fraction = fraction
+        marker.alpha = 1f
+        list.invalidateItemDecorations()
+        val key = marker.key
+        fade = ValueAnimator.ofFloat(1f, 0f).apply {
+            startDelay = 2000
+            duration = 300
+            addUpdateListener {
+                if (marker.key != key) return@addUpdateListener
+                marker.alpha = it.animatedValue as Float
+                list.invalidate()
+            }
+            start()
+        }
+    }
+
+    // ---- Search
+
+    private var query = ""
+    /** The current hit: its block and which of the query's occurrences in it. */
+    private var current: Pair<String, Int>? = null
+
+    /**
+     * The search changed: every occurrence in the flow highlighted, the current hit more; with
+     * [reveal], the current hit brought into view (its pages flowed first if need be). [hit] is the
+     * current match's page and first rectangle (x0, y0, x1, y1), [onPage] that page's match rectangles.
+     */
+    fun searchChanged(q: String, hit: Pair<Int, FloatArray>?, onPage: List<FloatArray>, reveal: Boolean) {
+        val was = query
+        query = q.trim()
+        if (was.isEmpty() && query.isEmpty() && current == null) return
+        current = null
+        if (query.isNotEmpty() && hit != null) {
+            val (page, r) = hit
+            val meets = { b: FlowBlock, x: FloatArray -> b.source.any { s -> s.page == page && (0 until s.lineCount).any { k -> s.rects[k * 4] - 1 < x[2] && s.rects[k * 4 + 2] + 1 > x[0] && s.rects[k * 4 + 1] - 1 < x[3] && s.rects[k * 4 + 3] + 1 > x[1] } } }
+            val i = rows.indexOfFirst { meets(it.block, r) }
+            if (i >= 0) {
+                val before = onPage.takeWhile { !it.contentEquals(r) }.count { meets(rows[i].block, it) }
+                current = rows[i].block.key to before
+                if (reveal) revealRow(i)
+            } else if (reveal) {
+                start(page, r[1])
+                return
+            }
+        }
+        for (k in 0 until list.childCount) {
+            val v = list.getChildAt(k) as? TextView ?: continue
+            val i = list.getChildAdapterPosition(v)
+            if (i in rows.indices) runCatching { v.text = highlighted(i) }
+        }
+    }
+
+    private val hitColor get() = 0x66FFD54F
+    private val currentColor get() = 0xCCFF9800.toInt()
+
+    /** Row [i]'s text with the query's occurrences marked (the current one more). */
+    private fun highlighted(i: Int): CharSequence? {
+        val t = rows[i].text ?: return null
+        if (t is Spannable) t.getSpans(0, t.length, HitSpan::class.java).forEach { t.removeSpan(it) }
+        if (query.isEmpty()) return t
+        val at = occurrences(query, t.toString())
+        if (at.isEmpty()) return t
+        val s = t as? Spannable ?: SpannableString(t)
+        val isCurrent = current?.first == rows[i].block.key
+        for ((k, r) in at.withIndex()) s.setSpan(HitSpan(if (isCurrent && k == current?.second) currentColor else hitColor), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    private class HitSpan(color: Int) : BackgroundColorSpan(color)
+
+    private fun revealRow(i: Int) {
+        val t = rows[i].text
+        val at = t?.let { occurrences(query, it.toString()) }.orEmpty()
+        val o = current?.second ?: 0
+        val fraction = if (t != null && t.isNotEmpty() && o in at.indices) at[o].first.toFloat() / t.length else 0f
+        val v = layoutManager.findViewByPosition(i)
+        if (v != null) {
+            val y = v.top + fraction * v.height
+            if (y > list.paddingTop + 20 * dp && y < list.height - list.paddingBottom - 60 * dp) return
+        }
+        val visible = list.height - list.paddingTop - list.paddingBottom
+        val h = v?.height ?: rows[i].height
+        layoutManager.scrollToPositionWithOffset(i, (visible / 3 - fraction * h).roundToInt())
+        post { loadMore() }
+    }
+
+    // ---- Footnotes
+
+    private var note: PopupWindow? = null
+
+    private fun showNote(n: Int, from: View, span: Any) {
+        val i = rows.indexOfFirst { it.block.kind == FlowBlock.Kind.FOOTNOTE && it.block.note == n }.takeIf { it >= 0 } ?: return
+        val text = rows[i].text ?: return
+        note?.dismiss()
+        val pad = (16 * dp).roundToInt()
+        val tv = TextView(context).apply {
+            configure(this, style.hyphenated(rows[i].block))
+            setText(SpannableString(text.toString()).also { s -> (text as? Spanned)?.let { android.text.TextUtils.copySpansFrom(it, 0, it.length, null, s, 0) } })
+            setTextColor(colors.ink)
+            setPadding(pad, (14 * dp).roundToInt(), pad, (14 * dp).roundToInt())
+            background = GradientDrawable().apply {
+                setColor(this@FlowView.colors.background)
+                cornerRadius = 10 * dp
+                setStroke(max(1, dp.roundToInt()), this@FlowView.colors.line)
+            }
+            elevation = 8 * dp
+        }
+        val w = min(textWidth(), (360 * dp).roundToInt())
+        tv.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((360 * dp).roundToInt(), MeasureSpec.AT_MOST))
+        val popup = PopupWindow(tv, w, tv.measuredHeight, true).apply {
+            elevation = 8 * dp
+            isOutsideTouchable = true
+        }
+        val r = from.spanBounds((from as TextView).text, span) ?: android.graphics.Rect(0, 0, from.width, 0)
+        val loc = IntArray(2)
+        from.getLocationInWindow(loc)
+        val x = (loc[0] + r.left - w / 4).coerceIn(0, max(0, rootView.width - w))
+        val below = loc[1] + r.bottom + (6 * dp).roundToInt()
+        val y = if (below + tv.measuredHeight < rootView.height - padBottom) below else loc[1] + r.top - tv.measuredHeight - (6 * dp).roundToInt()
+        popup.showAtLocation(this, Gravity.NO_GRAVITY, x, y)
+        note = popup
+    }
+
+    // ---- The rows' views
+
+    private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = rows.size
+
+        override fun getItemViewType(i: Int) = when {
+            rows[i].block.kind == FlowBlock.Kind.PAGE -> PAGE
+            rows[i].block.region != null -> REGION
+            else -> TEXT
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder = object : RecyclerView.ViewHolder(
+            when (type) {
+                PAGE -> MarkerRow(context)
+                REGION -> RegionRow(context)
+                else -> TextView(context).apply {
+                    setTextIsSelectable(true)
+                    movementMethod = TapLinks
+                    highlightColor = 0x553B5CF6
+                }
+            }.apply { layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) },
+        ) {}
+
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
+            val r = rows[i]
+            val b = r.block
+            val (top, bottom) = style.padding(b.kind, size)
+            val left = leftMargin()
+            val right = width - left - textWidth()
+            when (val v = h.itemView) {
+                is MarkerRow -> v.show(b, colors)
+                is RegionRow -> {
+                    v.setPadding(left, top, right, bottom)
+                    v.show(b, r.asText, colors)
+                    val key = regionKey(b)
+                    v.key = key
+                    if (!r.asText || b.kind != FlowBlock.Kind.TABLE) key?.let { regions.get(it) }?.let(v::set) ?: render(b)
+                }
+                is TextView -> {
+                    configure(v, style.hyphenated(b))
+                    v.setPadding(left, top, max(0, right), bottom)
+                    v.setTextColor(colors.ink)
+                    v.setLinkTextColor(colors.ink)
+                    // Measured off the main thread for these settings; set as it is unless they don't match.
+                    val t = if (query.isEmpty()) r.text else highlighted(i)
+                    runCatching { v.text = t }.onFailure { v.text = t?.let { SpannableString(it.toString()) } }
+                }
+            }
+        }
+
+        override fun onViewRecycled(h: RecyclerView.ViewHolder) {
+            (h.itemView as? TextView)?.let { v -> (v.text as? Spannable)?.let { Selection.removeSelection(it) } }
+        }
+    }
+
+    /** Between pages: the next page's number, small, between two hairlines; a form's page says it's read as the page. */
+    private inner class MarkerRow(context: Context) : LinearLayout(context) {
+        private val line = object : View(context) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                fontFeatureSettings = "tnum"
+            }
+            var label = ""
+
+            override fun onDraw(c: Canvas) {
+                val w = min(width - 40 * dp, 680 * dp)
+                val x = (width - w) / 2
+                val tw = ink.measureText(label)
+                val cy = height / 2f
+                paint.color = colors.line
+                paint.strokeWidth = max(1f, dp / 2)
+                c.drawLine(x, cy, (width - tw) / 2 - 8 * dp, cy, paint)
+                c.drawLine((width + tw) / 2 + 8 * dp, cy, x + w, cy, paint)
+                ink.color = colors.faint
+                c.drawText(label, (width - tw) / 2, cy - (ink.ascent() + ink.descent()) / 2, ink)
+            }
+        }
+        private val banner = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        private val bannerText = TextView(context)
+        private val bannerButton = TextView(context)
+
+        init {
+            orientation = VERTICAL
+            addView(line, LayoutParams(LayoutParams.MATCH_PARENT, markerHeight))
+            banner.addView(bannerText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            banner.addView(bannerButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, (48 * dp).roundToInt()))
+            addView(banner, LayoutParams(LayoutParams.MATCH_PARENT, bannerHeight))
+            line.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            line.isAccessibilityHeading = true
+        }
+
+        fun show(b: FlowBlock, c: ReadingStyle.Colors) {
+            val page = b.page + 1
+            line.label = if (b.empty) "$page · ${host.strings.noText}" else "$page"
+            line.contentDescription = if (b.empty) host.pageLabel(b.page) + ", " + host.strings.noText else host.pageLabel(b.page)
+            line.invalidate()
+            banner.visibility = if (b.reflows) GONE else VISIBLE
+            if (!b.reflows) {
+                val left = leftMargin()
+                banner.setPadding(left, 0, width - left - textWidth(), 0)
+                bannerText.text = host.strings.pageForm
+                bannerText.setTextColor(c.muted)
+                bannerText.textSize = 14f
+                bannerButton.text = SpannableString(host.strings.showOnPage).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
+                bannerButton.setTextColor(c.ink)
+                bannerButton.textSize = 14f
+                bannerButton.gravity = Gravity.CENTER
+                bannerButton.setPadding((12 * dp).roundToInt(), 0, 0, 0)
+                bannerButton.setOnClickListener { host.onShowPage(b.page, 0f) }
+            }
+        }
+    }
+
+    /** A figure or table: its page region drawn at screen size (a tap opens the page there), or a table's cells as text; a table's As text (or As on the page) and Show on page under it. */
+    private inner class RegionRow(context: Context) : LinearLayout(context) {
+        var key: String? = null
+        private val picture = object : View(context) {
+            var bitmap: Bitmap? = null
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+            var placeholder = 0
+            private val to = android.graphics.Rect()
+
+            override fun onDraw(c: Canvas) {
+                val b = bitmap
+                to.set(0, 0, width, height)
+                if (b == null) c.drawColor(placeholder) else c.drawBitmap(b, null, to, paint)
+            }
+        }
+        private val grid = HorizontalScrollView(context)
+        private val buttons = LinearLayout(context)
+        private val asText = TextView(context)
+        private val onPage = TextView(context)
+        private var block: FlowBlock? = null
+
+        init {
+            orientation = VERTICAL
+            addView(picture)
+            addView(grid)
+            buttons.orientation = HORIZONTAL
+            for (t in listOf(asText, onPage)) {
+                t.textSize = 13f
+                t.gravity = Gravity.CENTER_VERTICAL
+                t.minWidth = (44 * dp).roundToInt()
+                buttons.addView(t, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, controls).apply { marginEnd = (16 * dp).roundToInt() })
+            }
+            addView(buttons)
+            picture.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            picture.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
+            asText.setOnClickListener { block?.let(::toggleAsText) }
+            onPage.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
+        }
+
+        fun show(b: FlowBlock, cells: Boolean, c: ReadingStyle.Colors) {
+            block = b
+            val r = b.region ?: return
+            val table = b.kind == FlowBlock.Kind.TABLE
+            val asGrid = cells && table
+            val (w, h) = regionSize(r)
+            picture.bitmap = null
+            picture.placeholder = c.line
+            picture.visibility = if (asGrid) GONE else VISIBLE
+            picture.layoutParams = LayoutParams(w, h).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            val page = r.page + 1
+            picture.contentDescription = (if (table) host.strings.tablePage(page) else host.strings.figurePage(page)) + (b.alt?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: "")
+            picture.accessibilityDelegate = object : AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, this@FlowView.host.strings.showOnPage))
+                }
+            }
+            grid.removeAllViews()
+            grid.visibility = if (asGrid) VISIBLE else GONE
+            if (asGrid) grid.addView(cellsView(b, c))
+            buttons.visibility = if (table) VISIBLE else GONE
+            if (table) {
+                asText.text = underlined(if (cells) host.strings.asOnPage else host.strings.asText)
+                onPage.text = underlined(host.strings.showOnPage)
+                asText.setTextColor(c.muted)
+                onPage.setTextColor(c.muted)
+            }
+        }
+
+        fun set(b: Bitmap) {
+            picture.bitmap = b
+            picture.invalidate()
+        }
+    }
+
+    private fun underlined(s: String) = SpannableString(s).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
+
+    /** A table's cells as text: a grid, one line a cell, scrolling sideways when wider than the text; header rows bold. */
+    private fun cellsView(b: FlowBlock, c: ReadingStyle.Colors): View {
+        val font = size * 0.8f
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = font }
+        val bold = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
+        val cols = b.rows.maxOfOrNull { it.size } ?: 0
+        val pad = (16 * dp).roundToInt()
+        val widths = (0 until cols).map { k -> b.rows.withIndex().maxOf { (r, row) -> if (k < row.size) (if (r < b.headerRows) bold else paint).measureText(row[k]).roundToInt() else 0 } + pad }
+        val rowH = (font * 1.25f + 10 * dp).roundToInt()
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            for ((r, row) in b.rows.withIndex()) {
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    for ((k, cell) in row.withIndex()) {
+                        if (k >= widths.size) break
+                        addView(TextView(context).apply {
+                            text = cell
+                            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, font)
+                            if (r < b.headerRows) typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(c.ink)
+                            maxLines = 1
+                            gravity = Gravity.CENTER_VERTICAL
+                        }, LinearLayout.LayoutParams(widths[k], rowH))
+                    }
+                }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, rowH))
+                addView(View(context).apply { setBackgroundColor(c.line) }, LinearLayout.LayoutParams(widths.sum(), max(1, (dp / 2).roundToInt())))
+            }
+        }
+    }
+
+    private fun cellsHeight(b: FlowBlock): Int {
+        val rowH = (size * 0.8f * 1.25f + 10 * dp).roundToInt()
+        return b.rows.size * (rowH + max(1, (dp / 2).roundToInt()))
+    }
+
+    /** A table between its page region and its cells as text: measured again, the place kept. */
+    private fun toggleAsText(b: FlowBlock) {
+        val i = rows.indexOfFirst { it.block === b }.takeIf { it >= 0 } ?: return
+        val place = topPlace()
+        val r = rows[i]
+        r.asText = !r.asText
+        val (top, bottom) = style.padding(b.kind, size)
+        r.height = top + (if (r.asText) cellsHeight(b) else regionSize(b.region!!).second) + controls + bottom
+        adapter.notifyItemChanged(i)
+        if (place != null && place.first != i) scroll(place.first, place.second)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        // A new width (rotation, a fold): set and measured again, the place kept.
+        if (ow != 0 && w != ow && rows.isNotEmpty()) remake(topPlace())
+    }
+
+    companion object {
+        private const val TAG = "reader"
+        private const val PAGE = 0
+        private const val REGION = 1
+        private const val TEXT = 2
+        /** Pages a window flows: a small first one (to show soon), then larger ones. */
+        private const val FIRST_WINDOW = 3
+        private const val WINDOW = 6
+        /** Past this many pages flowed, the farthest windows go again. */
+        private const val KEPT_PAGES = 48
+        /** Screens of rows kept ready beyond each end. */
+        private const val AHEAD = 4
+        /** The place marked: the accent's blue. */
+        private val MARK = 0xFF3B5CF6.toInt()
+
+        /** The query's occurrences in [s], case- and accent-insensitive (index ranges into [s]). */
+        fun occurrences(q: String, s: String): List<IntRange> {
+            if (q.isEmpty()) return emptyList()
+            val fold = { t: String -> Normalizer.normalize(t, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").lowercase() }
+            // Folding can change lengths; map folded indices back through a per-character fold.
+            val map = ArrayList<Int>(s.length)
+            val folded = StringBuilder()
+            for ((i, ch) in s.withIndex()) {
+                val f = fold(ch.toString())
+                folded.append(f)
+                repeat(f.length) { map.add(i) }
+            }
+            val fq = fold(q)
+            if (fq.isEmpty()) return emptyList()
+            val out = ArrayList<IntRange>()
+            var from = 0
+            while (true) {
+                val at = folded.indexOf(fq, from)
+                if (at < 0) break
+                out.add(map[at]..map[at + fq.length - 1])
+                from = at + max(fq.length, 1)
+            }
+            return out
+        }
+    }
+}
+
+/** A selectable text's links and footnote marks: a tap on one opens it (selection works as it does). */
+private object TapLinks : ArrowKeyMovementMethod() {
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun onTouchEvent(widget: TextView, buffer: Spannable, e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x
+                downY = e.y
+            }
+            MotionEvent.ACTION_UP -> if (abs(e.x - downX) < 24 && abs(e.y - downY) < 24) {
+                val l = widget.layout
+                if (l != null) {
+                    val x = (e.x - widget.totalPaddingLeft + widget.scrollX).toInt()
+                    val y = (e.y - widget.totalPaddingTop + widget.scrollY).toInt()
+                    val line = l.getLineForVertical(y)
+                    if (x >= l.getLineLeft(line) && x <= l.getLineRight(line)) {
+                        val off = l.getOffsetForHorizontal(line, x.toFloat())
+                        buffer.getSpans(off, off, ClickableSpan::class.java).firstOrNull()?.let {
+                            it.onClick(widget)
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        return super.onTouchEvent(widget, buffer, e)
+    }
+}
