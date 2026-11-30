@@ -27,6 +27,9 @@ struct Collect {
     /// Fonts read so far (styled): the font dictionary's identity, its `RawGlyph::font` key and
     /// weight. A page uses a handful, so a list.
     fonts: Vec<(u64, u32, u16)>,
+    /// Font dictionaries' identities by where their bytes are (address, length): each hashed
+    /// once, not for every run set in it.
+    seen: Vec<((usize, usize), u64)>,
 }
 
 /// Rules kept per page at most (a map draws hundreds of thousands of strokes).
@@ -71,14 +74,21 @@ impl Collect {
                 })
                 .unwrap_or((0, 0));
         };
-        let id = match dict.obj_id() {
-            Some(o) => {
+        // Its object and its own bytes: a dictionary written inline in the page's resources has
+        // the page's object number, as every other font written there does.
+        let bytes = dict.data();
+        let at = (bytes.as_ptr() as usize, bytes.len());
+        let id = match self.seen.iter().find(|s| s.0 == at) {
+            Some(&(_, id)) => id,
+            None => {
                 use std::hash::{Hash, Hasher};
                 let mut h = rustc_hash::FxHasher::default();
-                o.hash(&mut h);
-                h.finish()
+                dict.obj_id().hash(&mut h);
+                bytes.hash(&mut h);
+                let id = h.finish();
+                self.seen.push((at, id));
+                id
             }
-            None => dict.data().as_ptr() as u64,
         };
         if let Some(&(_, key, weight)) = self.fonts.iter().find(|f| f.0 == id) {
             return (key, weight);
@@ -257,7 +267,7 @@ pub(crate) fn content_styled(b: &HayroBackend, index: usize) -> PageContent {
 }
 
 fn collect(b: &HayroBackend, index: usize, styled: bool) -> PageContent {
-    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new(), fonts: Vec::new() };
+    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new(), fonts: Vec::new(), seen: Vec::new() };
     // The thread's render cache holds the document's parsed fonts: a fresh cache per page spent
     // 37% of extraction parsing them again. A stop at the call cap keeps what was collected.
     super::raster::guarded(b, || {
