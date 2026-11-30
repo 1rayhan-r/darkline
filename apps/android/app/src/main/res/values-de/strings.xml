@@ -171,6 +171,8 @@
     <string name="restore">Wiederherstellen</string>
     <string name="discard">Verwerfen</string>
     <string name="add">Hinzufügen</string>
+    <string name="save_read_only">Die Datei kann an ihrem Ort nicht geändert werden. Zum Behalten der Änderungen eine Kopie sichern. Bis dahin bleiben sie hier erhalten.</string>
+    <string name="leave_anyway">Trotzdem verlassen</string>
     <string name="sign">Signieren</string>
     <string name="signatures">Signaturen</string>
     <string name="sign_here">Hier unterschreiben</string>
@@ -298,4 +300,16 @@
     <string name="keep_one_page">Ein Dokument behält mindestens eine Seite</string>
     <string name="tool_options">Optionen für %1$s</string>
     <string name="restored_first">Die Änderungen vom letzten Mal sind wieder da. Bitte erneut versuchen.</string>
+    <string name="export">Exportieren</string>
+    <string name="export_menu">Exportieren …</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Überschriften, Listen, Tabellen und Abbildungen, bereit zum Bearbeiten.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Jede Tabelle auf einem eigenen Blatt.</string>
+    <string name="save_to_files">In Dateien sichern …</string>
+    <string name="exporting">Wird exportiert …</string>
+    <string name="export_failed">Export fehlgeschlagen: %1$s</string>
+    <string name="export_cant_write">Export fehlgeschlagen: Die Datei konnte nicht geschrieben werden.</string>
+    <string name="export_no_tables">In diesem Dokument wurden keine Tabellen gefunden.</string>
+    <string name="repaired_notice">Diese Datei war beschädigt. %1$s hat sie für die Anzeige repariert; die Datei auf dem Datenträger ist unverändert.</string>
 </resources>

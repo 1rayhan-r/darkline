@@ -95,17 +95,24 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
     /**
      * Draws from [edited] (the document as a change left it) from now on, on the main thread:
      * the tiles and previews [dirty] touches are drawn again, the old ones shown until then; the
-     * document before is closed once its renders end.
+     * document before is closed once its renders end. Once the pages are closed (the reader gone
+     * while a save or a change was finishing) there's nothing to draw: [edited] is closed instead.
      */
     fun swap(edited: Document, dirty: List<Dirty>) {
         val old = doc
-        lock.withLock {
+        val open = lock.withLock {
+            if (!running) return@withLock false
             doc = edited
             generation++
             for (k in tiles.snapshot().keys) if (touches(k, dirty)) stale += k
             for (k in previews.snapshot().keys) if (dirty.any { it.page == k.page }) stale += k
             for (k in inFlight) if (k != null && touches(k, dirty)) stale += k
             changed.signalAll()
+            true
+        }
+        if (!open) {
+            edited.close()
+            return
         }
         // The text selection is the old document's: it goes first (the view lets its own go), then
         // the document, once its renders end (its lock waits for them).

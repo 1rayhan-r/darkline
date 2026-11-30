@@ -174,6 +174,8 @@
     <string name="restore">Restaurar</string>
     <string name="discard">Descartar</string>
     <string name="add">Adicionar</string>
+    <string name="save_read_only">Não é possível alterá-lo nesse local. Salve uma cópia para manter suas alterações; enquanto isso, elas ficam guardadas aqui.</string>
+    <string name="leave_anyway">Sair mesmo assim</string>
     <string name="sign">Assinar</string>
     <string name="signatures">Assinaturas</string>
     <string name="sign_here">Assine aqui</string>
@@ -311,4 +313,16 @@
     <string name="keep_one_page">Um documento precisa ter pelo menos uma página</string>
     <string name="tool_options">Opções de %1$s</string>
     <string name="restored_first">As alterações da última vez foram restauradas. Tente de novo.</string>
+    <string name="export">Exportar</string>
+    <string name="export_menu">Exportar…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Títulos, listas, tabelas e figuras, prontos para editar.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Cada tabela em sua própria planilha.</string>
+    <string name="save_to_files">Salvar em Arquivos…</string>
+    <string name="exporting">Exportando…</string>
+    <string name="export_failed">Não foi possível exportar: %1$s</string>
+    <string name="export_cant_write">Não foi possível exportar: o arquivo não pôde ser gravado.</string>
+    <string name="export_no_tables">Nenhuma tabela encontrada neste documento.</string>
+    <string name="repaired_notice">Este arquivo estava danificado. O %1$s o reparou para visualização; o arquivo no disco não foi alterado.</string>
 </resources>

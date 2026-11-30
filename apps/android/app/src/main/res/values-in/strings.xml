@@ -168,6 +168,8 @@
     <string name="restore">Pulihkan</string>
     <string name="discard">Buang</string>
     <string name="add">Tambahkan</string>
+    <string name="save_read_only">File tidak dapat diubah di lokasinya. Simpan salinan agar perubahan tidak hilang; sementara itu, perubahan tetap tersimpan di sini.</string>
+    <string name="leave_anyway">Tetap keluar</string>
     <string name="sign">Tanda tangan</string>
     <string name="signatures">Tanda tangan</string>
     <string name="sign_here">Tanda tangan di sini</string>
@@ -285,4 +287,16 @@
     <string name="keep_one_page">Dokumen harus tetap memiliki setidaknya satu halaman</string>
     <string name="tool_options">Opsi %1$s</string>
     <string name="restored_first">Perubahan dari terakhir kali telah dipulihkan. Coba lagi.</string>
+    <string name="export">Ekspor</string>
+    <string name="export_menu">Ekspor…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Judul, daftar, tabel, dan gambar, siap disunting.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Setiap tabel di lembarnya sendiri.</string>
+    <string name="save_to_files">Simpan ke File…</string>
+    <string name="exporting">Mengekspor…</string>
+    <string name="export_failed">Tidak dapat mengekspor: %1$s</string>
+    <string name="export_cant_write">Tidak dapat mengekspor: file tidak dapat ditulis.</string>
+    <string name="export_no_tables">Tidak ada tabel di dokumen ini.</string>
+    <string name="repaired_notice">File ini rusak. %1$s memperbaikinya untuk ditampilkan; file di disk tidak berubah.</string>
 </resources>

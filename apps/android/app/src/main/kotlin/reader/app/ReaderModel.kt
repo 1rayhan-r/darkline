@@ -11,11 +11,13 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
@@ -588,6 +590,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         searchJob?.cancel()
+        exportCancel?.cancel()
         // Unsaved edits stay journaled for the next time.
         edit?.let(::endEdit)
         // The workers stop before the document closes.
@@ -899,8 +902,9 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /**
      * Saves into the file where it is (a "rw" descriptor, closed once the core has synced it); a file
      * that can't be written there (another app's, shared for reading) asks for a copy instead.
+     * [done] hears whether it was saved, on the main thread.
      */
-    fun save(quiet: Boolean = false) {
+    fun save(quiet: Boolean = false, done: (Boolean) -> Unit = {}) {
         val e = edit ?: return
         val u = uri ?: return
         editScope.launch {
@@ -910,6 +914,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.Main) {
                     readOnly = true
                     if (!quiet) _saveCopy.value = name ?: app.getString(R.string.document)
+                    done(false)
                 }
                 return@launch
             }
@@ -929,8 +934,26 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 } else if (!quiet) {
                     _saveError.value = error
                 }
+                done(c != null && c.ok)
             }
         }
+    }
+
+    private val _leaveFailed = MutableStateFlow<Boolean?>(null)
+    /** Leaving couldn't save the edits: the alert's, true when the file can't be written where it is. */
+    val leaveFailed: StateFlow<Boolean?> = _leaveFailed
+
+    /**
+     * Leaving (Back, the bar's arrow): edits not saved yet are saved where the file is first, and
+     * [done] leaves once they are; if they can't be, the screen says so ([leaveFailed]) and stays.
+     */
+    fun leave(done: () -> Unit) {
+        if (_edits.value?.unsaved != true || pickingCopy || edit == null) return done()
+        save(quiet = true) { ok -> if (ok) done() else _leaveFailed.value = readOnly }
+    }
+
+    fun dismissLeaveFailed() {
+        _leaveFailed.value = null
     }
 
     /** Saves the document as edited to [target] (chosen in the system's picker), and reads on from it. */
@@ -1007,6 +1030,139 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissSaveError() {
         _saveError.value = null
+    }
+
+    // ---- A damaged file ----
+
+    private val _repaired = MutableStateFlow(false)
+    /** The file was damaged and is read repaired (the desktop's notice), until the notice is closed. */
+    val repaired: StateFlow<Boolean> = _repaired
+
+    private var repairedClosed = false
+
+    /** Asks the core again (cheap): at the start, and as pages are drawn, some repairs being found only then. */
+    fun checkRepairs() {
+        if (_repaired.value || repairedClosed) return
+        if (doc?.repaired() == true) _repaired.value = true
+    }
+
+    fun closeRepaired() {
+        repairedClosed = true
+        _repaired.value = false
+    }
+
+    // ---- Export (Word, Excel) ----
+    //
+    // The core writes the whole document as it's shown into a new file, unsaved edits and all (the
+    // pages' document is the session's as edited after every change, as the desktop's tab is),
+    // leaving the original as it is: into the app's cache, to hand to the share sheet, or one picked
+    // in Files (written there, and removed again if it fails).
+
+    /** Where an export's file goes: the share sheet, or a file picked in Files. */
+    enum class ExportTo { Share, Files }
+
+    /** The Export sheet: the [format] picked (Native.EXPORT_*), where the file under way goes ([running]), and why the last one failed. */
+    data class Export(val format: Int = Native.EXPORT_DOCX, val running: ExportTo? = null, val error: String? = null)
+
+    private val _export = MutableStateFlow<Export?>(null)
+    /** The Export sheet while it shows. */
+    val export: StateFlow<Export?> = _export
+
+    private val _exported = MutableStateFlow<Uri?>(null)
+    /** A file written for the share sheet: the screen hands it on, then calls [sharedExport]. */
+    val exported: StateFlow<Uri?> = _exported
+
+    @Volatile
+    private var exportCancel: Cancel? = null
+
+    /** Export in the More menu. */
+    fun askExport() {
+        if (doc != null) _export.value = Export()
+    }
+
+    fun setExportFormat(format: Int) {
+        _export.value = _export.value?.takeIf { it.running == null }?.copy(format = format, error = null) ?: return
+    }
+
+    /** The file under way stops (its sheet stays). */
+    fun cancelExport() {
+        exportCancel?.cancel()
+    }
+
+    /** The sheet closed: a file under way stops. */
+    fun dismissExport() {
+        exportCancel?.cancel()
+        _export.value = null
+    }
+
+    fun sharedExport() {
+        _exported.value = null
+    }
+
+    /** The exported file's name: the document's, as Word or Excel. */
+    fun exportName(format: Int): String =
+        (name ?: getApplication<Application>().getString(R.string.document)).replace(Regex("\\.pdf$", RegexOption.IGNORE_CASE), "") +
+            if (format == Native.EXPORT_XLSX) ".xlsx" else ".docx"
+
+    /** Writes the file into the cache for the share sheet ([exported]). */
+    fun exportToShare() {
+        val app = getApplication<Application>()
+        runExport(ExportTo.Share) { format ->
+            val dir = File(app.cacheDir, EXPORTS).apply { deleteRecursively(); mkdirs() }
+            val file = File(dir, exportName(format))
+            Target(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE),
+                done = { FileProvider.getUriForFile(app, app.packageName + SCANS_AUTHORITY, file) }, discard = { file.delete() })
+        }
+    }
+
+    /** Writes the file into [target], picked in Files. */
+    fun exportTo(target: Uri) {
+        val app = getApplication<Application>()
+        runExport(ExportTo.Files) {
+            Target(app.contentResolver.openFileDescriptor(target, "rwt") ?: throw java.io.IOException("can't write $target"),
+                done = { null }, discard = { runCatching { DocumentsContract.deleteDocument(app.contentResolver, target) } })
+        }
+    }
+
+    /** A file open for an export: what [done] hands on once it's written, [discard] when it isn't. */
+    private class Target(val pfd: ParcelFileDescriptor, val done: () -> Uri?, val discard: () -> Unit)
+
+    private fun runExport(to: ExportTo, open: (format: Int) -> Target) {
+        val e = _export.value?.takeIf { it.running == null } ?: return
+        val d = doc ?: return
+        val app = getApplication<Application>()
+        val cancel = Cancel().also { exportCancel = it }
+        _export.value = e.copy(running = to, error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = runCatching { open(e.format) }.getOrNull()
+            val report = LongArray(9)
+            val written = target?.pfd?.use { d.export(e.format, it.fd, cancel, report) } ?: STATUS_IO
+            // Excel with no tables found (the report's count): no workbook of paragraphs, it's said instead.
+            val status = if (written == STATUS_OK && e.format == Native.EXPORT_XLSX && report[REPORT_TABLES] == 0L) NO_TABLES else written
+            // The core's words for what went wrong, read on the thread that saw it.
+            val why = if (status == STATUS_IO || status == STATUS_OK) "" else Native.lastError()
+            exportCancel = null
+            cancel.close()
+            val uri = if (status == STATUS_OK) {
+                runCatching { target?.done?.invoke() }.getOrNull()
+            } else {
+                target?.discard?.invoke()
+                null
+            }
+            withContext(Dispatchers.Main) {
+                val now = _export.value ?: return@withContext
+                when (status) {
+                    STATUS_OK -> {
+                        _export.value = null
+                        uri?.let { _exported.value = it }
+                    }
+                    STATUS_CANCELLED -> _export.value = now.copy(running = null)
+                    STATUS_IO -> _export.value = now.copy(running = null, error = app.getString(R.string.export_cant_write))
+                    NO_TABLES -> _export.value = now.copy(running = null, error = app.getString(R.string.export_no_tables))
+                    else -> _export.value = now.copy(running = null, error = app.getString(R.string.export_failed, why.ifEmpty { "$status" }))
+                }
+            }
+        }
     }
 
     /** Leaving the reader: unsaved edits saved where the file is, if it can be written; else the journal keeps them. */
@@ -1197,7 +1353,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** How long the pill after scanned pages were added stays. */
         const val ADDED_MS = 6000L
         const val DIM = "dim"
+        const val STATUS_OK = 0 // READER_STATUS_OK
         const val STATUS_IO = 2 // READER_STATUS_IO
+        const val STATUS_CANCELLED = 6 // READER_STATUS_CANCELLED
+
+        /** The cache's folder for exported files on their way to the share sheet (shared by the scans provider). */
+        const val EXPORTS = "exports"
+
+        /** Native.export's report: where its count of tables is. */
+        const val REPORT_TABLES = 1
+
+        /** An export's outcome that isn't the core's: Excel found no tables (its file not kept). */
+        const val NO_TABLES = -1
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF
         const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"

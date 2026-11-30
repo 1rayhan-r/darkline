@@ -178,6 +178,16 @@ internal fun RecoveryBanner(onRestore: () -> Unit, onDiscard: () -> Unit) {
     }
 }
 
+/** A damaged file read repaired (the desktop's notice, under the bar), until it's closed. */
+@Composable
+internal fun RepairedBanner(onClose: () -> Unit) {
+    val t = LocalTokens.current
+    Row(Modifier.fillMaxWidth().background(t.layer01).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.repaired_notice, stringResource(R.string.app_name)), Modifier.weight(1f).padding(vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = t.text)
+        IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_r_close), stringResource(R.string.close), Modifier.size(20.dp), tint = t.icon) }
+    }
+}
+
 /**
  * A note's or a text box's words: [initial] to start from, [error] said under the field (a text
  * box's font lacking letters) until the words change.
@@ -297,6 +307,30 @@ internal fun SaveFailed(name: String, onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.save_failed, name), color = t.text) },
         text = { Text(stringResource(R.string.save_failed_about), color = t.textMuted) },
         confirmButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+/**
+ * Leaving with edits that couldn't be saved where the file is (iOS's alert): a copy somewhere
+ * else, again (not when the file can't be written there), leave anyway (they stay kept, offered
+ * again next time), or stay. Stacked, as there are more than two.
+ */
+@Composable
+internal fun LeaveFailed(name: String, readOnly: Boolean, onSaveCopy: () -> Unit, onTryAgain: () -> Unit, onLeave: () -> Unit, onStay: () -> Unit) {
+    val t = LocalTokens.current
+    AlertDialog(
+        onDismissRequest = onStay,
+        containerColor = t.bgBase,
+        title = { Text(stringResource(R.string.save_failed, name), color = t.text) },
+        text = { Text(stringResource(if (readOnly) R.string.save_read_only else R.string.save_failed_about), color = t.textMuted) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                TextButton(onClick = onSaveCopy, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.save_copy)) }
+                if (!readOnly) TextButton(onClick = onTryAgain, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.try_again)) }
+                TextButton(onClick = onLeave, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.leave_anyway)) }
+                TextButton(onClick = onStay, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) }
+            }
+        },
     )
 }
 

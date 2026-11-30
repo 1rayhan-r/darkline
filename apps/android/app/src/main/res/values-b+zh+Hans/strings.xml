@@ -168,6 +168,8 @@
     <string name="restore">恢复</string>
     <string name="discard">丢弃</string>
     <string name="add">添加</string>
+    <string name="save_read_only">无法在当前位置更改此文件。存储副本即可保留您的更改；在此期间，更改会保留在这里。</string>
+    <string name="leave_anyway">仍然离开</string>
     <string name="sign">签名</string>
     <string name="signatures">签名</string>
     <string name="sign_here">在此签名</string>
@@ -285,4 +287,16 @@
     <string name="keep_one_page">文稿至少要保留一页</string>
     <string name="tool_options">%1$s选项</string>
     <string name="restored_first">已恢复上次的更改。请再试一次。</string>
+    <string name="export">导出</string>
+    <string name="export_menu">导出…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">标题、列表、表格和图片，可直接编辑。</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">每个表格单独一张工作表。</string>
+    <string name="save_to_files">存储到“文件”…</string>
+    <string name="exporting">正在导出…</string>
+    <string name="export_failed">无法导出：%1$s</string>
+    <string name="export_cant_write">无法导出：无法写入文件。</string>
+    <string name="export_no_tables">此文档中未找到表格。</string>
+    <string name="repaired_notice">此文件已损坏。%1$s 已将其修复以供查看；磁盘上的文件未更改。</string>
 </resources>

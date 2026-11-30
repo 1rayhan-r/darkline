@@ -174,6 +174,8 @@
     <string name="restore">Restaurer</string>
     <string name="discard">Ignorer</string>
     <string name="add">Ajouter</string>
+    <string name="save_read_only">Il ne peut pas être modifié à cet emplacement. Enregistrez une copie pour conserver vos modifications ; elles sont conservées ici en attendant.</string>
+    <string name="leave_anyway">Quitter quand même</string>
     <string name="sign">Signer</string>
     <string name="signatures">Signatures</string>
     <string name="sign_here">Signez ici</string>
@@ -311,4 +313,16 @@
     <string name="keep_one_page">Un document garde au moins une page</string>
     <string name="tool_options">Options de %1$s</string>
     <string name="restored_first">Les modifications de la dernière fois sont de retour. Réessayez.</string>
+    <string name="export">Exporter</string>
+    <string name="export_menu">Exporter…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">Titres, listes, tableaux et figures, prêts à modifier.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">Chaque tableau sur sa propre feuille.</string>
+    <string name="save_to_files">Enregistrer dans Fichiers…</string>
+    <string name="exporting">Export en cours…</string>
+    <string name="export_failed">Impossible d’exporter : %1$s</string>
+    <string name="export_cant_write">Impossible d’exporter : le fichier n’a pas pu être écrit.</string>
+    <string name="export_no_tables">Aucun tableau trouvé dans ce document.</string>
+    <string name="repaired_notice">Ce fichier était endommagé. %1$s l’a réparé pour l’affichage ; le fichier sur le disque n’a pas été modifié.</string>
 </resources>

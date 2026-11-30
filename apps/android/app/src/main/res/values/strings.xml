@@ -332,6 +332,10 @@
     <string name="discard">Discard</string>
     <!-- Both apps, the reader's Add (iOS's bar, Android's dock), its menu of what can be put on a page; on iOS also the button that puts a note or text box on the page once its text is typed. -->
     <string name="add">Add</string>
+    <!-- Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder). -->
+    <string name="save_read_only">It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.</string>
+    <!-- Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time). -->
+    <string name="leave_anyway">Leave anyway</string>
     <!-- Both apps, the markup bar's button that opens the signatures. -->
     <string name="sign">Sign</string>
     <!-- Both apps, the signatures sheet's title. -->
@@ -556,4 +560,28 @@
     <string name="tool_options">%1$s options</string>
     <!-- Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now). -->
     <string name="restored_first">Changes from last time are back. Try that again.</string>
+    <!-- Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save. -->
+    <string name="export">Export</string>
+    <!-- Both apps, the reader's More menu: opens the Export sheet (Word or Excel). -->
+    <string name="export_menu">Export…</string>
+    <!-- Both apps, the Export sheet, a choice: a Word document (.docx). -->
+    <string name="export_word">Word</string>
+    <!-- Both apps, under Word in the Export sheet: what the file has. -->
+    <string name="export_word_about">Headings, lists, tables and figures, ready to edit.</string>
+    <!-- Both apps, the Export sheet, a choice: an Excel workbook (.xlsx). -->
+    <string name="export_excel">Excel</string>
+    <!-- Both apps, under Excel in the Export sheet: what the file has. -->
+    <string name="export_excel_about">Each table on a sheet of its own.</string>
+    <!-- Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files. -->
+    <string name="save_to_files">Save to Files…</string>
+    <!-- Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written. -->
+    <string name="exporting">Exporting…</string>
+    <!-- Both apps, the Export sheet when writing the file failed; $error says why (the core's words). -->
+    <string name="export_failed">Couldn’t export: %1$s</string>
+    <!-- Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule). -->
+    <string name="export_cant_write">Couldn’t export: the file couldn’t be written.</string>
+    <!-- Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made. -->
+    <string name="export_no_tables">No tables found in this document.</string>
+    <!-- Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name. -->
+    <string name="repaired_notice">This file was damaged. %1$s repaired it for viewing; the file on disk is unchanged.</string>
 </resources>

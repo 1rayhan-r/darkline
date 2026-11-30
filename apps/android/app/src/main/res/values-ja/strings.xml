@@ -168,6 +168,8 @@
     <string name="restore">復元</string>
     <string name="discard">破棄</string>
     <string name="add">追加</string>
+    <string name="save_read_only">現在の場所では変更できません。変更を残すにはコピーを保存してください。それまで変更はここに保持されます。</string>
+    <string name="leave_anyway">このまま閉じる</string>
     <string name="sign">署名</string>
     <string name="signatures">署名</string>
     <string name="sign_here">ここに署名</string>
@@ -285,4 +287,16 @@
     <string name="keep_one_page">書類には少なくとも1ページが必要です</string>
     <string name="tool_options">%1$sのオプション</string>
     <string name="restored_first">前回の変更を復元しました。もう一度操作してください。</string>
+    <string name="export">書き出す</string>
+    <string name="export_menu">書き出す…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">見出し、リスト、表、図をそのまま編集できます。</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">表ごとに別のシートへ書き出します。</string>
+    <string name="save_to_files">“ファイル”に保存…</string>
+    <string name="exporting">書き出しています…</string>
+    <string name="export_failed">書き出せませんでした：%1$s</string>
+    <string name="export_cant_write">書き出せませんでした：ファイルを書き込めませんでした。</string>
+    <string name="export_no_tables">この書類に表が見つかりませんでした。</string>
+    <string name="repaired_notice">このファイルは破損していました。表示できるよう%1$sが修復しましたが、ディスク上のファイルは変更されていません。</string>
 </resources>

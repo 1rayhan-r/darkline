@@ -456,8 +456,10 @@ enum Strings {
     static var recoveryRestore: String { NSLocalizedString("mobile-recovery-restore", comment: "") }
     /// iOS, that banner's button: drops the changes.
     static var recoveryDiscard: String { NSLocalizedString("mobile-recovery-discard", comment: "") }
-    /// iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+    /// Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
     static var saveReadOnly: String { NSLocalizedString("mobile-save-read-only", comment: "") }
+    /// Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time).
+    static var leaveAnyway: String { NSLocalizedString("mobile-leave-anyway", comment: "") }
     /// Both apps, the markup bar's button that opens the signatures.
     static var sign: String { NSLocalizedString("mobile-sign", comment: "") }
     /// Both apps, the signatures sheet's title.
@@ -740,4 +742,32 @@ enum Strings {
     }
     /// Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).
     static var restoredFirst: String { NSLocalizedString("mobile-restored-first", comment: "") }
+    /// Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save.
+    static var export: String { NSLocalizedString("mobile-export", comment: "") }
+    /// Both apps, the reader's More menu: opens the Export sheet (Word or Excel).
+    static var exportMenu: String { NSLocalizedString("mobile-export-menu", comment: "") }
+    /// Both apps, the Export sheet, a choice: a Word document (.docx).
+    static var exportWord: String { NSLocalizedString("mobile-export-word", comment: "") }
+    /// Both apps, under Word in the Export sheet: what the file has.
+    static var exportWordAbout: String { NSLocalizedString("mobile-export-word-about", comment: "") }
+    /// Both apps, the Export sheet, a choice: an Excel workbook (.xlsx).
+    static var exportExcel: String { NSLocalizedString("mobile-export-excel", comment: "") }
+    /// Both apps, under Excel in the Export sheet: what the file has.
+    static var exportExcelAbout: String { NSLocalizedString("mobile-export-excel-about", comment: "") }
+    /// Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files.
+    static var saveToFiles: String { NSLocalizedString("mobile-save-to-files", comment: "") }
+    /// Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written.
+    static var exporting: String { NSLocalizedString("mobile-exporting", comment: "") }
+    /// Both apps, the Export sheet when writing the file failed; $error says why (the core's words).
+    static func exportFailed(_ error: String) -> String {
+        String(format: NSLocalizedString("mobile-export-failed", comment: ""), locale: locale, error)
+    }
+    /// Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule).
+    static var exportCantWrite: String { NSLocalizedString("mobile-export-cant-write", comment: "") }
+    /// Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
+    static var exportNoTables: String { NSLocalizedString("mobile-export-no-tables", comment: "") }
+    /// Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
+    static func repairedNotice(_ app: String) -> String {
+        String(format: NSLocalizedString("mobile-repaired-notice", comment: ""), locale: locale, app)
+    }
 }

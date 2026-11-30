@@ -183,6 +183,8 @@
     <string name="restore">استعادة</string>
     <string name="discard">تجاهل</string>
     <string name="add">إضافة</string>
+    <string name="save_read_only">لا يمكن تغييره في مكانه. احفظ نسخة للاحتفاظ بالتغييرات، ويُحتفظ بها هنا إلى ذلك الحين.</string>
+    <string name="leave_anyway">المغادرة على أي حال</string>
     <string name="sign">توقيع</string>
     <string name="signatures">التوقيعات</string>
     <string name="sign_here">التوقيع هنا</string>
@@ -350,4 +352,16 @@
     <string name="keep_one_page">يجب أن يحتفظ المستند بصفحة واحدة على الأقل</string>
     <string name="tool_options">خيارات ⁨%1$s⁩</string>
     <string name="restored_first">تمت استعادة تغييرات المرة الماضية. أعد المحاولة.</string>
+    <string name="export">تصدير</string>
+    <string name="export_menu">تصدير…</string>
+    <string name="export_word">Word</string>
+    <string name="export_word_about">العناوين والقوائم والجداول والأشكال، جاهزة للتحرير.</string>
+    <string name="export_excel">Excel</string>
+    <string name="export_excel_about">كل جدول في ورقة خاصة به.</string>
+    <string name="save_to_files">حفظ في الملفات…</string>
+    <string name="exporting">جارٍ التصدير…</string>
+    <string name="export_failed">تعذر التصدير: ⁨%1$s⁩</string>
+    <string name="export_cant_write">تعذر التصدير: تعذرت كتابة الملف.</string>
+    <string name="export_no_tables">لم يُعثر على جداول في هذا المستند.</string>
+    <string name="repaired_notice">هذا الملف كان تالفًا. أصلحه ⁨%1$s⁩ للعرض؛ ولم يتغير الملف على القرص.</string>
 </resources>

@@ -1713,8 +1713,10 @@ mobile-recovery-about = { $count ->
 mobile-recovery-restore = Restore
 # iOS, that banner's button: drops the changes.
 mobile-recovery-discard = Discard
-# iOS, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
+# Both apps, under that title when the file can't be changed where it is (another app's copy, a read-only folder).
 mobile-save-read-only = It can’t be changed where it is. Save a copy to keep your changes; they’re kept here meanwhile.
+# Android, the alert when leaving with changes that couldn't be saved: leaves (the changes stay kept, offered again next time).
+mobile-leave-anyway = Leave anyway
 # Both apps, the markup bar's button that opens the signatures.
 mobile-sign = Sign
 # Both apps, the signatures sheet's title.
@@ -2152,3 +2154,27 @@ reading-contents = Contents
 # Contents when the document has no outline: none found, or still looking.
 reading-no-headings = No headings found
 reading-finding-headings = Finding the headings
+# Both apps, the reader's More menu: opens the Export sheet, which writes the document as a Word or Excel file to share or save.
+mobile-export = Export
+# Both apps, the reader's More menu: opens the Export sheet (Word or Excel).
+mobile-export-menu = Export…
+# Both apps, the Export sheet, a choice: a Word document (.docx).
+mobile-export-word = Word
+# Both apps, under Word in the Export sheet: what the file has.
+mobile-export-word-about = Headings, lists, tables and figures, ready to edit.
+# Both apps, the Export sheet, a choice: an Excel workbook (.xlsx).
+mobile-export-excel = Excel
+# Both apps, under Excel in the Export sheet: what the file has.
+mobile-export-excel-about = Each table on a sheet of its own.
+# Both apps, the Export sheet's button: writes the file and saves it where the user picks, in Files.
+mobile-save-to-files = Save to Files…
+# Both apps, the Export sheet: a screen reader's name for the spinner in a button while the file is written.
+mobile-exporting = Exporting…
+# Both apps, the Export sheet when writing the file failed; $error says why (the core's words).
+mobile-export-failed = Couldn’t export: { $error }
+# Both apps, the Export sheet when the file couldn't be written (a full disk, as a rule).
+mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
+# Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
+mobile-export-no-tables = No tables found in this document.
+# Both apps, a notice under the reader's bar when a damaged file was read repaired (the desktop's words); $app is the app's name.
+mobile-repaired-notice = This file was damaged. { $app } repaired it for viewing; the file on disk is unchanged.

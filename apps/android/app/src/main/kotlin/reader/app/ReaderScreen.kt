@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,8 +56,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -133,6 +130,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -152,6 +150,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
+import reader.app.ui.MenuCaption
+import reader.app.ui.MenuDivider
+import reader.app.ui.MenuRow
 import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 import reader.engine.Annot
@@ -160,6 +161,7 @@ import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.Snippet
 import reader.engine.TextRun
+import reader.ffi.Native
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
@@ -264,7 +266,20 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val annot by model.annot.collectAsStateWithLifecycle()
     val recoverable by model.recoverable.collectAsStateWithLifecycle()
     val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
+    val exportSheet by model.export.collectAsStateWithLifecycle()
+    val exported by model.exported.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
+    val leaveFailed by model.leaveFailed.collectAsStateWithLifecycle()
+    // A damaged file read repaired: asked at once, and again as tiles land (some repairs are found reading a page).
+    val repaired by model.repaired.collectAsStateWithLifecycle()
+    DisposableEffect(pages) {
+        model.checkRepairs()
+        val l: () -> Unit = { model.checkRepairs() }
+        pages.addListener(l)
+        onDispose { pages.removeListener(l) }
+    }
+    // Leaving saves first: Back and the bar's arrow go once the edits are in the file (or the alert says why not).
+    val leave = { model.leave(onBack) }
     val restoredFirst by model.restoredFirst.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     // The tool on (ON_*), drawing's tool (PageView.TOOL_*) and the colour marks are made in (SWATCHES).
@@ -340,11 +355,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val ime = WindowInsets.ime.getBottom(density)
     val count = pages.doc.pageCount
 
-    // Where the window is: a phone, a wide window (840 dp and up: the contents beside the pages), a
-    // book posture (a vertical fold: the contents on one screen, the pages on the other) or tabletop
+    // Where the window is: a phone, a wide window (840 dp and up, and 480 dp tall: the contents beside
+    // the pages; a phone on its side keeps the phone's layout, its title not squeezed by the tool row),
+    // a book posture (a vertical fold: the contents on one screen, the pages on the other) or tabletop
     // (half open flat: the pages above the fold, the contents below).
     val info = currentWindowAdaptiveInfo()
-    val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val wide = info.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) &&
+        info.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val hinge = info.windowPosture.hingeList.firstOrNull { it.isSeparating }
     val book = hinge != null && hinge.isVertical
     val tabletop = info.windowPosture.isTabletop && hinge != null && !hinge.isVertical
@@ -411,6 +428,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
     // The Stamp sheet while it shows (the pages picked, if any), and what it keeps between showings.
     var stampFor by remember { mutableStateOf<StampFor?>(null) }
+    // The dock's Add menu is open (the page pill gives way to it).
+    var adding by remember { mutableStateOf(false) }
     val stampChoice = remember { StampChoice() }
     val extractTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
         val (list, file) = extracting ?: return@rememberLauncherForActivityResult
@@ -444,6 +463,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         onDispose {}
     }
 
+    // Declared first, so search, a field, a tool and a pick take Back before it.
+    BackHandler(enabled = edits?.unsaved == true) { leave() }
     BackHandler(enabled = searching) {
         searching = false
         model.closeSearch()
@@ -482,6 +503,17 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         val n = saveCopy ?: return@LaunchedEffect
         model.pickCopy()
         create.launch(if (n.endsWith(".pdf", ignoreCase = true)) n else "$n.pdf")
+    }
+
+    // Export: Save to Files asks where (a picker for each type); a file for the share sheet goes on to it.
+    val exportDocx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(DOCX)) { u -> u?.let(model::exportTo) }
+    val exportXlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(XLSX)) { u -> u?.let(model::exportTo) }
+    LaunchedEffect(exported) {
+        val u = exported ?: return@LaunchedEffect
+        model.sharedExport()
+        val type = if (u.path.orEmpty().endsWith(".xlsx")) XLSX else DOCX
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { context.startActivity(Intent.createChooser(send, null)) }
     }
 
     // A keyboard: the activity hands every key here first.
@@ -683,7 +715,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.focusedField = focus
                     },
                 )
-                if (chrome || searching || recoverable > 0) {
+                if (chrome || searching || recoverable > 0 || repaired) {
                     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         if (searching) {
@@ -700,7 +732,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
                             }
                             TopBar(
-                                name, edited = edits?.unsaved == true, onBack, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
+                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
                                 tools = if (!toolRow) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
@@ -723,91 +755,51 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     )
                                 }),
                             ) { close ->
+                                // In groups: where the file is | redo, go to page | (a wide window) add | save, copy, export |
+                                // share, print | how the pages look. What doesn't apply isn't there (nothing greyed).
+                                val act: (() -> Unit) -> () -> Unit = { f -> { close(); f() } }
                                 // Where the file is, and (when something can) a way to show it there.
                                 source?.let { src ->
-                                    Text(
-                                        stringResource(R.string.from, src.place),
-                                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp).widthIn(max = 260.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = t.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    src.open?.let { open ->
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.open_location)) }, onClick = {
-                                            close()
-                                            runCatching { context.startActivity(open) }
-                                        })
-                                    }
-                                    HorizontalDivider(color = t.border, thickness = 1.dp)
+                                    MenuCaption(R.drawable.ic_m_source, stringResource(R.string.from, src.place))
+                                    src.open?.let { open -> MenuRow(R.drawable.ic_m_open_location, stringResource(R.string.open_location), onClick = act { runCatching { context.startActivity(open) } }) }
+                                    MenuDivider()
                                 }
                                 // Redo while there's something to redo (Undo is in the bar).
-                                if (edits?.canRedo == true) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.redo)) }, onClick = {
-                                        close()
-                                        model.redo()
-                                    })
-                                }
-                                DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
-                                    close()
-                                    goTo = true
-                                })
+                                if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
+                                MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
                                 // A wide window has no dock: what its Add has (Note and Text box are in the row).
                                 if (toolRow) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.image)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_image), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        pickImage()
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.stamp)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_stamp), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        stampFor = StampFor(null)
-                                    })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_scan), null, Modifier.size(22.dp)) }, onClick = {
-                                        close()
-                                        scanIn()
-                                    })
+                                    MenuDivider()
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(null) })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
                                 }
-                                if (edits?.unsaved == true) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.save)) }, onClick = {
-                                        close()
-                                        model.save()
-                                    })
-                                }
-                                if (edits != null) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.save_copy)) }, onClick = {
-                                        close()
-                                        model.askSaveCopy()
-                                    })
-                                }
-                                DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = {
-                                    close()
-                                    onShare()
-                                })
+                                MenuDivider()
+                                if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
+                                if (edits != null) MenuRow(R.drawable.ic_m_save_copy, stringResource(R.string.save_copy), onClick = act { model.askSaveCopy() })
+                                MenuRow(R.drawable.ic_m_export, stringResource(R.string.export_menu), onClick = act { model.askExport() })
+                                MenuDivider()
+                                MenuRow(R.drawable.ic_m_share, stringResource(R.string.share), onClick = act { onShare() })
                                 // The original file goes to the printer; a password-protected one can't be previewed there.
                                 if (!model.encrypted) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
+                                    MenuRow(R.drawable.ic_m_print, stringResource(R.string.print)) {
                                         close()
                                         context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
-                                    })
+                                    }
                                 }
+                                MenuDivider()
                                 // Names what it switches to.
-                                DropdownMenuItem(text = { Text(stringResource(if (fitPage) R.string.fit_width else R.string.fit_page)) }, onClick = {
-                                    close()
-                                    model.setFitPage(!fitPage)
-                                })
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.dim_pages)) },
-                                    trailingIcon = { Checkbox(checked = dim, onCheckedChange = null) },
-                                    onClick = {
-                                        close()
-                                        model.setDim(!dim)
-                                    },
-                                )
+                                MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
+                                MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
                             }
                         }
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
                         if (recoverable > 0) {
                             RecoveryBanner(onRestore = model::recover, onDiscard = model::discard)
+                            HorizontalDivider(color = t.border, thickness = 1.dp)
+                        }
+                        if (repaired) {
+                            RepairedBanner(onClose = model::closeRepaired)
                             HorizontalDivider(color = t.border, thickness = 1.dp)
                         }
                     }
@@ -843,7 +835,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         if (edits != null && !toolRow && (chrome || mode != ON_NONE)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 Dock(
-                                    mode, onPages = openContents, onTool = { on ->
+                                    mode, adding, onAdding = { adding = it }, onPages = openContents, onTool = { on ->
                                         // The dock's Highlight highlights (a wide window's ▾ may have picked another mark).
                                         if (on == ON_HIGHLIGHT) {
                                             markKind = Edit.HIGHLIGHT
@@ -857,7 +849,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 )
                             }
                         }
-                        if (chrome) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                        // Not beside the open Add menu.
+                        if (chrome && !adding) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
                     }
                 }
                 // A tool's help, under the top bar for a moment.
@@ -939,6 +932,18 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
+    leaveFailed?.let { readOnly ->
+        LeaveFailed(name, readOnly, onSaveCopy = {
+            model.dismissLeaveFailed()
+            model.askSaveCopy()
+        }, onTryAgain = {
+            model.dismissLeaveFailed()
+            leave()
+        }, onLeave = {
+            model.dismissLeaveFailed()
+            onBack()
+        }, onStay = model::dismissLeaveFailed)
+    }
     if (restoredFirst) RestoredFirst(onDismiss = model::dismissRestoredFirst)
     stampFor?.let { at ->
         StampSheet(stampChoice, at.picked, onStamp = { list, text, place, c, size, opacity, done ->
@@ -946,6 +951,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             val filled = text.replace("{file}", name.removeSuffix(".pdf").removeSuffix(".PDF"))
             model.addStamp(list ?: (0 until count).toList(), filled, place, style(SWATCHES[c].color, size, opacity), done)
         }, onDismiss = { stampFor = null })
+    }
+    exportSheet?.let { e ->
+        ExportSheet(e, onFormat = model::setExportFormat, onShare = model::exportToShare, onFiles = {
+            (if (e.format == Native.EXPORT_XLSX) exportXlsx else exportDocx).launch(model.exportName(e.format))
+        }, onCancel = model::cancelExport, onDismiss = model::dismissExport)
     }
 
     // Leaving the reader puts the words typed in.
@@ -1003,7 +1013,8 @@ private fun PagePill(pageState: IntState, count: Int, modifier: Modifier, onClic
             Text(
                 stringResource(R.string.page_of, page + 1, count),
                 Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clearAndSetSemantics {},
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                // Left to right in every language: in an RTL one "1 / 74" read as "74 / 1".
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
                 color = t.text,
             )
         }
@@ -1018,6 +1029,10 @@ private const val DIM_AMOUNT = 0.4f
 
 /** How long a tool's help shows as it comes on. */
 private const val HINT_MS = 2500L
+
+/** Word's and Excel's file types (Export's files). */
+private const val DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 /** The Stamp sheet showing, for the pages [picked] in the Pages sheet (null: none, so every page). */
 private class StampFor(val picked: List<Int>?)
@@ -1424,7 +1439,9 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
                     singleLine = true,
                     isError = error != null,
                     label = { Text(stringResource(R.string.password)) },
-                    supportingText = error?.let { { Text(it) } },
+                    // Its two lines kept while there's nothing to say (a phone wraps the wrong password's),
+                    // so the dialog doesn't move when there is.
+                    supportingText = { Text(error ?: "", minLines = 2) },
                     visualTransformation = PasswordVisualTransformation(),
                     shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go, autoCorrectEnabled = false),
