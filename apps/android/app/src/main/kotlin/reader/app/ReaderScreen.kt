@@ -657,11 +657,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     Row(Modifier.fillMaxSize()) {
         if (showPane) {
-            Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
-                Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-                Contents(model, pages, count, pageState, pageActions, picks, pagesNote, Modifier.weight(1f), onGo)
+            // While reading, in the reading theme as the bars are: its paper, and the status bar's
+            // icons (set by the bars) readable over it too.
+            ReadingChrome(reading, window, bars = false) {
+                val p = LocalTokens.current
+                Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(p.bgBase)) {
+                    Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
+                    Contents(model, pages, count, pageState, pageActions, picks, pagesNote, Modifier.weight(1f), onGo)
+                }
+                VerticalDivider(color = p.border, thickness = 1.dp)
             }
-            VerticalDivider(color = t.border, thickness = 1.dp)
             if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -890,22 +895,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canRedo == true) MenuRow(R.drawable.ic_m_redo, stringResource(R.string.redo), onClick = act { model.redo() })
                                 if (tablet) MenuRow(R.drawable.ic_m_article, stringResource(R.string.reading_mode), checked = reading.on, onClick = act(toggleReading))
                                 MenuRow(R.drawable.ic_m_go_to_page, stringResource(R.string.go_to_page), onClick = act { goTo = true })
-                                // A wide window has no dock: what its Add has (Note and Text box are in the row).
-                                if (toolRow) {
+                                // A wide window has no dock: what its Add has (Note and Text box are in the row). Not
+                                // while reading: they're the page view's.
+                                if (toolRow && !reading.on) {
                                     MenuDivider()
-                                    // Page tools: back to the pages first while reading.
-                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act {
-                                        toPages()
-                                        pickImage()
-                                    })
-                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act {
-                                        toPages()
-                                        stampFor = StampFor(picks.list())
-                                    })
-                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act {
-                                        toPages()
-                                        scanIn()
-                                    })
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(picks.list()) })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
                                 }
                                 MenuDivider()
                                 if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
@@ -920,10 +916,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         context.getSystemService(PrintManager::class.java).print(name, PdfPrint(name, count, model::original), null)
                                     }
                                 }
-                                MenuDivider()
-                                // Names what it switches to.
-                                MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
-                                MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
+                                // How the pages look: the page view's (reading has its own, in Aa).
+                                if (!reading.on) {
+                                    MenuDivider()
+                                    // Names what it switches to.
+                                    MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
+                                    MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
+                                }
                             }
                         }
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
