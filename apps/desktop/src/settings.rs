@@ -95,13 +95,20 @@ fn nav_key(p: &Page) -> String {
 /// ⌘, (Ctrl+,): opens Settings on the page last open, the keyboard on its rail item; again, closes it.
 pub fn open(s: &mut App, tx: &mut Tx) {
     if s.settings.open {
-        close(s);
+        leave(s, tx);
         return;
     }
     s.settings.open = true;
     crate::default_app::refresh();
     crate::agents::opencode::refresh();
     tx.focus(nav_key(current(s)), false);
+}
+
+/// Esc, Back or ⌘, again: back to the document with nothing focused, its keys the document's,
+/// as a new window starts (focus fell to the window's last control, ⋯).
+fn leave(s: &mut App, tx: &mut Tx) {
+    close(s);
+    tx.blur();
 }
 
 pub fn close(s: &mut App) {
@@ -112,9 +119,9 @@ pub fn close(s: &mut App) {
 
 /// Keys while Settings is open (`keys::on_key`): Esc goes back to the document, unless a chord is
 /// being typed (its own Esc cancels it first).
-pub fn on_key(s: &mut App, e: &KeyEvent) -> bool {
+pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if e.key == Key::Escape && s.settings.recording.is_none() && !(e.mods.cmd || e.mods.ctrl || e.mods.alt || e.mods.shift) {
-        close(s);
+        leave(s, tx);
         return true;
     }
     false
@@ -193,7 +200,7 @@ fn back(k: &Kit) -> El {
         .self_start()
         .cursor(rune::Cursor::Pointer)
         .hover_fill(k.c.hover)
-        .on_press(close)
+        .on_press_tx(leave)
         .child(icon(&ic::ARROW_LEFT, 16.0).mirror_in_rtl().color(k.c.icon_muted))
         .child(text(t::back()).font(TAB).color(k.c.text_muted))
 }
