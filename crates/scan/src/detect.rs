@@ -515,8 +515,9 @@ impl Detector {
     /// one across, most along its length a faint edge, either way, with paper on both sides; then a
     /// page held to more than any other, a side being faint: the three sides mostly edge, nearly
     /// all paper in a band just inside its edges (a page's margins; a picture may fill its middle,
-    /// though not most of it), and none of its three edges a seam within the page (`seam`: a
-    /// picture's frame, a text block's margin). Its score and the four sides.
+    /// though not most of it), none of its three edges a seam within the page (`seam`: a
+    /// picture's frame, a text block's margin), and its corners on paper (`cornered`). Its score
+    /// and the four sides.
     fn spine(&self, w: usize, h: usize, paper: u8, sides: &[Vec<Line>; 4], g: usize) -> Option<(f32, [Line; 4])> {
         let (o, a, b) = ((g + 2) % 4, (g + 1) % 4, (g + 3) % 4);
         let (lo, la, lb) = (*sides[o].first()?, *sides[a].first()?, *sides[b].first()?);
@@ -565,10 +566,28 @@ impl Detector {
         let (corners, area) = quad(w, h, lines)?;
         let edged: f32 = [o, a, b].iter().map(|&i| self.edged(w, h, corners[i], corners[(i + 1) % 4], &corners)).try_fold(0.0, |sum, e| (e >= 0.6).then_some(sum + e))?;
         let band = self.band(w, &corners, paper);
+        if !self.cornered(w, &corners, paper) {
+            return None;
+        }
         if band < 0.85 || self.paper(w, &corners, paper) < 0.5 || [o, a, b].iter().any(|&i| self.seam(w, h, corners[i], corners[(i + 1) % 4], &corners, paper) > 0.6) {
             return None;
         }
         Some(((edged + crease) * (area / (w * h) as f32).sqrt() * band, lines))
+    }
+
+    /// Whether every corner of quad `q` is on paper just inside it: at three of four points 5% to
+    /// 11% of the way to the middle (a gutter's shadow may darken one). A spine found on the facing
+    /// page's text margin, past the gutter, carries the page's top and bottom on into the air
+    /// over the gutter's dip, where its corners are.
+    fn cornered(&self, w: usize, q: &[[f32; 2]; 4], paper: u8) -> bool {
+        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+        q.iter().all(|c| {
+            let on = |f: f32| {
+                let (x, y) = (c[0] + (mx - c[0]) * f, c[1] + (my - c[1]) * f);
+                x >= 0.0 && y >= 0.0 && self.blur.get(y as usize * w + x as usize).is_some_and(|&p| p > paper)
+            };
+            [0.05, 0.07, 0.09, 0.11].into_iter().filter(|&f| on(f)).count() >= 3
+        })
     }
 
     /// The share of a band just inside quad `q`'s edges (6% in from each) lighter than `paper`.
