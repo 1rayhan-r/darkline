@@ -1728,3 +1728,22 @@ fn turned_pages_read_as_upright_ones() {
         }
     }
 }
+
+/// A line drawn in pieces, its pieces interleaved with the next line's and split inside words
+/// (justified text drawn a run at a time), reads whole, upright or turned by its matrix: each piece
+/// was a line of its own, and the census report's sideways footnotes read "per c ent", "Na tiv e"
+/// in copy, search and every export.
+#[test]
+fn a_line_drawn_in_pieces_reads_whole() {
+    let d = tmp("pieces");
+    let c = "BT /F1 7 Tf 72.000 691 Td (and Nat) Tj ET\nBT /F1 7 Tf 263.023 700 Td (householders,) Tj ET\nBT /F1 7 Tf 96.514 691 Td (ive Hawaiian and Other ) Tj ET\nBT /F1 7 Tf 217.894 700 Td (rcent of White ) Tj ET\nBT /F1 7 Tf 171.211 691 Td (Pacific Islander origi) Tj ET\nBT /F1 7 Tf 204.272 700 Td (1 pe) Tj ET\nBT /F1 7 Tf 233.840 691 Td (n were first collected.) Tj ET\nBT /F1 7 Tf 147.852 700 Td (as reported by 17.) Tj ET\nBT /F1 7 Tf 105.061 700 Td (panic origin w) Tj ET\nBT /F1 7 Tf 72.000 700 Td (ASEC, His) Tj ET\n";
+    for (k, content) in [c.to_string(), format!("q 0 1 -1 0 792 0 cm\n{c}Q\n"), format!("q 0 -1 1 0 0 792 cm\n{c}Q\n")].iter().enumerate() {
+        let dir = d.join(k.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = pages_pdf(&dir, std::slice::from_ref(content));
+        let text = ok(&["text", s(&f)]);
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        assert!(lines.contains(&"ASEC, Hispanic origin was reported by 17.1 percent of White householders,"), "{k}: {text}");
+        assert!(lines.contains(&"and Native Hawaiian and Other Pacific Islander origin were first collected."), "{k}: {text}");
+    }
+}
