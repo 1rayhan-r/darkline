@@ -587,14 +587,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // Where reading is, saved with the document: the flow's place while reading.
     SideEffect { model.where = if (reading.on) ({ reading.flow?.pagePlace() ?: (model.page to 0f) }) else view?.let { v -> v::position } }
 
-    // A keyboard: the activity hands every key here first. Reading mode as on the desktop: Ctrl+Alt+R
-    // toggles it, Esc goes back to the page, Ctrl+= and Ctrl+− step its text.
+    // A keyboard: the activity hands every key here first. Reading mode as off the Mac on the desktop:
+    // Ctrl+H toggles it (Acrobat's Read Mode; Ctrl+Alt+R is AltGr+R on most layouts), Esc goes back
+    // to the page, Ctrl+= and Ctrl+− step its text.
     DisposableEffect(keys) {
         keys.handler = handler@{ e ->
             if (e.action != KeyEvent.ACTION_DOWN) return@handler false
             val ctrl = e.isCtrlPressed
             when {
-                ctrl && e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_R -> toggleReading()
+                ctrl && e.keyCode == KeyEvent.KEYCODE_H -> toggleReading()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_F -> searching = true
                 ctrl && e.keyCode == KeyEvent.KEYCODE_G -> model.step(if (e.isShiftPressed) -1 else 1)
                 ctrl && e.keyCode in ZOOM_IN -> if (reading.on) stepText(1) else view?.zoomBy(1.25f)
