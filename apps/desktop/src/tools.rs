@@ -72,6 +72,12 @@ fn fit(s: &App, tools: &[&'static Entry]) -> (bool, usize) {
     (false, n)
 }
 
+/// Whether the toolbar's buttons show their words now: Reading mode's follows the group's,
+/// in reading mode too (where the group isn't shown), so it keeps its width as it toggles.
+pub fn labels(s: &App) -> bool {
+    fit(s, &items(s)).0
+}
+
 /// What the toolbar's tool runs: the command, but Highlight makes the mark its ▾ picked.
 fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
     match e.id() {
@@ -195,6 +201,15 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
         if keys.is_empty() { i } else { i.shortcut(keys) }
     };
     let mut m = Menu::new("more-menu").label(t::more()).trigger(trigger).open(open).placement(Placement::BottomEnd).min_width(220.0).on_close(|s: &mut App| s.custom.menu = None);
+    // Reading mode, when a narrow toolbar has no room for its button.
+    if crate::chrome::narrow_frame(s) {
+        let keys = crate::shortcuts::label("reading-mode");
+        let i = MenuItem::new(t::reading_mode()).key("more-reading-mode").icon(&crate::reading::view::READER).checked(crate::reading::active(s)).on_select(|s: &mut App| {
+            s.custom.menu = None;
+            crate::nav::jump(s, crate::reading::toggle);
+        });
+        m = m.item(if keys.is_empty() { i } else { i.shortcut(keys) }).separator();
+    }
     for e in rest {
         m = m.item(item(e));
     }
@@ -219,7 +234,7 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     match s.custom.menu {
         Some("more") => {
-            let (_, rest) = group(s, k);
+            let rest = if crate::reading::active(s) { Vec::new() } else { group(s, k).1 };
             let _ = more(s, k, &rest).build(k, layer);
         }
         Some(id @ ("highlight" | "draw")) => {

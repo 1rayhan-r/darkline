@@ -313,6 +313,11 @@ pub fn goto_field(s: &App, k: &Kit) -> El {
         .child(text(t::goto_of(n)).font(k.ty.ui.features(TNUM)).color(k.c.text_muted).ml(6.0))
 }
 
+/// A frame too narrow for the toolbar's zoom − and + and Reading mode's button (in ⋯ then).
+pub fn narrow_frame(s: &App) -> bool {
+    s.canvas[0] > 0.0 && s.canvas[0] < NARROW
+}
+
 /// The frame's one toolbar: the sidebar toggle and the page at its leading end; the tool group
 /// in the middle (`tools.rs`); layout, zoom, Find and ⋯ at its trailing end. Empty space moves
 /// the window, as the band above does; a right-click customises the group.
@@ -320,7 +325,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     let c = &k.c;
     // A narrow frame (a small window with the sidebar open) drops zoom − and + (the zoom's menu
     // and ⌘− ⌘+ stay), and the page number gives way before Find and ⋯ do.
-    let narrow = s.canvas[0] > 0.0 && s.canvas[0] < NARROW;
+    let narrow = narrow_frame(s);
     // The ends share what the group leaves, so the group sits in the middle.
     let mut lead = row().gap(2.0).center_y().w(0.0).grow(1.0).shrink().min_w(0.0).clip_soft(0.0);
     let mut trail = row().gap(2.0).center_y().w(0.0).grow(1.0).justify_end();
@@ -356,13 +361,15 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .key("page").preserve_focus_on_press(true),
             );
         }
-        // Page | Text, beside where the pages are.
-        lead = lead.child(crate::reading::view::segment(s, k));
+        // Reading mode, beside where the pages are.
+        if !narrow {
+            lead = lead.child(crate::reading::view::toggle(s, k, crate::tools::labels(s)));
+        }
         // "Saved 14:32" after a save, until the next edit (recovery.rs).
         lead = lead.children(crate::recovery::receipt(s, k));
         // Reading mode: no tools, no page layout or zoom: Aa, Find and ⋯.
         let reading = tab.reading.on;
-        group = (!reading).then(|| crate::tools::group(s, k));
+        group = Some(if reading { (el(), Vec::new()) } else { crate::tools::group(s, k) });
         let pct = t::zoom_percent(format_args!("{:.0}", tab.view.zoom() * 100.0));
         if reading {
             trail = trail.child(crate::reading::view::aa_button(s, k));

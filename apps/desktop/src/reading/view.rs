@@ -353,18 +353,24 @@ fn flip(s: &mut App, key: &str) {
 // ---- The toolbar ----
 
 /// Page | Text, the middle of the toolbar.
-pub fn segment(s: &App, k: &Kit) -> El {
+/// Reading mode's icon: a page of text lines (Safari's Reader, SF Symbols' doc.plaintext), in
+/// the toolbar icons' 16 pt stroke style.
+pub static READER: rune::Icon = rune::Icon { name: "reader", view: 16.0, body: r#"<path d="M3.5 2.5H12.5V13.5H3.5V2.5ZM5.5 5.5H10.5M5.5 8H10.5M5.5 10.5H8.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+
+/// Reading mode's toolbar button, built as a tool's is (its size, padding, radius, words when
+/// the tools have theirs): on while reading, in an active tool's pressed fill.
+pub fn toggle(s: &App, k: &Kit, labels: bool) -> El {
     let on = super::active(s);
-    let labels = [t::reading_page_view(), t::reading_text_view()];
-    SegmentedControl::new(&labels, Some(on as usize))
-        .label(t::reading_mode().to_string())
-        .on_pick(|s: &mut App, i, _tx: &mut Tx| {
-            if (i == 1) != super::active(s) {
-                crate::nav::jump(s, super::toggle);
-            }
-        })
-        .build(k)
-        .key("reading-segment")
+    let keys = crate::shortcuts::label("reading-mode");
+    let press = |s: &mut App| crate::nav::jump(s, super::toggle);
+    let b = if labels {
+        let b = Button::new(t::reading_read()).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(&READER).help(t::reading_mode()).shortcut(keys).on_press(press);
+        if on { b.expanded(true) } else { b }.build(k)
+    } else {
+        let b = IconButton::new(&READER).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::reading_mode()).shortcut(keys).on_press(press);
+        if on { b.expanded(true) } else { b }.build(k)
+    };
+    b.checked(on).key("reading-toggle").preserve_focus_on_press(true)
 }
 
 /// Aa: the text's size, face and theme.

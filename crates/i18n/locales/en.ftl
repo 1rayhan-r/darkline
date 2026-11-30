@@ -2105,9 +2105,8 @@ reading-mode = Reading mode
 # View menu, in reading mode: the text a size up or down (⌘+ and ⌘− do it too).
 reading-bigger = Bigger text
 reading-smaller = Smaller text
-# The toolbar's two-way switch: the pages as they are, or the text as a column.
-reading-page-view = Page
-reading-text-view = Text
+# Reading mode's toolbar button, when the tools show their words (its tooltip says Reading mode).
+reading-read = Read
 # The Aa button's tooltip, and its popover's name.
 reading-text-and-theme = Text size and theme
 # The text's size in the Aa popover; $size is a number of points.
