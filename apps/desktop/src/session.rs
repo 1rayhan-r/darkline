@@ -76,6 +76,9 @@ pub struct Session {
     /// Outline entries the reader folded or unfolded, per document, newest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folds: Vec<Folds>,
+    /// Documents left in reading mode, newest first: they reopen in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reading: Vec<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<SavedSplit>,
     /// The last split of two documents was left synced: the next one starts so.

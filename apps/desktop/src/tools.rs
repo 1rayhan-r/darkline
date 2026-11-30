@@ -86,7 +86,10 @@ pub fn labels(s: &App) -> bool {
 /// What the toolbar's tool runs: the command, but Highlight makes the mark its ▾ picked.
 fn run(s: &mut App, e: &'static Entry, tx: &mut Tx) {
     match e.id() {
-        "highlight" => markup::command(s, s.edit.mk.mark),
+        "highlight" => {
+            crate::reading::leave(s);
+            markup::command(s, s.edit.mk.mark)
+        }
         _ => e.run(s, tx),
     }
 }

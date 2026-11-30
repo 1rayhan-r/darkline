@@ -89,6 +89,8 @@ pub struct App {
     pub hide_labels: bool,
     /// Outline folding the reader changed, per document (`outline::remember`).
     pub folds: Vec<session::Folds>,
+    /// Documents left in reading mode, newest first (`reading::remember`): they reopen in it.
+    pub reading_docs: Vec<PathBuf>,
     /// The toolbar's group being customised, or its ▾ or ⋯ menu open (`tools::Custom`).
     pub custom: crate::tools::Custom,
     /// The command palette (`palette.rs`).
@@ -253,6 +255,7 @@ pub fn init() -> App {
         tool_ids: None,
         hide_labels: false,
         folds: Vec::new(),
+        reading_docs: Vec::new(),
         custom: Default::default(),
         palette: Default::default(),
         drop_hover: false,
@@ -281,6 +284,7 @@ pub fn init() -> App {
         app.tool_ids = b.tool_ids.clone();
         app.hide_labels = b.hide_labels;
         app.folds = b.folds.clone();
+        app.reading_docs = b.reading.clone();
         app.viewport = crate::boot::viewport_guess(b.sidebar);
         app.canvas = app.viewport;
         app.scale = crate::boot::scale_guess();
@@ -324,6 +328,7 @@ pub fn init() -> App {
         app.tool_ids = sess.tool_ids.clone();
         app.hide_labels = sess.hide_labels;
         app.folds = sess.folds.clone();
+        app.reading_docs = sess.reading.clone();
         for t in &sess.tabs {
             if t.path.exists() {
                 let id = app.add_tab(t.path.clone());
@@ -678,6 +683,8 @@ impl App {
                 let anchor: Vec<usize> = tab.view.restore.map(|r| r.page).into_iter().collect();
                 let sizes = Arc::new(doc.page_sizes_quick(&anchor).0);
                 tab.doc = Some(doc);
+                // A document left in reading mode reopens in it (reading::poll, once it's shown).
+                tab.reading.resume = !tab.reading.on && self.reading_docs.contains(&tab.path);
                 crate::repair::check(tab);
                 tab.view.layout = Layout::new(sizes.clone(), 1.0, [viewport[0].max(1.0), viewport[1]], scale);
                 if viewport[0] > 0.0 {
@@ -928,6 +935,7 @@ impl App {
             tool_ids: self.tool_ids.clone(),
             hide_labels: self.hide_labels,
             folds: self.folds.clone(),
+            reading: self.reading_docs.clone(),
             tabs: kept()
                 .map(|t| SavedTab { second: t.second.as_ref().map(|v| Box::new(camera(v, &t.path))), ..camera(&t.view, &t.path) })
                 .collect(),

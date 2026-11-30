@@ -126,6 +126,11 @@ impl Entry {
         if let Some(action) = self.action
             && self.is_enabled(s)
         {
+            // A page tool while reading (its shortcut, a menu, the palette): the pages first,
+            // as on iOS and Android, where the tools are.
+            if self.tool.is_some() {
+                crate::reading::leave(s);
+            }
             action(s, tx);
         }
     }

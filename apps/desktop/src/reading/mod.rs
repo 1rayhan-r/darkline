@@ -38,10 +38,11 @@ const NEAR: usize = 12;
 /// a short one.
 const KEEP: usize = 5;
 
-/// The reader's type: size in points, serif or sans, and theme. Kept in the prefs, read the
-/// first time reading mode opens.
+/// The reader's type: its size's step and size in points, serif or sans, and theme. Kept in the
+/// prefs, read the first time reading mode opens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
+    pub step: i8,
     pub size: f32,
     pub sans: bool,
     pub theme: Theme,
@@ -69,8 +70,13 @@ impl Theme {
     }
 }
 
-pub const SIZES: std::ops::RangeInclusive<f32> = 11.0..=28.0;
-const PREF_SIZE: &str = "reading-size";
+/// Text sizes as the iOS and Android readers have them: 17 points, then steps of 10%, three
+/// down and eight up (they start from the system's text size; the desktop has none).
+pub const STEPS: std::ops::RangeInclusive<i8> = -3..=8;
+fn size_of(step: i8) -> f32 {
+    (17.0 * 1.1f32.powi(step.into())).round()
+}
+const PREF_STEP: &str = "reading-step";
 const PREF_SANS: &str = "reading-sans";
 const PREF_THEME: &str = "reading-theme";
 
@@ -78,15 +84,17 @@ impl Style {
     fn load() -> Style {
         let p = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
         let theme: String = p.get(PREF_THEME).unwrap_or_default();
+        let step = p.get::<i8>(PREF_STEP).unwrap_or(0).clamp(*STEPS.start(), *STEPS.end());
         Style {
-            size: p.get::<f32>(PREF_SIZE).unwrap_or(17.0).clamp(*SIZES.start(), *SIZES.end()),
+            step,
+            size: size_of(step),
             sans: p.get(PREF_SANS).unwrap_or(false),
             theme: Theme::ALL.into_iter().find(|t| t.id() == theme).unwrap_or_default(),
         }
     }
     fn save(self) {
         let mut p = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
-        let ok = p.set(PREF_SIZE, &self.size).and_then(|_| p.set(PREF_SANS, &self.sans)).and_then(|_| p.set(PREF_THEME, &self.theme.id().to_string()));
+        let ok = p.set(PREF_STEP, &self.step).and_then(|_| p.set(PREF_SANS, &self.sans)).and_then(|_| p.set(PREF_THEME, &self.theme.id().to_string()));
         if let Err(e) = ok {
             tracing::warn!("couldn't keep the reading style: {e:?}");
         }
@@ -125,6 +133,8 @@ enum Done {
 #[derive(Default)]
 pub struct Reading {
     pub on: bool,
+    /// Its document was left in reading mode and opened again: into it once it's shown.
+    pub resume: bool,
     /// The document the flow is of (`Document::id`): another (an edit saved, a reload) starts over.
     doc: u64,
     pass: Option<Arc<Pass>>,
@@ -176,7 +186,7 @@ impl Reading {
 
     fn reset(&mut self) {
         self.cancel.cancel();
-        *self = Reading { on: self.on, asked: self.asked, entering: self.entering, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
+        *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
 }
 
@@ -242,6 +252,7 @@ pub fn to_text(s: &mut App) {
     r.note = None;
     r.page_mark = None;
     land(r, &doc, Spot { page, top });
+    remember(s, true);
     s.mark_dirty();
 }
 
@@ -259,7 +270,26 @@ pub fn to_page(s: &mut App) {
         r.page_mark = Some((page, [rect.x0, rect.y0, rect.x1, rect.y1], Instant::now()));
         s.go_to_page(page, Some((rect.y0 - 24.0).max(0.0)));
     }
+    remember(s, false);
     s.mark_dirty();
+}
+
+/// The session keeps which documents were left in reading mode, as the iOS and Android readers
+/// do: they reopen in it.
+fn remember(s: &mut App, on: bool) {
+    let Some(path) = s.tab().map(|t| t.path.clone()) else { return };
+    s.reading_docs.retain(|p| *p != path);
+    if on {
+        s.reading_docs.insert(0, path);
+        s.reading_docs.truncate(256);
+    }
+}
+
+/// Back to the pages if reading (a page tool asked for while reading).
+pub fn leave(s: &mut App) {
+    if active(s) {
+        crate::nav::jump(s, to_page);
+    }
 }
 
 /// Where the paragraph at the top of the column starts on the pages.
@@ -355,6 +385,14 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
 /// What the workers sent, every frame: true when the view changed.
 pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     let mut changed = false;
+    // A document left in reading mode, opened again: into it once its tab is shown and laid out.
+    if s.tab().is_some_and(|t| t.reading.resume && t.doc.is_some() && t.view.layout.len() > 0) {
+        if let Some(t) = s.tab_mut() {
+            t.reading.resume = false;
+        }
+        to_text(s);
+        changed = true;
+    }
     for tab in &mut s.tabs {
         let Some(doc) = tab.doc.clone() else { continue };
         let r = &mut tab.reading;
@@ -582,13 +620,14 @@ pub fn show_on_page(s: &mut App, key: &str) {
 // ---- Type ----
 
 pub fn style(s: &App) -> Style {
-    s.style.unwrap_or(Style { size: 17.0, sans: false, theme: Theme::Auto })
+    s.style.unwrap_or(Style { step: 0, size: size_of(0), sans: false, theme: Theme::Auto })
 }
 
 fn set_style(s: &mut App, f: impl FnOnce(&mut Style)) {
     let mut st = style(s);
     f(&mut st);
-    st.size = st.size.clamp(*SIZES.start(), *SIZES.end());
+    st.step = st.step.clamp(*STEPS.start(), *STEPS.end());
+    st.size = size_of(st.step);
     if s.style != Some(st) {
         s.style = Some(st);
         st.save();
@@ -596,13 +635,13 @@ fn set_style(s: &mut App, f: impl FnOnce(&mut Style)) {
     }
 }
 
-/// ⌘+ and ⌘− in reading mode: the text a point bigger or smaller.
+/// ⌘+ and ⌘− in reading mode: the text a step bigger or smaller.
 pub fn bigger(s: &mut App) {
-    set_style(s, |st| st.size += 1.0);
+    set_style(s, |st| st.step += 1);
 }
 
 pub fn smaller(s: &mut App) {
-    set_style(s, |st| st.size -= 1.0);
+    set_style(s, |st| st.step -= 1);
 }
 
 pub fn set_sans(s: &mut App, sans: bool) {
@@ -613,13 +652,24 @@ pub fn set_theme(s: &mut App, theme: Theme) {
     set_style(s, |st| st.theme = theme);
 }
 
-/// The page the column's top paragraph is on, in reading mode (the toolbar's page number).
+/// The page at the middle of the column's view, in reading mode (the toolbar's page number, as
+/// the iOS and Android readers' "Page N of M"): the last page once the column's end is in view
+/// (a short last page never reaches the middle). The place kept is still the top line's.
 pub fn current_page(s: &App) -> Option<usize> {
-    let r = &s.tab()?.reading;
+    let tab = s.tab()?;
+    let r = &tab.reading;
     if !r.on {
         return None;
     }
-    top(r).map(|(p, _)| p)
+    let n = tab.doc.as_ref()?.page_count();
+    if !r.rows.is_empty() && r.visible.end >= r.rows.len() && r.hi >= n.div_ceil(WINDOW) {
+        return Some(n.saturating_sub(1));
+    }
+    let mid = (r.visible.start + r.visible.end) / 2;
+    r.rows.get(mid..)?.iter().find_map(|row| match row.block.block {
+        Block::Page { page, .. } => Some(page),
+        _ => start(&row.block).map(|(p, _)| p),
+    }).or_else(|| top(r).map(|(p, _)| p))
 }
 
 /// The active tab is in reading mode.

@@ -50,7 +50,7 @@ pub fn ink(st: &Style, app_dark: bool) -> Ink {
         i.text = hex("#3c2f1d");
         i.muted = hex("#6b5a40");
         i.faint = hex("#9a8768");
-        i.line = hex("#3c2f1d").alpha(0.16);
+        i.line = hex("#3c2f1d").alpha(0.15);
         i.layer = hex("#ece2c8");
         i.accent = hex("#9a5b16");
     }
@@ -73,9 +73,9 @@ fn sans(size: f32, weight: f32) -> TextStyle {
     f
 }
 
-/// The measure: about 34 ems, as books and the mobile readers set it.
+/// The measure: about 36 ems, at most 680 points, as the iOS and Android readers set it.
 fn measure(st: &Style) -> f32 {
-    (st.size * 34.0).round()
+    (st.size * 36.0).min(680.0).round()
 }
 
 /// The column, in the pane where the pages were.
@@ -150,17 +150,18 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
     let landed = r.landed.as_ref().is_some_and(|(k, _)| *k == key);
     let para = |spans: &[FlowSpan], font: TextStyle, ink: Color| inline(spans, font, ink, i, &key, &rw.text, query, current.as_ref());
     let e = match &rw.block.block {
-        Block::Page { page, reflows, .. } => {
+        Block::Page { page, reflows, empty } => {
             let rule = || el().h(1.0).grow(1.0).fill(i.line);
             let p = *page;
             // Pages with nothing of their own between them (a contents list that runs on over
-            // them comes after their numbers): one marker, "4–6", at the last.
+            // them comes after their numbers): one marker, "4–6", at the last. A page with no
+            // text at all keeps its own, saying so.
             let at = r.rows.iter().position(|x| x.key == rw.key);
-            let bare = |j: usize| r.rows.get(j).and_then(|x| match x.block.block { Block::Page { page, reflows: true, .. } => Some(page), _ => None });
-            if *reflows && at.is_some_and(|i| bare(i + 1).is_some()) {
+            let bare = |j: usize| r.rows.get(j).and_then(|x| match x.block.block { Block::Page { page, reflows: true, empty: false } => Some(page), _ => None });
+            if *reflows && !*empty && at.is_some_and(|i| bare(i + 1).is_some()) {
                 return el().w_full().a11y_hidden();
             }
-            let first = at.map_or(p, |i| (0..i).rev().map_while(bare).last().unwrap_or(p));
+            let first = if *empty { p } else { at.map_or(p, |i| (0..i).rev().map_while(bare).last().unwrap_or(p)) };
             let number = if first < p { format!("{}–{}", first + 1, p + 1) } else { (p + 1).to_string() };
             let marker = row()
                 .w_full()
@@ -169,9 +170,12 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .my(em * 0.9)
                 .child(rule())
                 .child(text(number).font(sans(10.0, 400.0)).color(i.faint))
+                .children(empty.then(|| text(t::reading_page_no_text()).font(sans(10.0, 400.0)).color(i.faint)))
                 .child(rule())
-                .role("separator")
-                .label(t::page_n(p + 1))
+                // A heading, as the iOS and Android readers make a page's number: a screen
+                // reader's way from page to page.
+                .role("heading")
+                .label(if *empty { format!("{}, {}", t::page_n(p + 1), t::reading_page_no_text()) } else { t::page_n(p + 1).to_string() })
                 .cursor(rune::Cursor::Pointer)
                 .on_press({
                     let key = key.clone();
@@ -269,7 +273,12 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             f.line_height = (em * 0.82 * 1.45).round();
             col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap().selectable(true))
         }
-        Block::Figure { alt, .. } => region(r, &key, rw, i).label(if alt.trim().is_empty() { t::reading_figure().to_string() } else { alt.clone() }).role("img").mb(em * 0.4),
+        Block::Figure { alt, .. } => {
+            // As the phones name it: "Figure, page 3", then its alt text.
+            let page = rw.block.region.map_or(0, |(p, _)| p) + 1;
+            let name = if alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
+            region(r, &key, rw, i).label(name).role("img").mb(em * 0.4)
+        }
         Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
@@ -352,7 +361,8 @@ fn on_link(s: &mut App, id: &str, tx: &mut Tx) {
             crate::nav::jump(s, |s| super::go(s, p, top));
         }
     } else if let Some(u) = id.strip_prefix("uri:") {
-        let _ = tx.open_url(u);
+        // As a link on the pages: only http, https and mail, nothing disguised (open_url.rs).
+        crate::open_url::open(u, s.trace);
     }
 }
 
@@ -396,7 +406,7 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header
         }
         col().w_full().scroll_x().child(grid)
     } else {
-        region(r, key, row_, i)
+        region(r, key, row_, i).label(t::reading_table_page(page).to_string()).role("img")
     };
     let link = |words: &str, f2: fn(&mut App, &str), key: String| Button::new(words.to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| f2(s, &key)).build(k);
     let note = row()
