@@ -425,6 +425,22 @@ fn a_caption_inside_a_tables_rules_is_its_caption() {
     assert!(blocks[..at].iter().any(|b| b.to_string().contains("TABLE 3.1 White-space characters")), "{blocks:?}");
 }
 
+/// A caption over a table's header alone, the rows on the next page, is a caption, not the table's
+/// first row; the header stays a table: the PDF Reference's TABLE 3.4 at the foot of page 62, and
+/// 65 more.
+#[test]
+fn a_caption_over_a_header_alone_is_a_caption() {
+    let d = tmp("caption-header");
+    let head = "0.5 w 72 716 m 540 716 l S 72 680 m 540 680 l S\nBT /F2 9 Tf 200 704 Td (TABLE 3.4) Tj ET\nBT /F1 9 Tf 260 704 Td (Entries common to all stream dictionaries) Tj ET\nBT /F2 8 Tf 72 686 Td (KEY) Tj ET\nBT /F2 8 Tf 160 686 Td (TYPE) Tj ET\nBT /F2 8 Tf 260 686 Td (VALUE) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    assert!(!blocks.iter().any(|b| b["kind"] == "table" && b.to_string().contains("TABLE 3.4")), "{blocks:?}");
+    let caption = blocks.iter().find(|b| b["kind"] == "caption").map(|b| b["spans"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect::<String>());
+    assert_eq!(caption.as_deref(), Some("TABLE 3.4 Entries common to all stream dictionaries"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "table" && b["rows"] == serde_json::json!([["KEY", "TYPE", "VALUE"]])), "{blocks:?}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
