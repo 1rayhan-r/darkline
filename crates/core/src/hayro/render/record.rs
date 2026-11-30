@@ -596,6 +596,12 @@ impl Canvas for Recorder {
     fn scale_bound(&mut self) {
         self.scale_free = false;
     }
+    fn cannot_hold(&mut self, bytes: usize) -> bool {
+        if self.bytes.saturating_add(bytes) > self.max_bytes {
+            self.truncated = true;
+        }
+        !self.live()
+    }
     fn record_glyph(&mut self, g: GlyphOp, ppem: Option<f64>) {
         if let Some(p) = ppem {
             self.min_ppem = self.min_ppem.min(p);

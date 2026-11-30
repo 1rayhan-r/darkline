@@ -428,6 +428,15 @@ impl Renderer<'_> {
             .fill_rect(&Rect::new(0.0, 0.0, width as f64, height as f64));
     }
 
+    /// The part of an image (`local`, in its pixels) that `transform` puts on the target, two
+    /// pixels wider for filtering, when that's at most half the image.
+    fn visible_window(&self, transform: Affine, local: Rect) -> Option<[u32; 4]> {
+        let target = Rect::new(0.0, 0.0, self.ctx.width() as f64, self.ctx.height() as f64);
+        let r = transform.inverse().transform_rect_bbox(target).inflate(2.0, 2.0).intersect(local);
+        let r = Rect::new(r.x0.floor(), r.y0.floor(), r.x1.ceil(), r.y1.ceil());
+        (r.area() > 0.0 && r.area() <= local.area() / 2.0).then(|| [r.x0, r.y0, r.x1, r.y1].map(|v| v as u32))
+    }
+
     pub(super) fn draw_pdf_image<'a>(
         &mut self,
         image: hayro_interpret::Image<'a, '_>,
@@ -438,14 +447,21 @@ impl Renderer<'_> {
             return;
         }
 
-        self.apply_image_props(&props);
         let mut transform = props.transform;
-        self.ctx.set_paint_transform(Affine::IDENTITY);
-        self.ctx.set_aliasing_threshold(Some(1));
-
         let (x, y) = x_y_advances(&transform);
         let target_width = (x.length() * image.width() as f64).ceil() as u32;
         let target_height = (y.length() * image.height() as f64).ceil() as u32;
+        // A recording that can't keep the decoded image gives up before decoding it (a map's
+        // 24765x29060 stencil is 720 MB, more than a list is kept to).
+        let channels = if matches!(image, hayro_interpret::Image::Stencil(_)) { 1 } else { 4 };
+        let bytes = image.width().min(target_width) as usize * image.height().min(target_height) as usize * channels;
+        if self.ctx.cannot_hold(bytes) {
+            return;
+        }
+
+        self.apply_image_props(&props);
+        self.ctx.set_paint_transform(Affine::IDENTITY);
+        self.ctx.set_aliasing_threshold(Some(1));
         // Decoded or resized for this scale's pixels: a list keeps its scale.
         if self.ctx.recording() && (image.width() > target_width || image.height() > target_height) {
             self.ctx.scale_bound();
@@ -453,12 +469,13 @@ impl Renderer<'_> {
 
         match image {
             hayro_interpret::Image::Stencil(s) => {
-                s.with_stencil(
-                    |stencil, paint| {
-                        transform *= Affine::scale_non_uniform(
-                            stencil.scale_factors.0 as f64,
-                            stencil.scale_factors.1 as f64,
-                        );
+                // A colour stencil decodes only what this target shows: a tile of a zoomed-in
+                // map needs a few hundred of its 24765x29060 pixels, not all of them.
+                let window = matches!(s.paint(), Paint::Color(_)).then(|| self.visible_window(transform, local)).flatten();
+                s.with_stencil_window(
+                    |stencil, paint, origin| {
+                        transform *= Affine::translate((origin.0 as f64, origin.1 as f64))
+                            * Affine::scale_non_uniform(stencil.scale_factors.0 as f64, stencil.scale_factors.1 as f64);
 
                         match paint {
                             Paint::Color(c) => {
@@ -587,6 +604,7 @@ impl Renderer<'_> {
                         };
                     },
                     Some((target_width, target_height)),
+                    window,
                 );
             }
             hayro_interpret::Image::Raster(r) => {

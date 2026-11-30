@@ -45,6 +45,11 @@ pub(crate) trait Canvas {
         false
     }
     fn unsupported(&mut self, _what: &'static str) {}
+    /// Whether a recording can't take `bytes` more (it gives up, too big) or has given up
+    /// already; drawing always can.
+    fn cannot_hold(&mut self, _bytes: usize) -> bool {
+        false
+    }
     /// What a recording holds can't be replayed at another scale (made at this one's pixels).
     fn scale_bound(&mut self) {}
     /// A glyph a recording keeps for any scale (only called on recordings): `ppem` when it

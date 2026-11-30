@@ -42,9 +42,25 @@ impl<'a, 'b> StencilImage<'a, 'b> {
         func: impl FnOnce(LumaData, &Paint<'a>),
         target_dimension: Option<(u32, u32)>,
     ) {
-        if let Some(decoded) = self.image_xobject.decoded_mask(target_dimension) {
-            func(decoded.luma, &self.paint);
+        self.with_stencil_window(|luma, paint, _| func(luma, paint), target_dimension, None);
+    }
+
+    /// `with_stencil` for part of the image: `window` (`[x0, y0, x1, y1]` in image pixels) is
+    /// decoded alone where the mask allows it, and `func` gets where its data starts in the image.
+    pub fn with_stencil_window(
+        &self,
+        func: impl FnOnce(LumaData, &Paint<'a>, (u32, u32)),
+        target_dimension: Option<(u32, u32)>,
+        window: Option<[u32; 4]>,
+    ) {
+        if let Some(decoded) = self.image_xobject.decoded_mask(target_dimension, window) {
+            func(decoded.luma, &self.paint, decoded.origin);
         }
+    }
+
+    /// What the stencil paints with.
+    pub fn paint(&self) -> &Paint<'a> {
+        &self.paint
     }
 
     /// Return the underlying stream object.
