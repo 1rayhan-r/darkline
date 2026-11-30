@@ -298,7 +298,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         if case let .page(_, form) = b.kind { return MarkerCell.height(style, traits: traitCollection, form: form, width: textWidth) }
         if let r = b.region {
             let pad = style.padding(b.kind, traits: traitCollection)
-            let shown = asText && b.kind == .table ? TableGrid.size(b, font: gridFont).height : regionSize(r.rect).height
+            let shown = asText && b.kind == .table ? TableGrid.size(b, font: gridFont, width: textWidth).height : regionSize(r.rect).height
             return pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
         }
         guard let text else { return 0 }
@@ -337,7 +337,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             if case let .page(_, form) = b.kind {
                 r.height = MarkerCell.height(s.style, traits: traits, form: form, width: s.width)
             } else if let reg = b.region {
-                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded())).height : regionSize(reg.rect, width: s.width).height
+                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded()), width: s.width).height : regionSize(reg.rect, width: s.width).height
                 r.height = pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
             } else if let t = r.text {
                 r.height = pad.top + sizer.height(t, width: s.width) + pad.bottom
@@ -822,7 +822,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let c = t.dequeueReusableCell(withIdentifier: "r", for: ip) as! RegionCell
             let row = ip.row
             let grid = rows[row].asText && b.kind == .table
-            let size = grid ? TableGrid.size(b, font: gridFont) : regionSize(r.rect)
+            let size = grid ? TableGrid.size(b, font: gridFont, width: textWidth) : regionSize(r.rect)
             // A visible caption beside it (after a figure, before a table): the name doesn't repeat it.
             let captioned = [row - 1, row + 1].contains { rows.indices.contains($0) && rows[$0].block.kind == .caption }
             c.show(b, key: regionKey(b), frame: CGRect(x: grid ? leftMargin : leftMargin + (textWidth - size.width) / 2, y: pad.top, width: grid ? textWidth : size.width, height: size.height),
@@ -1171,7 +1171,7 @@ final class RegionCell: UITableViewCell {
         grid?.removeFromSuperview()
         grid = nil
         if asText {
-            let g = TableGrid(b, font: gridFont, colors: colors)
+            let g = TableGrid(b, font: gridFont, colors: colors, width: frame.width)
             g.frame = frame
             contentView.addSubview(g)
             grid = g
@@ -1203,42 +1203,146 @@ final class RegionCell: UITableViewCell {
 /// A table's cells as text: a grid, one line a cell, scrolling sideways when it's wider than the
 /// text; header rows in bold.
 final class TableGrid: UIScrollView {
-    nonisolated private static func widths(_ b: FlowBlock, font: UIFont) -> [CGFloat] {
-        let cols = b.rows.map(\.count).max() ?? 0
-        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
-        return (0..<cols).map { c in
-            b.rows.enumerated().map { r, row in c < row.count ? ceil((row[c] as NSString).size(withAttributes: [.font: r < b.headerRows ? bold : font]).width) : 0 }.max() ?? 0
+    /// A text table set out: each cell shown (a merged one over its columns and rows; those it
+    /// covers not shown), its frame, and the whole size.
+    struct Layout {
+        var cells: [(row: Int, col: Int, frame: CGRect)] = []
+        var size: CGSize = .zero
+    }
+
+    nonisolated private static let hpad: CGFloat = 16, vpad: CGFloat = 10
+
+    nonisolated private static func bold(_ font: UIFont) -> UIFont { .systemFont(ofSize: font.pointSize, weight: .semibold) }
+
+    nonisolated private static func textHeight(_ t: String, font: UIFont, width: CGFloat) -> CGFloat {
+        guard !t.isEmpty else { return ceil(font.lineHeight) }
+        return ceil((t as NSString).boundingRect(with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height) + 1
+    }
+
+    /// Columns as wide as their longest cell when they all fit `width`; otherwise long cells wrap,
+    /// each column giving up width in proportion to what it can spare down to its longest word (a
+    /// word at most half the width: longer ones break). Only when the longest words alone are too
+    /// wide does the table scroll sideways.
+    nonisolated static func layout(_ b: FlowBlock, font: UIFont, width: CGFloat) -> Layout {
+        let nrows = b.rows.count
+        let ncols = max(b.rows.map(\.count).max() ?? 0, b.merged.filter { $0.row < nrows }.map { $0.col + 1 }.max() ?? 0)
+        guard nrows > 0, ncols > 0 else { return Layout() }
+        let bold = Self.bold(font)
+        func fontOf(_ r: Int) -> UIFont { r < b.headerRows ? bold : font }
+        func text(_ r: Int, _ c: Int) -> String { c < b.rows[r].count ? b.rows[r][c] : "" }
+        // Merged cells, by their top left cell; the cells they cover.
+        var span: [Int: (rows: Int, cols: Int)] = [:]
+        var covered = Set<Int>()
+        for m in b.merged where m.row < nrows && m.col < ncols {
+            let s = (rows: min(m.rows, nrows - m.row), cols: min(m.cols, ncols - m.col))
+            guard s.rows > 1 || s.cols > 1, !covered.contains(m.row * ncols + m.col) else { continue }
+            span[m.row * ncols + m.col] = s
+            for r in m.row..<m.row + s.rows { for c in m.col..<m.col + s.cols where r != m.row || c != m.col { covered.insert(r * ncols + c) } }
         }
+        func shape(_ r: Int, _ c: Int) -> (rows: Int, cols: Int) { span[r * ncols + c] ?? (1, 1) }
+        let cap = max(width * 0.5, 80)
+        func one(_ t: String, _ f: UIFont) -> CGFloat { ceil((t as NSString).size(withAttributes: [.font: f]).width) }
+        // The longest run a line can't break inside: lines break at spaces and after a dash or slash.
+        func longestWord(_ t: String, _ f: UIFont) -> CGFloat {
+            var longest: CGFloat = 0, run = ""
+            for ch in t {
+                if ch.isWhitespace {
+                    longest = max(longest, one(run, f))
+                    run = ""
+                } else {
+                    run.append(ch)
+                    if "-–—/".contains(ch) {
+                        longest = max(longest, one(run, f))
+                        run = ""
+                    }
+                }
+            }
+            return min(max(longest, one(run, f)), cap)
+        }
+        // Each column: its longest cell on one line, and its longest word.
+        var natural = [CGFloat](repeating: 0, count: ncols), least = natural
+        for r in 0..<nrows {
+            for c in 0..<ncols where !covered.contains(r * ncols + c) && shape(r, c).cols == 1 {
+                let t = text(r, c)
+                guard !t.isEmpty else { continue }
+                natural[c] = max(natural[c], one(t, fontOf(r)))
+                least[c] = max(least[c], longestWord(t, fontOf(r)))
+            }
+        }
+        // A merged cell's columns together hold its longest word, and its line where there's room.
+        for (k, s) in span where s.cols > 1 {
+            let r = k / ncols, c = k % ncols, cols = c..<c + s.cols, gaps = hpad * CGFloat(s.cols - 1)
+            let t = text(r, c)
+            let need = longestWord(t, fontOf(r)) - (cols.map { least[$0] }.reduce(0, +) + gaps)
+            if need > 0 { for i in cols { least[i] += need / CGFloat(s.cols) } }
+            let line = one(t, fontOf(r)) - (cols.map { natural[$0] }.reduce(0, +) + gaps)
+            if line > 0 { for i in cols { natural[i] += line / CGFloat(s.cols) } }
+        }
+        for c in 0..<ncols { natural[c] = max(natural[c], least[c]) }
+        // Columns empty in every row take no room (as the desktop drops them).
+        let empty = (0..<ncols).map { c in (0..<nrows).allSatisfy { r in covered.contains(r * ncols + c) || text(r, c).isEmpty } }
+        let room = width - hpad * CGFloat(empty.filter { !$0 }.count), most = natural.reduce(0, +), fewest = least.reduce(0, +)
+        let w: [CGFloat]
+        if most <= room {
+            w = natural
+        } else if fewest >= room {
+            w = least
+        } else {
+            let k = (room - fewest) / (most - fewest)
+            w = zip(least, natural).map { floor($0 + ($1 - $0) * k) }
+        }
+        var xs = [CGFloat](repeating: 0, count: ncols + 1)
+        for c in 0..<ncols { xs[c + 1] = xs[c] + (empty[c] ? 0 : w[c] + hpad) }
+        func cellWidth(_ c: Int, _ cols: Int) -> CGFloat { max(xs[c + cols] - xs[c] - hpad, 0) }
+        // Rows as tall as their tallest cell; a cell over several rows makes its last one taller if it needs to.
+        var heights = [CGFloat](repeating: ceil(font.lineHeight) + vpad, count: nrows)
+        for r in 0..<nrows {
+            for c in 0..<ncols where !covered.contains(r * ncols + c) && shape(r, c).rows == 1 {
+                heights[r] = max(heights[r], textHeight(text(r, c), font: fontOf(r), width: cellWidth(c, shape(r, c).cols)) + vpad)
+            }
+        }
+        for (k, s) in span where s.rows > 1 {
+            let r = k / ncols, c = k % ncols
+            let need = textHeight(text(r, c), font: fontOf(r), width: cellWidth(c, s.cols)) + vpad - heights[r..<r + s.rows].reduce(0, +)
+            if need > 0 { heights[r + s.rows - 1] += need }
+        }
+        var ys = [CGFloat](repeating: 0, count: nrows + 1)
+        for r in 0..<nrows { ys[r + 1] = ys[r] + heights[r] }
+        var out = Layout(size: CGSize(width: xs[ncols], height: ys[nrows]))
+        for r in 0..<nrows {
+            for c in 0..<ncols where !covered.contains(r * ncols + c) && xs[c + shape(r, c).cols] > xs[c] {
+                let s = shape(r, c)
+                out.cells.append((r, c, CGRect(x: xs[c], y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
+            }
+        }
+        return out
     }
 
-    nonisolated static func rowHeight(_ font: UIFont) -> CGFloat { ceil(font.lineHeight) + 10 }
+    nonisolated static func size(_ b: FlowBlock, font: UIFont, width: CGFloat) -> CGSize { layout(b, font: font, width: width).size }
 
-    nonisolated static func size(_ b: FlowBlock, font: UIFont) -> CGSize {
-        CGSize(width: widths(b, font: font).reduce(0) { $0 + $1 + 16 }, height: CGFloat(b.rows.count) * rowHeight(font))
-    }
-
-    init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors) {
+    init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors, width: CGFloat) {
         super.init(frame: .zero)
         showsHorizontalScrollIndicator = true
-        let widths = Self.widths(b, font: font), h = Self.rowHeight(font)
-        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
-        var y: CGFloat = 0
-        for (r, row) in b.rows.enumerated() {
-            var x: CGFloat = 0
-            for (c, cell) in row.enumerated() where c < widths.count {
-                let l = UILabel(frame: CGRect(x: x, y: y, width: widths[c] + 16, height: h))
-                l.text = cell
-                l.font = r < b.headerRows ? bold : font
+        let layout = Self.layout(b, font: font, width: width)
+        let bold = Self.bold(font)
+        for cell in layout.cells {
+            let t = cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : ""
+            let f = cell.row < b.headerRows ? bold : font
+            let inner = cell.frame.width - Self.hpad
+            if !t.isEmpty {
+                let l = UILabel(frame: CGRect(x: cell.frame.minX + Self.hpad / 2, y: cell.frame.minY + Self.vpad / 2, width: inner, height: Self.textHeight(t, font: f, width: inner)))
+                l.text = t
+                l.font = f
+                l.numberOfLines = 0
+                l.lineBreakMode = .byWordWrapping
                 l.textColor = colors.ink
                 addSubview(l)
-                x += widths[c] + 16
             }
-            let line = UIView(frame: CGRect(x: 0, y: y + h - 0.5, width: max(x, 1), height: 0.5))
+            let line = UIView(frame: CGRect(x: cell.frame.minX, y: cell.frame.maxY - 0.5, width: cell.frame.width, height: 0.5))
             line.backgroundColor = colors.line
             addSubview(line)
-            y += h
         }
-        contentSize = CGSize(width: widths.reduce(0) { $0 + $1 + 16 }, height: y)
+        contentSize = layout.size
         accessibilityContainerType = .dataTable
     }
 
