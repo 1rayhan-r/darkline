@@ -201,12 +201,16 @@ impl<'a> ImageXObject<'a> {
         }
     }
 
-    pub(crate) fn decoded_mask(&self, target_dimension: Option<(u32, u32)>) -> Option<DecodedMask> {
+    pub(crate) fn decoded_mask(
+        &self,
+        target_dimension: Option<(u32, u32)>,
+        window: Option<[u32; 4]>,
+    ) -> Option<DecodedMask> {
         if !self.kind.is_mask() {
             return None;
         }
 
-        decode_mask(self, target_dimension)
+        decode_mask(self, target_dimension, window)
     }
 
     pub(crate) fn decoded_image(

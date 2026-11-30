@@ -31,11 +31,16 @@ static BILEVEL_ONE_LUT: LazyLock<Box<[u64; 256]>> = LazyLock::new(|| {
 
 pub(crate) struct DecodedMask {
     pub(crate) luma: LumaData,
+    /// Where `luma` starts in the image (a window's top left; else 0, 0), in image pixels.
+    pub(crate) origin: (u32, u32),
 }
 
+/// `window`: the part of the image wanted (`[x0, y0, x1, y1]`, image pixels), decoded alone where
+/// the mask allows it (1 bit per pixel, its data the declared size); else the whole image.
 pub(crate) fn decode_mask(
     obj: &ImageXObject<'_>,
     target_dimension: Option<(u32, u32)>,
+    window: Option<[u32; 4]>,
 ) -> Option<DecodedMask> {
     let ctx = decode_context(obj, target_dimension)?;
     let width = ctx.width;
@@ -46,7 +51,7 @@ pub(crate) fn decode_mask(
     if width > 1 << 26 {
         let invert = obj.kind == ImageKind::StencilMask;
         let luma = wide_bilevel_mask(&ctx, invert, target_dimension, obj.interpolate)?;
-        return Some(DecodedMask { luma });
+        return Some(DecodedMask { luma, origin: (0, 0) });
     }
 
     // Note: The semantics between "normal" soft masks (i.e. masks defined in
@@ -56,8 +61,8 @@ pub(crate) fn decode_mask(
     // fully opaque. For stencil masks, it's the other way around: 1 means the
     // paint is visible, while 0 means it's invisible.
     let invert = obj.kind == ImageKind::StencilMask;
-    if let Some(reduced) = reduced_bilevel_mask(&ctx, invert, target_dimension, obj.interpolate) {
-        return Some(DecodedMask { luma: reduced });
+    if let Some((luma, origin)) = bilevel_mask(&ctx, invert, target_dimension, window, obj.interpolate) {
+        return Some(DecodedMask { luma, origin });
     }
     let (data, height) = decode_mask_data(ctx, invert)?;
 
@@ -69,24 +74,30 @@ pub(crate) fn decode_mask(
             interpolate: obj.interpolate,
             scale_factors,
         },
+        origin: (0, 0),
     })
 }
 
-/// A 1-bit mask at least twice the size it's drawn at, box-filtered from its packed bits straight
-/// to (about) that size: each pixel the share of its source pixels that are set. Expanding it to a
-/// byte per pixel first took width x height bytes (a 24765x29060 map stencil: 720 MB) for an
-/// image drawn a few thousand pixels wide. `None` keeps the full decode.
-fn reduced_bilevel_mask(
+/// A 1-bit mask decoded from its packed bits straight to what's drawn: only `window`'s rows and
+/// columns (a tile of a zoomed-in map), box-filtered to about the drawn size where that's at most
+/// half the image's (each pixel the share of its source pixels that are set). Expanding the whole
+/// image to a byte per pixel took width x height bytes (a 24765x29060 map stencil: 720 MB) and
+/// resampling it most of a tile's time. `None` keeps the full decode; else the data and where it
+/// starts in the image.
+fn bilevel_mask(
     ctx: &DecodeContext<'_>,
     invert: bool,
     target: Option<(u32, u32)>,
+    window: Option<[u32; 4]>,
     interpolate: bool,
-) -> Option<LumaData> {
-    let (tw, th) = target?;
+) -> Option<(LumaData, (u32, u32))> {
     let (width, height) = (ctx.width as usize, ctx.height as usize);
+    let (tw, th) = target.unwrap_or((ctx.width, ctx.height));
     let (fx, fy) = (width / (tw.max(1) as usize), height / (th.max(1) as usize));
     let (fx, fy) = (fx.max(1), fy.max(1));
-    if fx * fy < 4 || ctx.bits_per_component != 1 || ctx.color_space.num_components() != 1 {
+    // A window only where the data is the image's declared size (its pixels are the window's).
+    let window = window.filter(|_| ctx.scale_factors == (1.0, 1.0));
+    if (window.is_none() && fx * fy < 4) || ctx.bits_per_component != 1 || ctx.color_space.num_components() != 1 {
         return None;
     }
     let default_decode = ctx.color_space.default_decode_arr(1.0);
@@ -103,31 +114,37 @@ fn reduced_bilevel_mask(
     let row_bytes = width.div_ceil(8);
     let data = ctx.decoded.data.as_ref();
     let rows = (data.len() / row_bytes).min(height);
-    if rows == 0 || width == 0 {
+    let [x0, y0, x1, y1] = window.map_or([0, 0, width, rows], |w| w.map(|v| v as usize));
+    let (x1, y1) = (x1.min(width), y1.min(rows));
+    if x0 >= x1 || y0 >= y1 {
         return None;
     }
-    let (ow, oh) = (width.div_ceil(fx), rows.div_ceil(fy));
+    let (ww, wh) = (x1 - x0, y1 - y0);
+    // The packed bytes holding the window's columns, and where its first column is in them.
+    let (b0, b1) = (x0 / 8, x1.div_ceil(8));
+    let skip = x0 - b0 * 8;
+    let (ow, oh) = (ww.div_ceil(fx), wh.div_ceil(fy));
     let mut out = Vec::with_capacity(ow * oh);
     // One source row expanded to a 0 or 1 per pixel (the expansion's lookup table, into a
     // buffer reused for every row), added into per-column sums; each `fy` rows the sums go to
     // the output row in groups of `fx`. Plain slice loops, which vectorise: the same speed at any
     // reduction, where splitting bytes across output pixels wasn't.
     let lut = &**BILEVEL_ONE_LUT;
-    let mut expanded = vec![0u8; row_bytes * 8];
-    let mut sums = vec![0u32; width];
+    let mut expanded = vec![0u8; (b1 - b0) * 8];
+    let mut sums = vec![0u32; ww];
     for oy in 0..oh {
         sums.fill(0);
-        let (y0, y1) = (oy * fy, ((oy + 1) * fy).min(rows));
-        for row in data.chunks(row_bytes).skip(y0).take(y1 - y0) {
-            for (dst, &byte) in expanded.chunks_exact_mut(8).zip(row) {
+        let (r0, r1) = (y0 + oy * fy, (y0 + (oy + 1) * fy).min(y1));
+        for row in data.chunks(row_bytes).skip(r0).take(r1 - r0) {
+            for (dst, &byte) in expanded.chunks_exact_mut(8).zip(&row[b0..b1]) {
                 dst.copy_from_slice(&lut[byte as usize].to_ne_bytes());
             }
-            for (sum, &bit) in sums.iter_mut().zip(&expanded[..width]) {
+            for (sum, &bit) in sums.iter_mut().zip(&expanded[skip..skip + ww]) {
                 *sum += bit as u32;
             }
         }
         // In u64: a cell of more than 16843009 pixels overflowed u32.
-        let cell_h = (y1 - y0) as u64;
+        let cell_h = (r1 - r0) as u64;
         for group in sums.chunks(fx) {
             let set: u64 = group.iter().map(|&s| u64::from(s)).sum();
             let cell = group.len() as u64 * cell_h;
@@ -135,13 +152,14 @@ fn reduced_bilevel_mask(
             out.push(((on * 255 + cell / 2) / cell) as u8);
         }
     }
-    Some(LumaData {
+    let luma = LumaData {
         data: out,
         width: ow as u32,
         height: oh as u32,
         interpolate,
-        scale_factors: (ctx.scale_factors.0 * width as f32 / ow as f32, ctx.scale_factors.1 * rows as f32 / oh as f32),
-    })
+        scale_factors: (ctx.scale_factors.0 * ww as f32 / ow as f32, ctx.scale_factors.1 * wh as f32 / oh as f32),
+    };
+    Some((luma, (x0 as u32, y0 as u32)))
 }
 
 fn decode_mask_data(mut ctx: DecodeContext<'_>, invert: bool) -> Option<(Vec<u8>, u32)> {
