@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import ReaderFFI
+import Synchronization
 import UIKit
 
 /// A page's corners in its photo, normalised to the photo turned upright, from its top left: top
@@ -122,6 +123,17 @@ private final class ScanHandle: @unchecked Sendable {
     func close() { lock.withLock { closed = true } }
 }
 
+/// The draft folders open now, in any window (the app's windows share one process): one opening at
+/// a time, so Home in another window neither lists nor lets go of a scan under way, and a draft
+/// isn't opened twice. Released once the core has closed it.
+enum LiveDrafts {
+    private nonisolated static let open = Mutex<Set<String>>([])
+
+    nonisolated static func claim(_ dir: URL) -> Bool { open.withLock { $0.insert(key(dir)).inserted } }
+    nonisolated static func release(_ dir: URL) { open.withLock { _ = $0.remove(key(dir)) } }
+    private nonisolated static func key(_ dir: URL) -> String { dir.standardizedFileURL.path(percentEncoded: false) }
+}
+
 /// A scan under way: the core's (reader_scan_*), over its draft folder, which keeps every photo
 /// and change synced before the call that made it returns, so nothing captured is lost; a crash,
 /// the system closing the app or Close leaves it to resume (Home's Resume scan) until it's saved
@@ -150,7 +162,13 @@ final class ScanDraft {
         var root = Self.root, values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? root.setResourceValues(values)
-        guard let h = Self.open(Self.root.appending(path: UUID().uuidString, directoryHint: .isDirectory)) else { return nil }
+        // Claimed before the core makes its folder: Home in another window never sees it unclaimed.
+        let dir = Self.root.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        guard LiveDrafts.claim(dir) else { return nil }
+        guard let h = Self.open(dir) else {
+            LiveDrafts.release(dir)
+            return nil
+        }
         self.init(h.0, h.1, target: target)
         if let json = try? JSONEncoder().encode(target), let s = String(data: json, encoding: .utf8) {
             let scan = self.scan
@@ -158,9 +176,13 @@ final class ScanDraft {
         }
     }
 
-    /// A scan left unfinished, its pages read back.
+    /// A scan left unfinished, its pages read back; nil if it's open (in another window).
     convenience init?(resuming dir: URL) {
-        guard let h = Self.open(dir) else { return nil }
+        guard LiveDrafts.claim(dir) else { return nil }
+        guard let h = Self.open(dir) else {
+            LiveDrafts.release(dir)
+            return nil
+        }
         self.init(h.0, h.1, target: Self.target(h.1))
     }
 
@@ -191,11 +213,15 @@ final class ScanDraft {
         return (try? JSONDecoder().decode(ScanTarget.self, from: Data(bytes: p, count: len))) ?? ScanTarget()
     }
 
-    /// The drafts on disk, newest first; those with no page are let go of. Off the main thread.
+    /// The drafts on disk, newest first; those with no page are let go of. A scan under way (in any
+    /// window) is neither listed nor let go of: each draft is claimed while it's looked at. Off the
+    /// main thread.
     nonisolated static func all() -> [ScanDraftInfo] {
         let fm = FileManager.default
         guard let dirs = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey]) else { return [] }
         let found = dirs.compactMap { d -> (ScanDraftInfo, Date)? in
+            guard LiveDrafts.claim(d) else { return nil }
+            defer { LiveDrafts.release(d) }
             guard let h = open(d)?.1 else { return nil }
             let n = Int(reader_scan_page_count(h.ptr)), t = target(h)
             guard n > 0 else {
@@ -216,9 +242,11 @@ final class ScanDraft {
         return preview(h, 0, side)
     }
 
-    /// Lets a draft on disk go (Home's Discard).
+    /// Lets a draft on disk go (Home's Discard), unless it's open in a scan (in another window).
     nonisolated static func discard(_ dir: URL) {
         DispatchQueue.global(qos: .utility).async {
+            guard LiveDrafts.claim(dir) else { return }
+            defer { LiveDrafts.release(dir) }
             if let h = open(dir)?.1 { _ = reader_scan_discard(h.ptr) } else { try? FileManager.default.removeItem(at: dir) }
         }
     }
@@ -384,12 +412,13 @@ final class ScanDraft {
     func close() {
         guard !closed else { return }
         closed = true
-        let scan = self.scan, work = self.work
+        let scan = self.scan, work = self.work, dir = self.dir
         writes.async {
             // Nothing asks once it's closed; what's being made finishes first.
             scan.close()
             work.sync {}
             reader_scan_close(scan.ptr)
+            LiveDrafts.release(dir)
         }
     }
 
@@ -397,11 +426,12 @@ final class ScanDraft {
     func discard() {
         guard !closed else { return }
         closed = true
-        let scan = self.scan, work = self.work
+        let scan = self.scan, work = self.work, dir = self.dir
         writes.async {
             scan.close()
             work.sync {}
             _ = reader_scan_discard(scan.ptr)
+            LiveDrafts.release(dir)
         }
     }
 

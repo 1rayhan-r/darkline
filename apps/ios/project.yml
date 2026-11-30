@@ -26,6 +26,14 @@ targets:
         buildPhase: resources
       - path: ../desktop/assets/DancingScript-OFL.txt
         buildPhase: resources
+      # Try a sample's document (scripts/mobile-sample.sh).
+      - path: ../sample/Sample.pdf
+        buildPhase: resources
+      # About's crate list and commit (scripts/ios-about.sh).
+      - path: ../../target/ios/about/acknowledgements.tsv
+        buildPhase: resources
+      - path: ../../target/ios/about/commit
+        buildPhase: resources
     dependencies:
       # The core (crates/ffi), from scripts/build-ios-xcframework.sh; Swift imports ReaderFFI.
       - framework: ${CORE_FRAMEWORK}

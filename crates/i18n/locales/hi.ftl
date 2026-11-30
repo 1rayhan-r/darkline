@@ -811,7 +811,6 @@ key-down = Down
 mobile-open-file = फ़ाइल खोलें
 mobile-empty-title = अभी तक कोई दस्तावेज़ नहीं
 mobile-empty-body = पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।
-mobile-home-hint = आपके खोले गए PDF यहाँ दिखेंगे।
 mobile-open-a-pdf = PDF खोलें
 mobile-nothing-to-read = अभी पढ़ने के लिए कुछ नहीं
 mobile-nothing-to-read-body = शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।
@@ -855,6 +854,11 @@ mobile-log-empty = अभी तक कुछ लॉग नहीं हुआ�
 mobile-about = इसके बारे में
 mobile-version = संस्करण
 mobile-licences = ओपन-सोर्स लाइसेंस
+mobile-licence-text = { $app } मुफ़्त सॉफ़्टवेयर है, जो आपकी पसंद के अनुसार MIT या Apache 2.0 लाइसेंस के अंतर्गत उपलब्ध है।
+mobile-crates = { $count ->
+    [one] एक ओपन-सोर्स क्रेट से निर्मित, जो अपने लाइसेंस के अंतर्गत है:
+   *[other] { $count } ओपन-सोर्स क्रेट से निर्मित, जिनमें से हर एक अपने लाइसेंस के अंतर्गत है:
+}
 mobile-recent-meta = { $count } में से पृष्ठ { $page }
 mobile-page-count = { $count ->
     [one] { $count } पृष्ठ

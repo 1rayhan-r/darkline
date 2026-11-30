@@ -935,7 +935,6 @@ key-down = السهم لأسفل
 mobile-open-file = فتح ملف
 mobile-empty-title = لا توجد مستندات بعد
 mobile-empty-body = يمكن فتح ملف PDF لبدء القراءة. تظهر هنا الملفات التي تُفتح.
-mobile-home-hint = تظهر هنا ملفات PDF التي تُفتح.
 mobile-open-a-pdf = فتح ملف PDF
 mobile-nothing-to-read = لا شيء للقراءة بعد
 mobile-nothing-to-read-body = يمكن فتح ملف PDF للبدء. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.
@@ -983,6 +982,15 @@ mobile-log-empty = لم يُسجَّل شيء بعد. يمكن تفعيل سجل
 mobile-about = حول
 mobile-version = الإصدار
 mobile-licences = تراخيص البرامج المفتوحة المصدر
+mobile-licence-text = { $app } برنامج حر، مرخّص بموجب ترخيص MIT أو Apache 2.0، حسب اختيارك.
+mobile-crates = { $count ->
+    [zero] مبني باستخدام { $count } حزمة مفتوحة المصدر:
+    [one] مبني باستخدام حزمة واحدة مفتوحة المصدر، بموجب ترخيصها الخاص:
+    [two] مبني باستخدام حزمتين مفتوحتي المصدر، لكل منهما ترخيصها الخاص:
+    [few] مبني باستخدام { $count } حزم مفتوحة المصدر، لكل منها ترخيصها الخاص:
+    [many] مبني باستخدام { $count } حزمة مفتوحة المصدر، لكل منها ترخيصها الخاص:
+   *[other] مبني باستخدام { $count } حزمة مفتوحة المصدر، لكل منها ترخيصها الخاص:
+}
 mobile-recent-meta = الصفحة { $page } من { $count }
 mobile-page-count = { $count ->
     [zero] لا صفحات

@@ -109,13 +109,16 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let c = &k.c;
     let list = listed(s);
     let at = s.palette.at.min(list.len().saturating_sub(1));
-    let input = text_input(&s.palette.query, rune::TextStyle { size: 15.0, line_height: 0.0, ..k.ty.ui })
+    // An input's 13 on a 16 line, as tall as its line: the row centres it, the glyph, the
+    // placeholder, the text and the caret on one line (a taller box drew its line at the top).
+    let input = text_input(&s.palette.query, k.ty.ui_compact)
         .key("palette-input")
         .single_line()
         .label(t::all_commands().trim_end_matches('…').to_string())
         .placeholder(t::search_commands().to_string(), c.text_faint)
         .grow(1.0)
-        .h(28.0)
+        .shrink()
+        .min_w(0.0)
         .color(c.text_base)
         .caret(c.text_base, k.selection())
         .on_edit(|s: &mut App| &mut s.palette.query)
@@ -145,7 +148,7 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let body = if list.is_empty() {
         col().child(text(t::no_commands()).font(k.ty.ui).color(c.text_faint).py(20.0).w_full().align(rune::Align::Center))
     } else {
-        col().key("palette-list").role("listbox").w_full().max_h(352.0).padding(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+        col().key("palette-list").role("listbox").w_full().max_h(352.0).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows)
     };
     let card = col()
         .key("palette")
@@ -158,8 +161,10 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .clip_rounded(12.0)
         .hit()
         .on_press(|_: &mut App| {})
-        .child(row().h(48.0).px(14.0).gap(10.0).center_y().child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(c.icon_muted)).child(input))
-        .child(el().w_full().h(1.0).fill(c.border_muted))
+        // OpenCode's palette (`switcher-search`): a 28 pt field 6 in from the card, the glyph 6 in
+        // and 6 from the text, a hairline 6 under it and 2 over the list (whose rows start 4 lower).
+        .child(col().key("palette-search").w_full().pt(6.0).px(6.0).child(row().key("palette-field").h(28.0).px(6.0).gap(6.0).center_y().child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(c.icon_muted)).child(input)))
+        .child(rune::hairline(c.border_muted).w_full().mt(6.0).mb(2.0))
         .child(body);
     // A press outside closes it.
     let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(64.0).hit().on_press(close).child(k.elevate(card, &k.elevation.floating));

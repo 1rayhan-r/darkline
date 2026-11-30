@@ -13,6 +13,8 @@ pub(crate) struct Found {
     pub method: TableMethod,
     /// The stream order of its first line, when it was read from lines.
     pub order: Option<usize>,
+    /// A ruled table's columns (between its vertical rules), when it may lead a body below.
+    cols: Vec<(f32, f32)>,
 }
 
 /// A word of the page: its box and text.
@@ -47,8 +49,13 @@ fn median(mut v: Vec<f32>) -> f32 {
     v[v.len() / 2]
 }
 
+/// After a hyphen at a line's end inside a cell, before a lower-case word: the document's
+/// vocabulary decides whether the hyphen is the word's own (doc.rs, as for paragraphs).
+pub(crate) const BREAK: char = '\u{E000}';
+
 /// Words in reading order (rows by baseline, then left to right) as one string; a word broken
-/// by a hyphen at a line's end is joined.
+/// by a hyphen at a line's end is joined (marked `BREAK` before a lower-case word; the hyphen
+/// kept before a capital or a digit: "Lempel-Ziv-Welch").
 fn cell_text(ws: &mut [&Word]) -> String {
     let ws = crate::page::in_rows(ws.to_vec(), |w| w.bbox);
     let mut s = String::new();
@@ -56,10 +63,11 @@ fn cell_text(ws: &mut [&Word]) -> String {
     for w in ws {
         if let Some(p) = prev {
             let new_line = w.line != p.line && w.bbox.y0 > p.bbox.y0 + 0.5 * p.bbox.height();
-            let hyphen = s.ends_with('-') && s.chars().rev().nth(1).is_some_and(|c| c.is_alphabetic()) && w.text.chars().next().is_some_and(|c| c.is_lowercase());
-            if new_line && hyphen {
-                s.pop();
-            } else {
+            let hyphen = s.ends_with('-') && s.chars().rev().nth(1).is_some_and(|c| c.is_alphabetic());
+            let first = w.text.chars().next();
+            if new_line && hyphen && first.is_some_and(|c| c.is_lowercase()) {
+                s.push(BREAK);
+            } else if !(new_line && hyphen && first.is_some_and(|c| c.is_uppercase() || c.is_ascii_digit())) {
                 s.push(' ');
             }
         }
@@ -200,7 +208,8 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         for &i in &hi {
             h_used[i] = true;
         }
-        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None });
+        let cols = keep.iter().map(|&c| (xs[c], xs[c + 1])).collect();
+        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols });
     }
     h_used
 }
@@ -253,6 +262,13 @@ fn columns(rows: &[Vec<&Word>], size: f32) -> Vec<(f32, f32)> {
 
 /// Words into rows by their lines' vertical overlap, top to bottom.
 fn rows_of(ws: Vec<&Word>) -> Vec<Vec<&Word>> {
+    rows_by(ws, true)
+}
+
+/// Words into rows by their vertical overlap with each row's box, grown by each word (`grow`),
+/// or its first word's alone (a label centred on several rows, "(A)" beside four, would chain a
+/// growing box's rows into one).
+fn rows_by(ws: Vec<&Word>, grow: bool) -> Vec<Vec<&Word>> {
     let mut ws = ws;
     ws.sort_by(|a, b| a.bbox.y0.total_cmp(&b.bbox.y0));
     let mut rows: Vec<(Rect, Vec<&Word>)> = Vec::new();
@@ -260,7 +276,9 @@ fn rows_of(ws: Vec<&Word>) -> Vec<Vec<&Word>> {
         if let Some((r, m)) = rows.last_mut()
             && w.bbox.y1.min(r.y1) - w.bbox.y0.max(r.y0) > 0.4 * w.bbox.height().min(r.height())
         {
-            *r = r.union(&w.bbox);
+            if grow {
+                *r = r.union(&w.bbox);
+            }
             m.push(w);
             continue;
         }
@@ -300,6 +318,20 @@ fn grid(rows: &[Vec<&Word>], cols: &[(f32, f32)], header_rows: usize) -> Vec<Vec
             }
         }
         out.push(cells.into_iter().map(|mut ws| cell_text(&mut ws)).collect());
+    }
+    out
+}
+
+/// A row's phrases (words closer than half their height), as x ranges.
+fn phrases(row: &[&Word]) -> Vec<(f32, f32)> {
+    let mut ws = row.to_vec();
+    ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
+    let mut out: Vec<(f32, f32)> = Vec::new();
+    for w in ws {
+        match out.last_mut() {
+            Some(p) if w.bbox.x0 - p.1 < 0.5 * w.bbox.height() => p.1 = p.1.max(w.bbox.x1),
+            _ => out.push((w.bbox.x0, w.bbox.x1)),
+        }
     }
     out
 }
@@ -366,32 +398,110 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         }
         let ws: Vec<&Word> = mine.iter().map(|&k| &words[k]).collect();
         let size = median(ws.iter().map(|w| w.bbox.height()).collect());
-        let mut rows = rows_of(ws);
+        // Rows by overlap; where that chains rows into one taller than a line and a bit (a label
+        // centred on several), by each row's first word.
+        let mut rows = rows_by(ws.clone(), true);
+        let tall = |r: &Vec<&Word>| r.iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max) - r.iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) > 1.8 * size;
+        if rows.iter().any(tall) {
+            rows = rows_by(ws, false);
+        }
         // A caption under the top rule ("TABLE 3.1 White-space characters"): not a row, but the
-        // table's caption, left to the page's lines.
+        // table's caption, left to the page's lines. Also over a header alone, the rows on the
+        // next page (the PDF Reference's TABLE 3.4): the header stays a table of its own.
         let mut region = region;
-        if rows.len() >= 3 && crate::doc::caption(&cell_text(&mut rows[0].clone())) {
+        let mut captioned = false;
+        if rows.len() >= 2 && crate::doc::caption(&cell_text(&mut rows[0].clone())) {
             let cap = rows.remove(0);
             mine.retain(|&k| !cap.iter().any(|w| std::ptr::eq(*w, &words[k])));
             region.y0 = rows[0].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - 2.0;
+            captioned = true;
         }
-        if rows.len() < 2 {
+        // Rules round a header alone (the PDF Reference's tables: their bodies are unruled): the
+        // table runs on below, in the header's columns.
+        if rows.len() == 1
+            && let Some((body, bottom)) = run_on(&header_columns(&rows[0], region.x1), &region, None, hs, words, used, size)
+        {
+            for &j in &run {
+                taken[j] = true;
+            }
+            region.y1 = bottom;
+            out.push(led_by_header(&rows[0], body, region, mine, words, used));
+            continue;
+        }
+        if rows.len() < 2 && !captioned {
             continue;
         }
         // The header: the rows above the second rule, when there are three or more.
         let header_rows = if run.len() >= 3 { rows.iter().filter(|r| r[0].bbox.center().y < free[run[1]].at).count().max(1) } else { 1 };
         let body: Vec<Vec<&Word>> = rows[header_rows.min(rows.len())..].to_vec();
-        let cols = columns(if body.len() >= 2 { &body } else { &rows }, size);
-        if cols.len() < 2 {
-            continue;
+        let mut cols = columns(if body.len() >= 2 { &body } else { &rows }, size);
+        // A column with few values reads as a gutter (a few rows may cross one): a header phrase
+        // wholly in a gutter heads a column of its own (attention's ϵls and train steps).
+        if body.len() >= 2 && cols.len() >= 2 {
+            for row in &rows[..header_rows.min(rows.len())] {
+                for (a, b) in phrases(row) {
+                    // Its column has values, in two rows or more (not a diagram's label).
+                    let values = body.iter().filter(|r| r.iter().any(|w| w.bbox.center().x > a - 0.5 * size && w.bbox.center().x < b + 0.5 * size)).count();
+                    if !cols.iter().any(|c| b > c.0 && a < c.1) && values >= 2 {
+                        cols.push((a, b));
+                    }
+                }
+            }
+            cols.sort_by(|p, q| p.0.total_cmp(&q.0));
         }
         // Mostly filled rows of short cells: a table, not prose or code between two rules (the
         // borders of panels).
         let grid_rows = grid(&rows, &cols, header_rows);
         let filled = grid_rows.iter().filter(|r| r.iter().filter(|c| !c.is_empty()).count() >= 2).count();
         let short = grid_rows.iter().filter(|r| r.iter().all(|c| c.chars().count() <= 50)).count();
-        if filled * 10 < grid_rows.len() * 6 || short * 10 < grid_rows.len() * 7 {
+        // Prose cut into columns: its cells meet at word spaces, a table's at gutters.
+        let (mut crossings, mut spaces) = (0, 0);
+        for r in &rows {
+            let mut ws = r.clone();
+            ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
+            for p in ws.windows(2) {
+                if col_of(&cols, p[0].bbox.center().x) != col_of(&cols, p[1].bbox.center().x) {
+                    crossings += 1;
+                    spaces += (p[1].bbox.x0 - p[0].bbox.x1 < 0.4 * size) as usize;
+                }
+            }
+        }
+        let prose = spaces >= 3 && spaces * 4 > crossings;
+        if cols.len() < 2 || prose || filled * 10 < grid_rows.len() * 6 || short * 10 < grid_rows.len() * 7 {
+            // A header ruled off over long cells (a key, its type and a paragraph on it): rows led
+            // by their first column, every line under the header in its columns.
+            let under = Rect { y1: free[run[1]].at, ..region };
+            if run.len() >= 3
+                && header_rows == 1
+                && let Some((body, _)) = run_on(&header_columns(&rows[0], region.x1), &under, Some(region.y1), hs, words, used, size)
+            {
+                for &j in &run {
+                    taken[j] = true;
+                }
+                out.push(led_by_header(&rows[0], body, region, mine, words, used));
+            }
             continue;
+        }
+        // A label centred down a band of rows between two rules (attention's "(A)" beside its four)
+        // is the band's: its first row's, where its group starts.
+        let mut grid_rows = grid_rows;
+        let band = |r: &Vec<&Word>| run.iter().filter(|&&j| free[j].at < r[0].bbox.center().y).count();
+        let mut i = header_rows;
+        while i < rows.len() {
+            let mut j = i;
+            while j < rows.len() && band(&rows[j]) == band(&rows[i]) {
+                j += 1;
+            }
+            let labelled: Vec<usize> = (i..j).filter(|&k| !grid_rows[k][0].is_empty()).collect();
+            if j - i >= 2 && labelled.len() == 1 && labelled[0] > i {
+                let k = labelled[0];
+                let (top, bottom) = (rows[i].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min), rows[j - 1].iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max));
+                let label = rows[k].iter().filter(|w| col_of(&cols, w.bbox.center().x) == 0).map(|w| w.bbox.center().y).fold(0.0, |a, y| if a == 0.0 { y } else { a });
+                if (label - (top + bottom) / 2.0).abs() < 0.25 * (bottom - top) {
+                    grid_rows[i][0] = std::mem::take(&mut grid_rows[k][0]);
+                }
+            }
+            i = j;
         }
         for &j in &run {
             taken[j] = true;
@@ -399,8 +509,94 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         for k in mine {
             used[k] = true;
         }
-        out.push(Found { bbox: region, rows: one_header(grid_rows, header_rows), header_rows: 1, method: TableMethod::Hybrid, order: None });
+        out.push(Found { bbox: region, rows: one_header(grid_rows, header_rows), header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new() });
     }
+}
+
+/// A header row's columns: one from each phrase's start (words closer than half their height
+/// are a phrase) to the next's, the last to `right`.
+fn header_columns(header: &[&Word], right: f32) -> Vec<(f32, f32)> {
+    let mut ws = header.to_vec();
+    ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
+    let mut starts: Vec<f32> = Vec::new();
+    let mut end = f32::MIN;
+    for w in ws {
+        if starts.is_empty() || w.bbox.x0 - end >= 0.5 * w.bbox.height() {
+            starts.push(w.bbox.x0);
+        }
+        end = w.bbox.x1;
+    }
+    starts.iter().enumerate().map(|(i, &s)| (s, starts.get(i + 1).map_or(right, |&n| n - 1.0))).collect()
+}
+
+/// The table a header leads: its row in the header's columns, then the body's rows; its words
+/// used.
+fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine: Vec<usize>, words: &[Word], used: &mut [bool]) -> Found {
+    let mut rows = grid(&[header.to_vec()], &header_columns(header, bbox.x1), 1);
+    rows.extend(body_rows(&body, words, used));
+    for k in mine {
+        used[k] = true;
+    }
+    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new() }
+}
+
+/// A body's rows as text, its words used.
+fn body_rows(body: &[Vec<Vec<&Word>>], words: &[Word], used: &mut [bool]) -> Vec<Vec<String>> {
+    for w in body.iter().flatten().flatten() {
+        if let Some(k) = words.iter().position(|o| std::ptr::eq(o, *w)) {
+            used[k] = true;
+        }
+    }
+    body.iter().map(|r| r.iter().map(|c| cell_text(&mut c.clone())).collect()).collect()
+}
+
+/// The body under a header: the lines below `region` in the header's columns, a row from each
+/// line with text in the first column (the others continue its cells: a wrapped value). Open
+/// (`end` None), it runs to the next rule as wide, a gap of more than two lines, a line set in
+/// another size (a heading), or a line that isn't in the columns (a paragraph); closed by a rule
+/// at `end`, every line above it must fit. Each row's cells' words, and where the body ends; None
+/// when no row follows (or a closed body doesn't fit).
+fn run_on<'a>(cols: &[(f32, f32)], region: &Rect, end: Option<f32>, hs: &[Seg], words: &'a [Word], used: &[bool], size: f32) -> Option<(Vec<Vec<Vec<&'a Word>>>, f32)> {
+    if cols.len() < 2 {
+        return None;
+    }
+    let below: Vec<&Word> = words
+        .iter()
+        .enumerate()
+        .filter(|(k, w)| !used[*k] && w.bbox.y0 >= region.y1 - 1.0 && end.is_none_or(|e| w.bbox.center().y < e) && w.bbox.x0 >= region.x0 - size && w.bbox.x1 <= region.x1 + size)
+        .map(|(_, w)| w)
+        .collect();
+    let width = region.width();
+    let mut rows: Vec<Vec<Vec<&Word>>> = Vec::new();
+    let (mut last, mut bottom) = (region.y1, region.y1);
+    for line in rows_of(below) {
+        let top = line.iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min);
+        let height = median(line.iter().map(|w| w.bbox.height()).collect());
+        let ruled = hs.iter().any(|h| h.at > last && h.at < top && h.b - h.a >= 0.8 * width && h.a < region.x1 && h.b > region.x0);
+        let off = line.iter().any(|w| w.bbox.x0 < cols[0].0 - 0.5 * size || cols.iter().skip(1).any(|c| w.bbox.x0 < c.0 - 1.0 && w.bbox.x1 > c.0 + 1.0));
+        if ruled || top - last > 2.2 * size || (height - size).abs() > 0.25 * size || off {
+            if end.is_some() {
+                return None;
+            }
+            break;
+        }
+        let mut cells: Vec<Vec<&Word>> = vec![Vec::new(); cols.len()];
+        for w in line.iter().copied() {
+            cells[cols.iter().rposition(|c| w.bbox.x0 >= c.0 - 1.0).unwrap_or(0)].push(w);
+        }
+        match rows.last_mut() {
+            Some(r) if cells[0].is_empty() => {
+                for (c, ws) in r.iter_mut().zip(cells) {
+                    c.extend(ws);
+                }
+            }
+            None if cells[0].is_empty() => return None,
+            _ => rows.push(cells),
+        }
+        last = line.iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max);
+        bottom = last + 2.0;
+    }
+    (!rows.is_empty()).then_some((rows, bottom))
 }
 
 /// Borderless tables: three rows or more that split into short cells at the same places.
@@ -493,10 +689,57 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     }
                 }
                 let _ = tp;
-                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order });
+                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order, cols: Vec::new() });
             }
         }
         i = j;
+    }
+}
+
+/// Ruled tables that are only a header (a statement's: its body unruled, under it): each runs on
+/// below in its columns (the header's vertical rules), before the rules under the body's totals
+/// take its figures without their labels.
+fn ruled_heads(hs: &[Seg], words: &[Word], used: &mut [bool], out: &mut [Found]) {
+    let size = median(words.iter().map(|w| w.bbox.height()).collect()).max(4.0);
+    let figure = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).count() * 2 > s.chars().filter(|c| !c.is_whitespace()).count().max(1);
+    for t in out.iter_mut() {
+        // A header: a few rows of short headings, no figures.
+        if t.method != TableMethod::Lattice || t.rows.len() > 3 || t.rows.iter().flatten().any(|c| figure(c) || c.chars().count() > 40) {
+            continue;
+        }
+        let Some((body, bottom)) = run_on(&t.cols, &t.bbox, None, hs, words, used, size) else { continue };
+        // A statement's body: rows of short figures beside their labels (most rows have one), not
+        // a paragraph or a note below a small ruled table.
+        let value = |c: &Vec<&Word>| c.iter().map(|w| w.text.chars().count() + 1).sum::<usize>();
+        let figures = body.iter().filter(|r| r[1..].iter().any(|c| c.iter().any(|w| figure(&w.text)))).count();
+        if body.len() < 3 || figures * 10 < body.len() * 6 || body.iter().any(|r| r[1..].iter().any(|c| value(c) > 26)) {
+            continue;
+        }
+        // A group's heading over several columns ("This Month" over three) heads each of them.
+        let mut head = std::mem::take(&mut t.rows);
+        for r in 0..head.len().saturating_sub(1) {
+            for c in 1..head[r].len() {
+                if head[r][c].is_empty() && !head[r][c - 1].is_empty() && !head[r + 1][c].is_empty() {
+                    head[r][c] = head[r][c - 1].clone();
+                }
+            }
+        }
+        let n = head.len();
+        // A label wrapped over two lines is one row's: the first line alone (not a section's
+        // heading, which ends in ':') before the line with the figures.
+        let mut rows: Vec<Vec<String>> = Vec::new();
+        for row in body_rows(&body, words, used) {
+            match rows.last_mut() {
+                Some(prev) if prev[1..].iter().all(String::is_empty) && !prev[0].ends_with(':') && row[1..].iter().any(|c| !c.is_empty()) => {
+                    prev[0] = format!("{} {}", prev[0], row[0]);
+                    prev[1..].clone_from_slice(&row[1..]);
+                }
+                _ => rows.push(row),
+            }
+        }
+        head.extend(rows);
+        t.rows = one_header(head, n);
+        t.bbox.y1 = bottom;
     }
 }
 
@@ -509,6 +752,7 @@ pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool]) -
         let hs = merge(rules.iter().filter(|r| r.width() >= r.height()).map(|r| Seg { at: (r.y0 + r.y1) / 2.0, a: r.x0, b: r.x1 }).collect());
         let vs = merge(rules.iter().filter(|r| r.width() < r.height()).map(|r| Seg { at: (r.x0 + r.x1) / 2.0, a: r.y0, b: r.y1 }).collect());
         let h_used = lattice(&hs, &vs, &words, &mut used, &mut out);
+        ruled_heads(&hs, &words, &mut used, &mut out);
         hybrid(&hs, &h_used, &words, code, &mut used, &mut out);
     }
     if matches!(mode, Tables::Auto | Tables::Stream) {

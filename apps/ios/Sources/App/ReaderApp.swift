@@ -26,6 +26,27 @@ struct ReaderApp: App {
     }
 }
 
+/// Settings' Appearance on the window itself (System, Light, Dark), so its sheets and covers follow
+/// and the first frame already has it.
+struct Appearance: UIViewRepresentable {
+    static let key = "appearance"
+    let choice: Int
+
+    func makeUIView(context: Context) -> Hook { Hook() }
+    func updateUIView(_ v: Hook, context: Context) { v.style = [.unspecified, .light, .dark][min(max(choice, 0), 2)] }
+
+    final class Hook: UIView {
+        var style = UIUserInterfaceStyle.unspecified {
+            didSet { window?.overrideUserInterfaceStyle = style }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            window?.overrideUserInterfaceStyle = style
+        }
+    }
+}
+
 /// What a window has open: a recent document's entry.
 struct DocumentRef: Codable, Hashable {
     var entry: UUID
@@ -40,6 +61,7 @@ struct WindowRoot: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
     @SceneStorage("sidebar") private var sidebarShown = true
+    @AppStorage(Appearance.key) private var appearance = 0
     @Environment(\.scenePhase) private var phase
 
     init(library: Library, ref: Binding<DocumentRef?>) {
@@ -53,6 +75,7 @@ struct WindowRoot: View {
             HomeView(library: library, window: window)
                 .navigationDestination(item: $window.session) { ReaderScreen(session: $0) }
         }
+        .background(Appearance(choice: appearance))
         .sheet(item: $window.prompt) { PasswordSheet(prompt: $0, window: window) }
         .fullScreenCover(item: $window.scan) { ScanScreen(model: $0) }
         .alert(Strings.scanWriteFailed, isPresented: $window.scanFailed) { Button(Strings.ok) {} }

@@ -328,21 +328,25 @@ impl Inspector {
 
     /// The outline (bookmarks), as a tree.
     pub fn outline(&self) -> Vec<OutlineEntry> {
-        let Some(first) = self.catalog().and_then(|c| c.get::<Dict<'_>>(b"Outlines")).and_then(|o| o.get::<Dict<'_>>(b"First")) else { return vec![] };
+        let Some(outlines) = self.catalog().and_then(|c| c.get::<Dict<'_>>(b"Outlines")) else { return vec![] };
+        let Some(first) = outlines.get::<Dict<'_>>(b"First") else { return vec![] };
         let mut seen = HashSet::new();
         let mut budget = 100_000usize;
-        self.outline_level(first, 0, &mut seen, &mut budget)
+        self.outline_level(first, reference(&outlines, b"First"), 0, &mut seen, &mut budget)
     }
 
-    fn outline_level(&self, first: Dict<'_>, depth: usize, seen: &mut HashSet<ObjectIdentifier>, budget: &mut usize) -> Vec<OutlineEntry> {
+    /// Entries from `first` on (reached by reference `first_ref`). Only a reference can lead back
+    /// to an entry, so only references are remembered: entries written inline have their
+    /// container's object number, and remembering that cut an inline chain after its first entry.
+    fn outline_level(&self, first: Dict<'_>, first_ref: Option<ObjectIdentifier>, depth: usize, seen: &mut HashSet<ObjectIdentifier>, budget: &mut usize) -> Vec<OutlineEntry> {
         let mut out = Vec::new();
-        let mut cur = Some(first);
-        while let Some(d) = cur {
+        let mut cur = Some((first, first_ref));
+        while let Some((d, via)) = cur {
             if *budget == 0 || depth > 64 {
                 break;
             }
             *budget -= 1;
-            if let Some(id) = d.obj_id()
+            if let Some(id) = via
                 && !seen.insert(id)
             {
                 break;
@@ -351,7 +355,7 @@ impl Inspector {
             let page = action.as_ref().and_then(|a| a.dest.as_ref()).filter(|_| action.as_ref().is_some_and(|a| a.kind == "goto")).and_then(|d| d.page);
             let flags = d.get::<i32>(b"F").unwrap_or(0);
             let color = d.get::<Array<'_>>(b"C").map(|a| a.iter::<f64>().map(r2).collect::<Vec<_>>()).filter(|c| c.len() == 3 && c.iter().any(|v| *v != 0.0)).map(|c| [c[0], c[1], c[2]]);
-            let children = d.get::<Dict<'_>>(b"First").map(|f| self.outline_level(f, depth + 1, seen, budget)).unwrap_or_default();
+            let children = d.get::<Dict<'_>>(b"First").map(|f| self.outline_level(f, reference(&d, b"First"), depth + 1, seen, budget)).unwrap_or_default();
             out.push(OutlineEntry {
                 title: text(&d, b"Title").unwrap_or_default(),
                 page,
@@ -362,8 +366,16 @@ impl Inspector {
                 color,
                 children,
             });
-            cur = d.get::<Dict<'_>>(b"Next");
+            cur = d.get::<Dict<'_>>(b"Next").map(|n| (n, reference(&d, b"Next")));
         }
         out
+    }
+}
+
+/// The object `d`'s `key` refers to, when it's a reference (not written inline).
+pub(crate) fn reference(d: &Dict<'_>, key: &[u8]) -> Option<ObjectIdentifier> {
+    match d.get_raw::<Dict<'_>>(key) {
+        Some(MaybeRef::Ref(r)) => Some(ObjectIdentifier::from(r)),
+        _ => None,
     }
 }

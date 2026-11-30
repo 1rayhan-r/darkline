@@ -425,6 +425,22 @@ fn a_caption_inside_a_tables_rules_is_its_caption() {
     assert!(blocks[..at].iter().any(|b| b.to_string().contains("TABLE 3.1 White-space characters")), "{blocks:?}");
 }
 
+/// A caption over a table's header alone, the rows on the next page, is a caption, not the table's
+/// first row; the header stays a table: the PDF Reference's TABLE 3.4 at the foot of page 62, and
+/// 65 more.
+#[test]
+fn a_caption_over_a_header_alone_is_a_caption() {
+    let d = tmp("caption-header");
+    let head = "0.5 w 72 716 m 540 716 l S 72 680 m 540 680 l S\nBT /F2 9 Tf 200 704 Td (TABLE 3.4) Tj ET\nBT /F1 9 Tf 260 704 Td (Entries common to all stream dictionaries) Tj ET\nBT /F2 8 Tf 72 686 Td (KEY) Tj ET\nBT /F2 8 Tf 160 686 Td (TYPE) Tj ET\nBT /F2 8 Tf 260 686 Td (VALUE) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    assert!(!blocks.iter().any(|b| b["kind"] == "table" && b.to_string().contains("TABLE 3.4")), "{blocks:?}");
+    let caption = blocks.iter().find(|b| b["kind"] == "caption").map(|b| b["spans"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect::<String>());
+    assert_eq!(caption.as_deref(), Some("TABLE 3.4 Entries common to all stream dictionaries"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "table" && b["rows"] == serde_json::json!([["KEY", "TYPE", "VALUE"]])), "{blocks:?}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
@@ -523,6 +539,95 @@ fn a_form_page_says_it_does_not_reflow() {
     };
     assert_eq!(flag(6), Some(serde_json::json!(false)));
     assert_eq!(flag(2), Some(serde_json::Value::Null));
+}
+
+/// A contents page's entries are a list, each title and its page number without the dot leader
+/// between them, sections a level under their chapter: Pro Git's ran together as one paragraph.
+#[test]
+fn a_contents_page_is_a_list_of_entries() {
+    let d = tmp("contents");
+    let mut c = String::from("BT /F2 14 Tf 72 740 Td (Table of Contents) Tj ET\n");
+    let leader = ". ".repeat(30);
+    for (k, (x, title, page)) in [(72, "License", 1), (72, "Getting Started", 10), (90, "About Version Control", 10), (90, "A Short History of Git", 14), (72, "Git Basics", 26), (90, "Getting a Git Repository", 26)].iter().enumerate() {
+        c.push_str(&format!("BT /F1 10 Tf {x} {} Td ({title} {leader}{page}) Tj ET\n", 710 - 14 * k));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    assert!(out.contains("\n- Getting Started … 10\n  - About Version Control … 10\n"), "{out}");
+    assert!(!out.contains(". . . ."), "{out}");
+}
+
+/// A grid of ruled boxes, mostly empty, `size` cells a side at `(x, y)`, with `labels` down its
+/// diagonal (as a diagram's boxes spread over the grid its lines make).
+fn boxes(x: f32, y: f32, size: usize, labels: &[&str]) -> String {
+    let (w, h) = (80.0, 30.0);
+    let mut c = String::from("0.8 w\n");
+    for k in 0..=size {
+        let k = k as f32;
+        c.push_str(&format!("{x} {} m {} {} l S\n{} {y} m {} {} l S\n", y + k * h, x + size as f32 * w, y + k * h, x + k * w, x + k * w, y + size as f32 * h));
+    }
+    for (k, l) in labels.iter().enumerate() {
+        c.push_str(&format!("BT /F1 9 Tf {} {} Td ({l}) Tj ET\n", x + 6.0 + k as f32 * w, y + 10.0 + k as f32 * h));
+    }
+    c
+}
+
+/// A diagram drawn as ruled boxes, mostly empty, over a figure's caption is a figure, not a table
+/// (the PDF Reference's Figures 3.5, 3.6 and 6.4); the same grid over a table's caption stays a
+/// table.
+#[test]
+fn ruled_boxes_over_a_figures_caption_are_a_figure() {
+    let d = tmp("drawn");
+    let kinds = |caption: &str| {
+        let c = format!("{}BT /F2 9 Tf 72 300 Td ({caption}) Tj ET\n", boxes(72.0, 320.0, 5, &["Catalog", "Pages", "Page", "Contents", "Thumbnail"]));
+        let f = heading_page(&d, &c, "", "", &[]);
+        let flow = json(&["export", "--to", "json", s(&f)]);
+        flow["blocks"].as_array().unwrap().iter().map(|b| b["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let figure = kinds("FIGURE 3.5 Structure of a PDF document");
+    assert!(figure.contains(&"figure".to_string()) && !figure.contains(&"table".to_string()), "{figure:?}");
+    let table = kinds("TABLE 3.5 Entries in a page tree");
+    assert!(table.contains(&"table".to_string()), "{table:?}");
+}
+
+/// Small lines low on a page that start with a number are notes only when they read as notes: a
+/// code example's or a hex dump's are not (the PDF Reference had 74 such "footnotes", PDF 32000
+/// 125); a note no superscript refers to still is (the PostgreSQL manual's).
+#[test]
+fn a_listing_low_on_the_page_is_not_footnotes() {
+    let d = tmp("not-notes");
+    let head = "BT /F4 8 Tf 72 150 Td (12 0 obj << /Type /FontDescriptor /Ascent 891 >>) Tj ET\nBT /F4 8 Tf 72 140 Td (13 0 obj << /Type /Font /Subtype /Type0 >>) Tj ET\nBT /F1 8 Tf 72 100 Td (00 00 01 30 00 01 00 00 00 13) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let notes: Vec<&serde_json::Value> = flow["blocks"].as_array().unwrap().iter().filter(|b| b["kind"] == "footnote").collect();
+    assert!(notes.is_empty(), "{notes:?}");
+    let f = heading_page(&d, "0.5 w 72 112 m 200 112 l S\nBT /F1 8 Tf 72 100 Td (1 See the appendix for how the tables are laid out.) Tj ET\n", "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "footnote"), "{flow}");
+}
+
+/// In two columns the first column's footnotes come after the page's text, not between the
+/// columns (paper_gqa_2col.pdf).
+#[test]
+fn a_first_columns_footnotes_come_after_the_page() {
+    let d = tmp("column-notes");
+    // Drawn as LaTeX does: the left column, its note at its foot, then the right column, which runs
+    // past the note.
+    let mut c = String::new();
+    for k in 0..40 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (The left column runs on this line here.) Tj ET\n", 700 - 12 * k));
+    }
+    c.push_str("BT /F1 10 Tf 72 220 Td (Grouped queries help.) Tj /F1 7 Tf 3 Ts (1) Tj ET\n");
+    c.push_str("0.5 w 72 182 m 200 182 l S\nBT /F1 5.5 Tf 72 170 Td 3 Ts (1) Tj /F1 8 Tf 0 Ts ( Work done at Google Research.) Tj ET\n");
+    for k in 0..44 {
+        c.push_str(&format!("BT /F1 10 Tf 330 {} Td (The right column runs on this line too.) Tj ET\n", 700 - 12 * k));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let texts: Vec<(String, String)> = flow["blocks"].as_array().unwrap().iter().map(|b| (b["kind"].as_str().unwrap().to_string(), b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default())).collect();
+    let note = texts.iter().position(|(k, _)| k == "footnote").expect("a footnote");
+    let right = texts.iter().rposition(|(_, t)| t.contains("right column")).unwrap();
+    assert!(note > right, "{texts:?}");
 }
 
 /// A one-page PDF with `head`'s text (fonts F1 Helvetica, F2 Helvetica-Bold, F3 Times-Bold,
@@ -647,4 +752,50 @@ fn export_xlsx_types_a_tables_numbers() {
     let string = |r: &str| value(r).parse::<usize>().ok().and_then(|i| strings.split("<si>").nth(i + 1)).unwrap_or_default().to_string();
     assert!(cell("B3").contains("t=\"s\"") && string("B3").contains(">007<"), "B3: {}", cell("B3"));
     assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
+}
+
+/// A header that rules close alone heads the unruled body under it (the PDF Reference's tables:
+/// their rows came out as paragraphs), a row from each key, its value's wrapped lines one cell.
+#[test]
+fn a_ruled_off_header_heads_the_rows_under_it() {
+    let d = tmp("header-rows");
+    let mut head = String::from("0.5 w\n72 712 m 540 712 l S\n72 696 m 540 696 l S\nBT /F2 9 Tf 76 701 Td (KEY) Tj ET\nBT /F2 9 Tf 180 701 Td (TYPE) Tj ET\nBT /F2 9 Tf 300 701 Td (VALUE) Tj ET\n");
+    for (k, (key, ty, value)) in [("Length", "integer", ["The number of bytes in the stream,", "after the keyword stream."]), ("Filter", "name", ["The filter applied to the data,", "or an array of them."])].iter().enumerate() {
+        let y = 684 - 30 * k as i32;
+        head.push_str(&format!("BT /F1 9 Tf 76 {y} Td ({key}) Tj ET\nBT /F1 9 Tf 180 {y} Td ({ty}) Tj ET\nBT /F1 9 Tf 300 {y} Td ({}) Tj ET\nBT /F1 9 Tf 300 {} Td ({}) Tj ET\n", value[0], y - 11, value[1]));
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| KEY | TYPE | VALUE |"), "{md}");
+    assert!(md.contains("| Length | integer | The number of bytes in the stream, after the keyword stream. |"), "{md}");
+    assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
+}
+
+/// Placeholders made of dots ("......", a statement's nothing) don't vote for the decimal mark:
+/// they made a column's 3,192 read 3.192.
+#[test]
+fn dot_placeholders_dont_make_thousands_decimals() {
+    let d = tmp("dot-votes");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640, 620] {
+        head.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 200, 300, 400] {
+        head.push_str(&format!("{x} 620 m {x} 700 l S\n"));
+    }
+    for (y, row) in [(686, ["Item", "Gross", "Refunds"]), (666, ["Senate", "3,192", "......"]), (646, ["House", "26", "......"]), (626, ["Courts", "1,021", "......"])] {
+        for (x, cell) in [76, 204, 304].into_iter().zip(row) {
+            head.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({cell}) Tj ET\n"));
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = d.join("t.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
+    for (r, v) in [("B2", "3192"), ("B4", "1021")] {
+        let cell = sheet.split(&format!("<c r=\"{r}\"")).nth(1).and_then(|c| c.split("</c>").next()).unwrap_or_default();
+        assert!(cell.contains(&format!("<v>{v}</v>")), "{r}: {cell}");
+    }
 }

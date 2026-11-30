@@ -12,5 +12,7 @@ export APP_NAME="$NAME" APP_ID="$ID" APP_VERSION="$VERSION" DEVELOPMENT_TEAM="${
 export CORE_FRAMEWORK="../../target/ios/$LIB.xcframework"
 # The core, when it hasn't been built (scripts/build-ios-xcframework.sh rebuilds it after changes).
 [ -d "$ROOT/target/ios/$LIB.xcframework" ] || "$ROOT/scripts/build-ios-xcframework.sh"
+# About's crate list and commit (bundled from target/ios/about).
+"$ROOT/scripts/ios-about.sh"
 cd "$ROOT/apps/ios"
 xcodegen generate --quiet

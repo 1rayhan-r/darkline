@@ -203,6 +203,39 @@ fn tidy(inline: Inline) -> Inline {
 
 /// Append `next` to `acc` as the following line: a space, nothing between CJK characters, or
 /// a broken word joined (keeping its hyphen when the document writes the word with one).
+/// Whether a hyphen at a line's end, after `left` (the word's letters before it) and before
+/// `token` (what follows, to a space, lower-cased), is the word's own ("cross-reference",
+/// "sequence-aligned") rather than a break ("parame-ter"): the document spells it so, or the second
+/// half makes compounds.
+fn compound_hyphen(left: &str, token: &str, vocab: &HashSet<String>) -> bool {
+    let right: String = token.chars().take_while(|c| c.is_alphabetic()).collect();
+    let l = left.to_lowercase();
+    // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
+    const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
+    let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
+    !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound)
+}
+
+/// A table cell's words broken at a line's end (`tables::BREAK` after the hyphen) joined as a
+/// paragraph's are: the hyphen kept where it's the word's own.
+fn unbreak(cell: String, vocab: &HashSet<String>) -> String {
+    if !cell.contains(crate::tables::BREAK) {
+        return cell;
+    }
+    let mut out = String::with_capacity(cell.len());
+    let mut parts = cell.split(crate::tables::BREAK).peekable();
+    while let Some(p) = parts.next() {
+        out.push_str(p);
+        let Some(next) = parts.peek() else { break };
+        let left: String = out.trim_end_matches('-').chars().rev().take_while(|c| c.is_alphabetic()).collect::<Vec<_>>().into_iter().rev().collect();
+        let token: String = next.split_whitespace().next().unwrap_or("").trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        if !compound_hyphen(&left, &token, vocab) {
+            out.pop();
+        }
+    }
+    out
+}
+
 pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
     let next_text: String = next.iter().map(|s| s.text.as_str()).collect();
     // Only the end of what's there matters (a paragraph can be long: no copy of all of it).
@@ -218,14 +251,9 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
         // The rest of the word after the break: up to a space, so "English-" "to-German" reads as
         // the compound it is.
         let token: String = next_text.split_whitespace().next().unwrap_or("").trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-        let right: String = token.chars().take_while(|c| c.is_alphabetic()).collect();
-        let l = left.to_lowercase();
-        // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
-        const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
-        let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
         // Code isn't hyphenated: its hyphen at a line's end is its own (`--with-` `systemd`).
         let code = acc.last().is_some_and(|s| s.code);
-        let keep = code || hy != '\u{00AD}' && !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound);
+        let keep = code || hy != '\u{00AD}' && compound_hyphen(&left, &token, vocab);
         // Drop trailing whitespace and, unless kept, the hyphen.
         while let Some(last) = acc.last_mut() {
             let t = last.text.trim_end().to_string();
@@ -295,6 +323,47 @@ fn strip_front(inline: &mut Inline, n: usize) {
     if let Some(f) = inline.first_mut() {
         f.text = f.text.trim_start().to_string();
     }
+}
+
+/// The characters `from..to` of `inline`, styles kept.
+fn cut(inline: &[Span], from: usize, to: usize) -> Inline {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for s in inline {
+        let n = s.text.chars().count();
+        let (a, b) = (from.max(at), to.min(at + n));
+        if a < b {
+            out.push(Span { text: s.text.chars().skip(a - at).take(b - a).collect(), ..s.clone() });
+        }
+        at += n;
+    }
+    out
+}
+
+/// A contents entry: a title, a leader of four dots or more, and a page number ("Git Basics . . .
+/// 26"). Where the leader starts and where the number starts, in characters.
+fn contents_entry(text: &str) -> Option<(usize, usize)> {
+    let chars: Vec<char> = text.trim_end().chars().collect();
+    let mut number = chars.len();
+    while number > 0 && chars[number - 1].is_alphanumeric() {
+        number -= 1;
+    }
+    let n = &chars[number..];
+    let arabic = n.len() <= 5 && n.iter().all(|c| c.is_ascii_digit());
+    let roman = n.len() <= 8 && n.iter().all(|c| "ivxlcdm".contains(*c));
+    if n.is_empty() || !(arabic || roman) {
+        return None;
+    }
+    let (mut lead, mut dots) = (number, 0);
+    while lead > 0 && matches!(chars[lead - 1], '.' | '·' | '…' | ' ' | '\u{a0}') {
+        dots += match chars[lead - 1] {
+            '…' => 3,
+            ' ' | '\u{a0}' => 0,
+            _ => 1,
+        };
+        lead -= 1;
+    }
+    (dots >= 4 && chars[..lead].iter().any(|c| c.is_alphabetic())).then_some((lead, number))
 }
 
 /// A superscript's text in pieces: each mark, and the spaces or commas between them, in order.
@@ -537,9 +606,27 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let beside_head = |l: &Line| {
             edge(l, h) && heads.iter().any(|(r, s)| l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
         };
-        for it in d.items {
+        // A diagram drawn in boxes and lines read as a table: its cells mostly empty (labels in a
+        // few, "• • •" in some), a figure's caption beside it. The PDF Reference's Figure 3.5.
+        let drawn = |rows: &[Vec<String>], bbox: &Rect| {
+            let cells: Vec<&String> = rows.iter().flatten().collect();
+            let empty = cells.iter().filter(|c| c.chars().all(|ch| ch.is_whitespace() || matches!(ch, '.' | '·' | '•' | '…'))).count();
+            cells.len() >= 12
+                && empty * 4 >= cells.len() * 3
+                && all.iter().any(|l| {
+                    let lead = l.text.trim_start().get(..3).unwrap_or("").to_ascii_lowercase();
+                    let gap = (l.bbox.y0 - bbox.y1).max(bbox.y0 - l.bbox.y1);
+                    lead == "fig" && caption(&l.text) && gap > -2.0 && gap < 4.0 * l.size && l.bbox.x1.min(bbox.x1) > l.bbox.x0.max(bbox.x0)
+                })
+        };
+        let drawings: Vec<bool> = d.items.iter().map(|it| matches!(it, Item::Table { rows, bbox, .. } if drawn(rows, bbox))).collect();
+        for (k, it) in d.items.into_iter().enumerate() {
             match it {
-                Item::Table { rows, header_rows, method, bbox, lines } => runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines))),
+                Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
+                Item::Table { rows, header_rows, method, bbox, lines } => {
+                    let rows = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
+                    runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines)))
+                }
                 Item::Figure { path, bbox, lines } => runs.push(Run::Float(Block::Figure { path, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Lines(lines) => {
                     let mut cur: Vec<Line> = Vec::new();
@@ -574,13 +661,39 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 }
             }
         }
-        // Footnotes first: the marks the page's text refers to.
+        // Footnotes first: the marks the page's text refers to. Small lines low on the page that
+        // start with a mark are notes when the text above refers to one of those marks with a
+        // superscript, or when they read as notes: words or a link after each mark, none set in a
+        // fixed-pitch font. Not a listing's or a hex dump's lines that start with a number
+        // ("12 0 obj <<", "00 00 01 30"), nor a figure's labels ("1 DeviceGray").
+        let foot = |r: &Run| matches!(r, Run::Lines(ls) if ls[0].bbox.y0 > 0.6 * h && ls.iter().all(|l| l.size <= body * 0.92) && note_mark(&ls[0]).is_some());
+        let raised: HashSet<String> = runs
+            .iter()
+            .filter(|r| !foot(r))
+            .filter_map(|r| if let Run::Lines(ls) = r { Some(ls) } else { None })
+            .flatten()
+            .flat_map(|l| l.spans.iter().filter(|s| s.sup))
+            .flat_map(|s| split_marks(&s.text))
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .collect();
         let mut marks: HashMap<String, u32> = HashMap::new();
         let mut is_note = vec![false; runs.len()];
         for (ri, r) in runs.iter().enumerate() {
             let Run::Lines(ls) = r else { continue };
-            let small = ls.iter().all(|l| l.size <= body * 0.92);
-            if ls[0].bbox.y0 > 0.6 * h && small && note_mark(&ls[0]).is_some() {
+            let starts: Vec<&Line> = ls.iter().filter(|l| (l.bbox.x0 - ls[0].bbox.x0).abs() < 2.0 * l.size && note_mark(l).is_some()).collect();
+            let referred = starts.iter().any(|l| note_mark(l).is_some_and(|(m, _)| raised.contains(&m)));
+            let reads = || {
+                !ls.iter().any(|l| l.mono)
+                    && starts.iter().all(|l| {
+                        let k = note_mark(l).map_or(0, |(_, k)| k);
+                        let rest: String = l.text.chars().skip(k).collect();
+                        let rest = rest.trim();
+                        let words = rest.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2).count();
+                        !rest.starts_with(|c: char| c.is_ascii_digit()) && (words >= 2 || rest.contains("://") || rest.starts_with("www."))
+                    })
+            };
+            if foot(r) && (referred || reads()) {
                 is_note[ri] = true;
                 let x0 = ls[0].bbox.x0;
                 for l in ls {
@@ -594,7 +707,12 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             }
         }
         let mut referenced: HashSet<u32> = HashSet::new();
-        for (ri, r) in runs.into_iter().enumerate() {
+        // The page's footnotes after its text: in two columns the first column's sit between them,
+        // and the marks referring to them come after.
+        let order: Vec<usize> = (0..runs.len()).filter(|&i| !is_note[i]).chain((0..runs.len()).filter(|&i| is_note[i])).collect();
+        let mut runs: Vec<Option<Run>> = runs.into_iter().map(Some).collect();
+        for ri in order {
+            let Some(r) = runs[ri].take() else { continue };
             match r {
                 Run::Float(b, src) => out.push(Pre::Block(b, src)),
                 Run::Heading(i, src) => {
@@ -784,6 +902,38 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
         let adv = if adv > 0.0 { adv } else { 0.6 * body };
         let lines = ls.iter().map(|l| format!("{}{}", " ".repeat(((l.bbox.x0 - x0) / adv).round().max(0.0) as usize), l.text)).collect();
         out.push(Pre::Block(Block::Code(lines), Src::of(page, &ls)));
+        return;
+    }
+    // A contents page: its entries a list, each title and page number without the leader between
+    // them (indented entries a level down). A title wrapped over lines ends on its entry's line.
+    let entries = ls.iter().filter(|l| contents_entry(&l.text).is_some()).count();
+    if entries > 0 && (entries == ls.len() || ls.len() >= 3 && entries * 10 >= ls.len() * 7) {
+        let mut items: Vec<ListItem> = Vec::new();
+        let mut title: Option<(f32, f32, Inline, Src)> = None;
+        for l in &ls {
+            let src = Src::of(page, std::slice::from_ref(l));
+            let (x0, size, mut text, mut s) = title.take().unwrap_or((l.bbox.x0, l.size, Vec::new(), Src::default()));
+            s.add(src);
+            match contents_entry(&l.text) {
+                Some((lead, number)) => {
+                    join(&mut text, cut(&l.spans, 0, lead), vocab);
+                    if let Some(last) = text.last_mut() {
+                        last.text = last.text.trim_end().to_string();
+                    }
+                    text.push(Span::plain(" … "));
+                    text.extend(cut(&l.spans, number, l.text.chars().count()));
+                    items.push((x0, size, false, None, tidy(text), s));
+                }
+                None => {
+                    join(&mut text, l.spans.clone(), vocab);
+                    title = Some((x0, size, text, s));
+                }
+            }
+        }
+        if let Some((x0, size, text, s)) = title {
+            items.push((x0, size, false, None, tidy(text), s));
+        }
+        out.push(Pre::List(items));
         return;
     }
     if caption(&ls[0].text) {

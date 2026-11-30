@@ -821,7 +821,6 @@ key-down = Bas
 mobile-open-file = Ouvrir un fichier
 mobile-empty-title = Aucun document
 mobile-empty-body = Ouvrez un PDF pour commencer la lecture. Les fichiers ouverts apparaissent ici.
-mobile-home-hint = Les PDF ouverts apparaissent ici.
 mobile-open-a-pdf = Ouvrir un PDF
 mobile-nothing-to-read = Rien à lire pour l’instant
 mobile-nothing-to-read-body = Ouvrez un PDF pour commencer. Ce que vous ouvrez reste ici, à la page où vous l’avez laissé.
@@ -866,6 +865,12 @@ mobile-log-empty = Le journal est vide pour l’instant. Activez Journaux de dé
 mobile-about = À propos
 mobile-version = Version
 mobile-licences = Licences open source
+mobile-licence-text = { $app } est un logiciel libre, sous licence MIT ou Apache 2.0, au choix.
+mobile-crates = { $count ->
+    [one] Conçu avec une crate open source, sous sa propre licence :
+    [many] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+   *[other] Conçu avec { $count } crates open source, chacune sous sa propre licence :
+}
 mobile-recent-meta = Page { $page } sur { $count }
 mobile-page-count = { $count ->
     [one] { $count } page

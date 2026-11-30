@@ -754,7 +754,6 @@ key-down = Bawah
 mobile-open-file = Buka file
 mobile-empty-title = Belum ada dokumen
 mobile-empty-body = Buka PDF untuk mulai membaca. File yang dibuka akan muncul di sini.
-mobile-home-hint = PDF yang dibuka akan muncul di sini.
 mobile-open-a-pdf = Buka PDF
 mobile-nothing-to-read = Belum ada bacaan
 mobile-nothing-to-read-body = Buka PDF untuk memulai. File yang Anda buka tetap ada di sini, di halaman terakhir yang dibaca.
@@ -797,6 +796,10 @@ mobile-log-empty = Belum ada yang dicatat. Aktifkan Log debug, lalu coba lagi.
 mobile-about = Tentang
 mobile-version = Versi
 mobile-licences = Lisensi open source
+mobile-licence-text = { $app } adalah perangkat lunak bebas, di bawah lisensi MIT atau Apache 2.0, sesuai pilihan Anda.
+mobile-crates = { $count ->
+   *[other] Dibangun dengan { $count } crate open-source, masing-masing di bawah lisensinya sendiri:
+}
 mobile-recent-meta = Halaman { $page } dari { $count }
 mobile-page-count = { $count ->
    *[other] { $count } halaman

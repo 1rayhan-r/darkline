@@ -1,0 +1,211 @@
+import SwiftUI
+
+/// Settings (Home's gear; docs: first start, Home and Settings, direction A): the desktop's groups
+/// in the platform's grouped list, switches in the text colour. On iPad the groups on the left and
+/// the one picked on the right. Each setting is the one the app already keeps (the reader's Dim
+/// pages and Fit are the same values as its menu's).
+struct SettingsView: View {
+    enum Pane: Hashable, CaseIterable, Identifiable {
+        // Sounds and haptics goes after Reading (with haptics-mobile).
+        case general, reading, signatures, troubleshooting, about
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .general: Strings.general
+            case .reading: Strings.reading
+            case .signatures: Strings.signatures
+            case .troubleshooting: Strings.troubleshooting
+            case .about: Strings.about
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .reading: "book"
+            case .signatures: "signature"
+            case .troubleshooting: "stethoscope"
+            case .about: "info.circle"
+            }
+        }
+    }
+
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: Pane? = .general
+
+    var body: some View {
+        Group {
+            if sizeClass == .regular {
+                NavigationSplitView {
+                    List(Pane.allCases, selection: $picked) { Label($0.title, systemImage: $0.symbol) }
+                        .navigationTitle(Strings.settings)
+                        .toolbar { done }
+                } detail: {
+                    NavigationStack {
+                        Form { PaneSection(pane: picked ?? .general) }
+                            .navigationTitle((picked ?? .general).title)
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
+            } else {
+                NavigationStack {
+                    Form { ForEach(Pane.allCases) { PaneSection(pane: $0) } }
+                        .navigationTitle(Strings.settings)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar { done }
+                }
+            }
+        }
+        .tint(Color.accentColor)
+    }
+
+    private var done: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) { Button(Strings.done) { dismiss() } }
+    }
+}
+
+/// One group's rows.
+private struct PaneSection: View {
+    let pane: SettingsView.Pane
+    @AppStorage(Appearance.key) private var appearance = 0
+    @AppStorage("dim-pages") private var dim = false
+    @AppStorage("fit-page") private var fitPage = false
+    @AppStorage(ScreenOn.key) private var screenOn = false
+    @AppStorage(DebugLog.key) private var debugLogs = false
+    @State private var nothingLogged = false
+    private let signatures = SignatureLibrary.shared
+
+    var body: some View {
+        switch pane {
+        case .general:
+            Section(pane.title) {
+                Picker(Strings.appearance, selection: $appearance) {
+                    Text(Strings.appearanceSystem).tag(0)
+                    Text(Strings.appearanceLight).tag(1)
+                    Text(Strings.appearanceDark).tag(2)
+                }
+                // iOS keeps the app's language on its page in the system's Settings.
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                } label: {
+                    LabeledContent(Strings.language) {
+                        HStack(spacing: 6) {
+                            Text(Self.language)
+                            Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).accessibilityHidden(true)
+                        }
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+        case .reading:
+            Section(pane.title) {
+                Toggle(isOn: $dim) {
+                    Text(Strings.dimPages)
+                    Text(Strings.dimPagesAbout)
+                }
+                Picker(Strings.fit, selection: $fitPage) {
+                    Text(Strings.fitWidthChoice).tag(false)
+                    Text(Strings.fitPageChoice).tag(true)
+                }
+                Toggle(Strings.keepScreenOn, isOn: $screenOn)
+                    .onChange(of: screenOn) { ScreenOn.update() }
+            }
+        case .signatures:
+            Section(pane.title) {
+                NavigationLink {
+                    SavedSignatures(library: signatures)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Strings.savedSignatures)
+                        Text(signatures.saved.isEmpty ? Strings.noSignatures : Strings.signaturesKept(signatures.saved.count))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        case .troubleshooting:
+            Section(pane.title) {
+                Toggle(isOn: $debugLogs) {
+                    Text(Strings.debugLogs)
+                    Text(Strings.debugLogsAbout)
+                }
+                .onChange(of: debugLogs) { _, on in if on { DebugLog.started() } }
+                if DebugLog.hasContent {
+                    ShareLink(item: DebugLog.url) { Text(Strings.shareLog) }
+                } else {
+                    Button(Strings.shareLog) { nothingLogged = true }
+                }
+            }
+            .alert(Strings.logEmpty, isPresented: $nothingLogged) { Button(Strings.ok) {} }
+        case .about:
+            Section(pane.title) {
+                LabeledContent(Strings.version) { Text(About.version).monospacedDigit().textSelection(.enabled) }
+                NavigationLink(Strings.licences) { Licences() }
+            }
+        }
+    }
+
+    /// The app's language, in itself (as the system's Settings names it).
+    private static var language: String {
+        let code = Bundle.main.preferredLocalizations.first ?? "en"
+        return Locale(identifier: code).localizedString(forIdentifier: code).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code
+    }
+}
+
+/// The signatures kept on this device: each as it's placed, deleted with a swipe.
+private struct SavedSignatures: View {
+    let library: SignatureLibrary
+
+    var body: some View {
+        List {
+            ForEach(Array(library.saved.enumerated()), id: \.element.id) { i, s in
+                SignatureThumb(signature: s, library: library)
+                    .frame(height: 56)
+                    .frame(maxWidth: 240, alignment: .leading)
+                    .accessibilityElement()
+                    .accessibilityLabel(Strings.signatureN((i + 1).formatted()))
+                    .swipeActions {
+                        Button(Strings.delete, role: .destructive) { library.delete(s) }
+                    }
+                    .contextMenu {
+                        Button(Strings.delete, systemImage: "trash", role: .destructive) { library.delete(s) }
+                    }
+            }
+        }
+        .overlay {
+            if library.saved.isEmpty {
+                Text(Strings.noSignatures).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(32)
+            }
+        }
+        .navigationTitle(Strings.savedSignatures)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The app's licence and every open-source crate it's built with, each with its own.
+private struct Licences: View {
+    @State private var crates: [About.Crate] = []
+
+    var body: some View {
+        List {
+            Section { Text(Strings.licenceText(About.name)) }
+            Section {
+                ForEach(crates, id: \.self) { c in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(c.name) \(c.version)").monospacedDigit()
+                        Text(c.licence).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                if !crates.isEmpty { Text(Strings.crates(crates.count)).textCase(nil) }
+            }
+        }
+        .navigationTitle(Strings.licences)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { crates = await Task.detached(priority: .userInitiated) { About.crates() }.value }
+    }
+}

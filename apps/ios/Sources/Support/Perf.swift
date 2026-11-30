@@ -77,6 +77,7 @@ enum Perf {
 
     static func report(_ line: String) {
         logger.log("\(line, privacy: .public)")
+        DebugLog.write(line)
         if toStderr { FileHandle.standardError.write(Data((line + "\n").utf8)) }
     }
 
