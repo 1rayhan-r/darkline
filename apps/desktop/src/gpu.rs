@@ -1024,9 +1024,15 @@ mod imp {
                 self.frames.set(if new_scene { gate::Kind::Other } else { gate::Kind::Moving });
                 // A slow new view on quiet CPUs: the CPU draws the same, to compare.
                 let took = t.elapsed();
-                if gate::ENABLED && new_scene && took > gate::WORTH_CHECKING && self.check.is_none() && self.references < gate::REFERENCES {
+                if gate::ENABLED && took > gate::WORTH_CHECKING {
                     let busy = self.clock.and_then(|(_, c)| Some(gate::Clock::now()?.since(&c).0)).unwrap_or(1.0);
-                    if gate::candidate(took, busy) {
+                    if gate::stalled(took, busy) {
+                        if self.trace {
+                            eprintln!("trace: {:>7.1} ms gpu: a frame held the window {:.1} ms with the CPUs {:.0}% busy: slower", crate::app::process_ms(), took.as_secs_f64() * 1e3, busy * 100.0);
+                        }
+                        self.slow |= self.gate.record(&gate::Verdict::Slower, std::time::Instant::now());
+                    } else if !new_scene {
+                    } else if self.check.is_none() && self.references < gate::REFERENCES && gate::candidate(took, busy) {
                         self.references += 1;
                         self.check = Some((took, busy, reference(&f.rt.state, &sites, w, h)));
                     } else if self.trace {

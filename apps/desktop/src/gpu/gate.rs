@@ -11,7 +11,9 @@
 //!
 //! Either counts only when the machine's CPUs were mostly idle (`BUSY`: other apps, or our own
 //! OCR, starve a frame of the CPU it needs to submit and wait), and a reference only while other
-//! processes leave the CPUs alone (`OTHERS`). The GPU is slower when it took `MARGIN` times the
+//! processes leave the CPUs alone (`OTHERS`). Except a GPU frame (a new view, or pages redrawn
+//! moving) that held the window `STALL` or longer on busy CPUs: it counts as slower with no
+//! reference, as tiles never hold the window. The GPU is slower when it took `MARGIN` times the
 //! CPU path's time or more. Slow in `STRETCHES` separate stretches, the session goes to CPU
 //! tiles. A verdict is remembered only once that has happened on `LAUNCHES` launches, and holds
 //! for `HOLD_LAUNCHES` launches or `HOLD_DAYS` days before the GPU is tried again. A new adapter
@@ -78,6 +80,19 @@ pub fn judge(gpu: Duration, busy: f64, cpu: Duration, others: f64) -> Verdict {
 /// Whether a GPU sample is worth a CPU reference: slow enough, and the CPUs quiet enough.
 pub fn candidate(gpu: Duration, busy: f64) -> bool {
     gpu > WORTH_CHECKING && busy < BUSY
+}
+
+/// A GPU frame that held the window this long counts as slower even on busy CPUs, with no CPU
+/// reference: tiles render off the window's thread and never hold it, so a struggling machine
+/// (another app's build, our own launch work) is better off on them. Only quiet moments counted
+/// before, so a busy machine never switched: on a UHD 620 at 100%, new views of 0.5-7 s and
+/// redraws while zooming of 1-2 s went uncounted (a moving redraw that slow breaks the stretch of
+/// back-to-back frames `Frames` judges). Ordinary frames there take 55-120 ms.
+pub const STALL: Duration = Duration::from_millis(250);
+
+/// Whether a GPU frame on busy CPUs held the window long enough to count as slower (`STALL`).
+pub fn stalled(gpu: Duration, busy: f64) -> bool {
+    busy >= BUSY && gpu >= STALL
 }
 
 /// Frame intervals measured in this session: consecutive frames the GPU drew moving pages in,
