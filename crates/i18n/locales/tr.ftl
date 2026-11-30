@@ -966,6 +966,31 @@ mobile-rotate-right = Sağa döndür
 mobile-extract-pages = Sayfaları çıkar…
 mobile-delete-pages = Sayfaları sil
 mobile-duplicate-pages = Sayfaları çoğalt
+mobile-insert-blank-page = Boş sayfa ekle
+mobile-stamp = Kaşe
+mobile-add-stamp = Kaşe ekle
+mobile-watermark = Filigran
+mobile-stamp-text = Metin
+mobile-stamp-text-help = { $number }, { $total } ve { $file } otomatik olarak doldurulur.
+mobile-stamp-text-needed = Kaşe metnini yazın.
+mobile-stamp-position = Konum
+mobile-at-top-left = Sol üst
+mobile-at-top = Üst
+mobile-at-top-right = Sağ üst
+mobile-at-left = Sol
+mobile-at-centre = Orta
+mobile-at-right = Sağ
+mobile-at-bottom-left = Sol alt
+mobile-at-bottom = Alt
+mobile-at-bottom-right = Sağ alt
+mobile-stamp-size = Boyut
+mobile-stamp-opacity = Opaklık
+mobile-stamp-all-pages = Tüm sayfalar
+mobile-stamp-selected-pages = { $count ->
+    [one] Seçili Sayfa
+   *[other] { $count } Seçili Sayfa
+}
+mobile-stamp-cant-set = Standart yazı tipleri bu karakterlerin bazılarını gösteremez: yalnızca Batı Avrupa harfleri içerirler
 mobile-go-to-page-number = { $page }. sayfaya git
 mobile-save = Kaydet
 mobile-save-copy = Kopyasını kaydet…

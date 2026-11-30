@@ -362,6 +362,54 @@ enum Strings {
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
     static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
+    /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
+    static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
+    /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
+    static var stamp: String { NSLocalizedString("mobile-stamp", comment: "") }
+    /// Both apps, the Stamp sheet's button that stamps the pages.
+    static var addStamp: String { NSLocalizedString("mobile-add-stamp", comment: "") }
+    /// Both apps, the Stamp sheet's style choice: large faint text across the page.
+    static var watermark: String { NSLocalizedString("mobile-watermark", comment: "") }
+    /// Both apps, the Stamp sheet's text field's label.
+    static var stampText: String { NSLocalizedString("mobile-stamp-text", comment: "") }
+    /// Both apps, under the Stamp sheet's text field: $number, $total and $file are codes the person types ({page}, {pages}, {file}), shown as they are.
+    static func stampTextHelp(_ number: String, _ total: String, _ file: String) -> String {
+        String(format: NSLocalizedString("mobile-stamp-text-help", comment: ""), locale: locale, number, total, file)
+    }
+    /// Both apps, under the Stamp sheet's text field when Add stamp is tapped with no text.
+    static var stampTextNeeded: String { NSLocalizedString("mobile-stamp-text-needed", comment: "") }
+    /// Both apps, the Stamp sheet's label over the 3 × 3 grid of where the stamp goes.
+    static var stampPosition: String { NSLocalizedString("mobile-stamp-position", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid, as a screen reader names it.
+    static var atTopLeft: String { NSLocalizedString("mobile-at-top-left", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atTop: String { NSLocalizedString("mobile-at-top", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atTopRight: String { NSLocalizedString("mobile-at-top-right", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atLeft: String { NSLocalizedString("mobile-at-left", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atCentre: String { NSLocalizedString("mobile-at-centre", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atRight: String { NSLocalizedString("mobile-at-right", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atBottomLeft: String { NSLocalizedString("mobile-at-bottom-left", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atBottom: String { NSLocalizedString("mobile-at-bottom", comment: "") }
+    /// Both apps, a place in the Stamp sheet's grid.
+    static var atBottomRight: String { NSLocalizedString("mobile-at-bottom-right", comment: "") }
+    /// Both apps, the Stamp sheet's slider: the text's size in points.
+    static var stampSize: String { NSLocalizedString("mobile-stamp-size", comment: "") }
+    /// Both apps, the Stamp sheet's slider: how see-through the stamp is.
+    static var stampOpacity: String { NSLocalizedString("mobile-stamp-opacity", comment: "") }
+    /// Both apps, the Stamp sheet's choice of pages (when some are picked): every page.
+    static var stampAllPages: String { NSLocalizedString("mobile-stamp-all-pages", comment: "") }
+    /// Both apps, the Stamp sheet's choice of pages: the picked ones; $count how many.
+    static func stampSelectedPages(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-stamp-selected-pages", comment: ""), locale: locale, count)
+    }
+    /// Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
+    static var stampCantSet: String { NSLocalizedString("mobile-stamp-cant-set", comment: "") }
     /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)
@@ -682,6 +730,6 @@ enum Strings {
     static func toolOptions(_ name: String) -> String {
         String(format: NSLocalizedString("mobile-tool-options", comment: ""), locale: locale, name)
     }
-    /// Android, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).
+    /// Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).
     static var restoredFirst: String { NSLocalizedString("mobile-restored-first", comment: "") }
 }

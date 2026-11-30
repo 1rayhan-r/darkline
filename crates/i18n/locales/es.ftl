@@ -983,6 +983,31 @@ mobile-rotate-right = Girar a la derecha
 mobile-extract-pages = Extraer páginas…
 mobile-delete-pages = Eliminar páginas
 mobile-duplicate-pages = Duplicar páginas
+mobile-insert-blank-page = Insertar página en blanco
+mobile-stamp = Sello
+mobile-add-stamp = Añadir sello
+mobile-watermark = Marca de agua
+mobile-stamp-text = Texto
+mobile-stamp-text-help = Se rellenan { $number }, { $total } y { $file }.
+mobile-stamp-text-needed = Escribe el texto del sello.
+mobile-stamp-position = Posición
+mobile-at-top-left = Arriba a la izquierda
+mobile-at-top = Arriba
+mobile-at-top-right = Arriba a la derecha
+mobile-at-left = Izquierda
+mobile-at-centre = Centro
+mobile-at-right = Derecha
+mobile-at-bottom-left = Abajo a la izquierda
+mobile-at-bottom = Abajo
+mobile-at-bottom-right = Abajo a la derecha
+mobile-stamp-size = Tamaño
+mobile-stamp-opacity = Opacidad
+mobile-stamp-all-pages = Todas las páginas
+mobile-stamp-selected-pages = { $count ->
+    [one] Página seleccionada
+   *[other] { $count } páginas seleccionadas
+}
+mobile-stamp-cant-set = Las fuentes estándar no pueden mostrar algunos de estos caracteres: solo tienen letras de Europa occidental
 mobile-go-to-page-number = Ir a la página { $page }
 mobile-save = Guardar
 mobile-save-copy = Guardar una copia…

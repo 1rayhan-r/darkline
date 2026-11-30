@@ -1034,6 +1034,33 @@ mobile-rotate-right = Повернуть вправо
 mobile-extract-pages = Извлечь страницы…
 mobile-delete-pages = Удалить страницы
 mobile-duplicate-pages = Дублировать страницы
+mobile-insert-blank-page = Вставить пустую страницу
+mobile-stamp = Штамп
+mobile-add-stamp = Добавить штамп
+mobile-watermark = Водяной знак
+mobile-stamp-text = Текст
+mobile-stamp-text-help = Коды { $number }, { $total } и { $file } подставляются автоматически.
+mobile-stamp-text-needed = Введите текст штампа.
+mobile-stamp-position = Положение
+mobile-at-top-left = Сверху слева
+mobile-at-top = Сверху
+mobile-at-top-right = Сверху справа
+mobile-at-left = Слева
+mobile-at-centre = По центру
+mobile-at-right = Справа
+mobile-at-bottom-left = Снизу слева
+mobile-at-bottom = Снизу
+mobile-at-bottom-right = Снизу справа
+mobile-stamp-size = Размер
+mobile-stamp-opacity = Непрозрачность
+mobile-stamp-all-pages = Все страницы
+mobile-stamp-selected-pages = { $count ->
+    [one] Выбрана { $count } страница
+    [few] Выбрано { $count } страницы
+    [many] Выбрано { $count } страниц
+   *[other] Выбрано { $count } страницы
+}
+mobile-stamp-cant-set = Стандартные шрифты не могут показать некоторые из этих символов: в них есть только западноевропейские буквы
 mobile-go-to-page-number = Перейти к странице { $page }
 mobile-save = Сохранить
 mobile-save-copy = Сохранить копию…

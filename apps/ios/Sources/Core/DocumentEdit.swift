@@ -397,6 +397,20 @@ final class DocumentEdit: @unchecked Sendable {
         return try change { s in reader_edit_set_pages(handle, o, o.count, &s) }
     }
 
+    /// An empty page after page `after` (-1: before the first), its size: one step to undo.
+    func insertBlankPage(after: Int) throws -> Change {
+        try change { s in reader_edit_insert_blank_page(handle, Int32(after), 0, 0, &s) }
+    }
+
+    /// `text` stamped into pages `pages` at `place` (READER_STAMP_*), in bold Helvetica in `style`'s
+    /// colour and opacity, its width the size: one step to undo. READER_STATUS_INVALID_ARGUMENT for a
+    /// character the standard fonts can't show.
+    func addStamp(pages: [Int], text: String, place: UInt32, style: Style) throws -> Change {
+        let p = pages.map { UInt32($0) }
+        var st = style.ffi
+        return try change { s in reader_edit_add_stamp(handle, p, p.count, text, place, &st, &s) }
+    }
+
     /// A new document at `url` of pages `pages`, in this order, as edited now; this one doesn't change.
     func extract(pages: [Int], to url: URL) throws {
         let p = pages.map { UInt32($0) }

@@ -263,6 +263,53 @@
     <string name="delete_pages">Delete pages</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages). -->
     <string name="duplicate_pages">Duplicate pages</string>
+    <!-- Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page). -->
+    <string name="insert_blank_page">Insert blank page</string>
+    <!-- Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice. -->
+    <string name="stamp">Stamp</string>
+    <!-- Both apps, the Stamp sheet's button that stamps the pages. -->
+    <string name="add_stamp">Add stamp</string>
+    <!-- Both apps, the Stamp sheet's style choice: large faint text across the page. -->
+    <string name="watermark">Watermark</string>
+    <!-- Both apps, the Stamp sheet's text field's label. -->
+    <string name="stamp_text">Text</string>
+    <!-- Both apps, under the Stamp sheet's text field: $number, $total and $file are codes the person types ({page}, {pages}, {file}), shown as they are. -->
+    <string name="stamp_text_help">%1$s, %2$s and %3$s are filled in.</string>
+    <!-- Both apps, under the Stamp sheet's text field when Add stamp is tapped with no text. -->
+    <string name="stamp_text_needed">Type the stamp’s text.</string>
+    <!-- Both apps, the Stamp sheet's label over the 3 × 3 grid of where the stamp goes. -->
+    <string name="stamp_position">Position</string>
+    <!-- Both apps, a place in the Stamp sheet's grid, as a screen reader names it. -->
+    <string name="at_top_left">Top left</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_top">Top</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_top_right">Top right</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_left">Left</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_centre">Centre</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_right">Right</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_bottom_left">Bottom left</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_bottom">Bottom</string>
+    <!-- Both apps, a place in the Stamp sheet's grid. -->
+    <string name="at_bottom_right">Bottom right</string>
+    <!-- Both apps, the Stamp sheet's slider: the text's size in points. -->
+    <string name="stamp_size">Size</string>
+    <!-- Both apps, the Stamp sheet's slider: how see-through the stamp is. -->
+    <string name="stamp_opacity">Opacity</string>
+    <!-- Both apps, the Stamp sheet's choice of pages (when some are picked): every page. -->
+    <string name="stamp_all_pages">All pages</string>
+    <!-- Both apps, the Stamp sheet's choice of pages: the picked ones; $count how many. -->
+    <plurals name="stamp_selected_pages">
+        <item quantity="one">Selected page</item>
+        <item quantity="other">%1$d selected pages</item>
+    </plurals>
+    <!-- Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show. -->
+    <string name="stamp_cant_set">The standard fonts can’t show some of these characters: they have Western European letters only</string>
     <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->
@@ -505,6 +552,6 @@
     <string name="keep_one_page">A document keeps at least one page</string>
     <!-- Both apps, a wide window's top bar: the small ▾ beside a tool, which opens its options; $name is the tool (Highlight), as the desktop's tool-options. -->
     <string name="tool_options">%1$s options</string>
-    <!-- Android, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now). -->
+    <!-- Both apps, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now). -->
     <string name="restored_first">Changes from last time are back. Try that again.</string>
 </resources>

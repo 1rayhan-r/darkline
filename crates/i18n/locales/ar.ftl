@@ -1102,6 +1102,35 @@ mobile-rotate-right = تدوير لليمين
 mobile-extract-pages = استخراج الصفحات…
 mobile-delete-pages = حذف الصفحات
 mobile-duplicate-pages = تكرار الصفحات
+mobile-insert-blank-page = إدراج صفحة فارغة
+mobile-stamp = ختم
+mobile-add-stamp = إضافة ختم
+mobile-watermark = علامة مائية
+mobile-stamp-text = النص
+mobile-stamp-text-help = تُستبدل { $number } و{ $total } و{ $file } بالقيم الفعلية.
+mobile-stamp-text-needed = أدخل نص الختم.
+mobile-stamp-position = الموضع
+mobile-at-top-left = أعلى اليسار
+mobile-at-top = أعلى
+mobile-at-top-right = أعلى اليمين
+mobile-at-left = يسار
+mobile-at-centre = وسط
+mobile-at-right = يمين
+mobile-at-bottom-left = أسفل اليسار
+mobile-at-bottom = أسفل
+mobile-at-bottom-right = أسفل اليمين
+mobile-stamp-size = الحجم
+mobile-stamp-opacity = العتامة
+mobile-stamp-all-pages = كل الصفحات
+mobile-stamp-selected-pages = { $count ->
+    [zero] لا صفحات محددة
+    [one] صفحة محددة
+    [two] صفحتان محددتان
+    [few] { $count } صفحات محددة
+    [many] { $count } صفحة محددة
+   *[other] { $count } صفحة محددة
+}
+mobile-stamp-cant-set = لا تستطيع الخطوط القياسية عرض بعض هذه الأحرف: فهي تضم حروف أوروبا الغربية فقط
 mobile-go-to-page-number = الانتقال إلى الصفحة { $page }
 mobile-save = حفظ
 mobile-save-copy = حفظ نسخة…

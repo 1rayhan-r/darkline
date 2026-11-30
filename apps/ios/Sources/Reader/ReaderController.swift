@@ -396,6 +396,16 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         selection.setHighlighting(session.highlighting)
     }
 
+    /// An edit brought last time's unsaved edits back instead of being made: said, until dismissed,
+    /// over whatever is presented (a sheet the edit came from included).
+    func sayRestoredFirst() {
+        var top: UIViewController = self
+        while let p = top.presentedViewController, !p.isBeingDismissed { top = p }
+        let a = UIAlertController(title: nil, message: Strings.restoredFirst, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: Strings.ok, style: .default))
+        top.present(a, animated: true)
+    }
+
     /// Marks the text selected, if there is any (Highlight with a selection).
     func markSelection(_ kind: DocumentEdit.Kind) -> Bool { selection.markNow(kind) }
 

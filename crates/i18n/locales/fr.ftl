@@ -979,6 +979,31 @@ mobile-rotate-right = Pivoter à droite
 mobile-extract-pages = Extraire les pages…
 mobile-delete-pages = Supprimer les pages
 mobile-duplicate-pages = Dupliquer les pages
+mobile-insert-blank-page = Insérer une page vierge
+mobile-stamp = Tampon
+mobile-add-stamp = Ajouter un tampon
+mobile-watermark = Filigrane
+mobile-stamp-text = Texte
+mobile-stamp-text-help = Les codes { $number }, { $total } et { $file } sont remplacés automatiquement.
+mobile-stamp-text-needed = Saisissez le texte du tampon.
+mobile-stamp-position = Position
+mobile-at-top-left = En haut à gauche
+mobile-at-top = En haut
+mobile-at-top-right = En haut à droite
+mobile-at-left = Gauche
+mobile-at-centre = Centre
+mobile-at-right = Droite
+mobile-at-bottom-left = En bas à gauche
+mobile-at-bottom = En bas
+mobile-at-bottom-right = En bas à droite
+mobile-stamp-size = Taille
+mobile-stamp-opacity = Opacité
+mobile-stamp-all-pages = Toutes les pages
+mobile-stamp-selected-pages = { $count ->
+    [one] { $count } page sélectionnée
+   *[other] { $count } pages sélectionnées
+}
+mobile-stamp-cant-set = Les polices standard ne peuvent pas afficher certains de ces caractères : elles n’ont que les lettres d’Europe occidentale
 mobile-go-to-page-number = Aller à la page { $page }
 mobile-save = Enregistrer
 mobile-save-copy = Enregistrer une copie…
