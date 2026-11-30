@@ -20,6 +20,16 @@
     <string name="appearance_system">Système</string>
     <string name="appearance_light">Clair</string>
     <string name="appearance_dark">Sombre</string>
+    <string name="theme_colour">Couleur du thème</string>
+    <string name="theme_colour_auto">Auto</string>
+    <string name="theme_colour_harbor">Port</string>
+    <string name="theme_colour_lagoon">Lagon</string>
+    <string name="theme_colour_sage">Sauge</string>
+    <string name="theme_colour_lavender">Lavande</string>
+    <string name="theme_colour_rose">Rose</string>
+    <string name="theme_colour_clay">Argile</string>
+    <string name="theme_colour_slate">Ardoise</string>
+    <string name="theme_colour_heather">Bruyère</string>
     <string name="default_reader">Lecteur PDF par défaut</string>
     <string name="default_reader_is">%1$s ouvre les fichiers PDF.</string>
     <string name="default_reader_other">Une autre application ouvre les fichiers PDF. Ouvrez ses réglages et effacez ses valeurs par défaut.</string>

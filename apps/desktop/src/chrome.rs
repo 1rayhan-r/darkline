@@ -11,26 +11,44 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 use reader_i18n::t;
 use rune_theme_opencode::icons as ic;
 
-/// The theme's kit for an appearance: built once each, then shared.
+/// Kits by theme colour (Auto first), appearance and blending, each built when first asked for.
+type Kits = [[[std::sync::OnceLock<Kit>; 2]; 2]; 1 + crate::theme_color::ALL.len()];
+
+const fn kits() -> Kits {
+    [const { [const { [const { std::sync::OnceLock::new() }; 2] }; 2] }; 1 + crate::theme_color::ALL.len()]
+}
+
+/// The theme's kit for an appearance, in the theme colour chosen (`theme_color`): built once
+/// each, then shared.
 pub fn kit(dark: bool) -> &'static Kit {
-    static KITS: [[std::sync::OnceLock<Kit>; 2]; 2] = [const { [const { std::sync::OnceLock::new() }; 2] }; 2];
+    static KITS: Kits = kits();
     let srgb = rune::theme::blends_srgb();
-    KITS[dark as usize][srgb as usize].get_or_init(|| {
+    let colour = crate::theme_color::chosen();
+    KITS[colour][dark as usize][srgb as usize].get_or_init(|| {
         let mut k = rune_theme_opencode::kit(dark).clone();
-        // A checked box in the primary button's colours (OpenCode's Submit: near-black in light,
-        // near-white in dark), not the kit's neutral grey, which read as disabled.
+        // A theme colour in place of the primary button's (OpenCode's Submit: near-black in light,
+        // near-white in dark), white on it; Auto keeps it. Its sheen is light's 20% white in dark
+        // too: dark's 60%, made for a near-white fill, washed the colour out under the white words.
+        if let Some((fill, ink)) = crate::theme_color::primary(colour, dark) {
+            let c = &mut k.c;
+            (c.bg_icon_button_contrast, c.submit_fg, c.submit_icon) = (fill, ink, ink);
+            c.submit_highlight = Color::WHITE.alpha(0.2);
+        }
+        // A checked box in the primary button's colours, not the kit's neutral grey, which read
+        // as disabled.
         let c = &k.c;
         k.metrics.checkbox = Some(rune_kit::CheckboxColors { fill: c.bg_icon_button_contrast, border: c.bg_icon_button_contrast, mark: c.submit_fg });
         k
     })
 }
 
-/// The kit a switch is built with: on in the primary button's colours, as a checked box is
-/// (`kit`), not the kit's accent, which is for selection and focus.
+/// The kit a switch is built with: on in the primary button's colours (the theme colour's, when
+/// one is chosen), as a checked box is (`kit`), not the kit's accent, which is for selection and
+/// focus.
 pub fn switch_kit(dark: bool) -> &'static Kit {
-    static KITS: [[std::sync::OnceLock<Kit>; 2]; 2] = [const { [const { std::sync::OnceLock::new() }; 2] }; 2];
+    static KITS: Kits = kits();
     let srgb = rune::theme::blends_srgb();
-    KITS[dark as usize][srgb as usize].get_or_init(|| {
+    KITS[crate::theme_color::chosen()][dark as usize][srgb as usize].get_or_init(|| {
         let mut k = kit(dark).clone();
         k.c.bg_accent = k.c.bg_icon_button_contrast;
         k.c.knob_on = k.c.submit_fg;

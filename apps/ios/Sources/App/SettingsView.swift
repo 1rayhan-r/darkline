@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Settings (Home's gear; docs: first start, Home and Settings, direction A): the desktop's groups
-/// in the platform's grouped list, switches in the text colour. On iPad the groups on the left and
+/// in the platform's grouped list, switches in the text colour (or the theme colour: `ControlTint`, on
+/// the switches alone). On iPad the groups on the left and
 /// the one picked on the right. Each setting is the one the app already keeps (the reader's Dim
 /// pages and Fit are the same values as its menu's).
 struct SettingsView: View {
@@ -92,6 +93,7 @@ private struct PaneSection: View {
                     Text(Strings.appearanceLight).tag(1)
                     Text(Strings.appearanceDark).tag(2)
                 }
+                ThemeColorRow()
                 // iOS keeps the app's language on its page in the system's Settings.
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -111,11 +113,13 @@ private struct PaneSection: View {
                     Text(Strings.dimPages)
                     Text(Strings.dimPagesAbout)
                 }
+                .tint(ControlTint())
                 Picker(Strings.fit, selection: $fitPage) {
                     Text(Strings.fitWidthChoice).tag(false)
                     Text(Strings.fitPageChoice).tag(true)
                 }
                 Toggle(Strings.keepScreenOn, isOn: $screenOn)
+                    .tint(ControlTint())
                     .onChange(of: screenOn) { ScreenOn.update() }
             }
         case .sounds:
@@ -124,17 +128,20 @@ private struct PaneSection: View {
                     Text(Strings.playSounds)
                     Text(Strings.playSoundsAbout)
                 }
+                .tint(ControlTint())
                 // Only while sounds play; there at once, as the switch flips.
                 if sounds {
                     Toggle(isOn: $pageAddedSound) {
                         Text(Strings.soundPageAdded)
                         Text(Strings.soundPageAddedAbout)
                     }
+                    .tint(ControlTint())
                 }
                 Toggle(isOn: $haptics) {
                     Text(Strings.haptics)
                     Text(Strings.hapticsAbout)
                 }
+                .tint(ControlTint())
             }
             .transaction { $0.animation = nil }
         case .signatures:
@@ -156,6 +163,7 @@ private struct PaneSection: View {
                     Text(Strings.debugLogs)
                     Text(Strings.debugLogsAbout)
                 }
+                .tint(ControlTint())
                 .onChange(of: debugLogs) { _, on in if on { DebugLog.started() } }
                 if DebugLog.hasContent {
                     ShareLink(item: DebugLog.url) { Text(Strings.shareLog) }
@@ -176,6 +184,45 @@ private struct PaneSection: View {
     private static var language: String {
         let code = Bundle.main.preferredLocalizations.first ?? "en"
         return Locale(identifier: code).localizedString(forIdentifier: code).map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? code
+    }
+}
+
+/// The theme colour: Auto (the main button's colour without one), then msg-bot's palette, a 44 pt
+/// swatch each, the one chosen ringed in the text colour. It applies at once, through the window's root.
+private struct ThemeColorRow: View {
+    @AppStorage(ThemeColor.key) private var chosen: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Strings.themeColour)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 44), spacing: 0)], alignment: .leading, spacing: 0) {
+                swatch(nil)
+                ForEach(ThemeColor.allCases) { swatch($0) }
+            }
+            .padding(.leading, -6)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Strings.themeColour)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func swatch(_ c: ThemeColor?) -> some View {
+        let on = c?.rawValue == chosen || (c == nil && ThemeColor(rawValue: chosen ?? "") == nil)
+        return Button {
+            chosen = c?.rawValue
+        } label: {
+            Circle()
+                .fill(Color(c?.fill ?? Palette.contrast))
+                .overlay(Circle().strokeBorder(.separator, lineWidth: 1))
+                .frame(width: 26, height: 26)
+                .padding(4)
+                .overlay(Circle().strokeBorder(on ? Color.primary : .clear, lineWidth: 2))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(c?.name ?? Strings.themeColourAuto)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

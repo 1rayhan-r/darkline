@@ -82,7 +82,7 @@ fn general(s: &App, k: &Kit) -> El {
         .on_press_tx(crate::i18n::menu)
         .build(k)
         .key("language");
-    let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language))];
+    let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language)), crate::theme_color::setting(k)];
     rows.extend(default_app(k));
     rows.push(settings_file(s, k));
     section(k, "general", None, rows)

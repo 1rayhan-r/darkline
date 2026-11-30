@@ -20,6 +20,16 @@
     <string name="appearance_system">Sistem</string>
     <string name="appearance_light">Terang</string>
     <string name="appearance_dark">Gelap</string>
+    <string name="theme_colour">Warna tema</string>
+    <string name="theme_colour_auto">Otomatis</string>
+    <string name="theme_colour_harbor">Pelabuhan</string>
+    <string name="theme_colour_lagoon">Laguna</string>
+    <string name="theme_colour_sage">Sage</string>
+    <string name="theme_colour_lavender">Lavender</string>
+    <string name="theme_colour_rose">Mawar</string>
+    <string name="theme_colour_clay">Tanah liat</string>
+    <string name="theme_colour_slate">Batu tulis</string>
+    <string name="theme_colour_heather">Heather</string>
     <string name="default_reader">Pembaca PDF default</string>
     <string name="default_reader_is">%1$s membuka file PDF.</string>
     <string name="default_reader_other">Aplikasi lain membuka file PDF. Buka pengaturannya, lalu bersihkan setelan default-nya.</string>

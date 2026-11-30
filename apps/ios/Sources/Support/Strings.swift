@@ -48,6 +48,26 @@ enum Strings {
     static var appearanceLight: String { NSLocalizedString("mobile-appearance-light", comment: "") }
     /// Both apps, that row's choice: always dark.
     static var appearanceDark: String { NSLocalizedString("mobile-appearance-dark", comment: "") }
+    /// Both apps, a Settings row under Appearance: the colour of primary buttons and switches.
+    static var themeColour: String { NSLocalizedString("mobile-theme-colour", comment: "") }
+    /// Both apps, that row's first choice: no colour, the text colour as now.
+    static var themeColourAuto: String { NSLocalizedString("mobile-theme-colour-auto", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourHarbor: String { NSLocalizedString("mobile-theme-colour-harbor", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourLagoon: String { NSLocalizedString("mobile-theme-colour-lagoon", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourSage: String { NSLocalizedString("mobile-theme-colour-sage", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourLavender: String { NSLocalizedString("mobile-theme-colour-lavender", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourRose: String { NSLocalizedString("mobile-theme-colour-rose", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourClay: String { NSLocalizedString("mobile-theme-colour-clay", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourSlate: String { NSLocalizedString("mobile-theme-colour-slate", comment: "") }
+    /// Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+    static var themeColourHeather: String { NSLocalizedString("mobile-theme-colour-heather", comment: "") }
     /// Android, a Settings row: which app opens PDF files.
     static var defaultReader: String { NSLocalizedString("mobile-default-reader", comment: "") }
     /// Android, under that row when this app opens PDFs; $app is its name.

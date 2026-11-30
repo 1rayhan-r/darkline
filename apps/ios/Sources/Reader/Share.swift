@@ -97,12 +97,12 @@ struct SharePagesBar: View {
     var body: some View {
         Button { session.sharePages(session.selectedPages.sorted()) } label: {
             Label(Strings.share, systemImage: "square.and.arrow.up")
-                .foregroundStyle(Color(Palette.onContrast))
+                .foregroundStyle(.onPrimary)
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         // Home's Open a PDF: the app's contrast colour, legible light or dark.
         .buttonStyle(.glassProminent)
-        .tint(Color(Palette.contrast))
+        .tint(PrimaryFill())
         .padding(.horizontal, 16)
         .accessibilityIdentifier("share-pages")
     }

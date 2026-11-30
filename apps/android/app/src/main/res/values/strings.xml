@@ -39,6 +39,26 @@
     <string name="appearance_light">Light</string>
     <!-- Both apps, that row's choice: always dark. -->
     <string name="appearance_dark">Dark</string>
+    <!-- Both apps, a Settings row under Appearance: the colour of primary buttons and switches. -->
+    <string name="theme_colour">Theme colour</string>
+    <!-- Both apps, that row's first choice: no colour, the text colour as now. -->
+    <string name="theme_colour_auto">Auto</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_harbor">Harbor</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_lagoon">Lagoon</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_sage">Sage</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_lavender">Lavender</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_rose">Rose</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_clay">Clay</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_slate">Slate</string>
+    <!-- Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch. -->
+    <string name="theme_colour_heather">Heather</string>
     <!-- Android, a Settings row: which app opens PDF files. -->
     <string name="default_reader">Default PDF reader</string>
     <!-- Android, under that row when this app opens PDFs; $app is its name. -->

@@ -612,10 +612,10 @@ private struct RecoveryBanner: View {
 
     private func restore(wide: Bool) -> some View {
         Button { session.restoreRecovered() } label: {
-            Text(Strings.recoveryRestore).foregroundStyle(Color(Palette.onContrast)).frame(maxWidth: wide ? .infinity : nil)
+            Text(Strings.recoveryRestore).foregroundStyle(.onPrimary).frame(maxWidth: wide ? .infinity : nil)
         }
         .buttonStyle(.glassProminent)
-        .tint(Color(Palette.contrast))
+        .tint(PrimaryFill())
     }
 }
 /// A damaged file, repaired for viewing (the desktop's notice): Save a copy… keeps the repaired one;
@@ -651,10 +651,10 @@ private struct RepairedBanner: View {
         .buttonStyle(.glass)
         if session.editing != nil {
             Button { session.repaired = false; session.saveCopy() } label: {
-                Text(Strings.saveCopy).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil).foregroundStyle(Color(Palette.onContrast))
+                Text(Strings.saveCopy).lineLimit(stacked ? nil : 1).fixedSize(horizontal: false, vertical: stacked).frame(maxWidth: stacked ? .infinity : nil).foregroundStyle(.onPrimary)
             }
             .buttonStyle(.glassProminent)
-            .tint(Color(Palette.contrast))
+            .tint(PrimaryFill())
         }
     }
 }

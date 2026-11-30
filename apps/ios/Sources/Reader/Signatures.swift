@@ -243,10 +243,10 @@ struct NewSignature: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             Button(action: save) {
-                Text(Strings.signSave).fontWeight(.semibold).foregroundStyle(Color(Palette.onContrast)).frame(maxWidth: .infinity, minHeight: 44)
+                Text(Strings.signSave).fontWeight(.semibold).foregroundStyle(.onPrimary).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.glassProminent)
-            .tint(Color(Palette.contrast))
+            .tint(PrimaryFill())
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
         }

@@ -20,6 +20,16 @@
     <string name="appearance_system">النظام</string>
     <string name="appearance_light">فاتح</string>
     <string name="appearance_dark">داكن</string>
+    <string name="theme_colour">لون السمة</string>
+    <string name="theme_colour_auto">تلقائي</string>
+    <string name="theme_colour_harbor">ميناء</string>
+    <string name="theme_colour_lagoon">بحيرة</string>
+    <string name="theme_colour_sage">مريمية</string>
+    <string name="theme_colour_lavender">خزامى</string>
+    <string name="theme_colour_rose">وردي</string>
+    <string name="theme_colour_clay">طين</string>
+    <string name="theme_colour_slate">أردوازي</string>
+    <string name="theme_colour_heather">خلنج</string>
     <string name="default_reader">قارئ PDF التلقائي</string>
     <string name="default_reader_is">يفتح ⁨%1$s⁩ ملفات PDF.</string>
     <string name="default_reader_other">يفتح تطبيق آخر ملفات PDF. يمكن فتح إعداداته ومسح إعداداته التلقائية.</string>

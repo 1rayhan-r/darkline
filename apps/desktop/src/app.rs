@@ -199,6 +199,7 @@ pub fn agents_prefs() -> [bool; 2] {
 /// `agents`: `agents_prefs` before, to start or stop only what changed.
 pub fn apply_config(s: &mut App, agents: [bool; 2]) {
     crate::i18n::reread();
+    crate::theme_color::reread();
     crate::reading::reread(s);
     crate::tools::load(s);
     crate::keymap::reread();

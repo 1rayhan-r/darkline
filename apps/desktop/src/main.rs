@@ -47,6 +47,7 @@ mod settings;
 mod sounds;
 mod split;
 mod tab;
+mod theme_color;
 mod tiles;
 mod tools;
 mod viewer;

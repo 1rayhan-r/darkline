@@ -20,6 +20,16 @@
     <string name="appearance_system">시스템</string>
     <string name="appearance_light">라이트</string>
     <string name="appearance_dark">다크</string>
+    <string name="theme_colour">테마 색상</string>
+    <string name="theme_colour_auto">자동</string>
+    <string name="theme_colour_harbor">하버</string>
+    <string name="theme_colour_lagoon">라군</string>
+    <string name="theme_colour_sage">세이지</string>
+    <string name="theme_colour_lavender">라벤더</string>
+    <string name="theme_colour_rose">로즈</string>
+    <string name="theme_colour_clay">클레이</string>
+    <string name="theme_colour_slate">슬레이트</string>
+    <string name="theme_colour_heather">헤더</string>
     <string name="default_reader">기본 PDF 리더</string>
     <string name="default_reader_is">%1$s에서 PDF 파일을 엽니다.</string>
     <string name="default_reader_other">다른 앱에서 PDF 파일을 엽니다. 해당 앱의 설정을 열고 기본값을 지우세요.</string>

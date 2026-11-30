@@ -18,6 +18,8 @@ enum Title {
     Msg(Msg),
     /// Show tab n, by its place.
     Tab(u8),
+    /// Theme colour n (0: Auto; `theme_color`).
+    Colour(u8),
 }
 
 /// One command, or a separator in a menu (no action).
@@ -142,7 +144,7 @@ impl Command {
         match self.title {
             _ if self.about => crate::about::title(),
             Title::Msg(m) => m.text(),
-            Title::Tab(_) => "",
+            Title::Tab(_) | Title::Colour(_) => "",
         }
     }
     /// What Settings, the palette and tooltips call it, without the menu's ellipsis.
@@ -150,6 +152,7 @@ impl Command {
         match (self.long, self.title) {
             (Some(l), _) => l.text().to_string(),
             (None, Title::Tab(n)) => t::show_tab_n(n),
+            (None, Title::Colour(n)) => t::theme_colour_named(crate::theme_color::name(n.into())),
             // German sets a space before it ("Signieren …").
             (None, Title::Msg(_)) => self.title().trim_end_matches('…').trim_end().to_string(),
         }
@@ -275,6 +278,7 @@ pub fn all() -> &'static [Command] {
                 (None, Some(sub), Title::Msg(m)) => Box::leak(slug(&format!("{} {}", sub.english(), m.english())).into_boxed_str()),
                 (None, None, Title::Msg(m)) => Box::leak(slug(m.english()).into_boxed_str()),
                 (_, _, Title::Tab(n)) => Box::leak(format!("show-tab-{n}").into_boxed_str()),
+                (_, _, Title::Colour(n)) => Box::leak(format!("theme-colour-{}", crate::theme_color::id(n.into())).into_boxed_str()),
             };
         }
         list
@@ -690,8 +694,25 @@ fn table() -> Vec<Command> {
         let keys = [("mod+1", "alt+1"), ("mod+2", "alt+2"), ("mod+3", "alt+3"), ("mod+4", "alt+4"), ("mod+5", "alt+5"), ("mod+6", "alt+6"), ("mod+7", "alt+7"), ("mod+8", "alt+8")][usize::from(n - 1)];
         list.push(Command { title: Title::Tab(n), ..key(Global, Msg::EMPTY, per(keys.0, keys.1, keys.0), SHOW_N[usize::from(n - 1)]) });
     }
+    // The theme colours, Auto first, from the palette (and keys of one's own, in Settings).
+    for (n, set) in (0u8..).zip(SET_COLOUR) {
+        list.push(Command { title: Title::Colour(n), ..key(Global, Msg::EMPTY, Keys::NONE, set).listed() });
+    }
     list
 }
+
+/// Theme colour n's actions, Auto first (a command's action is a plain function).
+const SET_COLOUR: [fn(&mut App, &mut Tx); 1 + crate::theme_color::ALL.len()] = [
+    |_, tx| crate::theme_color::set(0, tx),
+    |_, tx| crate::theme_color::set(1, tx),
+    |_, tx| crate::theme_color::set(2, tx),
+    |_, tx| crate::theme_color::set(3, tx),
+    |_, tx| crate::theme_color::set(4, tx),
+    |_, tx| crate::theme_color::set(5, tx),
+    |_, tx| crate::theme_color::set(6, tx),
+    |_, tx| crate::theme_color::set(7, tx),
+    |_, tx| crate::theme_color::set(8, tx),
+];
 
 /// Show tab n's actions (a command's action is a plain function).
 const SHOW_N: [fn(&mut App, &mut Tx); 8] = [|s, _| show_tab(s, 0), |s, _| show_tab(s, 1), |s, _| show_tab(s, 2), |s, _| show_tab(s, 3), |s, _| show_tab(s, 4), |s, _| show_tab(s, 5), |s, _| show_tab(s, 6), |s, _| show_tab(s, 7)];

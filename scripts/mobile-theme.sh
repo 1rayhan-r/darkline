@@ -1,9 +1,10 @@
 #!/bin/sh
 # The mobile apps' colours from Rune's theme (rune-theme-opencode's assets/theme.json, at the rev
 # Cargo.lock has for it): Android's (apps/android/app/src/main/kotlin/reader/app/ui/RuneColors.kt)
-# and iOS's asset catalog colour sets (apps/ios/Sources/Assets.xcassets/<Name>.colorset), then the
-# stamp scripts/guardrails.sh checks (apps/mobile-theme.sum). Run it after moving Rune's rev, or to
-# take another of its colours (the list below).
+# and iOS's asset catalog colour sets (apps/ios/Sources/Assets.xcassets/<Name>.colorset); the theme
+# colours (THEME below) for all three apps; then the stamp scripts/guardrails.sh checks
+# (apps/mobile-theme.sum). Run it after moving Rune's rev, or to take another of its colours (the
+# list below), or after changing THEME.
 #   scripts/mobile-theme.sh
 set -eu
 cd "$(dirname "$0")/.."
@@ -63,6 +64,23 @@ border Border
 borderStrong BorderStrong
 danger Danger
 '
+# The theme colours (Settings ▸ Theme colour), msg-bot's palette (its packages/web/src/ui/logic/theme.ts):
+# each one's id (the setting's value), then its OKLCH hue and chroma. Its primary is that colour at
+# msg-bot's --primary lightness, .55 in light and .48 in dark, with white on it (its --primary-ink):
+# 4.66:1 or more in light, 6.21:1 or more in dark. Made once here for the desktop
+# (apps/desktop/src/theme_color/colors.rs), Android (ThemeColors.kt beside RuneColors.kt) and iOS
+# (apps/ios/Sources/Support/ThemeColors.swift).
+THEME='
+harbor 250 .10
+lagoon 200 .085
+sage 155 .075
+lavender 290 .10
+rose 355 .085
+clay 42 .085
+slate 255 .040
+heather 318 .065
+'
+INK=FFFFFF
 
 # Each "<appearance> <key> <#rrggbbaa>" in the theme: its colours, then each shadow's layers numbered.
 all=$(awk '
@@ -124,6 +142,81 @@ printf '%s\n' "$IOS" | while read -r name set; do
 }
 EOF
 done
+
+# OKLCH as sRGB, RRGGBB, as CSS's oklch() and msg-bot compute it: each channel clipped, then
+# rounded half up.
+oklch() {
+  awk -v L="$1" -v C="$2" -v h="$3" '
+    function ch(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; x = x <= .0031308 ? 12.92 * x : 1.055 * x ^ (1 / 2.4) - .055; return int(255 * x + .5) }
+    BEGIN {
+      t = h * atan2(0, -1) / 180; a = C * cos(t); b = C * sin(t)
+      l = (L + .3963377774 * a + .2158037573 * b) ^ 3; m = (L - .1055613458 * a - .0638541728 * b) ^ 3; s = (L - .0894841775 * a - 1.291485548 * b) ^ 3
+      printf "%02X%02X%02X\n", ch(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s), ch(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s), ch(-.0041960863 * l - .7034186147 * m + 1.707614701 * s)
+    }'
+}
+# Each theme colour as "<id> <Id> <light RRGGBB> <dark RRGGBB>".
+theme=$(printf '%s\n' "$THEME" | while read -r id hue chroma; do
+  [ -n "$id" ] || continue
+  echo "$id $(echo "$id" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }') $(oklch .55 "$chroma" "$hue") $(oklch .48 "$chroma" "$hue")"
+done)
+n=$(printf '%s\n' "$theme" | grep -c .)
+each() { printf '%s\n' "$theme" | while read -r id Id light dark; do eval "echo \"$1\""; done; }
+
+rs=apps/desktop/src/theme_color/colors.rs
+mkdir -p "$(dirname "$rs")"
+{
+  echo "// Made by scripts/mobile-theme.sh from msg-bot's palette: edit the script, not this."
+  echo
+  echo "use super::ThemeColor;"
+  echo "use reader_i18n::t;"
+  echo
+  echo "pub const ALL: [ThemeColor; $n] = ["
+  each '    ThemeColor { id: \"$id\", name: t::theme_colour_$id, light: \"#$light\", dark: \"#$dark\", ink: \"#$INK\" },'
+  echo "];"
+} > "$rs"
+
+{
+  echo "// Made by scripts/mobile-theme.sh from msg-bot's palette: edit the script, not this."
+  echo "package reader.app.ui"
+  echo
+  echo "import androidx.annotation.StringRes"
+  echo "import androidx.compose.ui.graphics.Color"
+  echo "import reader.app.R"
+  echo
+  echo "/** The theme colours: each one's id (the setting's value), its name, its primary in light and dark, and what's on it. */"
+  echo "internal enum class ThemeColor(val id: String, @StringRes val title: Int, val light: Color, val dark: Color, val ink: Color) {"
+  each '    $(echo $id | tr a-z A-Z)(\"$id\", R.string.theme_colour_$id, Color(0xFF$light), Color(0xFF$dark), Color(0xFF$INK)),'
+  echo "}"
+} > apps/android/app/src/main/kotlin/reader/app/ui/ThemeColors.kt
+
+{
+  echo "// Made by scripts/mobile-theme.sh from msg-bot's palette: edit the script, not this."
+  echo
+  echo "/// The theme colours: each one's id (the setting's value), its name, its primary in light and dark"
+  echo "/// (sRGB), and what's on it."
+  echo "enum ThemeColor: String, CaseIterable, Identifiable, Sendable {"
+  echo "    case $(printf '%s\n' "$theme" | cut -d' ' -f1 | paste -sd, - | sed 's/,/, /g')"
+  echo
+  echo "    var id: String { rawValue }"
+  echo
+  echo "    var name: String {"
+  echo "        switch self {"
+  each '        case .$id: Strings.themeColour$Id'
+  echo "        }"
+  echo "    }"
+  for v in light dark; do
+    echo
+    echo "    var $v: UInt32 {"
+    echo "        switch self {"
+    each "        case .\$id: 0x\$$v"
+    echo "        }"
+    echo "    }"
+  done
+  echo
+  echo "    var ink: UInt32 { 0x$INK }"
+  echo "}"
+} > apps/ios/Sources/Support/ThemeColors.swift
+[ "$(grep -c '#[0-9A-F]\{6\}", dark: "#[0-9A-F]\{6\}"' "$rs")" = "$n" ] || { echo "mobile-theme.sh: $rs is missing theme colours" >&2; exit 1; }
 
 # Every colour made, and none all zeros in both appearances (one can be clear in one: a shadow's
 # top in light): a missing key or a hex read as 0 leaves no stamp, and fails.

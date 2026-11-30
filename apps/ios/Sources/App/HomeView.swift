@@ -125,10 +125,10 @@ struct HomeView: View {
 
     private var openButton: some View {
         Button { importing = true } label: {
-            Text(Strings.openAPdf).foregroundStyle(Color(Palette.onContrast))
+            Text(Strings.openAPdf).foregroundStyle(.onPrimary)
         }
         .buttonStyle(.glassProminent)
-        .tint(Color(Palette.contrast))
+        .tint(PrimaryFill())
         .keyboardShortcut("o")
     }
 }
@@ -194,11 +194,11 @@ private struct HomeButton: ButtonStyle {
             .fixedSize(horizontal: oneLine, vertical: false)
             .font(.headline)
             .multilineTextAlignment(.center)
-            .foregroundStyle(primary ? Color(.onContrast) : Color(.accent))
+            .foregroundStyle(primary ? AnyShapeStyle(.onPrimary) : AnyShapeStyle(Color(.accent)))
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(primary ? Color(.contrast) : Color(.buttonNeutral), in: .rect(cornerRadius: 12))
+            .background(primary ? AnyShapeStyle(.primaryFill) : AnyShapeStyle(Color(.buttonNeutral)), in: .rect(cornerRadius: 12))
             .overlay { if !primary { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.buttonNeutralRing), lineWidth: 0.5) } }
             .shadow(color: primary ? .clear : Color(.buttonNeutralShadow), radius: 1.5, y: 1)
             .opacity(configuration.isPressed ? 0.8 : 1)

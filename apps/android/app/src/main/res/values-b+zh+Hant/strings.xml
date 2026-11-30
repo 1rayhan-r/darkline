@@ -20,6 +20,16 @@
     <string name="appearance_system">系統</string>
     <string name="appearance_light">淺色</string>
     <string name="appearance_dark">深色</string>
+    <string name="theme_colour">主題色</string>
+    <string name="theme_colour_auto">自動</string>
+    <string name="theme_colour_harbor">港灣</string>
+    <string name="theme_colour_lagoon">潟湖</string>
+    <string name="theme_colour_sage">鼠尾草</string>
+    <string name="theme_colour_lavender">薰衣草</string>
+    <string name="theme_colour_rose">玫瑰</string>
+    <string name="theme_colour_clay">陶土</string>
+    <string name="theme_colour_slate">石板</string>
+    <string name="theme_colour_heather">石楠</string>
     <string name="default_reader">預設 PDF 閱讀器</string>
     <string name="default_reader_is">%1$s 會開啟 PDF 檔案。</string>
     <string name="default_reader_other">目前由其他應用程式開啟 PDF 檔案。請開啟該應用程式的設定，並清除其預設值。</string>
