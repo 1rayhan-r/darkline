@@ -1322,6 +1322,38 @@ fn a_band_label_and_a_phrase_across_columns_span_their_cells() {
     assert!(merged.contains(&vec![e, 1, 1, 3]), "{merged:?} {rows:?}");
 }
 
+/// A line across a table's edge gives the table only its words inside, the rest staying in the
+/// text: each word once (the 1040's "must sign" and "Date" were a cell's and a paragraph's both).
+#[test]
+fn a_line_across_a_tables_edge_is_read_once() {
+    let d = tmp("table-edge-line");
+    let mut c = String::from("0.5 w\n");
+    for y in [700, 680, 636] {
+        c.push_str(&format!("72 {y} m 300 {y} l S\n"));
+    }
+    let at = |c: &mut String, x: f32, y: f32, t: &str| c.push_str(&format!("BT /F1 9 Tf {x} {y} Td ({t}) Tj ET\n"));
+    for (x, y, t) in [(76.0, 686.0, "Item"), (200.0, 686.0, "Count"), (76.0, 666.0, "Apples"), (200.0, 666.0, "3"), (76.0, 652.0, "Pears"), (200.0, 652.0, "5"), (76.0, 640.0, "Plums"), (200.0, 640.0, "8")] {
+        at(&mut c, x, y, t);
+    }
+    at(&mut c, 262.0, 652.0, "Cherries are counted on the back of the sheet, by the grower.");
+    for k in 0..12 {
+        at(&mut c, 72.0, 600.0 - 13.0 * k as f32, "Body text of the inventory runs on below the table, line after line, as notes do.");
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.lines().any(|l| l.starts_with("| Item")), "{md}");
+    for word in ["Cherries", "grower"] {
+        assert_eq!(md.matches(word).count(), 1, "{word}: {md}");
+    }
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
