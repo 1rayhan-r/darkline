@@ -628,6 +628,32 @@ fn an_arabic_run_in_an_english_line_reads_as_written() {
     assert!(ok(&["export", "--to", "txt", s(&f), "-o", "-"]).contains("العنوان التالي"));
 }
 
+/// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
+/// apart as lines of their own, and the rest of the formula as paragraphs.
+#[test]
+fn stacked_scripts_stay_in_their_line() {
+    let d = tmp("scripts");
+    // Q 4.5 pt up, i 2.8 pt down and kerned back under Q, as TeX sets W^Q_i.
+    let w = |s: &str| format!("/F1 7 Tf 4.5 Ts [(Q)] TJ -2.8 Ts [850 (i)] TJ 0 Ts /F1 10 Tf ({s}) Tj");
+    let head = format!("BT /F1 10 Tf 150 700 Td (where head = Attention\\(QW) Tj {} /F1 10 Tf (KW) Tj {} /F1 10 Tf (VW) Tj {} ET\n", w(", "), w(", "), w("\\)"));
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    let line = out.lines().find(|l| l.contains("Attention(")).unwrap_or_default();
+    assert!(line.contains("KW") && line.contains("VW") && line.ends_with(')'), "{out}");
+    assert!(!out.lines().any(|l| l.trim() == "Q" || l.trim().starts_with("Q i")), "{out}");
+}
+
+/// Small type under a heading set beside it keeps its own lines: the 1040's 8-point question
+/// beside its 10-point "Digital Assets", its lines eight points apart, ran together letter by letter.
+#[test]
+fn small_type_beside_a_heading_keeps_its_lines() {
+    let d = tmp("beside-heading");
+    let head = "BT /F2 10 Tf 36 740 Td (Digital Assets ) Tj ET\nBT /F1 8 Tf 97.6 741.5 Td (At any time during 2025, did you receive or sell ) Tj ET\nBT /F1 8 Tf 97.6 734.5 Td (exchange, or otherwise dispose of a digital asset?) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+    assert!(out.contains("any time during 2025, did you receive or sell") && out.contains("exchange, or otherwise dispose of a digital asset?"), "{out}");
+}
+
 /// A page that's a form to fill in (five fields or more) says it doesn't reflow, for apps to show
 /// it as the page; one with a field or two doesn't.
 #[test]

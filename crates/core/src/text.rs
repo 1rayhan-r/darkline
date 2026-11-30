@@ -299,6 +299,10 @@ impl TextPage {
         let mut cur: Vec<G> = Vec::new();
         let mut cur_dir = Point::new(1.0, 0.0);
         let mut last: Option<G> = None;
+        // The run's last glyph in its own size, not a sub- or superscript's.
+        let mut base: Option<G> = None;
+        // A sub- or superscript, by its size against the line's (TeX's are 0.5 to 0.7 of it).
+        let script = |size: f32, b: &G| size >= 0.45 * b.size && size < 0.85 * b.size;
         for g in glyphs {
             let chars = normalize(&g.text);
             if chars.is_empty() {
@@ -327,8 +331,21 @@ impl TextPage {
                         let tol = 0.45 * p.size.max(size);
                         let gap = along - p.end;
                         let backwards_ok = is_rtl(c) || is_rtl(p.c) || c.is_whitespace() || p.c.is_whitespace();
+                        // A script, and the glyph after one, from the line's own baseline: W with Q
+                        // over i sets Q 0.45 em up and i 0.28 em down, each its own line otherwise.
+                        // Only right after the glyph before (i starts under Q): not the next line
+                        // of smaller type under a heading.
+                        let b = base.unwrap_or(p);
+                        let near = gap <= b.size && gap >= -(p.end - p.along).abs() - 0.3 * b.size;
+                        let off = if near && script(size, &b) {
+                            (across - b.across).abs() > 0.6 * b.size
+                        } else if near && script(p.size, &b) {
+                            (across - b.across).abs() > 0.45 * b.size.max(size)
+                        } else {
+                            (across - p.across).abs() > tol
+                        };
                         !same_dir
-                            || (across - p.across).abs() > tol
+                            || off
                             || gap > 4.0 * p.size.max(size)
                             || (gap < -1.5 * p.size.max(size) - (p.end - p.along).abs() && !backwards_ok)
                     }
@@ -336,9 +353,13 @@ impl TextPage {
                 if breaks {
                     runs.push(std::mem::take(&mut cur));
                     cur_dir = dir;
+                    base = None;
                 }
                 let (along, across, end) = project(&q, cur_dir);
                 let ng = G { along, across, end, ..ng };
+                if !base.is_some_and(|b| script(ng.size, &b)) {
+                    base = Some(ng);
+                }
                 cur.push(ng);
                 last = Some(ng);
             }
