@@ -94,6 +94,8 @@ pub enum ReaderStatus {
     PasswordNeeded = 10,
     /// The password given doesn't open the document.
     PasswordWrong = 11,
+    /// The file is a PDF cut short, and none of its pages are in the part that's there.
+    Truncated = 12,
 }
 
 /// Selection granularities: a caret between characters, a word, a line.
@@ -350,6 +352,7 @@ impl From<reader_core::Error> for Fail {
         let s = match e.kind {
             ErrorKind::Io => ReaderStatus::Io,
             ErrorKind::InvalidPdf => ReaderStatus::InvalidPdf,
+            ErrorKind::Truncated => ReaderStatus::Truncated,
             ErrorKind::Encrypted => ReaderStatus::Encrypted,
             ErrorKind::PageOutOfRange => ReaderStatus::PageOutOfRange,
             ErrorKind::InvalidArgument => ReaderStatus::InvalidArgument,

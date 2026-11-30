@@ -223,7 +223,7 @@ impl From<Error> for Fail {
         let exit = match e.kind {
             ErrorKind::InvalidArgument | ErrorKind::PageOutOfRange => 2,
             ErrorKind::Io => 3,
-            ErrorKind::InvalidPdf => 4,
+            ErrorKind::InvalidPdf | ErrorKind::Truncated => 4,
             ErrorKind::Encrypted => 5,
             ErrorKind::Render | ErrorKind::Unsupported | ErrorKind::Cancelled => 6,
         };

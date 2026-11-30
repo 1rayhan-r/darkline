@@ -30,8 +30,9 @@ pub enum Repair {
     PageTree { searched: bool },
     /// Object streams that couldn't be read: the objects in them are missing.
     ObjectStream { count: usize },
-    /// The file's end is missing (no `startxref` near it): it was read from an earlier
-    /// cross-reference section, so later changes to it may be missing.
+    /// The file's end is missing: it was read from an earlier cross-reference section (no
+    /// `startxref` near its end), or it's cut short (no `%%EOF` near its end either) and its
+    /// objects were found by scanning. Later changes, or pages, may be missing.
     Truncated,
 }
 

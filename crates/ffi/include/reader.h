@@ -361,6 +361,10 @@ typedef enum ReaderStatus {
    * The password given doesn't open the document.
    */
   READER_STATUS_PASSWORD_WRONG = 11,
+  /**
+   * The file is a PDF cut short, and none of its pages are in the part that's there.
+   */
+  READER_STATUS_TRUNCATED = 12,
 } ReaderStatus;
 
 /**

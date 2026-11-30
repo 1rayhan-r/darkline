@@ -260,9 +260,15 @@ fn a_damaged_file_reports_its_repairs() {
         let mut r = [ReaderRepair::default(); 8];
         let n = reader_document_repairs(d, r.as_mut_ptr(), r.len());
         assert!(n > 0 && r[..n].iter().any(|r| r.kind == READER_REPAIR_XREF_REBUILT && r.count >= 4), "{:?}", &r[..n.min(8)]);
+        // Cut short (no %%EOF at its end either): said as such.
+        assert!(r[..n].iter().any(|r| r.kind == READER_REPAIR_TRUNCATED), "{:?}", &r[..n]);
         assert_eq!(reader_document_repairs(d, r.as_mut_ptr(), 0), n);
         assert_eq!(reader_document_repairs(ptr::null(), ptr::null_mut(), 0), 0);
         reader_close(d);
+        // Cut before its page (the catalog and the tree are there): a status of its own.
+        let before = &sound[..sound.windows(7).position(|w| w == b"3 0 obj").unwrap()];
+        let (s, d) = open(before);
+        assert!(s == ReaderStatus::Truncated && d.is_null(), "{s:?}");
     }
 }
 
