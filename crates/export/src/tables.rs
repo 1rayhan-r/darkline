@@ -596,16 +596,57 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
                 j += 1;
             }
             let labelled: Vec<usize> = (i..j).filter(|&k| !grid_rows[k][0].is_empty()).collect();
-            if j - i >= 2 && labelled.len() == 1 && labelled[0] > i {
+            if j - i >= 2 && labelled.len() == 1 {
                 let k = labelled[0];
                 let (top, bottom) = (rows[i].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min), rows[j - 1].iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max));
                 let label = rows[k].iter().filter(|w| col_of(&cols, w.bbox.center().x) == 0).map(|w| w.bbox.center().y).fold(0.0, |a, y| if a == 0.0 { y } else { a });
-                if (label - (top + bottom) / 2.0).abs() < 0.25 * (bottom - top) {
+                // In the band's first row only when centred between its rows (attention's "(B)"
+                // over two), not beside the first of them.
+                let slack = if k > i { 0.25 } else { 0.1 };
+                if (label - (top + bottom) / 2.0).abs() < slack * (bottom - top) {
                     grid_rows[i][0] = std::mem::take(&mut grid_rows[k][0]);
                     bands.push((i, j - i));
                 }
             }
             i = j;
+        }
+        // A phrase across columns in a row of the body, its words a word space apart (attention's
+        // "(E) positional embedding instead of sinusoids"): one cell over the columns it reaches and
+        // the empty ones round it, when it's centred among them.
+        let mut across: Vec<(usize, usize, usize)> = Vec::new();
+        for r in header_rows..rows.len() {
+            let mut ws = rows[r].clone();
+            ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
+            let mut k = 0;
+            while k < ws.len() {
+                let mut e = k;
+                while e + 1 < ws.len() && ws[e + 1].bbox.x0 - ws[e].bbox.x1 < 0.4 * size {
+                    e += 1;
+                }
+                let (c0, c1) = (col_of(&cols, ws[k].bbox.center().x), col_of(&cols, ws[e].bbox.center().x));
+                let text = cell_text(&mut ws[k..=e].to_vec());
+                let cells: Vec<&str> = grid_rows[r][c0..=c1].iter().map(|c| c.as_str()).filter(|c| !c.is_empty()).collect();
+                if c1 > c0 && cells.join(" ") == text {
+                    let (mut a, mut b) = (c0, c1);
+                    while a > 1 && grid_rows[r][a - 1].is_empty() {
+                        a -= 1;
+                    }
+                    while b + 1 < cols.len() && grid_rows[r][b + 1].is_empty() {
+                        b += 1;
+                    }
+                    let centre = |a: usize, b: usize| (cols[a].0 + cols[b].1) / 2.0;
+                    let mid = (ws[k].bbox.x0 + ws[e].bbox.x1) / 2.0;
+                    if (centre(a, b) - mid).abs() > 0.15 * (cols[b].1 - cols[a].0) {
+                        (a, b) = (c0, c1);
+                    }
+                    for c in &mut grid_rows[r][a..=b] {
+                        c.clear();
+                    }
+                    grid_rows[r][a] = text;
+                    across.push((r, a, b - a + 1));
+                }
+                k = e + 1;
+            }
         }
         for &j in &run {
             taken[j] = true;
@@ -625,6 +666,7 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         let grid_rows = one_header(grid_rows, header_rows);
         let mut spans = header_spans(&grid_rows[0], &extent, &starts, 0.5 * size);
         spans.extend(bands.iter().map(|&(i, n)| CellSpan { row: i - flat, col: 0, rows: n, cols: 1 }));
+        spans.extend(across.iter().map(|&(r, c, n)| CellSpan { row: r - flat, col: c, rows: 1, cols: n }));
         out.push(Found { bbox: region, rows: grid_rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans, widths: Vec::new() });
     }
 }
