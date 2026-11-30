@@ -4,15 +4,14 @@
 
 use reader_export::CellSpan;
 
-/// One cell of a row as drawn: over kept columns `at..at + cols`.
+/// One cell as drawn: over rows `row..row + rows` and kept columns `at..at + cols`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell {
+    pub row: usize,
+    pub rows: usize,
     pub at: usize,
     pub cols: usize,
-    /// Its words; empty where a cell merged from a row above goes on (its place kept).
     pub text: String,
-    /// A rule under it: not inside a cell merged down over the next row.
-    pub rule: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -23,7 +22,7 @@ pub struct Grid {
     /// share of what's left (its longest single cell, in characters, 4 to 40).
     pub least: Vec<f32>,
     pub share: Vec<f32>,
-    pub rows: Vec<Vec<Cell>>,
+    pub cells: Vec<Cell>,
 }
 
 /// `rows` with `spans`; `least` is the least width a cell's words need.
@@ -70,26 +69,15 @@ pub fn lay(rows: &[Vec<String>], spans: &[CellSpan], least: &dyn Fn(&str) -> f32
             }
         }
     }
-    let mut out = Vec::with_capacity(n);
+    let mut cells = Vec::new();
     for r in 0..n {
-        let mut line = Vec::new();
-        for c in 0..m {
-            let (h, w, words) = match (under[r * m + c], top[r * m + c]) {
-                // Under a cell merged from a row above, at its first column: its place, empty.
-                (Some((r0, c0)), _) if r0 < r && c0 == c => {
-                    let (h, w) = top[r0 * m + c0].expect("merged");
-                    (h - (r - r0), w, "")
-                }
-                (Some(_), _) => continue,
-                (None, Some((h, w))) => (h, w, text(r, c)),
-                (None, None) => (1, 1, text(r, c)),
-            };
+        for c in (0..m).filter(|&c| under[r * m + c].is_none()) {
+            let (h, w) = top[r * m + c].unwrap_or((1, 1));
             let (a, k) = span(c, w);
             if k > 0 {
-                line.push(Cell { at: a, cols: k, text: words.to_string(), rule: h == 1 });
+                cells.push(Cell { row: r, rows: h, at: a, cols: k, text: text(r, c).to_string() });
             }
         }
-        out.push(line);
     }
-    Grid { kept, least: least_w, share, rows: out }
+    Grid { kept, least: least_w, share, cells }
 }

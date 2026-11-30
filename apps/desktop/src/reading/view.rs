@@ -527,26 +527,22 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
     let shown = if as_text || row_.block.region.is_none() {
         // The columns that hold something, each at least as wide as its longest word and a share
         // of the rest by how much it holds: at a fixed 120 points the W-9's long first column
-        // was a strip of one word a line while the empty ones beside it kept their room. A merged
-        // cell takes its columns together (a form's header over several no longer widens the
-        // first), the cells it covers aren't drawn, and each cell draws its own rule, so none
-        // crosses one merged down over rows.
+        // was a strip of one word a line while the empty ones beside it kept their room. One
+        // grid: a merged cell takes its columns and rows together (a form's header over several
+        // no longer widens the first, a tall one shares its height among its rows, as on iOS),
+        // the cells it covers aren't drawn, and each cell rules its own foot.
         let word = |c: &str| (c.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0) as f32 * f.size * 0.62).clamp(28.0, 160.0) + 10.0;
         let g = super::grid::lay(rows, spans, &word);
         let least_all: f32 = g.least.iter().sum();
-        let mut grid = col().role("table").label(t::reading_table_page(page).to_string());
-        for (n, cells) in g.rows.iter().enumerate() {
-            let mut line = row().role("row").w_full().items_stretch();
-            for c in cells {
-                let mut cf = f;
-                if n < header {
-                    cf.weight = 650.0;
-                }
-                let cols = c.at..c.at + c.cols;
-                let cell = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().w(0.0).grow(g.share[cols.clone()].iter().sum()).min_w(g.least[cols].iter().sum()).pr(10.0).py(3.0);
-                line = line.child(if c.rule { cell.border_sides([0.0, 0.0, 1.0, 0.0], i.line) } else { cell }.role(if n < header { "columnheader" } else { "cell" }));
+        let tracks: Vec<rune::GridTrack> = g.least.iter().zip(&g.share).map(|(&min, &share)| rune::GridTrack::new(min, share)).collect();
+        let mut grid = col().role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
+        for c in &g.cells {
+            let mut cf = f;
+            if c.row < header {
+                cf.weight = 650.0;
             }
-            grid = grid.child(line);
+            let cell = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0).pr(10.0).py(3.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
+            grid = grid.child(cell.grid_place(c.at, c.cols, c.row, c.rows).role(if c.row < header { "columnheader" } else { "cell" }).row_index(c.row + 1).column_index(c.at + 1).row_span(c.rows).column_span(c.cols));
         }
         // Sideways only when the columns' least widths don't fit: in a scroller the grid had only
         // those, the words broken ("Invoice Summa ry") with the column's room beside them.
