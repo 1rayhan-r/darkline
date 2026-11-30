@@ -162,6 +162,22 @@ fn a_page_taken_isnt_taken_again_until_another_is_there() {
     assert!(run(&[&page], 15, &mut d, 78).iter().any(|s| s.steady), "the page after a turn");
 }
 
+#[test]
+fn a_page_taken_as_it_comes_in_isnt_taken_again() {
+    // The page comes into view (from dark: a burst of change) and is taken at once, its change
+    // still within the half second: that's not a turn, so held still it isn't taken again.
+    let (dark, page) = (frame(10, 10, PAGE), frame(70, 220, PAGE));
+    let mut d = Detector::new();
+    run(&[&dark], 5, &mut d, 0);
+    let first = run(&[&page], 30, &mut d, 5).iter().position(|s| s.steady).expect("never steady");
+    assert!(first < 14, "steady only at frame {first}: the arrival is out of the window");
+    let mut d = Detector::new();
+    run(&[&dark], 5, &mut d, 0);
+    run(&[&page], first + 1, &mut d, 5);
+    d.taken();
+    assert!(run(&[&page], 240, &mut d, 6 + first).iter().all(|s| !s.steady), "the same page again");
+}
+
 /// When a detector shown `f` at `hz` frames a second is first steady, and first tips `tip`
 /// (seconds).
 fn when(f: &[u8], hz: f64, tip: Tip) -> (Option<f64>, Option<f64>) {
