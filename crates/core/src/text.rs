@@ -85,6 +85,11 @@ pub struct TextPage {
     pub styles: Vec<CharStyle>,
 }
 
+/// Arabic script (the bidi algorithm's AL letters).
+fn is_arabic(c: char) -> bool {
+    matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
 fn is_rtl(c: char) -> bool {
     matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
 }
@@ -224,14 +229,23 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, size: impl Fn(&T) -> 
                     end += 1;
                 }
                 if !(i..end).any(|k| is_strong_ltr(ch(&cells[k]))) {
+                    // After Arabic letters they're Arabic numbers (W2): a terminator stays apart (W5 is
+                    // European numbers'), and only a common separator joins two of them (W4): "20%" in
+                    // the Arabic Wikipedia page's source is drawn "%20". The nearest letter before them,
+                    // else after them on the line.
+                    let letter = |k: &usize| {
+                        let c = ch(&cells[*k]);
+                        c.is_alphabetic() && (is_rtl(c) || is_strong_ltr(c))
+                    };
+                    let arabic = (0..i).rev().find(letter).or_else(|| (end..cells.len()).find(letter)).is_some_and(|k| is_arabic(ch(&cells[k])));
                     // The span's characters and sizes, and the one before it, read before any of it moves.
                     let from = i.saturating_sub(1);
                     let cs: Vec<char> = cells[from..end].iter().map(&ch).collect();
                     let raised: Vec<bool> = (from..end).map(|k| k + 1 < end && script_step(&cells[k], &cells[k + 1])).collect();
                     let at = |k: usize| cs[k - from];
                     let digit = |k: usize| at(k).is_ascii_digit();
-                    let separator = |k: usize| matches!(at(k), '+' | '-' | '\u{2212}' | ',' | '.' | ':' | '/');
-                    let terminator = |k: usize| matches!(at(k), '#' | '$' | '%' | '°' | '¢' | '£' | '¤' | '¥' | '€' | '‰' | '±');
+                    let separator = |k: usize| matches!(at(k), ',' | '.' | ':' | '/') || !arabic && matches!(at(k), '+' | '-' | '\u{2212}');
+                    let terminator = |k: usize| !arabic && matches!(at(k), '#' | '$' | '%' | '°' | '¢' | '£' | '¤' | '¥' | '€' | '‰' | '±');
                     // A step to or from a script's size between k and k + 1.
                     let step = |k: usize| raised[k - from];
                     let mut k = i;
