@@ -708,7 +708,7 @@ fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
 pub fn pill(s: &App, k: &Kit) -> Option<El> {
     let mk = &s.edit.mk;
     let tool_b = |t_: Tool, glyph: &'static Icon, label: &'static str| {
-        strip_button(k, Some(glyph), label, false).expanded(mk.tool == t_).on_press(move |s: &mut App| set_tool(s, t_)).build(k).key(format!("pill-{label}")).preserve_focus_on_press(true)
+        strip_button(k, Some(glyph), label, false).pressed(mk.tool == t_).on_press(move |s: &mut App| set_tool(s, t_)).build(k).key(format!("pill-{label}")).preserve_focus_on_press(true)
     };
     let done = Button::new(t::done()).variant(ButtonVariant::Contrast).control_size(ControlSize::Large).on_press(|s: &mut App| set_tool(s, Tool::Select)).build(k).key("pill-done").preserve_focus_on_press(true);
     let items = if mk.tool.draws() {
@@ -842,6 +842,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     }
     // What an agent is working on, over everything on the page but the strips.
     e = crate::agents::view::pointers(s, i, z, k, e);
+    e = crate::reading::view::page_mark(s, i, z, k, e);
     e.children(text_strip(s, i, z, k)).children(annot_strip(s, i, z, k))
 }
 

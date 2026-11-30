@@ -2105,3 +2105,42 @@ agents-update-failed = Couldn’t update OpenCode: { $reason }
 # The restart failed; $reason is OpenCode's own message, in English.
 agents-restart-failed = Couldn’t restart the OpenCode server: { $reason }
 
+# Reading mode: the document as one column of text. The command and the toolbar's control's name.
+reading-mode = Reading mode
+# View menu, in reading mode: the text a size up or down (⌘+ and ⌘− do it too).
+reading-bigger = Bigger text
+reading-smaller = Smaller text
+# Reading mode's toolbar button, when the tools show their words (its tooltip says Reading mode).
+reading-read = Read
+# The Aa button's tooltip, and its popover's name.
+reading-text-and-theme = Text size and theme
+# The text's size in the Aa popover; $size is a number of points.
+reading-points = { $size } pt
+# The Aa popover's typefaces, and the name of that choice.
+reading-serif = Serif
+reading-sans = Sans
+reading-face = Typeface
+# The Aa popover's reading themes, and the name of that choice. Auto follows the app's light or dark.
+reading-theme = Theme
+reading-theme-auto = Auto
+reading-theme-light = Light
+reading-theme-sepia = Sepia
+reading-theme-dark = Dark
+# A picture in the column without a description of its own.
+reading-figure = Figure
+# A footnote's mark, and its pop-up, as assistive technology says it; $mark is the mark (1, *, †).
+reading-footnote = Footnote { $mark }
+# Under a figure or table: opens the page view there.
+reading-show-on-page = Show on page
+# Reading mode, under a page's number when the page is mostly a form (the flow's "reflows": false): it's read and filled in as the page (Show on page goes there). The mobile apps' mobile-page-form says the same.
+reading-page-form = This page is a form: fill it in on the page
+# Under a table: show its cells as text, or as the page draws it.
+reading-as-text = As text
+reading-as-on-page = As on the page
+# Under a table in the column; $page is the page it's on.
+reading-table-on-page = Table · page { $page }
+# The sidebar in reading mode: the document's contents.
+reading-contents = Contents
+# Contents when the document has no outline: none found, or still looking.
+reading-no-headings = No headings found
+reading-finding-headings = Finding the headings

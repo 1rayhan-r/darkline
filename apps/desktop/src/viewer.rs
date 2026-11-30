@@ -342,7 +342,10 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     }
     let shown = app.tab().map(|t| (t, &t.view));
     let key = side.map_or_else(|| "canvas".to_string(), |side| format!("pane-body-{side}"));
-    rune::col().key(key).grow(1.0).w_full().min_h(0.0).child(pages(app, k, dark, side, shown, true).dir(rune::Direction::Ltr)).children(over)
+    // Reading mode: the column where the pages were (the page view stays up while the first
+    // window is read, HOLD).
+    let content = if app.tab().is_some_and(|t| t.reading.shows()) && side.is_none() { crate::reading::view::column(app, k, dark) } else { pages(app, k, dark, side, shown, true).dir(rune::Direction::Ltr) };
+    rune::col().key(key).grow(1.0).w_full().min_h(0.0).child(content).children(over)
 }
 
 /// The other pane of a split, on `side`: its pages and scroll bars; a scroll or a pinch there

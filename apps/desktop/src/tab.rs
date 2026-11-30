@@ -331,6 +331,8 @@ pub struct Tab {
     pub second: Option<View>,
     /// The file needed repairing to be read (repair.rs).
     pub damaged: Option<crate::repair::Damaged>,
+    /// Reading mode: the document as a column of text (reading.rs).
+    pub reading: crate::reading::Reading,
 }
 
 impl Tab {
@@ -352,6 +354,7 @@ impl Tab {
             view: View::new(),
             second: None,
             damaged: None,
+            reading: Default::default(),
         }
     }
 

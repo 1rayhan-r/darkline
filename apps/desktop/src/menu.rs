@@ -262,6 +262,11 @@ fn table() -> Vec<Entry> {
         separator("Edit").after_standard(),
         item("Edit", msg::AGENTS_STOP_MENU, all("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
         plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
+        // Reading mode (Page | Text): the same id, reading-mode, on every platform.
+        item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+alt+r", "ctrl+alt+r"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document),
+        plain("View", msg::READING_BIGGER, |s, _| crate::reading::bigger(s)).when(crate::reading::active),
+        plain("View", msg::READING_SMALLER, |s, _| crate::reading::smaller(s)).when(crate::reading::active),
+        separator("View"),
         item("View", msg::ZOOM_IN, all("mod+plus"), |s, _| s.zoom_step(true)),
         item("View", msg::ZOOM_OUT, all("mod+minus"), |s, _| s.zoom_step(false)),
         separator("View"),

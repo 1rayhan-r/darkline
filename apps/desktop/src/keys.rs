@@ -109,6 +109,16 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
                 close_search(s);
             } else if s.goto_open {
                 s.goto_open = false;
+            } else if crate::reading::active(s) {
+                // Reading mode: a footnote or Aa first, then back to the page.
+                if s.aa_open || s.tab().is_some_and(|t| t.reading.note.is_some()) {
+                    s.aa_open = false;
+                    if let Some(t) = s.tab_mut() {
+                        t.reading.note = None;
+                    }
+                } else {
+                    crate::nav::jump(s, crate::reading::to_page);
+                }
             } else if let Some(t) = s.tab_mut() {
                 // The text selection, and the pages selected (their strips go with them).
                 t.view.selection = None;
@@ -119,6 +129,18 @@ pub fn on_key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Backspace | Key::Delete if (crate::edit::pages::open(s) || crate::arrange::grid(s)) && s.tab().is_some_and(|t| !t.edit.selected.is_empty()) => crate::edit::delete(s),
         // The grid's arrows and Return.
         Key::Left | Key::Right | Key::Up | Key::Down | Key::Enter if crate::arrange::on_key(s, &e.key) => {}
+        // Reading mode: the column's own keys (its scroll pages; Home and End go to the
+        // document's ends).
+        Key::PageDown | Key::PageUp | Key::Home | Key::End if crate::reading::active(s) => match e.key {
+            Key::PageDown => tx.scroll_page("reading", 1),
+            Key::PageUp => tx.scroll_page("reading", -1),
+            Key::Home => crate::reading::go(s, 0, None),
+            _ => {
+                let last = s.tab().and_then(|t| t.doc.as_ref()).map_or(0, |d| d.page_count().saturating_sub(1));
+                crate::reading::go(s, last, Some(f32::MAX));
+            }
+        },
+        Key::Up | Key::Down if crate::reading::active(s) => return false,
         Key::PageDown => {
             s.scroll_by(0.0, page_h);
         }
@@ -159,11 +181,15 @@ fn last_page(s: &mut App) {
     s.go_to_page(last, None);
 }
 
-pub fn on_key_up(s: &mut App, e: &KeyEvent, _tx: &mut Tx) -> bool {
+pub fn on_key_up(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     if !matches!(&e.key, Key::Text(t) if t == " ") {
         return false;
     }
     let Some(panned) = s.space.take() else { return false };
+    if crate::reading::active(s) {
+        tx.scroll_page("reading", if e.mods.shift { -1 } else { 1 });
+        return true;
+    }
     if !panned {
         let page_h = s.viewport[1] - 40.0;
         s.scroll_by(0.0, if e.mods.shift { -page_h } else { page_h });
