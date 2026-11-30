@@ -678,4 +678,10 @@ enum Strings {
     }
     /// Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
     static var keepOnePage: String { NSLocalizedString("mobile-keep-one-page", comment: "") }
+    /// Both apps, a wide window's top bar: the small ▾ beside a tool, which opens its options; $name is the tool (Highlight), as the desktop's tool-options.
+    static func toolOptions(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-tool-options", comment: ""), locale: locale, name)
+    }
+    /// Android, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now).
+    static var restoredFirst: String { NSLocalizedString("mobile-restored-first", comment: "") }
 }

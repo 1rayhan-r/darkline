@@ -318,4 +318,6 @@
     </plurals>
     <string name="extracted">تم حفظ “⁨%1$s⁩”</string>
     <string name="keep_one_page">يجب أن يحتفظ المستند بصفحة واحدة على الأقل</string>
+    <string name="tool_options">خيارات ⁨%1$s⁩</string>
+    <string name="restored_first">تمت استعادة تغييرات المرة الماضية. أعد المحاولة.</string>
 </resources>

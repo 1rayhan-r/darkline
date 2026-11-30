@@ -1227,3 +1227,5 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” kaydedildi
 mobile-keep-one-page = Bir belgede en az bir sayfa kalır
+mobile-tool-options = { $name } seçenekleri
+mobile-restored-first = Geçen seferki değişiklikler geri yüklendi. Yeniden deneyin.

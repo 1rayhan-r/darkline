@@ -1256,3 +1256,5 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” salvato
 mobile-keep-one-page = Un documento deve avere almeno una pagina
+mobile-tool-options = Opzioni di { $name }
+mobile-restored-first = Le modifiche dell’ultima volta sono state ripristinate. Riprova.

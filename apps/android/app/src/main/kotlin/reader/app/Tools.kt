@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +57,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
+import reader.engine.Edit
 import reader.pages.PageView
 
 // The reader's tools on a phone (the toolbar design, 2026-11-29: the desktop's commands, by their
@@ -131,19 +133,142 @@ internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign:
     }
 }
 
-/** What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it writes a new file). */
-internal class PageActions(val rotate: (List<Int>) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit)
-
-/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, and Delete in red. */
+/**
+ * The tools in a wide window's top bar, in place of the dock (the toolbar design's tablet row,
+ * the desktop's default tools): Highlight ▾, Note, Draw ▾, Text box, Sign; with [labels] their
+ * names beside their icons (dropped where the bar is narrow). A tool on is lit, a tap turns it
+ * off; Highlight's ▾ picks its style and colour, Draw's its tool and colour, each turning it on.
+ */
 @Composable
-internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit) {
+internal fun ToolRow(
+    mode: Int, labels: Boolean, markKind: Int, markColour: Int, drawTool: Int, drawColour: Int,
+    onMode: (Int) -> Unit, onMark: (kind: Int, colour: Int) -> Unit, onDraw: (tool: Int, colour: Int) -> Unit, onSign: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val toggle: (Int) -> Unit = { m -> onMode(if (mode == m) ON_NONE else m) }
+        RowTool(R.drawable.ic_r_highlight, stringResource(R.string.highlight), mode == ON_HIGHLIGHT, labels) { toggle(ON_HIGHLIGHT) }
+        ToolMenu(stringResource(R.string.highlight)) { close ->
+            for ((kind, label) in listOf(Edit.HIGHLIGHT to R.string.highlight, Edit.UNDERLINE to R.string.underline, Edit.STRIKE to R.string.strike_through)) {
+                Checked(stringResource(label), kind == markKind) {
+                    close()
+                    // A colour picked stays; else the mark's own (yellow for a highlight, red for a line, as the selection menu's).
+                    onMark(kind, if (markColour == markDefault(markKind)) markDefault(kind) else markColour)
+                }
+            }
+            Colours(markColour) { c ->
+                close()
+                onMark(markKind, c)
+            }
+        }
+        RowTool(R.drawable.ic_r_note, stringResource(R.string.note), mode == ON_NOTE, labels) { toggle(ON_NOTE) }
+        RowTool(R.drawable.ic_r_draw, stringResource(R.string.draw), mode == ON_DRAW, labels) { toggle(ON_DRAW) }
+        ToolMenu(stringResource(R.string.draw)) { close ->
+            for ((id, _, label) in DRAW_TOOLS) {
+                Checked(stringResource(label), id == drawTool) {
+                    close()
+                    onDraw(id, drawColour)
+                }
+            }
+            Colours(drawColour) { c ->
+                close()
+                onDraw(drawTool, c)
+            }
+        }
+        RowTool(R.drawable.ic_r_text_box, stringResource(R.string.text_box), mode == ON_TEXT_BOX, labels) { toggle(ON_TEXT_BOX) }
+        RowTool(R.drawable.ic_r_sign, stringResource(R.string.sign), false, labels, onClick = onSign)
+    }
+}
+
+/** A mark's colour until another is picked: yellow for a highlight, red for an underline or a strike. */
+private fun markDefault(kind: Int) = if (kind == Edit.HIGHLIGHT) YELLOW else RED
+
+/** A tool in the row: its icon (and name), lit while it's on. */
+@Composable
+private fun RowTool(icon: Int, label: String, on: Boolean, labels: Boolean, onClick: () -> Unit) {
     val t = LocalTokens.current
+    Row(
+        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent)
+            .selectable(on, role = Role.Switch, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = if (labels) 12.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = if (on) t.text else t.icon)
+        if (labels) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, Modifier.clearAndSetSemantics {}, color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
+/** A tool's ▾: its options in a menu ("Highlight options" to a screen reader). */
+@Composable
+private fun ToolMenu(name: String, items: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+    val t = LocalTokens.current
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.tool_options, name)
+    Box {
+        Box(Modifier.size(28.dp, 40.dp).clip(RoundedCornerShape(14.dp)).selectable(open, role = Role.Button) { open = true }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(16.dp), tint = t.icon)
+        }
+        Menu(open, onDismissRequest = { open = false }) { items { open = false } }
+    }
+}
+
+/** A menu's choice, a check by the one in use. */
+@Composable
+private fun Checked(text: String, on: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text) },
+        leadingIcon = { Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { if (on) Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(18.dp)) } },
+        onClick = onClick,
+    )
+}
+
+/** The colours under a rule, the one in use ringed. */
+@Composable
+private fun ColumnScope.Colours(current: Int, onColour: (Int) -> Unit) {
+    val t = LocalTokens.current
+    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = t.border, thickness = 1.dp)
+    SWATCHES.forEachIndexed { i, s ->
+        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == current) }, onClick = { onColour(i) })
+    }
+}
+
+/**
+ * What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it
+ * writes a new file): [rotate] by degrees clockwise (90, or -90 for Rotate left), [duplicate] each
+ * page a copy right after it.
+ */
+internal class PageActions(
+    val rotate: (List<Int>, Int) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit,
+    val duplicate: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit,
+)
+
+/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, Delete in red, and More (Rotate left, Duplicate pages). */
+@Composable
+internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit) {
+    val t = LocalTokens.current
+    var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
         HorizontalDivider(color = t.border, thickness = 1.dp)
         Row(Modifier.fillMaxWidth().height(DOCK).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Place(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), false, Role.Button, onClick = onRotate)
             Place(R.drawable.ic_r_extract, stringResource(R.string.extract), false, Role.Button, onClick = onExtract)
             Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
+            Box(Modifier.weight(1f)) {
+                Row { Place(R.drawable.ic_r_more_horiz, stringResource(R.string.more), more, Role.Button) { more = true } }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    Menu(more, onDismissRequest = { more = false }) {
+                        val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) }, onClick = {
+                                more = false
+                                f()
+                            })
+                        }
+                        item(R.drawable.ic_r_rotate_left, R.string.rotate_left, onRotateLeft)
+                        item(R.drawable.ic_r_duplicate, R.string.duplicate_pages, onDuplicate)
+                    }
+                }
+            }
         }
     }
 }

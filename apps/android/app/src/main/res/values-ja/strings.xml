@@ -258,4 +258,6 @@
     </plurals>
     <string name="extracted">「%1$s」を保存しました</string>
     <string name="keep_one_page">書類には少なくとも1ページが必要です</string>
+    <string name="tool_options">%1$sのオプション</string>
+    <string name="restored_first">前回の変更を復元しました。もう一度操作してください。</string>
 </resources>

@@ -1155,3 +1155,5 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = 已儲存「{ $name }」
 mobile-keep-one-page = 文件至少要保留一頁
+mobile-tool-options = { $name }選項
+mobile-restored-first = 已復原上次的變更。請再試一次。

@@ -270,4 +270,6 @@
     </plurals>
     <string name="extracted">“%1$s” सहेजा गया</string>
     <string name="keep_one_page">दस्तावेज़ में कम से कम एक पृष्ठ रहता है</string>
+    <string name="tool_options">%1$s विकल्प</string>
+    <string name="restored_first">पिछली बार के बदलाव वापस आ गए हैं। फिर से कोशिश करें।</string>
 </resources>

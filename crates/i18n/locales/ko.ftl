@@ -1155,3 +1155,5 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = “{ $name }” 저장됨
 mobile-keep-one-page = 문서에는 페이지가 하나 이상 있어야 합니다
+mobile-tool-options = { $name } 옵션
+mobile-restored-first = 지난번 변경 사항을 복원했습니다. 다시 시도하세요.

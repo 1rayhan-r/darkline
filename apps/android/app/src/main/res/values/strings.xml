@@ -503,4 +503,8 @@
     <string name="extracted">Saved “%1$s”</string>
     <!-- Both apps, said when every page is picked and Delete is tapped: a PDF can't have none. -->
     <string name="keep_one_page">A document keeps at least one page</string>
+    <!-- Both apps, a wide window's top bar: the small ▾ beside a tool, which opens its options; $name is the tool (Highlight), as the desktop's tool-options. -->
+    <string name="tool_options">%1$s options</string>
+    <!-- Android, said until dismissed when an edit made before the recovery banner was answered brought last time's unsaved changes back instead of being made (its page numbers may name other pages now). -->
+    <string name="restored_first">Changes from last time are back. Try that again.</string>
 </resources>

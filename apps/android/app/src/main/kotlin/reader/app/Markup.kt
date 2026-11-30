@@ -275,6 +275,18 @@ internal fun CantEditText(why: String, onDismiss: () -> Unit) {
     )
 }
 
+/** A change brought back last time's unsaved edits instead of being made (ReaderModel.change): do it again. */
+@Composable
+internal fun RestoredFirst(onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.bgBase,
+        text = { Text(stringResource(R.string.restored_first), color = t.text) },
+        confirmButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
 /** Saving failed: the file is as it was, the changes kept (journaled). */
 @Composable
 internal fun SaveFailed(name: String, onDismiss: () -> Unit) {

@@ -1252,3 +1252,5 @@ mobile-extracted-name = { $count ->
 }
 mobile-extracted = « { $name } » enregistré
 mobile-keep-one-page = Un document garde au moins une page
+mobile-tool-options = Options de { $name }
+mobile-restored-first = Les modifications de la dernière fois sont de retour. Réessayez.
