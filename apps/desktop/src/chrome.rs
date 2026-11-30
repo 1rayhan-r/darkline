@@ -137,9 +137,13 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
         };
         let tab_id = tab.id;
         let grouped = paired == Some(tab_id);
-        TabItem::new(id.as_str(), tab.title.as_str())
-            // An agent working in it, seen from the other tabs too.
-            .icon(if crate::agents::view::works_in(s, tab_id) { crate::agents::view::MARK } else { &ic::FILE_DOCUMENT })
+        let item = TabItem::new(id.as_str(), tab.title.as_str());
+        // An agent working in it, seen from the other tabs too.
+        let item = match crate::agents::view::tab_mark(s, tab_id, k) {
+            Some(mark) => item.avatar(mark),
+            None => item.icon(&ic::FILE_DOCUMENT),
+        };
+        item
             .status(status)
             .decorate(move |e: El, _: TabDensity| {
                 let e = e.on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| tab_menu(s, tab_id, p, tx));

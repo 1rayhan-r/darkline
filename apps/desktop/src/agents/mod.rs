@@ -7,6 +7,7 @@
 //! Nothing here runs before the first frame, or at all unless the person connected OpenCode or
 //! switched the local server on. Idle while connected: threads blocked on reads.
 
+pub mod grid;
 pub mod live;
 pub mod local;
 pub mod opencode;
@@ -62,6 +63,8 @@ pub struct Agents {
     pub working: Option<Working>,
     /// The working agent has made no call for `IDLE`: its pill shows just its name and Stop.
     pub idle: bool,
+    /// The working agent's latest call was less than `ACT` ago: its grid plays the call's figure.
+    pub acting: bool,
     /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
     pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
     /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
@@ -89,6 +92,10 @@ pub struct Working {
     pub tab: u64,
     pub message: Option<String>,
     pub at: Instant,
+    /// What its latest call did, for the grid.
+    pub figure: grid::Figure,
+    /// Its turn ended, done (OpenCode says so of its sessions): the grid's check.
+    pub finished: bool,
 }
 
 pub struct Step {
@@ -102,6 +109,9 @@ pub struct Step {
 const QUIET: Duration = Duration::from_secs(12);
 /// How long after its last call the pill keeps the agent's latest action.
 const IDLE: Duration = Duration::from_secs(5);
+/// How long a call's figure plays before the grid breathes: a loop or two of it. A call takes
+/// milliseconds; this is the person's time to see what it did.
+const ACT: Duration = Duration::from_millis(2500);
 
 /// Calls' work for the UI thread, from the transports' workers.
 static QUEUE: Mutex<Vec<live::Request>> = Mutex::new(Vec::new());
@@ -159,6 +169,12 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
         changed = true;
     }
     changed |= live::opened(s);
+    for id in opencode::finished() {
+        if let Some(w) = s.agents.working.as_mut().filter(|w| w.session.host == Host::OpenCode && w.session.id == id && !w.finished) {
+            w.finished = true;
+            changed = true;
+        }
+    }
     if let Some(w) = &s.agents.working {
         let quiet = w.at.elapsed();
         if quiet >= QUIET && !s.agents.stopped.contains(&w.session) {
@@ -167,12 +183,14 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             s.agents.pointers = None;
             s.agents.owners.retain(|_, o| *o != session);
             changed = true;
-        } else if quiet < QUIET {
-            tx.wake_after(if quiet < IDLE { IDLE - quiet } else { QUIET - quiet });
+        } else if let Some(next) = [ACT, IDLE, QUIET].into_iter().find(|d| quiet < *d) {
+            tx.wake_after(next - quiet);
         }
     }
     let idle = s.agents.working.as_ref().is_some_and(|w| w.at.elapsed() >= IDLE);
     changed |= std::mem::replace(&mut s.agents.idle, idle) != idle;
+    let acting = s.agents.working.as_ref().is_some_and(|w| w.at.elapsed() < ACT);
+    changed |= std::mem::replace(&mut s.agents.acting, acting) != acting;
     changed | undo_title(s)
 }
 
