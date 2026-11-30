@@ -206,7 +206,7 @@ struct ExportProgress: View {
             }
             .padding(24)
             .frame(minWidth: 240)
-            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .surface(in: .rect(cornerRadius: 16))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }

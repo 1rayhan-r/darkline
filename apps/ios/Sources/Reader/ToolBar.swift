@@ -28,7 +28,7 @@ struct ToolBar: View {
         .padding(.horizontal, 6)
         .frame(height: Self.height)
         .contentShape(.capsule)
-        .barGlass(in: .capsule)
+        .surface(in: .capsule)
         .padding(.horizontal, 16)
     }
 }
@@ -95,7 +95,7 @@ struct DrawPill: View {
         .padding(.trailing, 8)
         .frame(height: ToolBar.height)
         .contentShape(.capsule)
-        .barGlass(in: .capsule)
+        .surface(in: .capsule)
         .padding(.horizontal, 16)
     }
 
@@ -107,14 +107,6 @@ struct DrawPill: View {
     }
 }
 
-extension View {
-    /// The glass of the bars and pills over the pages, tinted with the background: the glass alone
-    /// turns light over white paper while what's on it stays light in dark mode, and goes unseen.
-    func barGlass(in shape: some Shape) -> some View {
-        // Tinted nearly to the background: the words and icons keep their contrast over any page.
-        glassEffect(.regular.tint(Color(.systemBackground).opacity(0.94)), in: shape)
-    }
-}
 
 /// A bar's or pill's button: its icon with its word under it, on a tinted ground while it's on.
 struct BarButton: View {

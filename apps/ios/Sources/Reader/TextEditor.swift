@@ -239,7 +239,7 @@ struct TextEditBar: View {
         }
         .padding(.vertical, 6)
         .padding(.trailing, 4)
-        .barGlass(in: .rect(cornerRadius: 26))
+        .surface(in: .rect(cornerRadius: 26))
         .padding(.horizontal, 8)
     }
 

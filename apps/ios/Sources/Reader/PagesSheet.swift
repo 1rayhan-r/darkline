@@ -110,7 +110,7 @@ struct PageActions: View {
         .padding(.horizontal, 6)
         .frame(height: ToolBar.height)
         .contentShape(.capsule)
-        .barGlass(in: .capsule)
+        .surface(in: .capsule)
         .padding(.horizontal, 16)
     }
 }

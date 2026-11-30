@@ -83,10 +83,11 @@ private struct TopBar: View {
                 Button { model.torch.toggle() } label: {
                     Image(systemName: model.torch ? "bolt.fill" : "bolt.slash")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(model.torch ? Color(white: 0.086) : .white)
+                        .foregroundStyle(model.torch ? AnyShapeStyle(Color(white: 0.086)) : AnyShapeStyle(.primary))
                         .frame(width: 44, height: 44)
+                        // On: a white disc of its own; off: a surface.
                         .background { if model.torch { Circle().fill(Color(white: 0.98)) } }
-                        .glassEffect(model.torch ? .identity : .regular.interactive(), in: .circle)
+                        .surface(in: .circle, interactive: true, glass: !model.torch)
                         .contentShape(.circle)
                 }
                 .buttonStyle(.plain)
@@ -113,9 +114,8 @@ struct GlassIcon: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .surface(in: .circle, interactive: true)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -222,13 +222,13 @@ private struct GuidancePill: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(.white)
+        Text(text).font(.system(size: size, weight: .semibold))
     }
 
     @ViewBuilder private func action(_ pill: ScanModel.Pill) -> some View {
         if let title = Self.title(pill.action) {
             Button { model.act(pill.action) } label: {
-                Text(title).font(.system(size: size, weight: .bold)).foregroundStyle(.white)
+                Text(title).font(.system(size: size, weight: .bold))
                     .frame(minHeight: 36)
                     .contentShape(Rectangle().inset(by: -4))
             }
@@ -249,38 +249,26 @@ private struct GuidancePill: View {
         HStack(spacing: 0) {
             label(pill.text).lineLimit(1)
             if Self.title(pill.action) != nil {
-                Rectangle().fill(.white.opacity(0.3)).frame(width: 1, height: 18).padding(.horizontal, 12).accessibilityHidden(true)
+                Rectangle().fill(.primary.opacity(0.3)).frame(width: 1, height: 18).padding(.horizontal, 12).accessibilityHidden(true)
                 action(pill)
             }
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 36)
-        .background(PillBackground(radius: 18))
+        .surface(in: .rect(cornerRadius: 18))
     }
 
     private func twoRows(_ pill: ScanModel.Pill) -> some View {
         VStack(spacing: 0) {
             label(pill.text).lineLimit(2).multilineTextAlignment(.center).padding(.bottom, 8)
             if Self.title(pill.action) != nil {
-                Rectangle().fill(.white.opacity(0.2)).frame(height: 1).padding(.horizontal, -18).accessibilityHidden(true)
+                Rectangle().fill(.primary.opacity(0.2)).frame(height: 1).padding(.horizontal, -18).accessibilityHidden(true)
                 action(pill).frame(maxWidth: .infinity).padding(.top, 2)
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .background(PillBackground(radius: 18))
-    }
-}
-
-/// Dark glass, a faint inner line.
-private struct PillBackground: View {
-    let radius: CGFloat
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: radius)
-            .fill(.clear)
-            .glassEffect(.regular.tint(.black.opacity(0.5)), in: .rect(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+        .surface(in: .rect(cornerRadius: 18))
     }
 }
 
@@ -332,9 +320,7 @@ private struct AutoControl: View {
                 segment(Strings.manual, on: !model.auto)
             }
             .padding(3)
-            .background(.ultraThinMaterial, in: .capsule)
-            .background(.white.opacity(0.16), in: .capsule)
-            .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+            .surface(in: .capsule)
             .frame(minHeight: 36)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -353,7 +339,8 @@ private struct AutoControl: View {
             .font(.system(size: segment, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(on ? Color(white: 0.086) : .white.opacity(0.86))
+            // On: the white segment's own dark words; off: the surface's, a touch fainter.
+            .foregroundStyle(on ? AnyShapeStyle(Color(white: 0.086)) : AnyShapeStyle(.primary.opacity(0.86)))
             .padding(.horizontal, 12)
             .frame(minHeight: 30)
             .background {
@@ -638,13 +625,12 @@ private struct PageBox: View {
             .overlay(alignment: .topLeading) {
                 if model.processing.contains(page.id) {
                     HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini).tint(.white).frame(width: 14, height: 14)
-                        Text(Strings.straightening).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                        ProgressView().controlSize(.mini).frame(width: 14, height: 14)
+                        Text(Strings.straightening).font(.system(size: 12.5, weight: .semibold))
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 28)
-                    .background(.black.opacity(0.6), in: .rect(cornerRadius: 14))
-                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
+                    .surface(in: .rect(cornerRadius: 14))
                     .padding(10)
                 }
             }
