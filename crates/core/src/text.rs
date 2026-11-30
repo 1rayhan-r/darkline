@@ -94,6 +94,54 @@ fn is_rtl(c: char) -> bool {
 /// A word break is a gap this many em wider than the line's letter spacing.
 pub(crate) const WORD_GAP: f32 = 0.18;
 
+/// Which of a line's glyphs (visual order) follow the one before inside a word set wide for emphasis
+/// (German's Sperrsatz, the Grundgesetz's "G r u n d g e s e t z f ü r d i e"): letters one at a
+/// time, their gaps one width (within 0.03 em) between 0.1 and 0.35 em, four or more in a phrase
+/// whose words have a space drawn between them, or are further apart (a gap 0.1 em wider, up to
+/// 1.2 em), letters after set alike. A gap beside an ordinary word is that word's space.
+fn set_wide(v: &[G]) -> Vec<bool> {
+    let mut wide = vec![false; v.len()];
+    let letter = |g: &G| g.c.is_alphanumeric() && !is_cjk(g.c);
+    let between = |k: usize| k >= 1 && k < v.len() && letter(&v[k - 1]) && letter(&v[k]);
+    let gap = |k: usize| (v[k].along - v[k - 1].end) / v[k - 1].size.max(v[k].size);
+    let tight = |k: usize| between(k) && gap(k) < 0.1;
+    let mut i = 1;
+    while i < v.len() {
+        if !(between(i) && (0.1..=0.35).contains(&gap(i))) {
+            i += 1;
+            continue;
+        }
+        let first = gap(i);
+        let alike = |k: usize| between(k) && (gap(k) - first).abs() <= 0.03;
+        // The phrase's letter gaps, past its word gaps.
+        let (mut j, mut letters) = (i, Vec::new());
+        while j < v.len() {
+            if alike(j) {
+                letters.push(j);
+                j += 1;
+            } else if between(j) && gap(j) > first + 0.1 && gap(j) < 1.2 && alike(j + 1) {
+                j += 1;
+            } else if v[j].c.is_whitespace() && alike(j + 2) {
+                // A space drawn between the phrase's words (set as wide as its letters).
+                j += 2;
+            } else {
+                break;
+            }
+        }
+        if tight(i - 1) {
+            letters.retain(|&k| k != i);
+        }
+        if tight(j) {
+            letters.retain(|&k| k != j - 1);
+        }
+        if letters.len() >= 3 {
+            letters.into_iter().for_each(|k| wide[k] = true);
+        }
+        i = j.max(i + 1);
+    }
+    wide
+}
+
 /// A line's letter spacing in em, from the gaps between its letters that no space separates: their
 /// median when most are even with it, in a line that draws spaces (a title set wide, "DEPARTMENT"
 /// tracked by 0.16 em), else none: TeX draws no spaces, and gaps alone can't tell its 0.2 em word
@@ -734,11 +782,12 @@ impl TextPage {
             let all: Vec<f32> = visual.windows(2).filter(|w| !w[0].c.is_whitespace() && !w[1].c.is_whitespace() && !is_cjk(w[0].c) && !is_cjk(w[1].c)).map(|w| (w[1].along - w[0].end) / w[0].size.max(w[1].size)).collect();
             even_word_gap(&all, WORD_GAP + track)
         };
+        let wide = if drawn { vec![false; visual.len()] } else { set_wide(&visual) };
         // Insert word gaps as spaces (visual order), drop original whitespace (re-added).
         let mut cells: Vec<(char, Quad, f32, bool, u16)> = Vec::with_capacity(visual.len() + 8);
         let mut prev: Option<G> = None;
         let mut pending_space = false;
-        for g in visual {
+        for (i, g) in visual.into_iter().enumerate() {
             if g.c.is_whitespace() {
                 pending_space = prev.is_some();
                 continue;
@@ -752,7 +801,7 @@ impl TextPage {
                 let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { even.unwrap_or(WORD_GAP + track) };
                 // In an OCR layer's drawn order, a step back is the next word.
                 let next_word = drawn && gap < -0.3 * p.size.max(g.size);
-                if pending_space || gap > threshold * p.size.max(g.size) || next_word {
+                if pending_space || (!wide[i] && gap > threshold * p.size.max(g.size)) || next_word {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;
                     cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true, 0));
