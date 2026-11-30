@@ -203,6 +203,39 @@ fn tidy(inline: Inline) -> Inline {
 
 /// Append `next` to `acc` as the following line: a space, nothing between CJK characters, or
 /// a broken word joined (keeping its hyphen when the document writes the word with one).
+/// Whether a hyphen at a line's end, after `left` (the word's letters before it) and before
+/// `token` (what follows, to a space, lower-cased), is the word's own ("cross-reference",
+/// "sequence-aligned") rather than a break ("parame-ter"): the document spells it so, or the second
+/// half makes compounds.
+fn compound_hyphen(left: &str, token: &str, vocab: &HashSet<String>) -> bool {
+    let right: String = token.chars().take_while(|c| c.is_alphabetic()).collect();
+    let l = left.to_lowercase();
+    // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
+    const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
+    let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
+    !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound)
+}
+
+/// A table cell's words broken at a line's end (`tables::BREAK` after the hyphen) joined as a
+/// paragraph's are: the hyphen kept where it's the word's own.
+fn unbreak(cell: String, vocab: &HashSet<String>) -> String {
+    if !cell.contains(crate::tables::BREAK) {
+        return cell;
+    }
+    let mut out = String::with_capacity(cell.len());
+    let mut parts = cell.split(crate::tables::BREAK).peekable();
+    while let Some(p) = parts.next() {
+        out.push_str(p);
+        let Some(next) = parts.peek() else { break };
+        let left: String = out.trim_end_matches('-').chars().rev().take_while(|c| c.is_alphabetic()).collect::<Vec<_>>().into_iter().rev().collect();
+        let token: String = next.split_whitespace().next().unwrap_or("").trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        if !compound_hyphen(&left, &token, vocab) {
+            out.pop();
+        }
+    }
+    out
+}
+
 pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
     let next_text: String = next.iter().map(|s| s.text.as_str()).collect();
     // Only the end of what's there matters (a paragraph can be long: no copy of all of it).
@@ -218,14 +251,9 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
         // The rest of the word after the break: up to a space, so "English-" "to-German" reads as
         // the compound it is.
         let token: String = next_text.split_whitespace().next().unwrap_or("").trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-        let right: String = token.chars().take_while(|c| c.is_alphabetic()).collect();
-        let l = left.to_lowercase();
-        // A second half that makes compounds ("sequence-aligned", "head-wise"), after a word.
-        const TAILS: [&str; 24] = ["aligned", "based", "wise", "like", "level", "free", "specific", "dependent", "independent", "oriented", "driven", "aware", "scale", "grained", "sized", "shaped", "related", "defined", "agnostic", "efficient", "intensive", "friendly", "only", "style"];
-        let compound = token.contains('-') && right.len() < token.len() || l.chars().count() >= 3 && vocab.contains(&l) && TAILS.contains(&right.as_str());
         // Code isn't hyphenated: its hyphen at a line's end is its own (`--with-` `systemd`).
         let code = acc.last().is_some_and(|s| s.code);
-        let keep = code || hy != '\u{00AD}' && !vocab.contains(&format!("{l}{right}")) && (vocab.contains(&format!("{l}-{right}")) || vocab.contains(&format!("{l}-{token}")) || compound);
+        let keep = code || hy != '\u{00AD}' && compound_hyphen(&left, &token, vocab);
         // Drop trailing whitespace and, unless kept, the hyphen.
         while let Some(last) = acc.last_mut() {
             let t = last.text.trim_end().to_string();
@@ -595,7 +623,10 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         for (k, it) in d.items.into_iter().enumerate() {
             match it {
                 Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
-                Item::Table { rows, header_rows, method, bbox, lines } => runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines))),
+                Item::Table { rows, header_rows, method, bbox, lines } => {
+                    let rows = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
+                    runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines)))
+                }
                 Item::Figure { path, bbox, lines } => runs.push(Run::Float(Block::Figure { path, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Lines(lines) => {
                     let mut cur: Vec<Line> = Vec::new();

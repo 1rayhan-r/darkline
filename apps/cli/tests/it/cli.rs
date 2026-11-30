@@ -753,3 +753,49 @@ fn export_xlsx_types_a_tables_numbers() {
     assert!(cell("B3").contains("t=\"s\"") && string("B3").contains(">007<"), "B3: {}", cell("B3"));
     assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
 }
+
+/// A header that rules close alone heads the unruled body under it (the PDF Reference's tables:
+/// their rows came out as paragraphs), a row from each key, its value's wrapped lines one cell.
+#[test]
+fn a_ruled_off_header_heads_the_rows_under_it() {
+    let d = tmp("header-rows");
+    let mut head = String::from("0.5 w\n72 712 m 540 712 l S\n72 696 m 540 696 l S\nBT /F2 9 Tf 76 701 Td (KEY) Tj ET\nBT /F2 9 Tf 180 701 Td (TYPE) Tj ET\nBT /F2 9 Tf 300 701 Td (VALUE) Tj ET\n");
+    for (k, (key, ty, value)) in [("Length", "integer", ["The number of bytes in the stream,", "after the keyword stream."]), ("Filter", "name", ["The filter applied to the data,", "or an array of them."])].iter().enumerate() {
+        let y = 684 - 30 * k as i32;
+        head.push_str(&format!("BT /F1 9 Tf 76 {y} Td ({key}) Tj ET\nBT /F1 9 Tf 180 {y} Td ({ty}) Tj ET\nBT /F1 9 Tf 300 {y} Td ({}) Tj ET\nBT /F1 9 Tf 300 {} Td ({}) Tj ET\n", value[0], y - 11, value[1]));
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| KEY | TYPE | VALUE |"), "{md}");
+    assert!(md.contains("| Length | integer | The number of bytes in the stream, after the keyword stream. |"), "{md}");
+    assert!(md.contains("| Filter | name | The filter applied to the data, or an array of them. |"), "{md}");
+}
+
+/// Placeholders made of dots ("......", a statement's nothing) don't vote for the decimal mark:
+/// they made a column's 3,192 read 3.192.
+#[test]
+fn dot_placeholders_dont_make_thousands_decimals() {
+    let d = tmp("dot-votes");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640, 620] {
+        head.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 200, 300, 400] {
+        head.push_str(&format!("{x} 620 m {x} 700 l S\n"));
+    }
+    for (y, row) in [(686, ["Item", "Gross", "Refunds"]), (666, ["Senate", "3,192", "......"]), (646, ["House", "26", "......"]), (626, ["Courts", "1,021", "......"])] {
+        for (x, cell) in [76, 204, 304].into_iter().zip(row) {
+            head.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({cell}) Tj ET\n"));
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = d.join("t.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
+    for (r, v) in [("B2", "3192"), ("B4", "1021")] {
+        let cell = sheet.split(&format!("<c r=\"{r}\"")).nth(1).and_then(|c| c.split("</c>").next()).unwrap_or_default();
+        assert!(cell.contains(&format!("<v>{v}</v>")), "{r}: {cell}");
+    }
+}
