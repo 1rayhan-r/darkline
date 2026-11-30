@@ -39,13 +39,6 @@
         <item quantity="other">%1$d подписи на этом устройстве</item>
     </plurals>
     <string name="no_signatures">Пока нет. Здесь появятся подписи, сохранённые при подписании.</string>
-    <string name="sounds">Звуки и тактильный отклик</string>
-    <string name="play_sounds">Воспроизводить звуки</string>
-    <string name="play_sounds_about">Короткие тихие звуки. В бесшумном режиме они не звучат.</string>
-    <string name="sound_page_added">Страница добавлена автосъёмкой</string>
-    <string name="sound_page_added_about">Мягкая нота, когда страница снята без нажатия.</string>
-    <string name="haptics">Тактильный отклик</string>
-    <string name="haptics_about">Лёгкие касания, когда страница отсканирована или перемещена.</string>
     <string name="storage">Хранилище</string>
     <string name="page_images">Изображения страниц и эскизы</string>
     <string name="troubleshooting">Устранение неполадок</string>

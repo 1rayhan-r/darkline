@@ -572,11 +572,6 @@ copy-link = 拷贝链接
 save-image-as = 存储图像为…
 copy-image = 拷贝图像
 copy-image-address = 拷贝图像地址
-sounds = 声音
-sounds-play = 播放声音
-sounds-play-about = 在少数时刻播放简短、轻柔的声音。
-sounds-agent = 代理接管或交还控制
-sounds-agent-about = 代理开始在窗口中工作时播放上行音，完成或被停止时播放下行音。
 shortcuts-title = 键盘快捷键
 shortcuts-search = 搜索快捷键
 shortcuts-no-match = 没有匹配的命令
@@ -792,13 +787,6 @@ mobile-signatures-kept = { $count ->
    *[other] 此设备上保存了 { $count } 个
 }
 mobile-no-signatures = 尚无签名。您在签名时保存的签名会显示在这里。
-mobile-sounds = 声音与触感
-mobile-play-sounds = 播放声音
-mobile-play-sounds-about = 简短、轻柔的声音。静音模式下不会播放。
-mobile-sound-page-added = 自动拍摄添加页面
-mobile-sound-page-added-about = 无需轻点即拍下页面时，播放一个柔和的音。
-mobile-haptics = 触感反馈
-mobile-haptics-about = 扫描或移动页面时提供轻微的触感。
 mobile-storage = 存储空间
 mobile-page-images = 页面图像和缩略图
 mobile-troubleshooting = 故障排除

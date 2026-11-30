@@ -624,11 +624,6 @@ copy-link = लिंक कॉपी करें
 save-image-as = छवि इस रूप में सहेजें…
 copy-image = छवि कॉपी करें
 copy-image-address = छवि का पता कॉपी करें
-sounds = ध्वनियाँ
-sounds-play = ध्वनियाँ चलाएँ
-sounds-play-about = कुछ पलों पर छोटी, धीमी ध्वनियाँ।
-sounds-agent = एजेंट नियंत्रण लेता या लौटाता है
-sounds-agent-about = जब कोई एजेंट किसी विंडो में काम शुरू करता है तो चढ़ते सुर; जब वह काम पूरा करता है या रोका जाता है तो उतरते सुर।
 shortcuts-title = कीबोर्ड शॉर्टकट
 shortcuts-search = शॉर्टकट खोजें
 shortcuts-no-match = कोई कमांड मेल नहीं खाता।
@@ -850,13 +845,6 @@ mobile-signatures-kept = { $count ->
    *[other] इस डिवाइस पर { $count } सहेजे गए
 }
 mobile-no-signatures = अभी कोई नहीं। हस्ताक्षर करते समय आप जो हस्ताक्षर सहेजेंगे, वे यहाँ दिखेंगे।
-mobile-sounds = ध्वनियाँ और हैप्टिक्स
-mobile-play-sounds = ध्वनियाँ चलाएँ
-mobile-play-sounds-about = छोटी, धीमी ध्वनियाँ। साइलेंट मोड इन्हें बंद कर देता है।
-mobile-sound-page-added = ऑटो कैप्चर से पेज जोड़ा गया
-mobile-sound-page-added-about = बिना टैप किए पेज लिए जाने पर एक हल्का सुर।
-mobile-haptics = हैप्टिक्स
-mobile-haptics-about = पेज स्कैन होने या खिसकाए जाने पर महसूस होने वाले हल्के टैप।
 mobile-storage = स्टोरेज
 mobile-page-images = पृष्ठ छवियाँ और थंबनेल
 mobile-troubleshooting = समस्या निवारण

@@ -36,13 +36,6 @@
         <item quantity="other">이 기기에 %1$d개 저장됨</item>
     </plurals>
     <string name="no_signatures">아직 없습니다. 서명할 때 저장한 서명이 여기에 표시됩니다.</string>
-    <string name="sounds">사운드 및 햅틱</string>
-    <string name="play_sounds">사운드 재생</string>
-    <string name="play_sounds_about">짧고 조용한 사운드입니다. 무음 모드에서는 재생되지 않습니다.</string>
-    <string name="sound_page_added">자동 촬영으로 페이지 추가</string>
-    <string name="sound_page_added_about">탭하지 않고 페이지가 촬영되면 부드러운 음이 재생됩니다.</string>
-    <string name="haptics">햅틱</string>
-    <string name="haptics_about">페이지를 스캔하거나 옮길 때 진동으로 알려 줍니다.</string>
     <string name="storage">저장 공간</string>
     <string name="page_images">페이지 이미지 및 축소판</string>
     <string name="troubleshooting">문제 해결</string>

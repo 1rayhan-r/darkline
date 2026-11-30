@@ -93,7 +93,6 @@ private enum class Group(@StringRes val title: Int) {
     GENERAL(R.string.general),
     READING(R.string.reading),
     SIGNATURES(R.string.signatures),
-    SOUNDS(R.string.sounds),
     STORAGE(R.string.storage),
     TROUBLESHOOTING(R.string.troubleshooting),
     ABOUT(R.string.about),
@@ -111,9 +110,6 @@ private data class Values(
     val fitPage: Boolean,
     val keepOn: Boolean,
     val signatures: List<Signature>,
-    val sounds: Boolean,
-    val soundPageAdded: Boolean,
-    val haptics: Boolean,
     val cacheBytes: Long,
     val debugLogs: Boolean,
     val version: String,
@@ -121,7 +117,6 @@ private data class Values(
 
 private fun read(context: Context): Values {
     val reader = Prefs.prefs(context, Prefs.READER)
-    val feedback = Prefs.prefs(context, Prefs.FEEDBACK)
     val app = Prefs.prefs(context, Prefs.APP)
     val locale = if (Build.VERSION.SDK_INT >= 33) context.getSystemService(LocaleManager::class.java)?.applicationLocales?.get(0) else null
     val shown = locale ?: Locale.getDefault()
@@ -134,9 +129,6 @@ private fun read(context: Context): Values {
         fitPage = reader.getBoolean(Prefs.FIT_PAGE, false),
         keepOn = reader.getBoolean(Prefs.KEEP_ON, false),
         signatures = SignatureLibrary(File(context.filesDir, "signatures")).load(),
-        sounds = feedback.getBoolean(Prefs.SOUNDS, true),
-        soundPageAdded = feedback.getBoolean(Prefs.SOUND_PAGE_ADDED, true),
-        haptics = feedback.getBoolean(Prefs.HAPTICS, true),
         cacheBytes = cacheSize(context),
         debugLogs = app.getBoolean(Prefs.DEBUG_LOGS, false),
         version = "${info.versionName} (${info.longVersionCode})",
@@ -276,16 +268,6 @@ private fun GroupRows(g: Group, v: Values, change: (Values, (Context) -> Unit) -
         Group.SIGNATURES -> {
             val n = v.signatures.size
             ValueRow(stringResource(R.string.saved_signatures), if (n == 0) stringResource(R.string.no_signatures) else pluralStringResource(R.plurals.signatures_kept, n, n)) { onSub(Sub.SIGNATURES) }
-        }
-        Group.SOUNDS -> {
-            SwitchRow(stringResource(R.string.play_sounds), stringResource(R.string.play_sounds_about), v.sounds) { on -> change(v.copy(sounds = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.SOUNDS, on) } } }
-            // Under Play sounds: shown while it's on (no greyed switches).
-            if (v.sounds) {
-                SwitchRow(stringResource(R.string.sound_page_added), stringResource(R.string.sound_page_added_about), v.soundPageAdded) { on ->
-                    change(v.copy(soundPageAdded = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.SOUND_PAGE_ADDED, on) } }
-                }
-            }
-            SwitchRow(stringResource(R.string.haptics), stringResource(R.string.haptics_about), v.haptics) { on -> change(v.copy(haptics = on)) { c -> Prefs.prefs(c, Prefs.FEEDBACK).edit { putBoolean(Prefs.HAPTICS, on) } } }
         }
         Group.STORAGE -> {
             ActionRow(stringResource(R.string.page_images), Formatter.formatShortFileSize(context, v.cacheBytes), stringResource(R.string.clear)) {

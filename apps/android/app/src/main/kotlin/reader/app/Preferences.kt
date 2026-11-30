@@ -15,19 +15,13 @@ import kotlin.concurrent.thread
 
 /**
  * What Settings keeps, and where: the reader's defaults in "reader" (the keys the reader reads),
- * the sounds and haptics in "feedback" (a missing key is on), and the app's own in "app". Read
- * and written off the main thread.
+ * and the app's own in "app". Read and written off the main thread.
  */
 object Prefs {
     const val READER = "reader"
     const val DIM = "dim"
     const val FIT_PAGE = "fit_page"
     const val KEEP_ON = "keep_on"
-
-    const val FEEDBACK = "feedback"
-    const val SOUNDS = "sounds"
-    const val SOUND_PAGE_ADDED = "sound-page-added"
-    const val HAPTICS = "haptics"
 
     const val APP = "app"
     const val APPEARANCE = "appearance"

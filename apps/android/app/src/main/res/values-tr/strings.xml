@@ -37,13 +37,6 @@
         <item quantity="other">Bu cihazda %1$d imza kayıtlı</item>
     </plurals>
     <string name="no_signatures">Henüz yok. İmzalarken kaydettiğiniz imzalar burada görünür.</string>
-    <string name="sounds">Sesler ve dokunsal geri bildirim</string>
-    <string name="play_sounds">Sesleri çal</string>
-    <string name="play_sounds_about">Kısa ve yumuşak sesler. Sessiz mod bunları kapatır.</string>
-    <string name="sound_page_added">Otomatik çekimle eklenen sayfa</string>
-    <string name="sound_page_added_about">Bir sayfa dokunmadan çekildiğinde yumuşak bir nota.</string>
-    <string name="haptics">Dokunsal geri bildirim</string>
-    <string name="haptics_about">Bir sayfa tarandığında veya taşındığında hissedilen hafif titreşimler.</string>
     <string name="storage">Depolama</string>
     <string name="page_images">Sayfa görüntüleri ve küçük resimler</string>
     <string name="troubleshooting">Sorun giderme</string>
