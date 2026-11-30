@@ -642,7 +642,16 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         }
     }
 
-    let mut table_lines: Vec<Vec<usize>> = vec![Vec::new(); found.len()];
+    // Each table's characters (its cells' words), and its pieces of lines: (characters, box).
+    let mut of_table: Vec<Option<usize>> = vec![None; tp.chars.len()];
+    for (t, f) in found.iter().enumerate() {
+        for r in &f.chars {
+            let n = tp.chars.len();
+            of_table[r.start.min(n)..r.end.min(n)].fill(Some(t));
+        }
+    }
+    let mut table_lines: Vec<Vec<(Range<usize>, Rect)>> = vec![Vec::new(); found.len()];
+    let mut table_first: Vec<Option<usize>> = vec![None; found.len()];
     let mut lines: Vec<Line> = Vec::new();
     let mut left = Vec::new();
     for li in 0..tp.lines.len() {
@@ -652,14 +661,32 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             }
             continue;
         }
-        let Some(line) = read_line(&tp, li, &flags, &links, range.as_ref()) else { continue };
-        // Text at an angle (a diagonal watermark) is in no table, as tables::find reads it.
-        let angled = tp.chars.get(tp.lines[li].chars.start).is_some_and(|c| c.quad.direction().y.abs() > 0.2);
-        if let Some(t) = in_table(&line.bbox).filter(|_| !angled) {
-            table_lines[t].push(li);
-            continue;
+        // A line's runs by the table its characters are in (a space goes with what's before it):
+        // a table's part leaves the flow, the rest of the line stays in it.
+        let l = &tp.lines[li];
+        let mut runs: Vec<(Option<usize>, Range<usize>)> = Vec::new();
+        for i in l.chars.clone() {
+            let blank = tp.chars[i].synthetic || tp.chars[i].c.is_whitespace();
+            match runs.last_mut() {
+                Some((t, r)) if blank || *t == of_table[i] => r.end = i + 1,
+                _ => runs.push((of_table[i], i..i + 1)),
+            }
         }
-        lines.push(line);
+        for (t, r) in runs {
+            match t {
+                Some(t) => {
+                    let bbox = tp.chars[r.clone()].iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).fold(Rect::EMPTY, |b, c| b.union(&c.quad.bbox()));
+                    table_lines[t].push((r, bbox));
+                    table_first[t] = table_first[t].or(Some(li));
+                }
+                None => {
+                    let whole = r == l.chars;
+                    if let Some(line) = read_line(&tp, li, &flags, &links, if whole { range.as_ref() } else { Some(&r) }) {
+                        lines.push(line);
+                    }
+                }
+            }
+        }
     }
     // A footnote's mark set as a line of its own (raised, so the line breaks there) goes at
     // the start of the line it marks.
@@ -788,7 +815,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         raws.push((Raw::Block(g), bbox, order, n));
     }
     for (t, f) in found.iter().enumerate() {
-        let order = table_lines[t].iter().min().copied().or(f.order);
+        let order = table_first[t].or(f.order);
         raws.push((Raw::Table(t), f.bbox, order, f.rows.len()));
     }
     for (f, l) in figures.iter().zip(labels) {
@@ -841,7 +868,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             Some(Raw::Block(g)) => items.push(Item::Lines(in_rows(g, |l| l.bbox))),
             Some(Raw::Table(t)) => {
                 let f = found[t].take().unwrap();
-                let lines = table_lines[t].iter().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)).collect();
+                let lines = std::mem::take(&mut table_lines[t]);
                 let bbox = f.bbox.intersect(&Rect::new(0.0, 0.0, size.w, size.h));
                 items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method, spans: f.spans, widths: f.widths, bbox, lines });
             }

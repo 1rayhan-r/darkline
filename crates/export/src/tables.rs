@@ -4,6 +4,7 @@
 use crate::model::{CellSpan, TableMethod};
 use crate::Tables;
 use reader_core::{Rect, TextPage};
+use std::ops::Range;
 
 /// A table found on a page.
 pub(crate) struct Found {
@@ -18,13 +19,16 @@ pub(crate) struct Found {
     /// Its cells over several rows or columns, and its columns' shares of its width.
     pub spans: Vec<CellSpan>,
     pub widths: Vec<f32>,
+    /// The characters of the words its cells hold: its sources, and what leaves the flow.
+    pub chars: Vec<Range<usize>>,
 }
 
-/// A word of the page: its box and text.
+/// A word of the page: its box, text, line and characters.
 struct Word {
     bbox: Rect,
     text: String,
     line: usize,
+    chars: Range<usize>,
 }
 
 fn words(tp: &TextPage) -> Vec<Word> {
@@ -58,7 +62,7 @@ fn words(tp: &TextPage) -> Vec<Word> {
                 k += n;
             }
             if !text.trim().is_empty() {
-                out.push(Word { bbox: w.bbox, text, line: li });
+                out.push(Word { bbox: w.bbox, text, line: li, chars: w.chars.clone() });
             }
         }
     }
@@ -292,7 +296,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         let ends: Vec<f32> = keep.iter().skip(1).map(|&c| xs[c]).chain([xs[nc]]).collect();
         let widths = keep.iter().zip(&ends).map(|(&c, e)| (e - xs[c]) / (xs[nc] - xs[0]).max(1.0)).collect();
         let cols = keep.iter().map(|&c| (xs[c], xs[c + 1])).collect();
-        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols, spans, widths });
+        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols, spans, widths, chars: Vec::new() });
     }
     h_used
 }
@@ -667,7 +671,7 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         let mut spans = header_spans(&grid_rows[0], &extent, &starts, 0.5 * size);
         spans.extend(bands.iter().map(|&(i, n)| CellSpan { row: i - flat, col: 0, rows: n, cols: 1 }));
         spans.extend(across.iter().map(|&(r, c, n)| CellSpan { row: r - flat, col: c, rows: 1, cols: n }));
-        out.push(Found { bbox: region, rows: grid_rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans, widths: Vec::new() });
+        out.push(Found { bbox: region, rows: grid_rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans, widths: Vec::new(), chars: Vec::new() });
     }
 }
 
@@ -695,7 +699,7 @@ fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine:
     for k in mine {
         used[k] = true;
     }
-    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans: Vec::new(), widths: Vec::new() }
+    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans: Vec::new(), widths: Vec::new(), chars: Vec::new() }
 }
 
 /// A body's rows as text, its words used.
@@ -956,7 +960,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     extent[k] = Some(extent[k].map_or((*x, *x1), |(a, b)| (a.min(*x), b.max(*x1))));
                 }
                 let spans = header_spans(&table[0], &extent, &anchors, 0.5 * gap);
-                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order, cols: Vec::new(), spans, widths: Vec::new() });
+                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order, cols: Vec::new(), spans, widths: Vec::new(), chars: Vec::new() });
             }
         }
         i = j;
@@ -1073,13 +1077,23 @@ pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool]) -
         ruled_heads(&hs, &words, &mut used, &mut out);
         hybrid(&hs, &h_used, &words, code, &mut used, &mut out);
     }
+    let mut code_words = vec![false; words.len()];
     if matches!(mode, Tables::Auto | Tables::Stream) {
         for (k, w) in words.iter().enumerate() {
-            if code.get(w.line).copied().unwrap_or(false) {
+            if code.get(w.line).copied().unwrap_or(false) && !used[k] {
                 used[k] = true;
+                code_words[k] = true;
             }
         }
         stream(tp, &words, &mut used, &mut out);
+    }
+    // Each word a cell holds, by the table whose box holds it: every character in one cell or in
+    // the flow, never both (a line across a table's edge gave its words to the cells and stayed a
+    // paragraph: the 1040's "must sign ... Date").
+    for (k, w) in words.iter().enumerate() {
+        if let Some(t) = out.iter().position(|t| t.bbox.contains(w.bbox.center())).filter(|_| used[k] && !code_words[k]) {
+            out[t].chars.push(w.chars.clone());
+        }
     }
     out
 }

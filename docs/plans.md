@@ -17,7 +17,6 @@ the features planned but deferred by the owner, their plans kept. Research notes
 - **Risks:** layout mistakes show more than in an export (a running head inside a paragraph, a column out of order); the first block within 150 ms on a 1,000-page file; wide tables on a phone.
 - **Order:** sources on blocks, region figures and the sampled document pass; the C call and CLI; Android and iOS once the mockups are approved; desktop.
 - **Ready when:** the export corpus flows with no text lost or doubled against `derringer text`; page to paragraph to page lands on the same paragraph; the Arm manual's first block comes under 150 ms and memory stays flat scrolling its flow; VoiceOver and TalkBack read it in order; a scanned page flows once recognised.
-- **Later, table text:** a table's cells keep all the page's text in its region (the 1040's cells miss 407 letters; the W-4's "Here" of "Sign Here" is a heading and a cell).
 - **Later, author grids:** a title page's grid of authors read name by name with each one's email (attention.pdf joins two emails in one code block, ahead of the second name).
 
 ### Export to Word (.docx)
