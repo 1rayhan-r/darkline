@@ -746,6 +746,10 @@ mod imp {
                 if trace {
                     eprintln!("trace: {:>7.1} ms gpu: pipelines built in {ms:.0} ms ({} cache)", crate::app::process_ms(), if bytes.is_some() { "saved" } else { "no" });
                 }
+                let built = built.map(|(mut renderer, presenter)| {
+                    warm_up(&handle, &mut renderer, trace);
+                    (renderer, presenter)
+                });
                 let _ = tx.send(built);
                 if let Some(w) = wake {
                     w();
@@ -762,6 +766,26 @@ mod imp {
             .expect("spawn gpu pipelines");
         BUILDS.lock().unwrap_or_else(|e| e.into_inner()).push(thread);
         rx
+    }
+
+    /// One complete render into a scratch target, on the worker: what the first render costs once
+    /// (its CPU side took 82-123 ms on a UHD 620, later ones 28-44; 0.36-1.25 s with the CPUs
+    /// busy) is paid here while the window shows CPU tiles, not in its first GPU frame.
+    fn warm_up(handle: &rune::compose::GpuHandle, renderer: &mut Renderer, trace: bool) {
+        let t = std::time::Instant::now();
+        let done = handle.with(|device, queue| {
+            let gpu = Gpu { device: device.clone(), queue: queue.clone(), adapter: String::new() };
+            let target = reader_render_gpu::target_texture(device, 256, 256);
+            let view = target.create_view(&Default::default());
+            renderer.render_complete(&gpu, &view, 256, 256, Color::TRANSPARENT, &[])
+        });
+        if trace {
+            eprintln!("trace: {:>7.1} ms gpu: warmed up in {:.0} ms ({})", crate::app::process_ms(), t.elapsed().as_secs_f64() * 1e3, match done {
+                Some(Ok(())) => "ok".to_string(),
+                Some(Err(e)) => e.to_string(),
+                None => "device lost".to_string(),
+            });
+        }
     }
 
     impl Compositor {
