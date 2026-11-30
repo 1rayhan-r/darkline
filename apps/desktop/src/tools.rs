@@ -589,7 +589,7 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
             s.tool_ids = None;
             s.mark_dirty();
         }).build(k).key("tools-reset").preserve_focus_on_press(true)))
-        .child(Button::new(t::done()).variant(ButtonVariant::Contrast).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
+        .child(Button::new(t::done()).variant(ButtonVariant::Submit).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()
         .key("tools-grid")
         .pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), Some(crate::chrome::INSET), None)

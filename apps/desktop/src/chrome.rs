@@ -13,7 +13,16 @@ use rune_theme_opencode::icons as ic;
 
 /// The theme's kit for an appearance: built once each, then shared.
 pub fn kit(dark: bool) -> &'static Kit {
-    rune_theme_opencode::kit(dark)
+    static KITS: [[std::sync::OnceLock<Kit>; 2]; 2] = [const { [const { std::sync::OnceLock::new() }; 2] }; 2];
+    let srgb = rune::theme::blends_srgb();
+    KITS[dark as usize][srgb as usize].get_or_init(|| {
+        let mut k = rune_theme_opencode::kit(dark).clone();
+        // A checked box in the primary button's colours (OpenCode's Submit: near-black in light,
+        // near-white in dark), not the kit's neutral grey, which read as disabled.
+        let c = &k.c;
+        k.metrics.checkbox = Some(rune_kit::CheckboxColors { fill: c.bg_icon_button_contrast, border: c.bg_icon_button_contrast, mark: c.submit_fg });
+        k
+    })
 }
 
 /// The titlebar the window declares (`App::titlebar`), as OpenCode (Rune) does for top tabs:
