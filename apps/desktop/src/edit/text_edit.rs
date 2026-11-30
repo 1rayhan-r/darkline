@@ -29,6 +29,9 @@ pub struct Open {
     page: usize,
     run: Run,
     cov: Coverage,
+    /// Characters typed that the line's font lacks, once looked for in the document's other
+    /// subsets of its face: those found there.
+    sibling: RefCell<HashMap<char, bool>>,
 }
 
 /// Each page's runs, for the document shown (keyed by its id: an edit shows a new one).
@@ -132,13 +135,18 @@ fn active(s: &App) -> bool {
     s.edit.mk.tool == Tool::Text
 }
 
-/// The characters typed that the line's font lacks (set in the substitute) and those no
-/// standard font has either (refused).
-fn lacking(o: &Open, t: &str) -> (Vec<char>, Vec<char>) {
+/// The characters typed that neither the line's font nor another subset of its face in the
+/// document has (set in the substitute), and those no standard font has either (refused).
+fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<char>, Vec<char>) {
+    let new: String = t.chars().filter(|c| !o.cov.chars.contains(c) && !o.sibling.borrow().contains_key(c)).collect();
+    if let (false, Some(d)) = (new.is_empty(), doc) {
+        let found = engine::coverage_for(d, o.page, o.run.index, &new).map(|c| c.chars).unwrap_or_default();
+        o.sibling.borrow_mut().extend(new.chars().map(|c| (c, found.contains(&c))));
+    }
     let mut sub: Vec<char> = Vec::new();
     let mut none: Vec<char> = Vec::new();
     for c in t.chars() {
-        if o.cov.chars.contains(&c) || sub.contains(&c) || none.contains(&c) {
+        if o.cov.chars.contains(&c) || o.sibling.borrow().get(&c) == Some(&true) || sub.contains(&c) || none.contains(&c) {
             continue;
         }
         if reader_ops::edit::stamp_encodes(c) { sub.push(c) } else { none.push(c) }
@@ -181,7 +189,7 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     }
     s.edit.te.text = t;
     *s.edit.te.drawn.borrow_mut() = None;
-    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov });
+    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, sibling: RefCell::default() });
 }
 
 /// A press or drag on the open line: the caret, or a selection, where the glyphs are.
@@ -322,7 +330,8 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         });
     e = e.child(input);
     // What the font can do with what's typed, under the line.
-    let (sub, none) = lacking(o, &s.edit.te.text.text);
+    let doc = s.tab().filter(|t| t.id == o.tab).and_then(|t| t.edit.editor.as_ref()).map(|e| &e.doc);
+    let (sub, none) = lacking(o, doc, &s.edit.te.text.text);
     let quote = |cs: &[char]| cs.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(" ");
     let (msg, warn) = match (&s.edit.error, none.is_empty(), sub.is_empty()) {
         (Some(e), _, _) => (e.clone(), true),

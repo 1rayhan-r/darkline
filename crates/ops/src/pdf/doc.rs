@@ -49,6 +49,8 @@ pub struct EditDoc {
     pub(crate) st: State,
     /// Counts changes to the history (apply, undo, redo), so a journal knows when to write.
     rev: u64,
+    /// The document's fonts by face, for text edits (shared by its copies: `crate::edit::faces`).
+    pub(crate) faces: Arc<std::sync::Mutex<crate::edit::faces::Index>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -144,14 +146,14 @@ enum Prepared<'a> {
 
 impl EditDoc {
     pub fn open(source: Arc<Source>) -> EditDoc {
-        let mut d = EditDoc { sources: vec![source], history: vec![], redo: vec![], st: State::default(), rev: 0 };
+        let mut d = EditDoc { sources: vec![source], history: vec![], redo: vec![], st: State::default(), rev: 0, faces: Default::default() };
         d.st = d.fresh_state();
         d
     }
 
     /// A document with no source (built from new objects only).
     pub fn blank() -> EditDoc {
-        EditDoc { sources: vec![], history: vec![], redo: vec![], st: State::default(), rev: 0 }
+        EditDoc { sources: vec![], history: vec![], redo: vec![], st: State::default(), rev: 0, faces: Default::default() }
     }
 
     fn fresh_state(&self) -> State {
