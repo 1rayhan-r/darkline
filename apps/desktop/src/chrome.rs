@@ -25,6 +25,19 @@ pub fn kit(dark: bool) -> &'static Kit {
     })
 }
 
+/// The kit a switch is built with: on in the primary button's colours, as a checked box is
+/// (`kit`), not the kit's accent, which is for selection and focus.
+pub fn switch_kit(dark: bool) -> &'static Kit {
+    static KITS: [[std::sync::OnceLock<Kit>; 2]; 2] = [const { [const { std::sync::OnceLock::new() }; 2] }; 2];
+    let srgb = rune::theme::blends_srgb();
+    KITS[dark as usize][srgb as usize].get_or_init(|| {
+        let mut k = kit(dark).clone();
+        k.c.bg_accent = k.c.bg_icon_button_contrast;
+        k.c.knob_on = k.c.submit_fg;
+        k
+    })
+}
+
 /// The titlebar the window declares (`App::titlebar`), as OpenCode (Rune) does for top tabs:
 /// on macOS a 36 pt band with 28 pt controls 8 pt down and the traffic lights centred on them,
 /// 14 pt in; on Windows, and on Linux where Rune draws the frame, a 44 pt row with the caption
@@ -203,7 +216,9 @@ pub fn tab_bar(s: &App, k: &Kit, insets: rune::ChromeInsets, strip_w: Option<f32
     // Off macOS there's no menu bar: OpenCode's menu button at the row's start opens the same
     // commands (`menu::popup`).
     let bar = if cfg!(target_os = "macos") { bar } else { bar.leading(menu_button(k)) };
-    bar.tabs(strip).build(k)
+    // A landmark, so F6 reaches it: the tab bar, the toolbar, the sidebar and the pages, top to
+    // bottom as the window shows them (as a toolbar only Tab did).
+    bar.tabs(strip).build(k).role("navigation").label(t::tabs())
 }
 
 /// The titlebar's menu button (Windows, Linux): the menu bar's File, Edit, View and Window as one
@@ -411,7 +426,7 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     }
     col()
         .key("toolbar")
-        // F6's first region.
+        // An F6 region, after the tab bar.
         .role("banner")
         .w_full()
         .h(TOOLBAR_H)

@@ -154,7 +154,7 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
     let opencode = crate::settings::setting_titled("agents-opencode", title, Some(about), control);
     page = page.child(section(k, "agents-opencode", None, vec![opencode]));
     let on = super::local::enabled();
-    let switch = Switch::new(on).label(t::agents_local_switch(crate::brand::NAME)).hide_label().on_toggle(|_: &mut App| super::set_local(!super::local::enabled())).build(k).key("agents-local-switch");
+    let switch = Switch::new(on).label(t::agents_local_switch(crate::brand::NAME)).hide_label().on_toggle(|_: &mut App| super::set_local(!super::local::enabled())).build(crate::chrome::switch_kit(k.dark)).key("agents-local-switch");
     let n = super::local::connected();
     let local_about = if on && n > 0 { t::agents_local_connected(n.to_string()) } else { t::agents_local_about(crate::brand::NAME) };
     // Copy setup once it's on: what an agent app needs is this install's command.

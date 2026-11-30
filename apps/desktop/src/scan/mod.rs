@@ -1511,7 +1511,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
             lead = lead.child(el().px(6.0).child(Switch::new(sc.set.duplex).label(t::scan_two_sided()).on_toggle(|s: &mut App| {
                 s.scan.set.duplex = !s.scan.set.duplex;
                 save_settings(s);
-            }).build(k).key("scan-two-sided")));
+            }).build(crate::chrome::switch_kit(k.dark)).key("scan-two-sided")));
         }
         if let Some((_, _, reversed)) = &sc.backs {
             lead = lead.child(el().px(6.0).child(Checkbox::new(*reversed).label(t::scan_backs_reversed()).on_toggle(flip_backs).build(k).key("scan-backs-reversed")));
