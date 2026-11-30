@@ -11,6 +11,7 @@ import SwiftUI
 struct ReaderScreen: View {
     @Bindable var session: ReaderSession
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     @SceneStorage("sidebar") private var sidebarShown = true
     /// The pages darkened (night reading), for every document.
     @AppStorage("dim-pages") private var dimmed = false
@@ -30,6 +31,9 @@ struct ReaderScreen: View {
     @State private var width: CGFloat = 0
 
     private var regular: Bool { sizeClass == .regular }
+    /// The phone at the accessibility text sizes: the bar drops its title (its own, or one put in its
+    /// middle) for its buttons, so the title shows under it.
+    private var ownTitle: Bool { !regular && typeSize.isAccessibilitySize }
 
     var body: some View {
         // The pages keep their place in the tree whether or not the sidebar shows, so a change of
@@ -54,7 +58,7 @@ struct ReaderScreen: View {
         .background(Color(Palette.canvas).ignoresSafeArea())
         // The page number is read only by this small view, so a page change while scrolling
         // re-evaluates it and not this whole screen.
-        .background { PageSubtitle(session: session) }
+        .background { if !ownTitle { PageSubtitle(session: session) } }
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
@@ -154,6 +158,7 @@ struct ReaderScreen: View {
         .overlay(alignment: .top) {
             // Over the pages, under the bar: it moves nothing as it comes and goes.
             VStack(spacing: 8) {
+                if ownTitle, !session.searchShown, !session.chromeHidden { ReaderTitle(session: session) }
                 if session.searchShown, !session.chromeHidden { SearchPanel(session: session).frame(maxWidth: 560) }
                 if session.recoverable > 0 { RecoveryBanner(session: session) }
                 else if session.repaired, !session.chromeHidden { RepairedBanner(session: session) }
@@ -470,7 +475,33 @@ private struct PageSubtitle: View {
     }
 }
 
-/// "3 of 27" with the previous and next hit, under the pages while a search shows.
+/// The title and the page line under the bar, for the phone at the accessibility text sizes (where
+/// the bar drops its title for its buttons): grown only so far, shortened in its middle; a long
+/// press shows the name large.
+private struct ReaderTitle: View {
+    let session: ReaderSession
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(session.title).font(.headline).lineLimit(1).truncationMode(.middle)
+            Text(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .barGlass(in: .capsule)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityShowsLargeContentViewer { Text(session.title) }
+    }
+}
+
+/// "3 of 27" with the previous and next hit, under the pages while a search shows. Its words and
+/// buttons grow only so far (a long press shows the count large), so the count never crowds them.
 private struct SearchBar: View {
     let session: ReaderSession
 
@@ -495,12 +526,14 @@ private struct SearchBar: View {
             .padding(.leading, 16)
             .accessibilityIdentifier("search-count")
             .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityShowsLargeContentViewer()
             if session.hitCount > 0 {
                 StepButton(label: Strings.previousMatch, symbol: "chevron.up") { session.step(-1) }
                 StepButton(label: Strings.nextMatch, symbol: "chevron.down") { session.step(1) }
                 StepButton(label: Strings.matches, symbol: "list.bullet") { session.resultsShown = true }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(minHeight: 44)
         .padding(.trailing, session.hitCount > 0 ? 4 : 16)
         // Taps anywhere on the bar stay on it; none fall through to the page (which hides the bars).
@@ -535,26 +568,47 @@ private struct RecoveryBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(Strings.recoveryTitle).font(.headline)
+            Text(Strings.recoveryTitle).font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(Strings.recoveryAbout(session.recoverable))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Spacer()
-                Button(Strings.recoveryDiscard) { session.discardRecovered() }
-                    .buttonStyle(.glass)
-                Button { session.restoreRecovered() } label: {
-                    Text(Strings.recoveryRestore).foregroundStyle(Color(Palette.onContrast))
+            // In a row while both fit on one line; else one under the other, the whole width.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Spacer()
+                    discard(wide: false)
+                    restore(wide: false)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Color(Palette.contrast))
+                .lineLimit(1)
+                VStack(spacing: 8) {
+                    restore(wide: true)
+                    discard(wide: true)
+                }
             }
         }
+        // Over the pages with nowhere to scroll: its words grow only so far, so its buttons stay on
+        // a phone's screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(16)
         .frame(maxWidth: 520)
         .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
+    }
+
+    private func discard(wide: Bool) -> some View {
+        Button { session.discardRecovered() } label: {
+            Text(Strings.recoveryDiscard).frame(maxWidth: wide ? .infinity : nil)
+        }
+        .buttonStyle(.glass)
+    }
+
+    private func restore(wide: Bool) -> some View {
+        Button { session.restoreRecovered() } label: {
+            Text(Strings.recoveryRestore).foregroundStyle(Color(Palette.onContrast)).frame(maxWidth: wide ? .infinity : nil)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color(Palette.contrast))
     }
 }
 /// A damaged file, repaired for viewing (the desktop's notice): Save a copy… keeps the repaired one;
