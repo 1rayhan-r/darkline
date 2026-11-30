@@ -103,7 +103,8 @@ kt=apps/android/app/src/main/kotlin/reader/app/ui/RuneColors.kt
 mv "$kt.tmp" "$kt"
 
 # A colour set: Rune's light value, then its dark one for the dark appearance.
-component() { echo "$1" | awk '{ printf "%.3f", ("0x" $1) / 255 }'; }
+# The shell reads the hex byte: awks differ (mawk and gawk read "0x…" as 0, BSD awk as hex).
+component() { awk -v n="$(printf '%d' "0x$1")" 'BEGIN { printf "%.3f", n / 255 }'; }
 colour() {
   v=$(hex "$1")
   printf '"color" : { "color-space" : "srgb", "components" : { "alpha" : "%s", "blue" : "%s", "green" : "%s", "red" : "%s" } }' \
@@ -122,6 +123,19 @@ printf '%s\n' "$IOS" | while read -r name set; do
   "info" : { "author" : "scripts/mobile-theme.sh", "version" : 1 }
 }
 EOF
+done
+
+# Every colour made, and none all zeros in both appearances (one can be clear in one: a shadow's
+# top in light): a missing key or a hex read as 0 leaves no stamp, and fails.
+n=$(printf '%s\n' "$COLOURS" | grep -c .)
+[ "$(grep -c '= Color(0x[0-9A-F]\{8\})$' "$kt")" = $((2 * n)) ] || { echo "mobile-theme.sh: $kt is missing colours" >&2; exit 1; }
+zero=$(awk '$4 == "Color(0x00000000)" { z[$2]++ } END { for (k in z) if (z[k] == 2) print k }' "$kt")
+[ -z "$zero" ] || { echo "mobile-theme.sh: $kt has colours all zero:" $zero >&2; exit 1; }
+num='"[0-9]\.[0-9]\{3\}"'
+printf '%s\n' "$IOS" | while read -r name set; do
+  [ -n "$name" ] || continue
+  c=$(grep -o "\"alpha\" : $num, \"blue\" : $num, \"green\" : $num, \"red\" : $num" "apps/ios/Sources/Assets.xcassets/$set.colorset/Contents.json" || true)
+  [ "$(printf '%s\n' "$c" | grep -c .)" = 2 ] && printf '%s\n' "$c" | grep -vq '"0\.000".*"0\.000".*"0\.000".*"0\.000"' || { echo "mobile-theme.sh: $set's colours are missing or all zero" >&2; exit 1; }
 done
 
 mobile_theme_sum > apps/mobile-theme.sum
