@@ -754,7 +754,6 @@ key-down = ↓
 mobile-open-file = 開啟檔案
 mobile-empty-title = 尚無文件
 mobile-empty-body = 開啟 PDF 即可開始閱讀。開啟過的檔案會顯示在這裡。
-mobile-home-hint = 打開過的 PDF 會顯示在這裡。
 mobile-open-a-pdf = 打開 PDF
 mobile-nothing-to-read = 尚無可閱讀的內容
 mobile-nothing-to-read-body = 打開 PDF 即可開始。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。
@@ -796,6 +795,10 @@ mobile-log-empty = 尚無任何記錄。請開啟除錯記錄，然後再試一�
 mobile-about = 關於
 mobile-version = 版本
 mobile-licences = 開放原始碼授權
+mobile-licence-text = { $app } 為自由軟體，可依你的選擇採用 MIT 或 Apache 2.0 授權。
+mobile-crates = { $count ->
+   *[other] 使用 { $count } 個開放原始碼 crate 建構，各自採用其授權：
+}
 mobile-recent-meta = 第 { $page } 頁，共 { $count } 頁
 mobile-page-count = { $count ->
    *[other] { $count } 頁
