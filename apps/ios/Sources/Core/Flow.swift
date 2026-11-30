@@ -76,6 +76,12 @@ struct FlowBlock: Sendable {
 enum Flow {
     /// Pages `first..<first + count` flowed (0-based), or nil when cancelled or failed.
     static func blocks(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> [FlowBlock]? {
+        window(document, first: first, count: count, cancel: cancel)?.blocks
+    }
+
+    /// The same, with the document's body text size in points (nil without text): a figure drawn
+    /// at its page's scale to the reading text.
+    static func window(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> (blocks: [FlowBlock], bodySize: CGFloat?)? {
         var s: OpaquePointer?
         guard reader_flow(document.handle, UInt32(first), UInt32(count), cancel.handle, &s) == READER_STATUS_OK, let s else { return nil }
         defer { reader_string_free(s) }
@@ -83,7 +89,8 @@ enum Flow {
         guard let bytes = reader_string_utf8(s, &len), !cancel.isCancelled else { return nil }
         let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: len, deallocator: .none)
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let blocks = root["blocks"] as? [[String: Any]] else { return nil }
-        return blocks.compactMap(block)
+        let body = (root["body_size"] as? Double).flatMap { $0 > 1 ? CGFloat($0) : nil }
+        return (blocks.compactMap(block), body)
     }
 
     private static func rect(_ v: Any?) -> CGRect? {

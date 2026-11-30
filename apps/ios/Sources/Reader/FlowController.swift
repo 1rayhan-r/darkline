@@ -25,6 +25,11 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         /// Padding taken off its foot: a short paragraph before another (an author grid, an
         /// address) set close, its gap the lines' own.
         var trim: CGFloat = 0
+        /// The first figure of a run shown as tiles: where they go.
+        var tiles: FigureTiles.Layout?
+        /// A later figure of a run, or a caption in it: drawn with the run's first, no height of
+        /// its own.
+        var inside = false
 
         init(block: FlowBlock) {
             self.block = block
@@ -46,6 +51,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     private var style = ReadingStyle.saved
     private var colors = ReadingStyle.Colors.light
     private var measuredWidth: CGFloat = 0
+    /// The document's body text size in points, from the flow (nil till it's in, or without text).
+    private var bodySize: CGFloat?
     private let sizer = Sizer()
     private var startedAt: CFTimeInterval = 0
     private var shown = false
@@ -100,6 +107,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.register(TextCell.self, forCellReuseIdentifier: "t")
         table.register(MarkerCell.self, forCellReuseIdentifier: "m")
         table.register(RegionCell.self, forCellReuseIdentifier: "r")
+        table.register(GalleryCell.self, forCellReuseIdentifier: "g")
+        table.register(EmptyCell.self, forCellReuseIdentifier: "e")
         table.prefetchDataSource = self
         regions.countLimit = 24
         view.addSubview(table)
@@ -136,6 +145,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         MainActor.assumeIsolated {
             above?.cancel()
             below?.cancel()
+            indexing?.cancel()
         }
     }
 
@@ -201,43 +211,63 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     private func measure(_ i: Int) {
+        if rows[i].inside { return rows[i].height = 0 }
+        if let l = rows[i].tiles {
+            for o in l.run.inside { _ = text(at: i + o) }
+            return Self.layoutTiles(&rows, at: i, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
+        }
         rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText) - rows[i].trim
     }
 
-    /// A region's size on screen: the text's width, at most 1.6 times its size on the page (a small
-    /// picture isn't blown up), its shape kept.
-    private func regionSize(_ r: CGRect) -> CGSize { Self.regionSize(r, width: textWidth) }
+    /// A region's size on screen, its shape kept: at its page's scale to the reading text (the
+    /// page's body text as large as the reading text, as the desktop's), never wider than the text;
+    /// in a document with no body size, at most 1.6 times its size on the page.
+    private func regionSize(_ r: CGRect) -> CGSize { Self.regionSize(r, width: textWidth, scale: figureScale) }
 
-    nonisolated private static func regionSize(_ r: CGRect, width: CGFloat) -> CGSize {
-        let w = min(width, r.width * 1.6)
+    /// The reading text's size over the document's body text's: a region's scale on screen.
+    private var figureScale: CGFloat? { bodySize.map { style.size(traitCollection) / $0 } }
+
+    nonisolated private static func regionSize(_ r: CGRect, width: CGFloat, scale: CGFloat?) -> CGSize {
+        let w = min(width, r.width * (scale ?? 1.6))
         return CGSize(width: w.rounded(), height: (w * r.height / max(r.width, 1)).rounded())
     }
 
     private var gridFont: UIFont { .systemFont(ofSize: (style.size(traitCollection) * 0.8).rounded()) }
 
-    private func regionKey(_ b: FlowBlock, draft: Bool = false) -> String? {
+    /// The region's pixels' name at `size` on screen (its own size alone, else a tile's).
+    private func regionKey(_ b: FlowBlock, size: CGSize? = nil, draft: Bool = false) -> String? {
         guard let r = b.region else { return nil }
-        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(regionSize(r.rect).width))" + (draft ? ":d" : "")
+        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(size?.width ?? regionSize(r.rect).width))" + (draft ? ":d" : "")
     }
 
     /// The region's best pixels at hand: sharp, else the draft drawn during a fast scroll.
-    private func regionImage(_ b: FlowBlock) -> RegionImage? {
-        guard let key = regionKey(b) else { return nil }
-        return regions.object(forKey: key as NSString) ?? regionKey(b, draft: true).flatMap { regions.object(forKey: $0 as NSString) }
+    private func regionImage(_ b: FlowBlock, size: CGSize? = nil) -> RegionImage? {
+        guard let key = regionKey(b, size: size) else { return nil }
+        return regions.object(forKey: key as NSString) ?? regionKey(b, size: size, draft: true).flatMap { regions.object(forKey: $0 as NSString) }
+    }
+
+    /// The regions row `i` draws and their sizes: a figure's or an unruled table's own, a run's
+    /// first figure every tile's.
+    private func shown(_ i: Int) -> [(FlowBlock, CGSize)] {
+        let r = rows[i]
+        if r.inside || r.asText { return [] }
+        if let l = r.tiles { return zip(l.run.figures, l.tiles).map { (rows[i + $0].block, $1.size) } }
+        guard let reg = r.block.region else { return [] }
+        return [(r.block, regionSize(reg.rect))]
     }
 
     /// The region drawn from its page at the screen's pixels, off the main thread (or, as a
     /// `draft` while the view flies past, at one pixel a point, drawn again sharp when it settles).
     /// `priority`: very high for a row coming into view, high prefetched, normal drawn ahead; a
     /// render already waiting is moved up when asked for more urgently.
-    private func render(_ b: FlowBlock, draft: Bool = false, priority: Operation.QueuePriority = .veryHigh) {
-        guard let r = b.region, let key = regionKey(b, draft: draft), let doc = session.pagesDocument as? FfiDocument else { return }
-        if regions.object(forKey: key as NSString) != nil || (draft && regionImage(b) != nil) { return }
+    private func render(_ b: FlowBlock, size shownSize: CGSize? = nil, draft: Bool = false, priority: Operation.QueuePriority = .veryHigh) {
+        guard let r = b.region, let key = regionKey(b, size: shownSize, draft: draft), let doc = session.pagesDocument as? FfiDocument else { return }
+        if regions.object(forKey: key as NSString) != nil || (draft && regionImage(b, size: shownSize) != nil) { return }
         if let waiting = rendering[key] {
             if priority.rawValue > waiting.op.queuePriority.rawValue, !waiting.op.isExecuting { waiting.op.queuePriority = priority }
             return
         }
-        let size = regionSize(r.rect)
+        let size = shownSize ?? regionSize(r.rect)
         // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
         let scale = min(size.width * (draft ? 1 : screenScale) / max(r.rect.width, 1), 2048 / max(r.rect.height, 1))
         let px = CGRect(x: r.rect.minX * scale, y: r.rect.minY * scale, width: r.rect.width * scale, height: r.rect.height * scale).integral
@@ -252,8 +282,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                     let img = RegionImage(image, draft: draft)
                     self.regions.setObject(img, forKey: key as NSString)
                     // On screen: put in its cell, at once (a draft never over the sharp one).
-                    let sharp = self.regionKey(b) ?? ""
+                    let sharp = self.regionKey(b, size: shownSize) ?? ""
                     for case let c as RegionCell in self.table.visibleCells where c.key == sharp && (!draft || c.waiting) { c.set(img) }
+                    for case let g as GalleryCell in self.table.visibleCells { g.set(img, key: sharp) }
                 }
             }
         }
@@ -273,11 +304,14 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let to = y0 + screen + (speed > 0 ? max(screen, speed * 0.6) : screen / 2)
         let draft = abs(speed) > 2500
         var y: CGFloat = 0, wanted = Set<String>()
-        for r in rows {
-            defer { y += r.height }
-            guard y + r.height > from - 2 * screen, y < to + 2 * screen, r.block.region != nil, !r.asText else { continue }
-            if let k = regionKey(r.block) { wanted.insert(k); wanted.insert(k + ":d") }
-            if y + r.height > from, y < to { render(r.block, draft: draft, priority: .normal) }
+        for i in rows.indices {
+            let h = rows[i].height
+            defer { y += h }
+            guard y + h > from - 2 * screen, y < to + 2 * screen else { continue }
+            for (b, size) in shown(i) {
+                if let k = regionKey(b, size: size) { wanted.insert(k); wanted.insert(k + ":d") }
+                if y + h > from, y < to { render(b, size: size, draft: draft, priority: .normal) }
+            }
         }
         for (k, w) in rendering where !wanted.contains(k) {
             w.cancel.cancel()
@@ -289,8 +323,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// Settled: what's on screen drawn sharp where it's still a draft.
     private func sharpenVisible() {
         for c in table.visibleCells {
-            guard let ip = table.indexPath(for: c), rows.indices.contains(ip.row), let k = regionKey(rows[ip.row].block), regions.object(forKey: k as NSString) == nil, !rows[ip.row].asText else { continue }
-            render(rows[ip.row].block)
+            guard let ip = table.indexPath(for: c), rows.indices.contains(ip.row) else { continue }
+            for (b, size) in shown(ip.row) where regionKey(b, size: size).flatMap({ regions.object(forKey: $0 as NSString) }) == nil { render(b, size: size) }
         }
     }
 
@@ -321,10 +355,14 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let width: CGFloat
         let dark: Bool
         let size: UIContentSizeCategory
+        /// The document's body text size (the first window brings it).
+        var body: CGFloat?
+
+        func scale(_ traits: UITraitCollection) -> CGFloat? { body.map { style.size(traits) / $0 } }
     }
 
     private var setting: Setting {
-        Setting(style: style, width: textWidth, dark: traitCollection.userInterfaceStyle == .dark, size: traitCollection.preferredContentSizeCategory)
+        Setting(style: style, width: textWidth, dark: traitCollection.userInterfaceStyle == .dark, size: traitCollection.preferredContentSizeCategory, body: bodySize)
     }
 
     /// A window's rows, set and measured on the thread that flowed it.
@@ -337,7 +375,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             if case let .page(_, form) = b.kind {
                 r.height = MarkerCell.height(s.style, traits: traits, form: form, width: s.width)
             } else if let reg = b.region {
-                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded()), width: s.width).height : regionSize(reg.rect, width: s.width).height
+                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded()), width: s.width).height : regionSize(reg.rect, width: s.width, scale: s.scale(traits)).height
                 r.height = pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
             } else if let t = r.text {
                 r.height = pad.top + sizer.height(t, width: s.width) + pad.bottom
@@ -345,6 +383,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             return r
         }
         tighten(&out, style: s.style, traits: traits)
+        tile(&out, style: s.style, traits: traits, width: s.width, scale: s.scale(traits))
         return out
     }
 
@@ -377,7 +416,62 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             out[i].height = height(of: out[i].block, text: t, asText: out[i].asText)
         }
         Self.tighten(&out, style: style, traits: traitCollection)
+        Self.tile(&out, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
         return out
+    }
+
+    /// A window's runs of figures as tiles (FigureTiles): each run's first figure set out for the run,
+    /// the other figures and the captions in it no height. A run doesn't cross windows.
+    nonisolated private static func tile(_ rows: inout [Row], style: ReadingStyle, traits: UITraitCollection, width: CGFloat, scale: CGFloat?) {
+        let kinds: [FigureTiles.Kind] = rows.map { r in
+            switch r.block.kind {
+            case .figure where r.block.region != nil: .figure
+            case .caption: .caption
+            case .page: .page
+            default: .other
+            }
+        }
+        for (start, run) in FigureTiles.runs(kinds) {
+            rows[start].tiles = FigureTiles.Layout(run: run, rtl: rightToLeft(rows, near: start))
+            for o in run.inside {
+                rows[start + o].inside = true
+                rows[start + o].height = 0
+                rows[start + o].trim = 0
+            }
+            layoutTiles(&rows, at: start, style: style, traits: traits, width: width, scale: scale)
+        }
+    }
+
+    /// Run `i`'s tiles set out across `width`: rows near nine lines of the reading text tall;
+    /// a figure on its own as tall as it's drawn alone.
+    nonisolated private static func layoutTiles(_ rows: inout [Row], at i: Int, style: ReadingStyle, traits: UITraitCollection, width: CGFloat, scale: CGFloat?) {
+        guard let l = rows[i].tiles else { return }
+        let run = l.run
+        let regions = run.figures.map { rows[i + $0].block.region?.rect ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
+        let own = run.captions.map { $0.flatMap { rows[i + $0].text } }
+        let shared = run.shared.flatMap { rows[i + $0].text }
+        let set = FigureTiles.layout(run, aspects: regions.map { $0.width / max($0.height, 1) }, alone: regions.map { regionSize($0, width: width, scale: scale).height },
+                               own: own, shared: shared, width: width, target: (style.size(traits) * 9).rounded(), rtl: l.rtl)
+        rows[i].tiles = set
+        let pad = style.padding(.figure, traits: traits)
+        let captioned = own.contains { $0 != nil } || shared != nil
+        rows[i].height = pad.top + set.height + max(pad.bottom, captioned ? style.padding(.caption, traits: traits).bottom : 0)
+        rows[i].trim = 0
+    }
+
+    /// Whether the document reads right to left around row `i`: the words from it on, else
+    /// before it (a figure's own words are its alt text, in any language).
+    nonisolated private static func rightToLeft(_ rows: [Row], near i: Int) -> Bool {
+        func words(_ r: Row) -> String? {
+            switch r.block.kind {
+            case .figure, .page: return nil
+            default:
+                let t = r.block.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                return t.isEmpty ? nil : t
+            }
+        }
+        let near = rows[i...].lazy.compactMap(words).first ?? rows[..<i].reversed().lazy.compactMap(words).first
+        return near.map(ReadingStyle.rightToLeft) ?? false
     }
 
     // MARK: Loading
@@ -408,13 +502,17 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let t0 = CACurrentMediaTime()
-            let blocks = Flow.blocks(doc, first: from, count: count, cancel: cancel)
+            let window = Flow.window(doc, first: from, count: count, cancel: cancel)
+            let blocks = window?.blocks
             let ms = (CACurrentMediaTime() - t0) * 1000
+            var setting = setting
+            if setting.body == nil { setting.body = window?.bodySize }
             let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard self.generation == gen, let blocks, let made else { return }
                     self.below = nil
+                    if self.bodySize == nil { self.bodySize = window?.bodySize }
                     self.rows = setting == self.setting ? made : self.make(blocks)
                     self.lo = from
                     self.hi = from + count
@@ -462,7 +560,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let setting = self.setting, colors = self.colors, traits = traitCollection
         if isAbove { above = cancel } else { below = cancel }
         DispatchQueue.global(qos: .userInitiated).async {
-            let blocks = Flow.blocks(doc, first: first, count: count, cancel: cancel)
+            let window = Flow.window(doc, first: first, count: count, cancel: cancel)
+            let blocks = window?.blocks
+            var setting = setting
+            if setting.body == nil { setting.body = window?.bodySize }
             let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -722,6 +823,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     /// Pages moved (an edit, an undo): flowed again from the document as it is, at the same page.
     func pagesMoved() {
+        // The document's figures again, when the viewer next asks.
+        indexing?.cancel()
+        indexing = nil
+        figureIndex = nil
         let place = pagePlace()
         start(page: place?.page ?? session.currentPage, y: place?.point.y ?? 0)
     }
@@ -813,6 +918,21 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
         let b = rows[ip.row].block
+        if rows[ip.row].inside { return t.dequeueReusableCell(withIdentifier: "e", for: ip) }
+        if let l = rows[ip.row].tiles {
+            let c = t.dequeueReusableCell(withIdentifier: "g", for: ip) as! GalleryCell
+            let i = ip.row
+            let figures = l.run.figures.map { rows[i + $0].block }
+            c.show(l, origin: CGPoint(x: leftMargin, y: style.padding(.figure, traits: traitCollection).top), figures: figures,
+                   keys: zip(figures, l.tiles).map { regionKey($0, size: $1.size) }, captions: l.run.captions.map { $0.flatMap { text(at: i + $0) } },
+                   shared: l.run.shared.flatMap { text(at: i + $0) }, colors: colors)
+            c.onOpen = { [weak self] n in self?.openViewer(figures[n]) }
+            for (f, frame) in zip(figures, l.tiles) {
+                if let img = regionImage(f, size: frame.size), let k = regionKey(f, size: frame.size) { c.set(img, key: k) }
+                if regionKey(f, size: frame.size).flatMap({ regions.object(forKey: $0 as NSString) }) == nil { render(f, size: frame.size, draft: abs(speed) > 2500) }
+            }
+            return c
+        }
         if case let .page(empty, form) = b.kind {
             let c = t.dequeueReusableCell(withIdentifier: "m", for: ip) as! MarkerCell
             c.show(page: b.page, empty: empty, form: form, width: textWidth, colors: colors, style: style, traits: traitCollection)
@@ -831,6 +951,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                    asText: grid, gridFont: gridFont, colors: colors, captioned: captioned)
             c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
             c.onAsText = { [weak self] in self?.toggleAsText(b) }
+            c.onOpen = b.kind == .figure ? { [weak self] in self?.openViewer(b) } : nil
             if !grid, let img = regionImage(b) { c.set(img) } else if !grid { render(b, draft: abs(speed) > 2500) }
             return c
         }
@@ -842,7 +963,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     func tableView(_ t: UITableView, prefetchRowsAt ips: [IndexPath]) {
-        for ip in ips where rows.indices.contains(ip.row) && rows[ip.row].block.region != nil && !rows[ip.row].asText { render(rows[ip.row].block, draft: abs(speed) > 2500, priority: .high) }
+        for ip in ips where rows.indices.contains(ip.row) {
+            for (b, size) in shown(ip.row) { render(b, size: size, draft: abs(speed) > 2500, priority: .high) }
+        }
     }
 
     /// A table between its page region and its cells as text: measured again, the place kept.
@@ -858,6 +981,76 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// A figure or table opened on its page (back to the pages, there).
     private func openPage(_ page: Int, rect: CGRect) {
         session.showPage(page, point: rect.origin)
+    }
+
+    // MARK: Pictures
+
+    /// Every figure of the document in reading order, once known; the scan finding them.
+    private var figureIndex: [FigureRef]?
+    private var indexing: Cancel?
+    private weak var viewer: ImageViewerController?
+
+    /// The image viewer, at figure `b`: among the document's figures once they're known, the
+    /// ones flowed till then.
+    private func openViewer(_ b: FlowBlock) {
+        guard let r = b.region, viewer == nil, let doc = session.pagesDocument as? FfiDocument else { return }
+        let list = figureIndex ?? FigureRef.list(rows.map(\.block))
+        guard let at = list.firstIndex(where: { $0.matches(page: r.page, rect: r.rect) }) else { return }
+        let row = rows.firstIndex { $0.block.region?.page == r.page && $0.block.region?.rect == r.rect } ?? 0
+        let rtl = rows.indices.contains(row) ? (rows[leadRow(row)].tiles?.rtl ?? Self.rightToLeft(rows, near: row)) : false
+        let name = session.name
+        let base = (name as NSString).pathExtension.lowercased() == "pdf" ? (name as NSString).deletingPathExtension : name
+        let v = ImageViewerController(document: doc, figures: list, at: at, complete: figureIndex != nil, rtl: rtl, name: base)
+        v.onShowOnPage = { [weak self] f in self?.openPage(f.page, rect: f.rect) }
+        v.onClose = { [weak self] f in self?.returnTo(f, opened: r) }
+        present(v, animated: false)
+        viewer = v
+        if figureIndex == nil { indexFigures() }
+    }
+
+    /// The document's figures found off the main thread, the viewer told.
+    private func indexFigures() {
+        guard indexing == nil, let doc = session.pagesDocument as? FfiDocument else { return }
+        let cancel = Cancel()
+        indexing = cancel
+        DispatchQueue.global(qos: .utility).async {
+            let all = FigureRef.all(doc, cancel: cancel)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard self.indexing === cancel else { return }
+                    self.indexing = nil
+                    guard let all else { return }
+                    self.figureIndex = all
+                    self.viewer?.setFigures(all, complete: true)
+                }
+            }
+        }
+    }
+
+    /// The row that draws row `i`: the run's first figure for one inside a run.
+    private func leadRow(_ i: Int) -> Int {
+        guard rows[i].inside else { return i }
+        for k in stride(from: i - 1, through: max(0, i - 64), by: -1) where (rows[k].tiles?.run.end ?? 0) > i - k { return k }
+        return i
+    }
+
+    /// Back from the viewer: the picture it closed on brought into view if it's flowed, and
+    /// VoiceOver's focus on its tile (else on the one it opened from).
+    private func returnTo(_ f: FigureRef, opened: (page: Int, rect: CGRect)) {
+        if figureView(page: f.page, rect: f.rect) == nil, let i = rows.firstIndex(where: { $0.block.region.map { f.matches(page: $0.page, rect: $0.rect) } == true }) {
+            scroll(toRow: leadRow(i), fraction: 0)
+            table.layoutIfNeeded()
+        }
+        let view = figureView(page: f.page, rect: f.rect) ?? figureView(page: opened.page, rect: opened.rect)
+        DispatchQueue.main.async { UIAccessibility.post(notification: .screenChanged, argument: view) }
+    }
+
+    private func figureView(page: Int, rect: CGRect) -> UIView? {
+        for c in table.visibleCells {
+            if let g = c as? GalleryCell, let v = g.tile(page: page, rect: rect) { return v }
+            if let r = c as? RegionCell, let v = r.picture(page: page, rect: rect) { return v }
+        }
+        return nil
     }
 
     // MARK: Links and footnotes
@@ -1134,6 +1327,9 @@ final class RegionCell: UITableViewCell {
     var waiting: Bool { !picture.isHidden && picture.layer.contents == nil }
     var onPage: (() -> Void)?
     var onAsText: (() -> Void)?
+    /// A figure: a tap opens the image viewer (else the page, there).
+    var onOpen: (() -> Void)?
+    private var region: (page: Int, rect: CGRect)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -1154,7 +1350,13 @@ final class RegionCell: UITableViewCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc private func tapped() { onPage?() }
+    @objc private func tapped() { (onOpen ?? onPage)?() }
+
+    /// Its picture, if it shows the figure at `rect` of `page`.
+    func picture(page: Int, rect: CGRect) -> UIView? {
+        guard !picture.isHidden, let r = region, r.page == page, abs(r.rect.minX - rect.minX) < 1, abs(r.rect.minY - rect.minY) < 1 else { return nil }
+        return picture
+    }
 
     /// `captioned`: a visible caption beside it, so its name is only "Figure, page 3" (the alt text
     /// only where there's no caption to read).
@@ -1169,7 +1371,8 @@ final class RegionCell: UITableViewCell {
         CATransaction.commit()
         let page = (b.region?.page ?? b.page) + 1
         picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + (captioned || b.kind == .table || (b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
-        picture.accessibilityHint = Strings.showOnPage
+        picture.accessibilityHint = b.kind == .figure ? Strings.openImage : Strings.showOnPage
+        region = b.region
         grid?.removeFromSuperview()
         grid = nil
         if asText {
