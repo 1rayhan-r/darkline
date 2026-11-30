@@ -108,6 +108,8 @@
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
     <string name="export_to_word">Exportar a Word</string>
+    <string name="share_pages">Compartir páginas…</string>
+    <string name="export_to_excel">Exportar a Excel</string>
     <string name="markup">Marcado</string>
     <string name="highlight">Resaltar</string>
     <string name="underline">Subrayar</string>

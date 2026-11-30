@@ -203,8 +203,12 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS). -->
     <string name="try_again">Try again</string>
-    <!-- Both apps, the button under 'No tables found': export the document to Word instead. -->
+    <!-- Both apps, the button under 'No tables found', and the app's own action in the system share sheet: export the document to Word. -->
     <string name="export_to_word">Export to Word</string>
+    <!-- Both apps, the app's own action in the system share sheet: pick pages of the document to share as a new PDF. -->
+    <string name="share_pages">Share pages…</string>
+    <!-- Both apps, the app's own action in the system share sheet: the document's tables as an Excel workbook. -->
+    <string name="export_to_excel">Export to Excel</string>
     <!-- Both apps, the reader's button that shows the markup tools (and hides them again). -->
     <string name="markup">Markup</string>
     <!-- Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen. -->

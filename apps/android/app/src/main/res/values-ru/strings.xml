@@ -110,6 +110,8 @@
     <string name="choose_again">Выбрать файл снова</string>
     <string name="try_again">Повторить</string>
     <string name="export_to_word">Экспорт в Word</string>
+    <string name="share_pages">Поделиться страницами…</string>
+    <string name="export_to_excel">Экспорт в Excel</string>
     <string name="markup">Разметка</string>
     <string name="highlight">Выделение</string>
     <string name="underline">Подчёркивание</string>

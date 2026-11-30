@@ -292,8 +292,12 @@ enum Strings {
     static var printDialog: String { NSLocalizedString("mobile-print-dialog", comment: "") }
     /// iOS, the reader's More menu: copies all the text of the page in view.
     static var copyPageText: String { NSLocalizedString("mobile-copy-page-text", comment: "") }
-    /// Both apps, the button under 'No tables found': export the document to Word instead.
+    /// Both apps, the button under 'No tables found', and the app's own action in the system share sheet: export the document to Word.
     static var exportToWord: String { NSLocalizedString("mobile-export-to-word", comment: "") }
+    /// Both apps, the app's own action in the system share sheet: pick pages of the document to share as a new PDF.
+    static var sharePages: String { NSLocalizedString("mobile-share-pages", comment: "") }
+    /// Both apps, the app's own action in the system share sheet: the document's tables as an Excel workbook.
+    static var exportToExcel: String { NSLocalizedString("mobile-export-to-excel", comment: "") }
     /// iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app).
     static var showInFiles: String { NSLocalizedString("mobile-show-in-files", comment: "") }
     /// iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.

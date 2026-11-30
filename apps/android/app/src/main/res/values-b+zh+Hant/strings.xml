@@ -104,6 +104,8 @@
     <string name="choose_again">重新選擇檔案</string>
     <string name="try_again">再試一次</string>
     <string name="export_to_word">匯出為 Word</string>
+    <string name="share_pages">分享頁面…</string>
+    <string name="export_to_excel">匯出為 Excel</string>
     <string name="markup">標示</string>
     <string name="highlight">螢光標示</string>
     <string name="underline">底線</string>

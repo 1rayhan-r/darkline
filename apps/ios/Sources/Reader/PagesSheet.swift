@@ -35,7 +35,9 @@ struct PagesSheet: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if session.selectingPages, !session.selectedPages.isEmpty { PageActions(session: session).padding(.bottom, 8) }
+                if session.selectingPages, !session.selectedPages.isEmpty {
+                    if session.sharePagesShown { SharePagesBar(session: session).padding(.bottom, 8) } else { PageActions(session: session).padding(.bottom, 8) }
+                }
             }
             .navigationTitle(!session.selectingPages ? Strings.pages : session.selectedPages.isEmpty ? Strings.selectPages : Strings.pagesSelected(session.selectedPages.count))
             .navigationBarTitleDisplayMode(.inline)
@@ -43,14 +45,25 @@ struct PagesSheet: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(Strings.close, systemImage: "xmark") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) { SelectButton(session: session) }
+                // Share pages… is picking already.
+                if !session.sharePagesShown {
+                    ToolbarItem(placement: .topBarTrailing) { SelectButton(session: session) }
+                }
             }
             .modifier(ExtractedMover(session: session))
+            .sheet(item: $session.sharedPages, onDismiss: { session.pagesShared() }) { f in
+                ShareFile(url: f.url) { session.sharedPages = nil }
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
+            }
         }
         .presentationDetents([.medium, .large])
         // The reader stays usable above it at half height: its Undo, and the pages changing.
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
-        .onDisappear { session.selectingPages = false }
+        .onDisappear {
+            session.selectingPages = false
+            session.sharePagesShown = false
+        }
     }
 }
 
