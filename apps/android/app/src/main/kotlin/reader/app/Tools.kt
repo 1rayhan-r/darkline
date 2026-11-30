@@ -81,17 +81,17 @@ private val DRAW_TOOLS = listOf(
 
 /** One of the dock's or the pill's places: its icon in an indicator lit while it's on, its name under it. */
 @Composable
-private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, tint: Color? = null, onClick: () -> Unit) {
     val t = LocalTokens.current
     Column(
         Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = role, onClick = onClick).semantics { contentDescription = label },
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
-            if (content != null) content() else Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (on) t.text else t.icon)
+            if (content != null) content() else Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (on) t.text else tint ?: t.icon)
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, Modifier.clearAndSetSemantics {}, color = t.text, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        Text(label, Modifier.clearAndSetSemantics {}, color = tint ?: t.text, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -129,6 +129,37 @@ internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign:
             }
         }
     }
+}
+
+/** What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it writes a new file). */
+internal class PageActions(val rotate: (List<Int>) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit)
+
+/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, and Delete in red. */
+@Composable
+internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().background(t.bgBase)) {
+        HorizontalDivider(color = t.border, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().height(DOCK).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Place(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), false, Role.Button, onClick = onRotate)
+            Place(R.drawable.ic_r_extract, stringResource(R.string.extract), false, Role.Button, onClick = onExtract)
+            Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
+        }
+    }
+}
+
+/** "Rome, pages 2–3, 5": the pages (0-based) as the people reading them count, runs joined. */
+internal fun pageRuns(pages: List<Int>): String {
+    val s = pages.sorted().map { it + 1 }
+    val runs = ArrayList<String>()
+    var i = 0
+    while (i < s.size) {
+        var j = i
+        while (j + 1 < s.size && s[j + 1] == s[j] + 1) j++
+        runs += if (j > i) "${s[i]}–${s[j]}" else "${s[i]}"
+        i = j + 1
+    }
+    return runs.joinToString(", ")
 }
 
 /** Drawing's pill over the dock's place: Pen, Rectangle, Arrow, the colour, Undo, and Done (the dock back). */

@@ -461,4 +461,24 @@
         <item quantity="one">%1$d character can’t be set: neither %2$s nor the standard fonts have it</item>
         <item quantity="other">%1$d characters can’t be set: neither %2$s nor the standard fonts have them</item>
     </plurals>
+    <!-- Both apps, the Pages sheet's button that starts picking pages (Done ends it). -->
+    <string name="select">Select</string>
+    <!-- Both apps, the Pages sheet's title while picking pages, before any is picked. -->
+    <string name="select_pages">Select pages</string>
+    <!-- Both apps, the Pages sheet's title: how many pages are picked. -->
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <!-- Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is). -->
+    <string name="extract">Extract</string>
+    <!-- Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5"). -->
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, page %3$s</item>
+        <item quantity="other">%2$s, pages %3$s</item>
+    </plurals>
+    <!-- Both apps, said for a moment after Extract wrote its file; $name the file's. -->
+    <string name="extracted">Saved “%1$s”</string>
+    <!-- Both apps, said when every page is picked and Delete is tapped: a PDF can't have none. -->
+    <string name="keep_one_page">A document keeps at least one page</string>
 </resources>

@@ -1203,3 +1203,16 @@ mobile-text-cant-set = { $count ->
     [one] { $count } karakter dizilemiyor: ne { $font } ne de standart yazı tiplerinde var
    *[other] { $count } karakter dizilemiyor: ne { $font } ne de standart yazı tiplerinde var
 }
+mobile-select = Seç
+mobile-select-pages = Sayfaları seçin
+mobile-pages-selected = { $count ->
+    [one] { $count } seçildi
+   *[other] { $count } seçildi
+}
+mobile-extract = Ayıkla
+mobile-extracted-name = { $count ->
+    [one] { $name }, sayfa { $pages }
+   *[other] { $name }, sayfa { $pages }
+}
+mobile-extracted = “{ $name }” kaydedildi
+mobile-keep-one-page = Bir belgede en az bir sayfa kalır

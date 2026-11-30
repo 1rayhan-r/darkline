@@ -1230,3 +1230,18 @@ mobile-text-cant-set = { $count ->
     [many] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
    *[other] { $count } caracteres não podem ser compostos: nem { $font } nem as fontes padrão os têm
 }
+mobile-select = Selecionar
+mobile-select-pages = Selecionar páginas
+mobile-pages-selected = { $count ->
+    [one] { $count } selecionada
+    [many] { $count } selecionadas
+   *[other] { $count } selecionadas
+}
+mobile-extract = Extrair
+mobile-extracted-name = { $count ->
+    [one] { $name }, página { $pages }
+    [many] { $name }, páginas { $pages }
+   *[other] { $name }, páginas { $pages }
+}
+mobile-extracted = “{ $name }” salvo
+mobile-keep-one-page = Um documento mantém pelo menos uma página

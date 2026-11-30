@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -45,6 +47,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -94,17 +97,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -128,6 +137,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -373,6 +383,37 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         )
     }
 
+    // The Pages sheet's selection, while editing: each one step to undo, the reading kept on its
+    // page (page_map); Extract asks where the new file goes.
+    var pagesNote by remember { mutableStateOf<String?>(null) }
+    var noted by remember { mutableIntStateOf(0) }
+    val onPagesNote: (String) -> Unit = {
+        pagesNote = it
+        noted++
+    }
+    LaunchedEffect(noted) {
+        if (pagesNote == null) return@LaunchedEffect
+        delay(HINT_MS)
+        pagesNote = null
+    }
+    var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
+    val extractTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
+        val (list, file) = extracting ?: return@rememberLauncherForActivityResult
+        extracting = null
+        if (u != null) model.extractPages(list, u) { ok -> onPagesNote(resources.getString(if (ok) R.string.extracted else R.string.save_failed, file)) }
+    }
+    val reorder: (List<Int>) -> Unit = model::setPages
+    val pageActions = if (edits == null) null else PageActions(
+        rotate = model::rotatePages,
+        extract = { list ->
+            val file = resources.getQuantityString(R.plurals.extracted_name, list.size, list.size, name.removeSuffix(".pdf").removeSuffix(".PDF"), pageRuns(list)) + ".pdf"
+            extracting = list to file
+            extractTo.launch(file)
+        },
+        delete = { list -> reorder((0 until count).filter { it !in list }) },
+        move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
+    )
+
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     DisposableEffect(chrome) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -425,6 +466,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.onEditFailed = null
             model.onChanged = null
             model.onFields = null
+            model.onPagesMoved = null
             model.onLeave = null
         }
     }
@@ -462,7 +504,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (showPane) {
             Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-                Contents(model, pages, pageState, Modifier.weight(1f), onGo)
+                Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.weight(1f), onGo)
             }
             VerticalDivider(color = t.border, thickness = 1.dp)
             if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
@@ -572,6 +614,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 refreshFields()
                             }
                             model.onFields = ::setFields
+                            // Pages moved (a delete, a reorder, their undo): the page shown stays, where it went.
+                            model.onPagesMoved = { map ->
+                                val (p, o) = position()
+                                val now = map.indexOf(p)
+                                if (now >= 0 && now != p) goTo(now, o)
+                            }
                             setPages(pages)
                             goTo(model.page, model.offset)
                             view = this
@@ -759,7 +807,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
                 Box(Modifier.fillMaxWidth().weight(1f).background(t.bgBase)) {
-                    Contents(model, pages, pageState, Modifier.fillMaxSize(), onGo)
+                    Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.fillMaxSize(), onGo)
                 }
             }
         }
@@ -780,7 +828,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     if (contents && !showPane) {
         ModalBottomSheet(onDismissRequest = { contents = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-            Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
+            Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
             }
@@ -989,7 +1037,7 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
 }
 
 @Composable
-private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifier: Modifier, onGo: (Int, Float) -> Unit) {
+private fun Contents(model: ReaderModel, pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, modifier: Modifier, onGo: (Int, Float) -> Unit) {
     val t = LocalTokens.current
     val outline by model.outline.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -1008,16 +1056,31 @@ private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifi
                 }
             }
         }
-        if (tab == 1 && !items.isNullOrEmpty()) Outline(items, onGo) else Thumbnails(pages, current) { onGo(it, 0f) }
+        if (tab == 1 && !items.isNullOrEmpty()) Outline(items, onGo) else Thumbnails(pages, count, current, actions, note, onNote) { onGo(it, 0f) }
     }
 }
 
+/**
+ * The pages as thumbnails; a tap goes to one. While editing ([actions]): Select picks pages (a tap
+ * each, ringed and checked in the accent) for the bar under the grid (Rotate, Extract, Delete),
+ * and a long press on any page drags it to another place. [note] says for a moment what happened
+ * (in the title's place, so nothing moves).
+ */
 @Composable
-private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
+private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
     // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
     var landed by remember { mutableIntStateOf(0) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(emptySet<Int>()) }
+    // A page being dragged to another place: which, and how far it's gone.
+    var dragging by remember { mutableIntStateOf(-1) }
+    var moved by remember { mutableStateOf(Offset.Zero) }
+    val haptics = LocalHapticFeedback.current
+    val keepOne = stringResource(R.string.keep_one_page)
+    // Pages gone or moved: the picks were of the pages before.
+    LaunchedEffect(count) { chosen = chosen.filter { it < count }.toSet() }
     DisposableEffect(pages) {
         val l: () -> Unit = { landed++ }
         pages.addPreviewListener(l)
@@ -1032,7 +1095,7 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
     LaunchedEffect(grid) {
         snapshotFlow { current.intValue to grid.layoutInfo.viewportSize }.collect { (c, _) ->
             val shown = grid.layoutInfo.visibleItemsInfo
-            if (shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
+            if (dragging < 0 && shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
         }
     }
     LaunchedEffect(grid) {
@@ -1042,29 +1105,110 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
             pages.wantExtra((shown + ahead).map { TileKey(it, 0, -1, -1) })
         }
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize(),
-        state = grid,
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(pages.doc.pageCount) { i ->
-            val size = pages.doc.pageSizes[i]
-            // Only the cells whose highlight changes recompose when the page does.
-            val here by remember(i) { derivedStateOf { current.intValue == i } }
-            Column(Modifier.clickable { onGo(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                        .border(if (here) 2.dp else 1.dp, if (here) t.text else t.border),
-                ) {
-                    val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
-                    bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    Column(Modifier.fillMaxSize()) {
+        if (actions != null) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val title = note ?: when {
+                    !selecting -> stringResource(R.string.pages)
+                    chosen.isEmpty() -> stringResource(R.string.select_pages)
+                    else -> pluralStringResource(R.plurals.pages_selected, chosen.size, chosen.size)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.text else t.textMuted)
+                Text(title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = {
+                    selecting = !selecting
+                    chosen = emptySet()
+                }, shape = MaterialTheme.shapes.small) { Text(stringResource(if (selecting) R.string.done else R.string.select), color = t.text) }
             }
+        }
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp),
+            Modifier.weight(1f).fillMaxWidth(),
+            state = grid,
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(count) { i ->
+                val size = pages.doc.pageSizes.getOrNull(i) ?: return@items
+                // Only the cells whose highlight changes recompose when the page does.
+                val here by remember(i) { derivedStateOf { current.intValue == i } }
+                val picked = selecting && i in chosen
+                val drag = if (actions == null) Modifier else Modifier.pointerInput(i, count) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            dragging = i
+                            moved = Offset.Zero
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDragEnd = {
+                            // The page under the dragged one's middle takes its place.
+                            val items = grid.layoutInfo.visibleItemsInfo
+                            val from = items.firstOrNull { it.index == i }
+                            if (from != null) {
+                                val c = Offset(from.offset.x + from.size.width / 2f, from.offset.y + from.size.height / 2f) + moved
+                                val to = items.firstOrNull { c.x >= it.offset.x && c.x < it.offset.x + it.size.width + 12.dp.toPx() && c.y >= it.offset.y && c.y < it.offset.y + it.size.height + 16.dp.toPx() }?.index
+                                if (to != null && to != i) actions.move(i, to)
+                            }
+                            dragging = -1
+                            moved = Offset.Zero
+                        },
+                        onDragCancel = {
+                            dragging = -1
+                            moved = Offset.Zero
+                        },
+                    ) { change, d ->
+                        change.consume()
+                        moved += d
+                    }
+                }
+                Column(
+                    Modifier.zIndex(if (dragging == i) 1f else 0f).graphicsLayer {
+                        if (dragging == i) {
+                            translationX = moved.x
+                            translationY = moved.y
+                        }
+                    }.then(drag).clickable {
+                        if (!selecting) onGo(i) else chosen = if (i in chosen) chosen - i else chosen + i
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
+                            .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.text else t.border),
+                    ) {
+                        val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                        bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                        // Selecting: each page's check, filled in the accent when it's picked.
+                        if (selecting) {
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).clip(CircleShape)
+                                    .background(if (picked) t.accent else Color.White.copy(alpha = 0.85f)).border(1.dp, if (picked) t.accent else t.borderStrong, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (picked) Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(15.dp), tint = Color.White)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here || picked) t.text else t.textMuted)
+                }
+            }
+        }
+        val a = actions
+        if (a != null && selecting && chosen.isNotEmpty()) {
+            val list = chosen.sorted()
+            PageBar(
+                onRotate = { a.rotate(list) },
+                onExtract = { a.extract(list) },
+                onDelete = {
+                    if (list.size >= count) {
+                        onNote(keepOne)
+                    } else {
+                        a.delete(list)
+                        chosen = emptySet()
+                    }
+                },
+            )
         }
     }
 }

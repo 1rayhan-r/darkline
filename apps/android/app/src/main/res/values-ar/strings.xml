@@ -286,4 +286,25 @@
         <item quantity="many">تعذّرت كتابة ⁨%1$d⁩ من الأحرف: لا توجد في ⁨%2$s⁩ ولا في الخطوط القياسية</item>
         <item quantity="other">تعذّرت كتابة ⁨%1$d⁩ من الأحرف: لا توجد في ⁨%2$s⁩ ولا في الخطوط القياسية</item>
     </plurals>
+    <string name="select">تحديد</string>
+    <string name="select_pages">حدّد الصفحات</string>
+    <plurals name="pages_selected">
+        <item quantity="zero">⁨%1$d⁩ محددة</item>
+        <item quantity="one">صفحة واحدة محددة</item>
+        <item quantity="two">⁨%1$d⁩ محددة</item>
+        <item quantity="few">⁨%1$d⁩ محددة</item>
+        <item quantity="many">⁨%1$d⁩ محددة</item>
+        <item quantity="other">⁨%1$d⁩ محددة</item>
+    </plurals>
+    <string name="extract">استخراج</string>
+    <plurals name="extracted_name">
+        <item quantity="zero">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
+        <item quantity="one">⁨%2$s⁩، صفحة ⁨%3$s⁩</item>
+        <item quantity="two">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
+        <item quantity="few">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
+        <item quantity="many">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
+        <item quantity="other">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
+    </plurals>
+    <string name="extracted">تم حفظ “⁨%1$s⁩”</string>
+    <string name="keep_one_page">يجب أن يحتفظ المستند بصفحة واحدة على الأقل</string>
 </resources>

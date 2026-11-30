@@ -256,4 +256,19 @@
         <item quantity="many">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
         <item quantity="other">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
     </plurals>
+    <string name="select">Seleziona</string>
+    <string name="select_pages">Seleziona pagine</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d selezionata</item>
+        <item quantity="many">%1$d selezionate</item>
+        <item quantity="other">%1$d selezionate</item>
+    </plurals>
+    <string name="extract">Estrai</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, pagina %3$s</item>
+        <item quantity="many">%2$s, pagine %3$s</item>
+        <item quantity="other">%2$s, pagine %3$s</item>
+    </plurals>
+    <string name="extracted">“%1$s” salvato</string>
+    <string name="keep_one_page">Un documento mantiene almeno una pagina</string>
 </resources>

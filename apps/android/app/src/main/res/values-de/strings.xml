@@ -246,4 +246,17 @@
         <item quantity="one">%1$d Zeichen kann nicht gesetzt werden: Weder %2$s noch die Standardschriften enthalten es</item>
         <item quantity="other">%1$d Zeichen können nicht gesetzt werden: Weder %2$s noch die Standardschriften enthalten sie</item>
     </plurals>
+    <string name="select">Auswählen</string>
+    <string name="select_pages">Seiten auswählen</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="extract">Extrahieren</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, Seite %3$s</item>
+        <item quantity="other">%2$s, Seiten %3$s</item>
+    </plurals>
+    <string name="extracted">„%1$s“ gesichert</string>
+    <string name="keep_one_page">Ein Dokument behält mindestens eine Seite</string>
 </resources>

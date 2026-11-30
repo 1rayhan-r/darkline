@@ -1291,3 +1291,20 @@ mobile-text-cant-set = { $count ->
     [many] { $count } символов нельзя набрать: их нет ни в { $font }, ни в стандартных шрифтах
    *[other] { $count } символа нельзя набрать: их нет ни в { $font }, ни в стандартных шрифтах
 }
+mobile-select = Выбрать
+mobile-select-pages = Выберите страницы
+mobile-pages-selected = { $count ->
+    [one] Выбрана { $count }
+    [few] Выбрано { $count }
+    [many] Выбрано { $count }
+   *[other] Выбрано { $count }
+}
+mobile-extract = Извлечь
+mobile-extracted-name = { $count ->
+    [one] { $name }, стр. { $pages }
+    [few] { $name }, стр. { $pages }
+    [many] { $name }, стр. { $pages }
+   *[other] { $name }, стр. { $pages }
+}
+mobile-extracted = «{ $name }» сохранён
+mobile-keep-one-page = В документе должна остаться хотя бы одна страница

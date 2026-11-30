@@ -1203,3 +1203,16 @@ mobile-text-cant-set = { $count ->
     [one] { $count } वर्ण सेट नहीं किया जा सकता: यह न { $font } में है, न मानक फ़ॉन्ट में
    *[other] { $count } वर्ण सेट नहीं किए जा सकते: ये न { $font } में हैं, न मानक फ़ॉन्ट में
 }
+mobile-select = चुनें
+mobile-select-pages = पृष्ठ चुनें
+mobile-pages-selected = { $count ->
+    [one] { $count } चुना गया
+   *[other] { $count } चुने गए
+}
+mobile-extract = निकालें
+mobile-extracted-name = { $count ->
+    [one] { $name }, पृष्ठ { $pages }
+   *[other] { $name }, पृष्ठ { $pages }
+}
+mobile-extracted = “{ $name }” सहेजा गया
+mobile-keep-one-page = दस्तावेज़ में कम से कम एक पृष्ठ रहता है

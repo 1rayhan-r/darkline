@@ -642,6 +642,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** The page view's: what it drew for a change that didn't go through goes; its text selection after one did (it was the old document's). */
     var onEditFailed: (() -> Unit)? = null
     var onChanged: (() -> Unit)? = null
+    /** The page view's: pages added, removed or moved (for each page now, the page it was; -1: new), to stay on the page it showed. */
+    var onPagesMoved: ((IntArray) -> Unit)? = null
 
     // The password goes straight to the session (which keeps its own copy, wiped with it), not kept here.
     private fun beginEditing(d: Document, key: Uri, password: String?) {
@@ -684,6 +686,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(editor) {
             val restored = if (restoreFirst) runCatching { e.recover() }.getOrNull()?.takeIf { it.changed } else null
             val c = runCatching { f(e) }.getOrNull()
+            // Pages added, removed or moved: where each came from, for the reading to stay on its page.
+            val map = if (c?.changed == true && c.state.pagesMoved) runCatching { e.pageMap() }.getOrNull() else null
             // What to show: the change, after what was restored before it; a change that stopped
             // part way (a restore with an edit that no longer applies) shows what it did.
             val shown = listOfNotNull(restored, c?.takeIf { it.changed })
@@ -696,6 +700,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     p.swap(edited, shown.flatMap { it.dirty })
                     if (shown.any { it.state.pagesMoved }) p.useSizes(edited.pageSizes)
                     onChanged?.invoke()
+                    map?.let { onPagesMoved?.invoke(it) }
                 } else {
                     edited?.close()
                 }
@@ -728,6 +733,23 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** A text box; [done] hears its status (Edit.UNSUPPORTED: letters its font lacks, said in the dialog). */
     fun addTextBox(page: Int, rect: FloatArray, text: String, style: Style, done: (Int) -> Unit) =
         change({ it.addTextBox(page, rect[0], rect[1], rect[2], rect[3], text, style) }) { c -> done(c?.status ?: -1) }
+
+    /** Turns [pages] a quarter turn clockwise, one step to undo. */
+    fun rotatePages(pages: List<Int>) = change({ it.rotatePages(pages.toIntArray(), 90) })
+
+    /** The pages in [order] (today's indices; one left out is removed), one step to undo (the reading follows its page: [onPagesMoved]). */
+    fun setPages(order: List<Int>) = change({ it.setPages(order.toIntArray()) })
+
+    /** [pages] as edited, a new document written to [target] (the system's Save dialog's); [done] hears whether it was. */
+    fun extractPages(pages: List<Int>, target: Uri, done: (Boolean) -> Unit) {
+        val e = edit ?: return done(false)
+        val app = getApplication<Application>()
+        viewModelScope.launch(editor) {
+            val ok = runCatching { app.contentResolver.openFileDescriptor(target, "rwt")?.use { e.extractPages(pages.toIntArray(), it.fd) == 0 } }.getOrNull() == true
+            if (!ok) Log.w(TAG, "extract: " + Native.lastError())
+            withContext(Dispatchers.Main) { done(ok) }
+        }
+    }
 
     /** The line of text under [x], [y] on [page] (its topmost run), for Edit text; [done] hears it (null: none), on the main thread. */
     fun textRunAt(page: Int, x: Float, y: Float, done: (TextRun?) -> Unit) {

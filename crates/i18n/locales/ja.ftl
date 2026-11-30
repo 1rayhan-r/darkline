@@ -1133,3 +1133,14 @@ mobile-text-substituted = { $count ->
 mobile-text-cant-set = { $count ->
    *[other] { $count }文字を設定できません：{ $font }にも標準フォントにも含まれていません
 }
+mobile-select = 選択
+mobile-select-pages = ページを選択
+mobile-pages-selected = { $count ->
+   *[other] { $count }件を選択
+}
+mobile-extract = 抽出
+mobile-extracted-name = { $count ->
+   *[other] { $name }、{ $pages }ページ
+}
+mobile-extracted = 「{ $name }」を保存しました
+mobile-keep-one-page = 書類には少なくとも1ページが必要です

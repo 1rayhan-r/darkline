@@ -1133,3 +1133,14 @@ mobile-text-substituted = { $count ->
 mobile-text-cant-set = { $count ->
    *[other] 無法排版 { $count } 個字元：{ $font } 和標準字型中都沒有
 }
+mobile-select = 選取
+mobile-select-pages = 選取頁面
+mobile-pages-selected = { $count ->
+   *[other] 已選取 { $count } 頁
+}
+mobile-extract = 擷取
+mobile-extracted-name = { $count ->
+   *[other] { $name }，第 { $pages } 頁
+}
+mobile-extracted = 已儲存「{ $name }」
+mobile-keep-one-page = 文件至少要保留一頁

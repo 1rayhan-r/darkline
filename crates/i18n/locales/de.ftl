@@ -1203,3 +1203,16 @@ mobile-text-cant-set = { $count ->
     [one] { $count } Zeichen kann nicht gesetzt werden: Weder { $font } noch die Standardschriften enthalten es
    *[other] { $count } Zeichen können nicht gesetzt werden: Weder { $font } noch die Standardschriften enthalten sie
 }
+mobile-select = Auswählen
+mobile-select-pages = Seiten auswählen
+mobile-pages-selected = { $count ->
+    [one] { $count } ausgewählt
+   *[other] { $count } ausgewählt
+}
+mobile-extract = Extrahieren
+mobile-extracted-name = { $count ->
+    [one] { $name }, Seite { $pages }
+   *[other] { $name }, Seiten { $pages }
+}
+mobile-extracted = „{ $name }“ gesichert
+mobile-keep-one-page = Ein Dokument behält mindestens eine Seite

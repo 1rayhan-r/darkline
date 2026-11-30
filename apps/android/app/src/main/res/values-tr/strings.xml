@@ -246,4 +246,17 @@
         <item quantity="one">%1$d karakter dizilemiyor: ne %2$s ne de standart yazı tiplerinde var</item>
         <item quantity="other">%1$d karakter dizilemiyor: ne %2$s ne de standart yazı tiplerinde var</item>
     </plurals>
+    <string name="select">Seç</string>
+    <string name="select_pages">Sayfaları seçin</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d seçildi</item>
+        <item quantity="other">%1$d seçildi</item>
+    </plurals>
+    <string name="extract">Ayıkla</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, sayfa %3$s</item>
+        <item quantity="other">%2$s, sayfa %3$s</item>
+    </plurals>
+    <string name="extracted">“%1$s” kaydedildi</string>
+    <string name="keep_one_page">Bir belgede en az bir sayfa kalır</string>
 </resources>

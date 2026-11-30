@@ -236,4 +236,15 @@
     <plurals name="text_cant_set">
         <item quantity="other">無法排版 %1$d 個字元：%2$s 和標準字型中都沒有</item>
     </plurals>
+    <string name="select">選取</string>
+    <string name="select_pages">選取頁面</string>
+    <plurals name="pages_selected">
+        <item quantity="other">已選取 %1$d 頁</item>
+    </plurals>
+    <string name="extract">擷取</string>
+    <plurals name="extracted_name">
+        <item quantity="other">%2$s，第 %3$s 頁</item>
+    </plurals>
+    <string name="extracted">已儲存「%1$s」</string>
+    <string name="keep_one_page">文件至少要保留一頁</string>
 </resources>

@@ -278,6 +278,18 @@ class Edit private constructor(private var handle: Long) : Closeable {
     /** A picture ([data] a direct buffer of a PNG or JPEG file) on [page], filling [rect] (its aspect the caller's). */
     fun addImage(page: Int, rect: FloatArray, data: ByteBuffer) = change(Native.editAddImage(handle, page, rect[0], rect[1], rect[2], rect[3], data))
 
+    /** Turns [pages] by [degrees] clockwise (a multiple of 90). */
+    fun rotatePages(pages: IntArray, degrees: Int) = change(Native.editRotatePages(handle, pages, degrees))
+
+    /** The pages in [order]: today's indices (one left out is removed, one given twice duplicated). */
+    fun setPages(order: IntArray) = change(Native.editSetPages(handle, order))
+
+    /** For each page now, the page it was before the last change (-1: new). */
+    fun pageMap(): IntArray = Native.editPageMap(handle) ?: IntArray(0)
+
+    /** A new document of [pages] as edited, written to the file [fd] is open on (emptied first); its status. The session's document doesn't change. */
+    fun extractPages(pages: IntArray, fd: Int): Int = Native.editExtractPages(handle, pages, null, fd)
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 

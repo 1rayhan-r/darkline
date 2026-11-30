@@ -1133,3 +1133,14 @@ mobile-text-substituted = { $count ->
 mobile-text-cant-set = { $count ->
    *[other] { $count }개 문자를 설정할 수 없습니다: { $font }에도 표준 글꼴에도 없습니다
 }
+mobile-select = 선택
+mobile-select-pages = 페이지 선택
+mobile-pages-selected = { $count ->
+   *[other] { $count }개 선택됨
+}
+mobile-extract = 추출
+mobile-extracted-name = { $count ->
+   *[other] { $name }, { $pages }페이지
+}
+mobile-extracted = “{ $name }” 저장됨
+mobile-keep-one-page = 문서에는 페이지가 하나 이상 있어야 합니다

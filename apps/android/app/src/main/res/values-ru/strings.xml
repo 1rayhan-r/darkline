@@ -266,4 +266,21 @@
         <item quantity="many">%1$d символов нельзя набрать: их нет ни в %2$s, ни в стандартных шрифтах</item>
         <item quantity="other">%1$d символа нельзя набрать: их нет ни в %2$s, ни в стандартных шрифтах</item>
     </plurals>
+    <string name="select">Выбрать</string>
+    <string name="select_pages">Выберите страницы</string>
+    <plurals name="pages_selected">
+        <item quantity="one">Выбрана %1$d</item>
+        <item quantity="few">Выбрано %1$d</item>
+        <item quantity="many">Выбрано %1$d</item>
+        <item quantity="other">Выбрано %1$d</item>
+    </plurals>
+    <string name="extract">Извлечь</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, стр. %3$s</item>
+        <item quantity="few">%2$s, стр. %3$s</item>
+        <item quantity="many">%2$s, стр. %3$s</item>
+        <item quantity="other">%2$s, стр. %3$s</item>
+    </plurals>
+    <string name="extracted">«%1$s» сохранён</string>
+    <string name="keep_one_page">В документе должна остаться хотя бы одна страница</string>
 </resources>

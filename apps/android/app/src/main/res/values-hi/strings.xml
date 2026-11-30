@@ -246,4 +246,17 @@
         <item quantity="one">%1$d वर्ण सेट नहीं किया जा सकता: यह न %2$s में है, न मानक फ़ॉन्ट में</item>
         <item quantity="other">%1$d वर्ण सेट नहीं किए जा सकते: ये न %2$s में हैं, न मानक फ़ॉन्ट में</item>
     </plurals>
+    <string name="select">चुनें</string>
+    <string name="select_pages">पृष्ठ चुनें</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d चुना गया</item>
+        <item quantity="other">%1$d चुने गए</item>
+    </plurals>
+    <string name="extract">निकालें</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, पृष्ठ %3$s</item>
+        <item quantity="other">%2$s, पृष्ठ %3$s</item>
+    </plurals>
+    <string name="extracted">“%1$s” सहेजा गया</string>
+    <string name="keep_one_page">दस्तावेज़ में कम से कम एक पृष्ठ रहता है</string>
 </resources>

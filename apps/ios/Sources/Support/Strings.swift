@@ -632,4 +632,24 @@ enum Strings {
     static func textCantSet(_ count: Int, _ font: String) -> String {
         String(format: NSLocalizedString("mobile-text-cant-set", comment: ""), locale: locale, count, font)
     }
+    /// Both apps, the Pages sheet's button that starts picking pages (Done ends it).
+    static var select: String { NSLocalizedString("mobile-select", comment: "") }
+    /// Both apps, the Pages sheet's title while picking pages, before any is picked.
+    static var selectPages: String { NSLocalizedString("mobile-select-pages", comment: "") }
+    /// Both apps, the Pages sheet's title: how many pages are picked.
+    static func pagesSelected(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-pages-selected", comment: ""), locale: locale, count)
+    }
+    /// Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
+    static var extract: String { NSLocalizedString("mobile-extract", comment: "") }
+    /// Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
+    static func extractedName(_ count: Int, _ name: String, _ pages: String) -> String {
+        String(format: NSLocalizedString("mobile-extracted-name", comment: ""), locale: locale, count, name, pages)
+    }
+    /// Both apps, said for a moment after Extract wrote its file; $name the file's.
+    static func extracted(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-extracted", comment: ""), locale: locale, name)
+    }
+    /// Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
+    static var keepOnePage: String { NSLocalizedString("mobile-keep-one-page", comment: "") }
 }

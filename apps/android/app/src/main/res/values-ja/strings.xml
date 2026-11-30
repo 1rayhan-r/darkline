@@ -236,4 +236,15 @@
     <plurals name="text_cant_set">
         <item quantity="other">%1$d文字を設定できません：%2$sにも標準フォントにも含まれていません</item>
     </plurals>
+    <string name="select">選択</string>
+    <string name="select_pages">ページを選択</string>
+    <plurals name="pages_selected">
+        <item quantity="other">%1$d件を選択</item>
+    </plurals>
+    <string name="extract">抽出</string>
+    <plurals name="extracted_name">
+        <item quantity="other">%2$s、%3$sページ</item>
+    </plurals>
+    <string name="extracted">「%1$s」を保存しました</string>
+    <string name="keep_one_page">書類には少なくとも1ページが必要です</string>
 </resources>

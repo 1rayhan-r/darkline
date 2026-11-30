@@ -256,4 +256,19 @@
         <item quantity="many">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
         <item quantity="other">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
     </plurals>
+    <string name="select">Seleccionar</string>
+    <string name="select_pages">Seleccionar páginas</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d seleccionada</item>
+        <item quantity="many">%1$d seleccionadas</item>
+        <item quantity="other">%1$d seleccionadas</item>
+    </plurals>
+    <string name="extract">Extraer</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, página %3$s</item>
+        <item quantity="many">%2$s, páginas %3$s</item>
+        <item quantity="other">%2$s, páginas %3$s</item>
+    </plurals>
+    <string name="extracted">Se guardó «%1$s»</string>
+    <string name="keep_one_page">Un documento conserva al menos una página</string>
 </resources>

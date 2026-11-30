@@ -1222,3 +1222,18 @@ mobile-text-cant-set = { $count ->
     [many] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
    *[other] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
 }
+mobile-select = Sélectionner
+mobile-select-pages = Sélectionner des pages
+mobile-pages-selected = { $count ->
+    [one] { $count } sélectionnée
+    [many] { $count } sélectionnées
+   *[other] { $count } sélectionnées
+}
+mobile-extract = Extraire
+mobile-extracted-name = { $count ->
+    [one] { $name }, page { $pages }
+    [many] { $name }, pages { $pages }
+   *[other] { $name }, pages { $pages }
+}
+mobile-extracted = « { $name } » enregistré
+mobile-keep-one-page = Un document garde au moins une page

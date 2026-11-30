@@ -1380,3 +1380,24 @@ mobile-text-cant-set = { $count ->
     [many] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
    *[other] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
 }
+mobile-select = تحديد
+mobile-select-pages = حدّد الصفحات
+mobile-pages-selected = { $count ->
+    [zero] { $count } محددة
+    [one] صفحة واحدة محددة
+    [two] { $count } محددة
+    [few] { $count } محددة
+    [many] { $count } محددة
+   *[other] { $count } محددة
+}
+mobile-extract = استخراج
+mobile-extracted-name = { $count ->
+    [zero] { $name }، صفحات { $pages }
+    [one] { $name }، صفحة { $pages }
+    [two] { $name }، صفحات { $pages }
+    [few] { $name }، صفحات { $pages }
+    [many] { $name }، صفحات { $pages }
+   *[other] { $name }، صفحات { $pages }
+}
+mobile-extracted = تم حفظ “{ $name }”
+mobile-keep-one-page = يجب أن يحتفظ المستند بصفحة واحدة على الأقل

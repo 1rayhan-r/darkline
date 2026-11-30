@@ -1867,6 +1867,26 @@ mobile-text-cant-set = { $count ->
     [one] { $count } character can’t be set: neither { $font } nor the standard fonts have it
    *[other] { $count } characters can’t be set: neither { $font } nor the standard fonts have them
 }
+# Both apps, the Pages sheet's button that starts picking pages (Done ends it).
+mobile-select = Select
+# Both apps, the Pages sheet's title while picking pages, before any is picked.
+mobile-select-pages = Select pages
+# Both apps, the Pages sheet's title: how many pages are picked.
+mobile-pages-selected = { $count ->
+    [one] { $count } selected
+   *[other] { $count } selected
+}
+# Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
+mobile-extract = Extract
+# Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
+mobile-extracted-name = { $count ->
+    [one] { $name }, page { $pages }
+   *[other] { $name }, pages { $pages }
+}
+# Both apps, said for a moment after Extract wrote its file; $name the file's.
+mobile-extracted = Saved “{ $name }”
+# Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
+mobile-keep-one-page = A document keeps at least one page
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 
