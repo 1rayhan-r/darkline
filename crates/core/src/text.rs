@@ -105,7 +105,8 @@ pub(crate) const WORD_GAP: f32 = 0.18;
 /// whose words have a space drawn between them, or are further apart (a gap 0.1 em wider, up to
 /// 1.2 em), letters after set alike. A gap beside an ordinary word is that word's space.
 fn set_wide(v: &[G]) -> Vec<bool> {
-    let mut wide = vec![false; v.len()];
+    // Empty (no allocation) unless a phrase is found; callers read a missing flag as false.
+    let mut wide = Vec::new();
     let letter = |g: &G| g.c.is_alphanumeric() && !is_cjk(g.c);
     let between = |k: usize| k >= 1 && k < v.len() && letter(&v[k - 1]) && letter(&v[k]);
     let gap = |k: usize| (v[k].along - v[k - 1].end) / v[k - 1].size.max(v[k].size);
@@ -140,6 +141,9 @@ fn set_wide(v: &[G]) -> Vec<bool> {
             letters.retain(|&k| k != j - 1);
         }
         if letters.len() >= 3 {
+            if wide.is_empty() {
+                wide = vec![false; v.len()];
+            }
             letters.into_iter().for_each(|k| wide[k] = true);
         }
         i = j.max(i + 1);
@@ -152,6 +156,11 @@ fn set_wide(v: &[G]) -> Vec<bool> {
 /// tracked by 0.16 em), else none: TeX draws no spaces, and gaps alone can't tell its 0.2 em word
 /// spaces from tracking; uneven gaps are a formula's spacing, and under 0.05 em a font's own fit.
 pub(crate) fn tracking(spaced: bool, mut gaps: Vec<f32>) -> f32 {
+    tracking_in(spaced, &mut gaps)
+}
+
+/// [`tracking`] on a buffer the caller reuses (sorted in place).
+fn tracking_in(spaced: bool, gaps: &mut [f32]) -> f32 {
     if !spaced || gaps.len() < 4 {
         return 0.0;
     }
@@ -165,10 +174,11 @@ pub(crate) fn tracking(spaced: bool, mut gaps: Vec<f32>) -> f32 {
 /// three or more of its gaps one width, over 0.08 em but under the word gap's `threshold`, the
 /// line's letters set closer than a third of that. A word break just under that width, else none.
 pub(crate) fn even_word_gap(gaps: &[f32], threshold: f32) -> Option<f32> {
-    let mut wide: Vec<f32> = gaps.iter().copied().filter(|g| *g >= 0.08 && *g <= threshold).collect();
-    if wide.len() < 3 {
+    // Too few to be even: no list made, nothing sorted (most lines).
+    if gaps.iter().filter(|g| **g >= 0.08 && **g <= threshold).count() < 3 {
         return None;
     }
+    let mut wide: Vec<f32> = gaps.iter().copied().filter(|g| *g >= 0.08 && *g <= threshold).collect();
     wide.sort_by(f32::total_cmp);
     // The most of them within 0.012 em of one another.
     let (n, low) = (0..wide.len()).map(|i| (wide[i..].iter().take_while(|g| **g - wide[i] <= 0.012).count(), wide[i])).max_by_key(|(n, _)| *n)?;
@@ -208,6 +218,10 @@ fn is_strong_ltr(c: char) -> bool {
 /// sentence in English keeps its marks ("Voodoo skies[54] and Bing Weather[55]").
 fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, size: impl Fn(&T) -> f32, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
     let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
+    // No right-to-left letter: the line reads left to right as it is (both branches below need one).
+    if rtl_n == 0 {
+        return false;
+    }
     let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
     let rtl = rtl_n > ltr_n || (page_rtl && rtl_n > 0);
     if rtl {
@@ -493,11 +507,9 @@ fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
     let pieces: Vec<Option<Piece>> = runs
         .iter()
         .map(|r| {
-            let size = r.iter().map(|g| g.size).fold(0.0, f32::max);
+            let (size, lo, hi) = span_of(r);
             // Its baseline: a glyph in its own size, not a script's.
             let base = r.iter().find(|g| g.size >= 0.85 * size)?;
-            let lo = r.iter().map(|g| g.along.min(g.end)).fold(f32::MAX, f32::min);
-            let hi = r.iter().map(|g| g.along.max(g.end)).fold(f32::MIN, f32::max);
             Some(Piece { dir: base.quad.direction(), size, across: base.across, lo, hi, hidden: base.hidden })
         })
         .collect();
@@ -568,38 +580,62 @@ fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
             split[root(&mut tried, i)] = true;
         }
     }
+    let mut any = false;
     for &(i, j, _) in &joins {
         if split[root(&mut tried, i)] {
             let (ra, rb) = (root(&mut parent, i), root(&mut parent, j));
             parent[ra.max(rb)] = ra.min(rb);
+            any = true;
         }
+    }
+    // Nothing joined: every run its own line, as drawn (and nothing for the ordering below).
+    if !any {
+        return runs.into_iter().filter(|r| !r.is_empty()).collect();
     }
     let n = runs.len();
     let mut groups: Vec<Vec<G>> = vec![Vec::new(); n];
     let mut members = vec![0usize; n];
     for (i, run) in runs.into_iter().enumerate() {
         let r = root(&mut parent, i);
-        groups[r].extend(run);
+        // A group's first run is its root's own (the lowest index): moved, the rest appended.
+        if groups[r].is_empty() {
+            groups[r] = run;
+        } else {
+            groups[r].extend(run);
+        }
         members[r] += 1;
     }
     // Each group at its root, the least of its runs: where its first piece was drawn.
     let (mut out, joined): (Vec<Vec<G>>, Vec<bool>) = groups.into_iter().zip(members).filter(|(g, _)| !g.is_empty()).map(|(g, m)| (g, m > 1)).unzip();
-    let info = pieces_of(&out);
+    let info = pieces_of(&out, &joined);
     in_reading_order(&mut out, &joined, &info);
     out
+}
+
+/// A run's largest size and its extent along the line (lo, hi).
+fn span_of(r: &[G]) -> (f32, f32, f32) {
+    let (mut size, mut lo, mut hi) = (0.0f32, f32::MAX, f32::MIN);
+    for g in r {
+        size = size.max(g.size);
+        lo = lo.min(g.along.min(g.end));
+        hi = hi.max(g.along.max(g.end));
+    }
+    (size, lo, hi)
 }
 
 /// A run's direction, size, baseline, and start and end along it.
 type Extent = (Point, f32, f32, f32, f32);
 
-/// Each run's [`Extent`].
-fn pieces_of(runs: &[Vec<G>]) -> Vec<Option<Extent>> {
+/// The [`Extent`] of each joined run (the ordering looks at no other: none).
+fn pieces_of(runs: &[Vec<G>], joined: &[bool]) -> Vec<Option<Extent>> {
     runs.iter()
-        .map(|r| {
-            let size = r.iter().map(|g| g.size).fold(0.0, f32::max);
+        .zip(joined)
+        .map(|(r, &j)| {
+            if !j {
+                return None;
+            }
+            let (size, lo, hi) = span_of(r);
             let base = r.iter().find(|g| g.size >= 0.85 * size)?;
-            let lo = r.iter().map(|g| g.along.min(g.end)).fold(f32::MAX, f32::min);
-            let hi = r.iter().map(|g| g.along.max(g.end)).fold(f32::MIN, f32::max);
             Some((base.quad.direction(), size, base.across, lo, hi))
         })
         .collect()
@@ -656,6 +692,20 @@ fn in_reading_order(runs: &mut [Vec<G>], joined: &[bool], info: &[Option<Extent>
             runs[slot] = line;
         }
     }
+}
+
+/// Whether [`fake_bold_copies`] can find copies in `run`: it needs two pairs of twins beside each
+/// other at one small offset, a quarter of the line's glyphs; these are fewer than its candidate
+/// pairs, counted here as it counts them without building its list.
+fn may_be_fake_bold(run: &[G]) -> bool {
+    let n = run
+        .windows(2)
+        .filter(|w| {
+            let (a, b) = (&w[0], &w[1]);
+            a.c == b.c && (a.size - b.size).abs() < 0.01 * a.size && ((b.along - a.along) / a.size).abs() < 0.1 && ((b.across - a.across) / a.size).abs() < 0.1
+        })
+        .count();
+    n >= 2 && 4 * n >= run.len()
 }
 
 /// Which of a line's glyphs (in drawing order: text, place along and across the line, size) are
@@ -745,8 +795,15 @@ impl TextPage {
             if glyph_name(&g.text) {
                 continue;
             }
-            let chars = normalize(&g.text);
-            if chars.is_empty() {
+            // One character normalize would leave as it is (below every range it maps, not a
+            // no-break or zero-width space, not a control): no vectors for it and its quad.
+            let mut it = g.text.chars();
+            let one = match (it.next(), it.next()) {
+                (Some(c), None) if (c as u32) < 0x2E80 && c != '\u{00A0}' && c != '\u{200B}' && !c.is_control() => Some(c),
+                _ => None,
+            };
+            let chars = if one.is_some() { Vec::new() } else { normalize(&g.text) };
+            if one.is_none() && chars.is_empty() {
                 continue;
             }
             let dir = g.quad.direction();
@@ -755,13 +812,13 @@ impl TextPage {
             if last.is_none() {
                 cur_dir = dir;
             }
-            let mut parts = split_quad(&g.quad, chars.len());
+            let mut parts = if one.is_some() { Vec::new() } else { split_quad(&g.quad, chars.len()) };
             // A right-to-left ligature's characters run from its right edge.
             if chars.len() > 1 && is_rtl(chars[0]) {
                 parts.reverse();
             }
             let style = style_of(g);
-            for (c, q) in chars.into_iter().zip(parts) {
+            for (c, q) in one.map(|c| (c, g.quad)).into_iter().chain(chars.into_iter().zip(parts)) {
                 let (along, across, end) = project(&q, cur_dir);
                 let size = g.size.max(0.1);
                 let ng = G { c, quad: q, size, along, across, end, style, hidden: g.invisible, key: along, under: false };
@@ -834,21 +891,33 @@ impl TextPage {
         // 2. Each run is a line: order visually, then logically, and find words. A run that
         // repeats the one before it at almost the same place is simulated bold; drop it.
         let mut tp = TextPage::empty(page, size);
-        let mut prev: Option<Vec<G>> = None;
         let mut reversed = Vec::new();
+        // Buffers the lines' gaps are measured in, reused line to line.
+        let (mut gaps, mut all) = (Vec::new(), Vec::new());
         // The page mostly right to left: its lines with any right-to-left letters read so.
-        let (rtl_n, ltr_n) = runs.iter().flatten().fold((0, 0), |(r, l), g| (r + is_rtl(g.c) as usize, l + is_strong_ltr(g.c) as usize));
-        let page_rtl = rtl_n > ltr_n;
-        for mut run in runs {
-            if let Some(p) = &prev
-                && p.len() == run.len()
-                && p.iter().zip(&run).all(|(a, b)| a.c == b.c && (a.along - b.along).abs() < 0.15 * a.size && (a.across - b.across).abs() < 0.15 * a.size)
+        let rtl_n = runs.iter().flatten().filter(|g| is_rtl(g.c)).count();
+        let page_rtl = rtl_n > 0 && rtl_n > runs.iter().flatten().filter(|g| is_strong_ltr(g.c)).count();
+        // A run that repeats the last one kept, as drawn.
+        let mut repeat = vec![false; runs.len()];
+        let mut kept: Option<usize> = None;
+        for i in 0..runs.len() {
+            if let Some(k) = kept
+                && runs[k].len() == runs[i].len()
+                && runs[k].iter().zip(&runs[i]).all(|(a, b)| a.c == b.c && (a.along - b.along).abs() < 0.15 * a.size && (a.across - b.across).abs() < 0.15 * a.size)
             {
+                repeat[i] = true;
                 continue;
             }
-            prev = Some(run.clone());
-            let mut copies = fake_bold_copies(&run.iter().map(|g| (g.c, g.along, g.across, g.size)).collect::<Vec<_>>()).into_iter();
-            run.retain(|_| !copies.next().unwrap_or(false));
+            kept = Some(i);
+        }
+        for (mut run, repeat) in runs.into_iter().zip(repeat) {
+            if repeat {
+                continue;
+            }
+            if may_be_fake_bold(&run) {
+                let mut copies = fake_bold_copies(&run.iter().map(|g| (g.c, g.along, g.across, g.size)).collect::<Vec<_>>()).into_iter();
+                run.retain(|_| !copies.next().unwrap_or(false));
+            }
             // An OCR layer's line (all drawn invisibly, left to right) is in reading order as drawn:
             // kept so, a word whose box took in its neighbour's ("things" from where "more" starts)
             // can't interleave their letters ("tmohreings"); sorted by place, everything else.
@@ -858,7 +927,7 @@ impl TextPage {
             }
             // Drop exact duplicates (fake bold drawn twice).
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
-            tp.push_line(run, ocr, page_rtl, &mut reversed);
+            tp.push_line(run, ocr, page_rtl, &mut reversed, &mut gaps, &mut all);
         }
         mirror_brackets(&mut tp.chars, &reversed);
         for (s, (sum, n)) in styles.iter_mut().zip(inks) {
@@ -870,9 +939,11 @@ impl TextPage {
 
     /// `drawn`: in drawn order (an OCR layer's), a step back is the next word; `page_rtl`: the
     /// page is mostly right to left; `reversed` gets the characters left right to left.
-    fn push_line(&mut self, visual: Vec<G>, drawn: bool, page_rtl: bool, reversed: &mut Vec<usize>) {
+    /// `gaps` and `all`: buffers to measure in (reused line to line).
+    fn push_line(&mut self, visual: Vec<G>, drawn: bool, page_rtl: bool, reversed: &mut Vec<usize>, gaps: &mut Vec<f32>, all: &mut Vec<f32>) {
         // The gaps between letters (or digits) no space separates, and whether the line draws spaces.
-        let (mut gaps, mut spaced, mut apart, mut last) = (Vec::new(), false, false, None::<&G>);
+        gaps.clear();
+        let (mut spaced, mut apart, mut last) = (false, false, None::<&G>);
         for g in &visual {
             if g.c.is_whitespace() {
                 apart = last.is_some();
@@ -887,15 +958,16 @@ impl TextPage {
             }
             (last, apart) = (Some(g), false);
         }
-        let track = tracking(spaced, gaps);
+        let track = tracking_in(spaced, gaps);
         // A line without spaces, justified tight: its word gaps one width, under the usual one.
         let even = if spaced || drawn {
             None
         } else {
-            let all: Vec<f32> = visual.windows(2).filter(|w| !w[0].c.is_whitespace() && !w[1].c.is_whitespace() && !is_cjk(w[0].c) && !is_cjk(w[1].c)).map(|w| (w[1].along - w[0].end) / w[0].size.max(w[1].size)).collect();
-            even_word_gap(&all, WORD_GAP + track)
+            all.clear();
+            all.extend(visual.windows(2).filter(|w| !w[0].c.is_whitespace() && !w[1].c.is_whitespace() && !is_cjk(w[0].c) && !is_cjk(w[1].c)).map(|w| (w[1].along - w[0].end) / w[0].size.max(w[1].size)));
+            even_word_gap(all, WORD_GAP + track)
         };
-        let wide = if drawn { vec![false; visual.len()] } else { set_wide(&visual) };
+        let wide = if drawn { Vec::new() } else { set_wide(&visual) };
         // Insert word gaps as spaces (visual order), drop original whitespace (re-added).
         let mut cells: Vec<(char, Quad, f32, bool, u16)> = Vec::with_capacity(visual.len() + 8);
         let mut prev: Option<G> = None;
@@ -914,7 +986,7 @@ impl TextPage {
                 let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { even.unwrap_or(WORD_GAP + track) };
                 // In an OCR layer's drawn order, a step back is the next word.
                 let next_word = drawn && gap < -0.3 * p.size.max(g.size);
-                if pending_space || (!wide[i] && gap > threshold * p.size.max(g.size)) || next_word || g.under {
+                if pending_space || (wide.get(i) != Some(&true) && gap > threshold * p.size.max(g.size)) || next_word || g.under {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;
                     cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true, 0));
