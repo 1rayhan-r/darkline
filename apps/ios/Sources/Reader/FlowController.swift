@@ -25,7 +25,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     /// Figures and tables drawn from their pages, the most recent kept.
     private let regions = NSCache<NSString, RegionImage>()
-    private var rendering: [String: Cancel] = [:]
+    private var rendering: [String: (cancel: Cancel, op: Operation)] = [:]
     private var screenScale: CGFloat { view.window?.screen.scale ?? traitCollection.displayScale }
 
     private var rows: [Row] = []
@@ -48,6 +48,19 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     private var marked: (key: String, fraction: CGFloat)?
     private let marker = UIView()
     private let hitches = HitchMeter()
+    /// How fast the view moves, points a second (down the flow positive), and where it was last.
+    private var speed: CGFloat = 0
+    private var lastScroll: (y: CGFloat, t: CFTimeInterval)?
+    private var renderedAheadAt: CFTimeInterval = 0
+    /// The view moved by the flow itself (rows put in or taken away above): not the reader's scroll.
+    private var adjusting = false
+    /// Figures and tables are drawn two at a time, the most recently asked for first.
+    private let renderQueue: OperationQueue = {
+        let q = OperationQueue()
+        q.maxConcurrentOperationCount = 2
+        q.qualityOfService = .userInitiated
+        return q
+    }()
 
     /// Pages a window flows: a small first one (to show soon), then larger ones.
     private static let firstWindow = 3, window = 6
@@ -191,35 +204,82 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     private var gridFont: UIFont { .systemFont(ofSize: (style.size(traitCollection) * 0.8).rounded()) }
 
-    private func regionKey(_ b: FlowBlock) -> String? {
+    private func regionKey(_ b: FlowBlock, draft: Bool = false) -> String? {
         guard let r = b.region else { return nil }
-        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(regionSize(r.rect).width))"
+        return "\(r.page):\(Int(r.rect.minX)):\(Int(r.rect.minY)):\(Int(r.rect.width)):\(Int(regionSize(r.rect).width))" + (draft ? ":d" : "")
     }
 
-    /// The region drawn from its page at the screen's pixels, off the main thread; `done` with it.
-    private func render(_ b: FlowBlock, done: (@MainActor (RegionImage) -> Void)? = nil) {
-        guard let r = b.region, let key = regionKey(b), let doc = session.pagesDocument as? FfiDocument else { return }
-        if let img = regions.object(forKey: key as NSString) { done?(img); return }
-        guard rendering[key] == nil else { return }
+    /// The region's best pixels at hand: sharp, else the draft drawn during a fast scroll.
+    private func regionImage(_ b: FlowBlock) -> RegionImage? {
+        guard let key = regionKey(b) else { return nil }
+        return regions.object(forKey: key as NSString) ?? regionKey(b, draft: true).flatMap { regions.object(forKey: $0 as NSString) }
+    }
+
+    /// The region drawn from its page at the screen's pixels, off the main thread (or, as a
+    /// `draft` while the view flies past, at one pixel a point, drawn again sharp when it settles).
+    /// `priority`: very high for a row coming into view, high prefetched, normal drawn ahead; a
+    /// render already waiting is moved up when asked for more urgently.
+    private func render(_ b: FlowBlock, draft: Bool = false, priority: Operation.QueuePriority = .veryHigh) {
+        guard let r = b.region, let key = regionKey(b, draft: draft), let doc = session.pagesDocument as? FfiDocument else { return }
+        if regions.object(forKey: key as NSString) != nil || (draft && regionImage(b) != nil) { return }
+        if let waiting = rendering[key] {
+            if priority.rawValue > waiting.op.queuePriority.rawValue, !waiting.op.isExecuting { waiting.op.queuePriority = priority }
+            return
+        }
         let size = regionSize(r.rect)
         // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
-        let scale = min(size.width * screenScale / max(r.rect.width, 1), 2048 / max(r.rect.height, 1))
+        let scale = min(size.width * (draft ? 1 : screenScale) / max(r.rect.width, 1), 2048 / max(r.rect.height, 1))
         let px = CGRect(x: r.rect.minX * scale, y: r.rect.minY * scale, width: r.rect.width * scale, height: r.rect.height * scale).integral
         let cancel = Cancel()
-        rendering[key] = cancel
-        DispatchQueue.global(qos: .userInitiated).async {
+        let op = BlockOperation {
+            guard !cancel.isCancelled else { return }
             let image = doc.render(page: r.page, scale: scale, rect: px, cancel: cancel)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self.rendering[key] = nil
-                    guard let image else { return }
-                    let img = RegionImage(image)
+                    if self.rendering[key]?.cancel === cancel { self.rendering[key] = nil }
+                    guard let image, !cancel.isCancelled else { return }
+                    let img = RegionImage(image, draft: draft)
                     self.regions.setObject(img, forKey: key as NSString)
-                    done?(img)
-                    // On screen: put in its cell, at once.
-                    for case let c as RegionCell in self.table.visibleCells where c.key == key { c.set(img) }
+                    // On screen: put in its cell, at once (a draft never over the sharp one).
+                    let sharp = self.regionKey(b) ?? ""
+                    for case let c as RegionCell in self.table.visibleCells where c.key == sharp && (!draft || c.waiting) { c.set(img) }
                 }
             }
+        }
+        op.queuePriority = priority
+        rendering[key] = (cancel, op)
+        renderQueue.addOperation(op)
+    }
+
+    /// Figures and tables about to come into view drawn ahead, farther the faster the view moves
+    /// (drafts while it flies); those left far behind are let go.
+    private func renderAhead() {
+        let now = CACurrentMediaTime()
+        guard now - renderedAheadAt > 0.08, !rows.isEmpty else { return }
+        renderedAheadAt = now
+        let screen = max(table.bounds.height, 1), y0 = table.contentOffset.y
+        let from = y0 - (speed < 0 ? max(screen, -speed * 0.6) : screen / 2)
+        let to = y0 + screen + (speed > 0 ? max(screen, speed * 0.6) : screen / 2)
+        let draft = abs(speed) > 2500
+        var y: CGFloat = 0, wanted = Set<String>()
+        for r in rows {
+            defer { y += r.height }
+            guard y + r.height > from - 2 * screen, y < to + 2 * screen, r.block.region != nil, !r.asText else { continue }
+            if let k = regionKey(r.block) { wanted.insert(k); wanted.insert(k + ":d") }
+            if y + r.height > from, y < to { render(r.block, draft: draft, priority: .normal) }
+        }
+        for (k, w) in rendering where !wanted.contains(k) {
+            w.cancel.cancel()
+            w.op.cancel()
+            rendering[k] = nil
+        }
+    }
+
+    /// Settled: what's on screen drawn sharp where it's still a draft.
+    private func sharpenVisible() {
+        for c in table.visibleCells {
+            guard let ip = table.indexPath(for: c), rows.indices.contains(ip.row), let k = regionKey(rows[ip.row].block), regions.object(forKey: k as NSString) == nil, !rows[ip.row].asText else { continue }
+            render(rows[ip.row].block)
         }
     }
 
@@ -350,11 +410,13 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let bottom = table.contentOffset.y + table.bounds.height
         let screen = max(table.bounds.height, 1)
         let n = session.document.pageCount
-        if hi < n, below == nil, table.contentSize.height - bottom < 3 * screen { load(from: hi, count: min(Self.window, n - hi), above: false) }
-        if lo > 0, above == nil, top < 3 * screen { load(from: max(0, lo - Self.window), count: lo - max(0, lo - Self.window), above: true) }
+        // Three screens ahead, or as far as the view goes in 0.8 s, whichever is more.
+        let aheadBelow = max(3 * screen, speed * 0.8), aheadAbove = max(3 * screen, -speed * 0.8)
+        if hi < n, below == nil, table.contentSize.height - bottom < aheadBelow { load(from: hi, count: min(Self.window, n - hi), above: false) }
+        if lo > 0, above == nil, top < aheadAbove { load(from: max(0, lo - Self.window), count: lo - max(0, lo - Self.window), above: true) }
         // Scrolled away from a window still to come: it's let go, and asked for again on return.
-        if let c = below, table.contentSize.height - bottom > 6 * screen { c.cancel(); below = nil }
-        if let c = above, top > 6 * screen { c.cancel(); above = nil }
+        if let c = below, table.contentSize.height - bottom > max(6 * screen, 2 * aheadBelow) { c.cancel(); below = nil }
+        if let c = above, top > max(6 * screen, 2 * aheadAbove) { c.cancel(); above = nil }
     }
 
     private func load(from first: Int, count: Int, above isAbove: Bool) {
@@ -367,22 +429,28 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard self.generation == gen, !cancel.isCancelled, let blocks, let made else { return }
+                    // A window no longer wanted (cancelled, or the flow moved on) gives up its place, so the
+                    // next one can be asked for.
+                    guard self.generation == gen, !cancel.isCancelled, let blocks, let made, isAbove ? first + count == self.lo : first == self.hi else {
+                        if isAbove, self.above === cancel { self.above = nil }
+                        if !isAbove, self.below === cancel { self.below = nil }
+                        return
+                    }
                     let rows = setting == self.setting ? made : self.make(blocks)
                     let t0 = CACurrentMediaTime()
+                    var t1 = t0, t2 = t0
                     defer {
                         let main = CACurrentMediaTime() - t0
                         Perf.busy += main
                         Perf.busiest = max(Perf.busiest, main)
-                        Perf.report("reading window above=\(isAbove) pages=\(count) blocks=\(blocks.count) main-ms=\(String(format: "%.1f", main * 1000)) rows=\(self.rows.count)")
+                        let f = { (d: CFTimeInterval) in String(format: "%.1f", d * 1000) }
+                        Perf.report("reading window above=\(isAbove) pages=\(count) blocks=\(blocks.count) main-ms=\(f(main)) insert-ms=\(f(t1 - t0)) trim-ms=\(f(t2 - t1)) rows=\(self.rows.count)")
                     }
                     if isAbove {
-                        guard first + count == self.lo else { return }
                         self.above = nil
                         self.insertAbove(rows)
                         self.lo = first
                     } else {
-                        guard first == self.hi else { return }
                         self.below = nil
                         let start = self.rows.count
                         self.rows += rows
@@ -391,7 +459,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                         }
                         self.hi = first + count
                     }
+                    t1 = CACurrentMediaTime()
                     self.trim()
+                    t2 = CACurrentMediaTime()
                     self.loadMore()
                     self.searchChanged()
                 }
@@ -406,10 +476,17 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let added = new.reduce(0) { $0 + $1.height }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        adjusting = true
+        defer { adjusting = false }
         UIView.performWithoutAnimation {
             rows.insert(contentsOf: new, at: 0)
-            table.insertRows(at: (0..<new.count).map { IndexPath(row: $0, section: 0) }, with: .none)
+            // Reloaded, not inserted: an insert sets up every row moving past the view (its text set,
+            // new text views made, ~10-25 ms on an iPhone 17e); a reload sets only the rows in view,
+            // and the view's rows are the same ones.
+            table.reloadData()
             table.bounds.origin.y += added
+            lastScroll?.y += added
+            table.layoutIfNeeded()
             if let p = pending {
                 let t = row(page: p.page, y: p.y)
                 if scroll(toRow: t.row, fraction: t.fraction) { pending = nil }
@@ -431,10 +508,15 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let removed = rows[..<n].reduce(0) { $0 + $1.height }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            adjusting = true
+            defer { adjusting = false }
             UIView.performWithoutAnimation {
                 rows.removeFirst(n)
-                table.deleteRows(at: (0..<n).map { IndexPath(row: $0, section: 0) }, with: .none)
+                // Reloaded, not deleted (as above: 30-60 ms a delete).
+                table.reloadData()
                 table.bounds.origin.y -= removed
+                lastScroll?.y -= removed
+                table.layoutIfNeeded()
                 layoutMarker()
             }
             CATransaction.commit()
@@ -614,7 +696,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         for c in table.visibleCells {
             guard let tc = c as? TextCell, let ip = table.indexPath(for: c), rows.indices.contains(ip.row) else { continue }
-            tc.textView.attributedText = highlighted(ip.row)
+            tc.set(highlighted(ip.row))
         }
     }
 
@@ -685,7 +767,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                    asText: grid, gridFont: gridFont, colors: colors)
             c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
             c.onAsText = { [weak self] in self?.toggleAsText(b) }
-            if !grid, let key = regionKey(b), let img = regions.object(forKey: key as NSString) { c.set(img) } else if !grid { render(b) }
+            if !grid, let img = regionImage(b) { c.set(img) } else if !grid { render(b, draft: abs(speed) > 2500) }
             return c
         }
         let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
@@ -695,7 +777,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     func tableView(_ t: UITableView, prefetchRowsAt ips: [IndexPath]) {
-        for ip in ips where rows.indices.contains(ip.row) && rows[ip.row].block.region != nil && !rows[ip.row].asText { render(rows[ip.row].block) }
+        for ip in ips where rows.indices.contains(ip.row) && rows[ip.row].block.region != nil && !rows[ip.row].asText { render(rows[ip.row].block, draft: abs(speed) > 2500, priority: .high) }
     }
 
     /// A table between its page region and its cells as text: measured again, the place kept.
@@ -755,7 +837,11 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle { .none }
 
     func scrollViewDidScroll(_ s: UIScrollView) {
-        guard shown else { return }
+        guard shown, !adjusting else { return }
+        let now = CACurrentMediaTime(), y = table.contentOffset.y
+        if let l = lastScroll, now - l.t > 0.004 { speed = min(max(speed * 0.5 + (y - l.y) / CGFloat(now - l.t) * 0.5, -20000), 20000) }
+        lastScroll = (y, now)
+        renderAhead()
         if marked != nil { layoutMarker() }
         // A figure or table on screen still waiting for its pixels.
         if table.visibleCells.contains(where: { ($0 as? RegionCell)?.waiting ?? false }) { Perf.blankFrames += 1 }
@@ -773,6 +859,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { scrollEnded() } }
 
     private func scrollEnded() {
+        speed = 0
+        lastScroll = nil
+        sharpenVisible()
         hitches.stop("flow \(hi - lo)p \(rows.count)r")
         Perf.memory("flow")
         session.pageSettled()
@@ -821,8 +910,16 @@ final class TextCell: UITableViewCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(_ text: NSAttributedString?, frame: CGRect, colors: ReadingStyle.Colors) {
+    private weak var shown: NSAttributedString?
+
+    func set(_ text: NSAttributedString?) {
         textView.attributedText = text
+        shown = text
+    }
+
+    func show(_ text: NSAttributedString?, frame: CGRect, colors: ReadingStyle.Colors) {
+        // The same text at the same size (a reload): left as it's laid out.
+        if text == nil || text !== shown || textView.frame.size != frame.size { set(text) }
         textView.frame = frame
         textView.linkTextAttributes = [.foregroundColor: colors.ink, .underlineStyle: NSUnderlineStyle.single.rawValue]
     }
@@ -877,7 +974,12 @@ final class MarkerCell: UITableViewCell {
 /// A region's pixels, for the cache.
 final class RegionImage {
     let image: RenderedImage
-    init(_ image: RenderedImage) { self.image = image }
+    /// Drawn at one pixel a point while the view flew past.
+    let draft: Bool
+    init(_ image: RenderedImage, draft: Bool = false) {
+        self.image = image
+        self.draft = draft
+    }
 }
 
 /// A figure or a table: its page region drawn at screen size (a tap opens the page there), or a
