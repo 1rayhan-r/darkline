@@ -378,9 +378,152 @@ fn a_tagged_heading_over_four_lines_is_not_doubled() {
     }
 }
 
-/// A one-page PDF with `head`'s text (fonts F1 Helvetica, F2 Helvetica-Bold, F3 Times-Bold)
-/// above a dozen lines of body text; `catalog` and `page` add to those dictionaries, `more` are
-/// objects 8 on.
+/// The running head beside a section's (repeated) is left out, as that one: the PDF Reference's
+/// "Lexical Conventions", set only on page 49, was glued to the paragraph carried over to it.
+#[test]
+fn a_running_head_beside_a_repeated_one_is_left_out() {
+    let d = tmp("running-head");
+    let pages: Vec<String> = (0..4)
+        .map(|p| {
+            let mut c = String::from("BT /F1 8 Tf 72 750 Td (SECTION 3.1) Tj ET\n");
+            if p == 3 {
+                c.push_str("BT /F1 8 Tf 400 750 Td (Lexical Conventions) Tj ET\n");
+            }
+            for k in 0..12 {
+                c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of page {p} runs on this line, as it does on every page here.) Tj ET\n", 700 - 14 * k));
+            }
+            c
+        })
+        .collect();
+    let f = pages_pdf(&d, &pages, "", &[]);
+    for to in ["md", "txt"] {
+        let out = ok(&["export", "--to", to, s(&f), "-o", "-"]);
+        assert!(!out.contains("Lexical Conventions"), "{out}");
+        assert_eq!(out.matches("Body text of page 3").count(), 12, "{out}");
+    }
+}
+
+/// A table's caption inside its rules is the caption, not its first row: the PDF Reference's
+/// "TABLE 3.1 White-space characters" was folded into the cells.
+#[test]
+fn a_caption_inside_a_tables_rules_is_its_caption() {
+    let d = tmp("table-caption");
+    let mut head = String::from("0.5 w 72 716 m 540 716 l S 72 680 m 540 680 l S 72 618 m 540 618 l S\nBT /F2 9 Tf 72 704 Td (TABLE 3.1 White-space characters) Tj ET\n");
+    let rows = [["DECIMAL", "HEXADECIMAL", "OCTAL", "NAME"], ["0", "00", "000", "Null"], ["9", "09", "011", "Tab"], ["10", "0A", "012", "Line feed"], ["12", "0C", "014", "Form feed"]];
+    for (r, row) in rows.iter().enumerate() {
+        let y = if r == 0 { 686.0 } else { 668.0 - 12.0 * (r - 1) as f32 };
+        for (c, cell) in row.iter().enumerate() {
+            head.push_str(&format!("BT /F{} 9 Tf {} {y} Td ({cell}) Tj ET\n", if r == 0 { 2 } else { 1 }, 72 + 120 * c));
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let at = blocks.iter().position(|b| b["kind"] == "table").expect("a table");
+    let cells = blocks[at].to_string();
+    assert!(!cells.contains("White-space"), "{cells}");
+    assert!(blocks[..at].iter().any(|b| b.to_string().contains("TABLE 3.1 White-space characters")), "{blocks:?}");
+}
+
+/// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
+#[test]
+fn a_caption_numbered_with_a_full_stop_is_a_caption() {
+    let d = tmp("figure-caption");
+    let head = "BT /F1 9 Tf 72 700 Td (Figure 1. Local version control diagram) Tj ET\nBT /F1 9 Tf 72 640 Td (Figure 3 shows how the parts fit.) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let kind = |t: &str| flow["blocks"].as_array().unwrap().iter().find(|b| b.to_string().contains(t)).map(|b| b["kind"].as_str().unwrap().to_string());
+    assert_eq!(kind("Local version control").as_deref(), Some("caption"), "{flow}");
+    assert_eq!(kind("Figure 3 shows").as_deref(), Some("para"), "{flow}");
+}
+
+/// Footnote marks set together after a name are each a link to their note: attention.pdf's
+/// "Gomez∗ †" was one superscript "∗ †", no note's mark, and stayed as text.
+#[test]
+fn marks_set_together_link_each_note() {
+    let d = tmp("split-marks");
+    let head = "BT /F2 10 Tf 72 700 Td (Aidan N. Gomez) Tj /F1 7 Tf 3 Ts (* \\262) Tj ET\nBT /F2 10 Tf 300 700 Td (Lukasz Kaiser) Tj /F1 7 Tf 3 Ts (*) Tj ET\n0.5 w 72 132 m 200 132 l S\nBT /F1 5.5 Tf 72 120 Td 3 Ts (*) Tj /F1 8 Tf 0 Ts ( Equal contribution.) Tj ET\nBT /F1 5.5 Tf 72 108 Td 3 Ts (\\262) Tj /F1 8 Tf 0 Ts ( Work performed while at Google Brain.) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    assert!(out.contains("Gomez**[^1] [^2]"), "{out}");
+    assert!(out.contains("[^2]: Work performed while at Google Brain."), "{out}");
+}
+
+/// "Abstract" on a paper's first page is a heading: the cut that drops the title page's
+/// candidates (names, affiliations) took it with them.
+#[test]
+fn a_papers_abstract_is_a_heading() {
+    let d = tmp("abstract");
+    let mut c = String::from("BT /F2 17 Tf 160 720 Td (Attention Is All You Need) Tj ET\nBT /F2 10 Tf 120 680 Td (Ashish Vaswani) Tj ET\nBT /F1 10 Tf 120 668 Td (Google Brain) Tj ET\nBT /F2 10 Tf 360 680 Td (Noam Shazeer) Tj ET\nBT /F1 10 Tf 360 668 Td (Google Brain) Tj ET\nBT /F2 12 Tf 280 630 Td (Abstract) Tj ET\n");
+    for k in 0..8 {
+        c.push_str(&format!("BT /F1 10 Tf 100 {} Td (The dominant sequence transduction models are based on complex networks.) Tj ET\n", 610 - 12 * k));
+    }
+    c.push_str("BT /F2 12 Tf 72 490 Td (1 Introduction) Tj ET\n");
+    for k in 0..20 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Recurrent neural networks have been firmly established as the state of the art.) Tj ET\n", 470 - 12 * k));
+    }
+    // Most headings numbered, so the title page's are cut.
+    let mut more = String::new();
+    for (k, head) in ["2 Background", "3 Model Architecture", "4 Why Self-Attention", "5 Training"].iter().enumerate() {
+        let top = 740 - 170 * k as i32;
+        more.push_str(&format!("BT /F2 12 Tf 72 {top} Td ({head}) Tj ET\n"));
+        for j in 0..10 {
+            more.push_str(&format!("BT /F1 10 Tf 72 {} Td (The encoder maps an input sequence of symbol representations to a sequence.) Tj ET\n", top - 20 - 12 * j));
+        }
+    }
+    let f = pages_pdf(&d, &[c, more], "", &[]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    assert!(out.lines().any(|l| l.starts_with('#') && l.ends_with(" Abstract")), "{out}");
+    assert!(out.lines().any(|l| l.starts_with('#') && l.ends_with(" Introduction")), "{out}");
+}
+
+/// Two authors' addresses, one above the other with a name between them, aren't one code block:
+/// attention.pdf's Gomez took Polosukhin's e-mail.
+#[test]
+fn addresses_with_a_name_between_stay_apart() {
+    let d = tmp("addresses");
+    let head = "BT /F2 10 Tf 200 720 Td (Aidan N. Gomez) Tj ET\nBT /F1 10 Tf 200 708 Td (University of Toronto) Tj ET\nBT /F4 9 Tf 200 696 Td (aidan@cs.toronto.edu) Tj ET\nBT /F2 10 Tf 200 676 Td (Illia Polosukhin) Tj ET\nBT /F4 9 Tf 200 664 Td (illia.polosukhin@gmail.com) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    let gomez = out.find("aidan@").unwrap();
+    let name = out.find("Illia Polosukhin").unwrap();
+    assert!(gomez < name && name < out.find("illia.polosukhin@").unwrap(), "{out}");
+}
+
+/// Code broken over a line at its own hyphen keeps it: the PostgreSQL manual's `--with-`
+/// `systemd` read `--withsystemd`.
+#[test]
+fn code_broken_at_its_hyphen_keeps_it() {
+    let d = tmp("code-hyphen");
+    let head = "BT /F1 10 Tf 72 700 Td (To build with systemd support, configure the sources with ) Tj /F4 10 Tf (--with-) Tj ET\nBT /F4 10 Tf 72 688 Td (systemd) Tj /F1 10 Tf (, then build and install as before, as the rest describes.) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    for to in ["md", "txt"] {
+        let out = ok(&["export", "--to", to, s(&f), "-o", "-"]);
+        assert!(out.contains("--with-systemd"), "{out}");
+    }
+}
+
+/// A page that's a form to fill in (five fields or more) says it doesn't reflow, for apps to show
+/// it as the page; one with a field or two doesn't.
+#[test]
+fn a_form_page_says_it_does_not_reflow() {
+    let d = tmp("form-flag");
+    let field = |k: usize| format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{k}) /Rect [300 {} 500 {}] /P 3 0 R >>", 700 - 30 * k, 718 - 30 * k);
+    let flag = |n: usize| {
+        let annots: Vec<String> = (0..n).map(|k| format!("{} 0 R", 8 + k)).collect();
+        let more: Vec<String> = (0..n).map(field).collect();
+        let more: Vec<&str> = more.iter().map(String::as_str).collect();
+        let f = heading_page(&d, "BT /F2 14 Tf 72 740 Td (Employee's Withholding Certificate) Tj ET\n", "", &format!(" /Annots [{}]", annots.join(" ")), &more);
+        let flow = json(&["export", "--to", "json", s(&f)]);
+        flow["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == "page").map(|b| b["reflows"].clone())
+    };
+    assert_eq!(flag(6), Some(serde_json::json!(false)));
+    assert_eq!(flag(2), Some(serde_json::Value::Null));
+}
+
+/// A one-page PDF with `head`'s text (fonts F1 Helvetica, F2 Helvetica-Bold, F3 Times-Bold,
+/// F4 Courier) above a dozen lines of body text; `catalog` and `page` add to those dictionaries,
+/// `more` are objects 8 on.
 fn heading_page(d: &Path, head: &str, catalog: &str, page: &str, more: &[&str]) -> std::path::PathBuf {
     let mut content = head.to_string();
     for k in 0..12 {
@@ -389,13 +532,33 @@ fn heading_page(d: &Path, head: &str, catalog: &str, page: &str, more: &[&str]) 
     let mut objs = vec![
         format!("<< /Type /Catalog /Pages 2 0 R{catalog} >>"),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >>{page} >>"),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >>{page} >>"),
         format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_string(),
         "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>".to_string(),
     ];
     objs.extend(more.iter().map(|o| o.to_string()));
+    write_pdf(d, &objs)
+}
+
+/// A PDF of `contents`' pages (US Letter, fonts F1 Helvetica, F2 Helvetica-Bold, F4 Courier);
+/// `catalog` adds to its dictionary, `more` are objects after the pages'.
+fn pages_pdf(d: &Path, contents: &[String], catalog: &str, more: &[&str]) -> std::path::PathBuf {
+    let n = contents.len();
+    let kids: Vec<String> = (0..n).map(|p| format!("{} 0 R", 3 + 2 * p)).collect();
+    let fonts = "/F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >>";
+    let mut objs = vec![format!("<< /Type /Catalog /Pages 2 0 R{catalog} >>"), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
+    for (p, c) in contents.iter().enumerate() {
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << {fonts} >> >> >>", 4 + 2 * p));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs.extend(more.iter().map(|o| o.to_string()));
+    write_pdf(d, &objs)
+}
+
+/// `objs` (object 1 the catalog) as `page.pdf` in `d`.
+fn write_pdf(d: &Path, objs: &[String]) -> std::path::PathBuf {
     let mut pdf = b"%PDF-1.7\n".to_vec();
     let mut at = Vec::new();
     for (i, o) in objs.iter().enumerate() {

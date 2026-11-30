@@ -54,6 +54,8 @@ pub(crate) struct PageDraft {
     pub unmapped: usize,
     /// Text left out of the flow: lines set vertically (margin stamps, spine text).
     pub left: Vec<Range<usize>>,
+    /// Form fields' boxes on it (widget annotations).
+    pub fields: usize,
 }
 
 /// The structure tree's headings by page: level, marked-content ids, alternate text.
@@ -151,7 +153,11 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
     };
     let n = real.len();
     let mono_n = real.iter().filter(|&&i| flag(i).mono).count();
-    let bold_n = real.iter().filter(|&&i| flag(i).bold).count();
+    // Bold over the line's own text: footnote marks after a bold name are set plain.
+    let raised = |i: usize| tp.chars[i].size < 0.8 * size && tp.chars[i].quad.points[3].y < base - 0.15 * size;
+    let own: Vec<usize> = real.iter().copied().filter(|&i| !raised(i)).collect();
+    let own = if own.is_empty() { &real } else { &own };
+    let bold_n = own.iter().filter(|&&i| flag(i).bold).count();
     let mono = mono_n * 5 >= n * 4;
     let advance = if mono { median(real.iter().map(|&i| tp.chars[i].quad.bbox().width()).collect()) } else { 0.0 };
     let mut spans: Vec<Span> = Vec::new();
@@ -196,7 +202,7 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
         }
         let f = flag(i);
         let b = ch.quad.bbox();
-        let sup = ch.size < 0.8 * size && ch.quad.points[3].y < base - 0.15 * size;
+        let sup = raised(i);
         let centre = b.center();
         let link = links.iter().position(|(r, _)| r.contains(centre));
         let mut buf = [0u8; 4];
@@ -209,7 +215,7 @@ fn read_line(tp: &TextPage, li: usize, flags: &[Flags], links: &[(Rect, Link)], 
     let text: String = spans.iter().map(|s| s.text.as_str()).collect();
     let bbox = real.iter().fold(Rect::EMPTY, |r, &i| r.union(&tp.chars[i].quad.bbox()));
     let chars = std::iter::once(idx[0]..idx[idx.len() - 1] + 1).collect();
-    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= n * 9, mono, advance, order: li, chars })
+    Some(Line { spans, text, bbox, size, bold: bold_n * 10 >= own.len() * 9, mono, advance, order: li, chars })
 }
 
 /// Things top to bottom, those on one row (their tops within half a height) left to right.
@@ -258,6 +264,15 @@ fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
             // Code keeps its blank lines: a listing stays one block.
             let most = if li.mono && lj.mono { 2.6 } else { 0.9 };
             if gap < -0.4 * h || gap > most * h {
+                continue;
+            }
+            // Over blank lines, or code's own and its callouts: not over words between them (two authors'
+            // addresses in a grid, a name between them).
+            if gap > 0.9 * h
+                && lines.iter().any(|lk| {
+                    !lk.mono && lk.text.chars().filter(|c| c.is_alphabetic()).count() >= 3 && lk.bbox.y0 >= lj.bbox.y1 - 0.2 * h && lk.bbox.y1 <= li.bbox.y0 + 0.2 * h && lk.bbox.x1.min(li.bbox.x1.max(lj.bbox.x1)) > lk.bbox.x0.max(li.bbox.x0.min(lj.bbox.x0))
+                })
+            {
                 continue;
             }
             let overlap = li.bbox.x1.min(lj.bbox.x1) - li.bbox.x0.max(lj.bbox.x0);
@@ -536,5 +551,6 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             None => {}
         }
     }
-    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left })
+    let fields = doc.form_fields(page);
+    Ok(PageDraft { page, size, items, source: tp.source, heading_lines, tagged, chars, unmapped, left, fields })
 }

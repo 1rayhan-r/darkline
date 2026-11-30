@@ -337,9 +337,14 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     // When most headings are numbered, unnumbered ones before the first numbered one are a
     // title page (title, authors, a notice).
     let numbered = cands.iter().filter(|c| c.number.is_some()).count();
+    // An abstract's heading stays (a paper's "Abstract" before "1 Introduction").
     if numbered * 2 >= cands.len() && numbered > 0 {
         let first = cands.iter().position(|c| c.number.is_some()).unwrap_or(0);
-        cands.drain(..first);
+        let mut k = 0;
+        cands.retain(|c| {
+            k += 1;
+            k > first || c.text.trim().eq_ignore_ascii_case("abstract")
+        });
     }
     // Lines of one heading set over two or more lines: one heading.
     let mut merged: Vec<Cand> = Vec::new();

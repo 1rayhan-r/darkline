@@ -205,6 +205,10 @@ pub trait Backend: Send + Sync {
     fn has_markup(&self, _page: usize) -> bool {
         false
     }
+    /// How many form fields' boxes (widget annotations) the page has.
+    fn form_fields(&self, _page: usize) -> usize {
+        0
+    }
     /// Interpret the page and collect its glyphs and images (no pixels).
     fn content(&self, page: usize) -> Result<PageContent>;
     /// [`Backend::content`] with each glyph's font, weight and ink (`RawGlyph::font`), for

@@ -359,14 +359,22 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         }
         let (top, bottom) = (free[run[0]].at, free[*run.last().unwrap()].at);
         let region = Rect::new(s.a - 2.0, top, s.b + 2.0, bottom);
-        let mine: Vec<usize> = (0..words.len()).filter(|&k| !used[k] && region.contains(words[k].bbox.center())).collect();
+        let mut mine: Vec<usize> = (0..words.len()).filter(|&k| !used[k] && region.contains(words[k].bbox.center())).collect();
         // A code panel's borders: what's between them is code.
         if mine.iter().filter(|&&k| code.get(words[k].line).copied().unwrap_or(false)).count() * 2 >= mine.len() {
             continue;
         }
         let ws: Vec<&Word> = mine.iter().map(|&k| &words[k]).collect();
         let size = median(ws.iter().map(|w| w.bbox.height()).collect());
-        let rows = rows_of(ws);
+        let mut rows = rows_of(ws);
+        // A caption under the top rule ("TABLE 3.1 White-space characters"): not a row, but the
+        // table's caption, left to the page's lines.
+        let mut region = region;
+        if rows.len() >= 3 && crate::doc::caption(&cell_text(&mut rows[0].clone())) {
+            let cap = rows.remove(0);
+            mine.retain(|&k| !cap.iter().any(|w| std::ptr::eq(*w, &words[k])));
+            region.y0 = rows[0].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - 2.0;
+        }
         if rows.len() < 2 {
             continue;
         }

@@ -304,6 +304,12 @@ impl Document {
         self.inner.backend.has_markup(page)
     }
 
+    /// How many form fields' boxes (widget annotations) page `page` has. Cheap, as
+    /// [`Document::has_markup`].
+    pub fn form_fields(&self, page: usize) -> usize {
+        self.inner.backend.form_fields(page)
+    }
+
     /// An outline made from the contents pages' links or the headings (see
     /// [`crate::outline::generate_from`]), to offer when it has none (or a poor one).
     pub fn generate_outline(&self, from: crate::outline::GenerateFrom, cancel: &CancelToken) -> Result<crate::outline::Generated> {
