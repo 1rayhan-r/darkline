@@ -241,17 +241,26 @@ final class PreviewView: UIView {
 private final class FrameAnalyser: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     var onFrame: (@Sendable (Detection) -> Void)?
     let looking = Atomic<Bool>(true)
-    private var last: CFTimeInterval = 0
+    /// The last frame looked at, and the last frame, by their own times.
+    private var last = CMTime.invalid
+    private var previous = CMTime.invalid
     private var sent: Detection?
     private let detector = PageDetector()
 
     func reset() { detector?.reset() }
 
+    /// About 15 frames a second whatever the camera's rate: one is due once 1/15 s less half a frame
+    /// has passed since the last looked at (at 30 fps every other frame; a plain 1/15 s gate lets
+    /// the smallest jitter make it every third, 10 a second).
+    static func due(since: Double, frame: Double) -> Bool { since >= 1.0 / 15 - frame / 2 }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let t = CMSampleBufferGetPresentationTimeStamp(sample)
+        let frame = previous.isValid ? (t - previous).seconds : 1.0 / 30
+        previous = t
         guard looking.load(ordering: .relaxed) else { return }
-        let now = CACurrentMediaTime()
-        guard now - last > 1.0 / 15.5, let detector, let buffer = CMSampleBufferGetImageBuffer(sample), CVPixelBufferGetPlaneCount(buffer) > 0 else { return }
-        last = now
+        guard !last.isValid || Self.due(since: (t - last).seconds, frame: frame), let detector, let buffer = CMSampleBufferGetImageBuffer(sample), CVPixelBufferGetPlaneCount(buffer) > 0 else { return }
+        last = t
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return }
