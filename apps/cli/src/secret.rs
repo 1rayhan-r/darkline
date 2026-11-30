@@ -7,7 +7,7 @@ use crate::out::Fail;
 use clap::Args;
 use std::io::{BufRead, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use zeroize::Zeroizing;
 
 pub type Secret = Zeroizing<String>;
@@ -100,6 +100,7 @@ pub fn from_file(path: &str) -> Result<Secret, Fail> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        use std::sync::Mutex;
         // SAFETY: geteuid has no preconditions and can't fail.
         if meta.uid() != unsafe { libc::geteuid() } {
             return Err(Fail::new("password_file", 2, format!("the password file {path} isn't this user's")).hint("use a file of your own, readable by you only (chmod 600)"));

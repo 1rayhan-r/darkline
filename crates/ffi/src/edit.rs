@@ -23,7 +23,7 @@
 use crate::*;
 use reader_ops::Bytes;
 use reader_ops::edit::annots::{self, Markup, PageAnnot, Shape};
-use reader_ops::edit::journal::{self, Identity, Journal};
+use reader_ops::edit::journal::{self, Extra, Identity, Journal};
 use reader_ops::edit::{self as ops, EditDoc, Op, Pick, SaveOptions};
 use reader_ops::pdf::Ref;
 use std::path::{Path, PathBuf};
@@ -317,12 +317,33 @@ impl Session {
             Op::DeleteAnnots { items } => items.iter().filter_map(|&(p, a)| old(p, a)).collect(),
             Op::AddSignature { page, rect, .. } => vec![dirty(*page, *rect)],
             Op::SetAnnotRect { page, annot, rect, .. } => old(*page, *annot).into_iter().chain([dirty(*page, *rect)]).collect(),
+            Op::Stamp { items, .. } => {
+                let mut pages: Vec<usize> = items.iter().map(|(p, _)| *p).collect();
+                pages.dedup();
+                pages.into_iter().map(whole).collect()
+            }
             // The fields' widgets, wherever they are.
             Op::SetFields { values } => {
                 let all = reader_ops::edit::forms::fields(&self.doc);
                 values.iter().filter_map(|(f, _)| all.iter().find(|x| x.field == *f)).flat_map(|f| f.widgets.iter().filter_map(|w| w.page.map(|p| dirty(p, w.rect)))).collect()
             }
             _ => (0..self.doc.page_count()).map(whole).collect(),
+        }
+    }
+
+    /// Pages to insert from a document made in memory (a blank page): a source of the session's
+    /// document, journaled with it. Returns its index, for a `Pick`.
+    pub(crate) fn add_source(&mut self, bytes: Vec<u8>) -> Result<usize, Fail> {
+        let index = u16::try_from(self.doc.source_count()).map_err(|_| bad("too many inserted documents"))?;
+        let src = ops::source(std::sync::Arc::new(Bytes::Owned(bytes)), None, None, index)?;
+        Ok(self.doc.add_source(std::sync::Arc::new(src)))
+    }
+
+    /// The document's file name without its extension, opened from a path; else empty.
+    pub(crate) fn file_stem(&self) -> String {
+        match &self.home {
+            Home::Path(p) => p.file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+            Home::File(_) => String::new(),
         }
     }
 
@@ -369,7 +390,9 @@ impl Session {
             !matches!(std::fs::remove_file(&file), Err(e) if e.kind() != std::io::ErrorKind::NotFound)
         } else {
             let written = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let j = Journal { file: Identity::from_bytes(Path::new(key), self.doc.source(0).data(), 0), sources: Vec::new(), ops: history.to_vec(), written, pid: std::process::id() };
+            // Inserted pages' documents, made in memory (add_source), go with the operations.
+            let sources = (1..self.doc.source_count()).map(|i| Extra::Bytes(self.doc.source(i).data().to_vec())).collect();
+            let j = Journal { file: Identity::from_bytes(Path::new(key), self.doc.source(0).data(), 0), sources, ops: history.to_vec(), written, pid: std::process::id() };
             let mut b = std::fs::DirBuilder::new();
             b.recursive(true);
             #[cfg(unix)]
@@ -487,7 +510,7 @@ pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, pass
         // A journal of a session that ended unsaved, for this very file.
         let found = journal.as_ref().and_then(|(dir, key)| Journal::read(&journal_file(dir, key)).ok()).filter(|j| {
             let now = Identity::from_bytes(Path::new(""), doc.source(0).data(), 0);
-            j.sources.is_empty() && !j.ops.is_empty() && j.file.size == now.size && j.file.hash == now.hash
+            j.sources.iter().all(|s| matches!(s, Extra::Bytes(_))) && !j.ops.is_empty() && j.file.size == now.size && j.file.hash == now.hash
         });
         let picks = doc.picks();
         let n = doc.page_count();
@@ -527,7 +550,16 @@ pub unsafe extern "C" fn reader_edit_recoverable(edit: *const ReaderEdit) -> u32
 pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {
         session(edit, state, |s| {
+            // Inserted pages' documents come back at the indices the operations name: only into the
+            // document as opened (the offer stays until then).
+            if s.found.as_ref().is_some_and(|j| !j.sources.is_empty()) && s.doc.source_count() != 1 {
+                return Err(Fail(ReaderStatus::Unsupported, "edits with inserted pages are recovered before any other edit".into()));
+            }
             let Some(j) = s.found.take() else { return Ok(()) };
+            for x in j.sources {
+                let Extra::Bytes(b) = x else { return Err(bad("a journal naming another file")) };
+                s.add_source(b)?;
+            }
             // Each step reports only its own areas: what all of them redrew, those before one that
             // no longer applies included, is what the caller draws again.
             let mut damage = Vec::new();

@@ -130,7 +130,8 @@
 //!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
 //!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
 //!     // content: editTextRuns, runs*, editCheckText, editSetText, editPageImages, editImageAt,
-//!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages
+//!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages,
+//!     // editAddStamp, editInsertBlankPage
 //! }
 //! ```
 //!
@@ -1339,6 +1340,17 @@ extern "system" fn edit_set_pages(env: *mut JNIEnv, _: jclass, e: jlong, order: 
     })
 }
 
+extern "system" fn edit_add_stamp(env: *mut JNIEnv, _: jclass, e: jlong, pages: jintArray, text: jstring, place: jint, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (p, s, t) = (page_list(env, pages), style(env, st), opt_c(env, text));
+        status(reader_edit_add_stamp(ed(e), p.as_ptr(), p.len(), opt_ptr(&t), place as u32, &s, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_insert_blank_page(_: *mut JNIEnv, _: jclass, e: jlong, after: jint, width: jfloat, height: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_insert_blank_page(ed(e), after, width, height, ptr::null_mut())) })
+}
+
 extern "system" fn edit_extract_pages(env: *mut JNIEnv, _: jclass, e: jlong, pages: jintArray, path: jstring, fd: jint) -> jint {
     guard(ReaderStatus::Internal as jint, || unsafe {
         let p = page_list(env, pages);
@@ -1490,6 +1502,8 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editRotatePages", c"(J[II)I", edit_rotate_pages as *mut c_void),
             method(c"editSetPages", c"(J[I)I", edit_set_pages as *mut c_void),
             method(c"editExtractPages", c"(J[ILjava/lang/String;I)I", edit_extract_pages as *mut c_void),
+            method(c"editAddStamp", c"(J[ILjava/lang/String;I[F)I", edit_add_stamp as *mut c_void),
+            method(c"editInsertBlankPage", c"(JIFF)I", edit_insert_blank_page as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {

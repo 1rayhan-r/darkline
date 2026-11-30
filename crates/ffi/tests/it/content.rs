@@ -182,3 +182,120 @@ fn content_edits_are_undo_steps_and_hostile_ones_are_refused() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+unsafe fn dirty_pages(e: *const ReaderEdit) -> Vec<u32> {
+    let mut v = vec![ReaderDirty::default(); unsafe { reader_edit_dirty(e, ptr::null_mut(), 0) }];
+    let n = unsafe { reader_edit_dirty(e, v.as_mut_ptr(), v.len()) };
+    v.truncate(n);
+    assert!(v.iter().all(|d| d.whole == 1), "{v:?}");
+    v.iter().map(|d| d.page).collect()
+}
+
+unsafe fn page_size(e: *const ReaderEdit, page: u32) -> (f32, f32) {
+    let mut shown = ptr::null_mut();
+    assert_eq!(unsafe { reader_edit_document(e, &mut shown) }, ReaderStatus::Ok);
+    let mut size = ReaderSize::default();
+    assert_eq!(unsafe { reader_page_size(shown, page, &mut size) }, ReaderStatus::Ok);
+    unsafe { reader_close(shown) };
+    (size.width, size.height)
+}
+
+/// The page and Add menus' stamps and blank pages, the desktop's Stamp and Insert blank page: each
+/// one undo step, journaled (the blank page's document with the edits) and recovered, saved; and
+/// hostile arguments refused with a status, nothing changed.
+#[test]
+fn stamps_and_blank_pages_are_undo_steps_and_hostile_ones_are_refused() {
+    let dir = std::env::temp_dir().join(format!("reader-stamp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = doc(&dir);
+    let journals = dir.join("journals");
+    let whole = ReaderRect { x0: 0.0, y0: 0.0, x1: 612.0, y1: 792.0 };
+    let red = ReaderMarkupStyle { color: [0.8, 0.1, 0.1], opacity: 0.6, width: 36.0 };
+    unsafe {
+        let texts = |e: *const ReaderEdit, p: u32| runs(e, p, whole).into_iter().map(|r| r.1).collect::<Vec<_>>();
+        let mut d = ptr::null_mut();
+        assert_eq!(reader_open_path(c(&file).as_ptr(), ptr::null(), 0, &mut d), ReaderStatus::Ok);
+        let mut e = ptr::null_mut();
+        assert_eq!(reader_edit_begin(d, ptr::null(), 0, c(&journals).as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);
+        let mut st = ReaderEditState::default();
+
+        // A stamp on both pages, numbered: in their text, those pages redrawn, one step.
+        assert_eq!(reader_edit_add_stamp(e, [1u32, 0, 1].as_ptr(), 3, c"Page {page} of {pages}".as_ptr(), READER_STAMP_TOP_RIGHT, &red, &mut st), ReaderStatus::Ok);
+        assert!(texts(e, 0).contains(&"Page 1 of 2".into()) && texts(e, 1).contains(&"Page 2 of 2".into()), "{:?} {:?}", texts(e, 0), texts(e, 1));
+        assert_eq!((dirty_pages(e), st.can_undo, st.pages_moved), (vec![0, 1], 1, 0));
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert!(!texts(e, 0).contains(&"Page 1 of 2".into()));
+        assert_eq!(reader_edit_redo(e, &mut st), ReaderStatus::Ok);
+        assert!(texts(e, 0).contains(&"Page 1 of 2".into()));
+        // A watermark with the file's name.
+        let grey = ReaderMarkupStyle { color: [0.5, 0.5, 0.5], opacity: 0.25, width: 72.0 };
+        assert_eq!(reader_edit_add_stamp(e, [1u32].as_ptr(), 1, c" DRAFT {file} ".as_ptr(), READER_STAMP_WATERMARK, &grey, &mut st), ReaderStatus::Ok);
+        assert!(texts(e, 1).contains(&"DRAFT doc".into()), "{:?}", texts(e, 1));
+
+        // A blank page after the first, its size: one step, new in the page map, nothing on it.
+        assert_eq!(reader_edit_insert_blank_page(e, 0, 0.0, 0.0, &mut st), ReaderStatus::Ok);
+        assert_eq!((st.page_count, st.pages_moved), (3, 1));
+        let mut map = [9i32; 3];
+        assert_eq!((reader_edit_page_map(e, map.as_mut_ptr(), 3), map), (3, [0, -1, 1]));
+        assert_eq!(page_size(e, 1), (612.0, 792.0));
+        assert!(texts(e, 1).is_empty());
+        // One of its own size before the first, then undone.
+        assert_eq!(reader_edit_insert_blank_page(e, -1, 300.0, 400.0, &mut st), ReaderStatus::Ok);
+        assert_eq!((st.page_count, page_size(e, 0)), (4, (300.0, 400.0)));
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(st.page_count, 3);
+
+        // Hostile arguments: a status each, never a panic, the document as it was.
+        let rev = st.revision;
+        let t = c"Approved".as_ptr();
+        assert_eq!(reader_edit_add_stamp(ptr::null_mut(), [0u32].as_ptr(), 1, t, 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, t, 10, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, t, 0, ptr::null(), &mut st), ReaderStatus::InvalidArgument);
+        for width in [0.0, -5.0, 2000.0, f32::NAN, f32::INFINITY] {
+            let s = ReaderMarkupStyle { width, ..red };
+            assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, t, 0, &s, &mut st), ReaderStatus::InvalidArgument, "{width}");
+        }
+        let nan = ReaderMarkupStyle { color: [f32::NAN, 0.0, 0.0], ..red };
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, t, 0, &nan, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, ptr::null(), 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, c"  ".as_ptr(), 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        let bad = [0xffu8, 0xfe, 0];
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, bad.as_ptr().cast(), 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        let long = CString::new("x".repeat(5000)).unwrap();
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, long.as_ptr(), 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        // What the standard fonts can't show (refused by the stamp itself, rolled back).
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1, c"\u{65e5}\u{672c}".as_ptr(), 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, ptr::null(), 1, t, 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_add_stamp(e, [9u32].as_ptr(), 1, t, 0, &red, &mut st), ReaderStatus::PageOutOfRange);
+        assert_eq!(reader_edit_add_stamp(e, [0u32].as_ptr(), 1 << 21, t, 0, &red, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_insert_blank_page(ptr::null_mut(), 0, 0.0, 0.0, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_insert_blank_page(e, -2, 0.0, 0.0, &mut st), ReaderStatus::PageOutOfRange);
+        assert_eq!(reader_edit_insert_blank_page(e, 3, 0.0, 0.0, &mut st), ReaderStatus::PageOutOfRange);
+        for (w, h) in [(-1.0, 400.0), (0.0, 400.0), (300.0, 0.0), (20_000.0, 400.0), (f32::NAN, 400.0), (300.0, f32::INFINITY)] {
+            assert_eq!(reader_edit_insert_blank_page(e, 0, w, h, &mut st), ReaderStatus::InvalidArgument, "{w} x {h}");
+        }
+        assert_eq!(reader_edit_state(e, &mut st), ReaderStatus::Ok);
+        assert_eq!((st.revision, st.page_count), (rev, 3), "a refused call changed nothing");
+
+        // A crash after the edits: the journal has them, the blank page's document with them.
+        reader_edit_end(e);
+        assert_eq!(reader_edit_begin(d, ptr::null(), 0, c(&journals).as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);
+        assert_eq!(reader_edit_recoverable(e), 3);
+        assert_eq!(reader_edit_recover(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(st.page_count, 3);
+        assert!(texts(e, 0).contains(&"Page 1 of 2".into()) && texts(e, 1).is_empty() && texts(e, 2).contains(&"DRAFT doc".into()));
+        // Saved: the file has them.
+        assert_eq!(reader_edit_save(e, -1, ptr::null_mut(), &mut st), ReaderStatus::Ok);
+        reader_edit_end(e);
+        reader_close(d);
+        let mut x = ptr::null_mut();
+        assert_eq!(reader_open_path(c(&file).as_ptr(), ptr::null(), 0, &mut x), ReaderStatus::Ok);
+        assert_eq!(reader_page_count(x), 3);
+        let mut size = ReaderSize::default();
+        assert_eq!(reader_page_size(x, 1, &mut size), ReaderStatus::Ok);
+        assert_eq!((size.width, size.height), (612.0, 792.0));
+        reader_close(x);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+

@@ -206,7 +206,7 @@ pub fn insert_blank(s: &mut App) {
     let sz = tab.view.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
     let Some(ed) = editor(s) else { return };
     let index = ed.doc.source_count();
-    let src = match edit::source(Arc::new(Bytes::Owned(blank_pdf(sz.w, sz.h))), None, None, index as u16) {
+    let src = match edit::source(Arc::new(Bytes::Owned(edit::blank_pdf(sz.w as f64, sz.h as f64))), None, None, index as u16) {
         Ok(src) => src,
         Err(e) => {
             s.edit.error = Some(e.to_string());
@@ -218,41 +218,6 @@ pub fn insert_blank(s: &mut App) {
     let at = at.min(all.len());
     all.insert(at, Pick { source: k, page: 0, rotate: 0 });
     set_pages(s, all, [at].into());
-}
-
-/// A one-page PDF with nothing on its page.
-fn blank_pdf(w: f32, h: f32) -> Vec<u8> {
-    let objs = [
-        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
-        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
-        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w:.2} {h:.2}]/Resources<<>>>>"),
-    ];
-    let mut out = b"%PDF-1.4
-".to_vec();
-    let mut at = Vec::new();
-    for (i, o) in objs.iter().enumerate() {
-        at.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj
-{o}
-endobj
-", i + 1).as_bytes());
-    }
-    let x = out.len();
-    out.extend_from_slice(format!("xref
-0 {}
-0000000000 65535 f
-", objs.len() + 1).as_bytes());
-    for o in at {
-        out.extend_from_slice(format!("{o:010} 00000 n
-").as_bytes());
-    }
-    out.extend_from_slice(format!("trailer
-<</Size {}/Root 1 0 R>>
-startxref
-{x}
-%%EOF
-", objs.len() + 1).as_bytes());
-    out
 }
 
 fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {

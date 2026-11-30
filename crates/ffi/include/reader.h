@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 7
+#define READER_ABI_VERSION 8
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -173,6 +173,30 @@
 #define READER_ANNOT_RESIZABLE 2
 
 #define READER_ANNOT_RESTYLABLE 4
+
+/**
+ * Stamp positions (reader_edit_add_stamp), the desktop's Stamp: at an edge or a corner of the
+ * page, 28 points in, or across its middle at 45 degrees as a watermark.
+ */
+#define READER_STAMP_TOP_LEFT 0
+
+#define READER_STAMP_TOP 1
+
+#define READER_STAMP_TOP_RIGHT 2
+
+#define READER_STAMP_LEFT 3
+
+#define READER_STAMP_CENTER 4
+
+#define READER_STAMP_RIGHT 5
+
+#define READER_STAMP_BOTTOM_LEFT 6
+
+#define READER_STAMP_BOTTOM 7
+
+#define READER_STAMP_BOTTOM_RIGHT 8
+
+#define READER_STAMP_WATERMARK 9
 
 /**
  * Form field kinds (`ReaderField::kind`). OTHER: a push button, which isn't filled.
@@ -1437,6 +1461,34 @@ enum ReaderStatus reader_edit_set_pages(struct ReaderEdit *edit,
                                         const uint32_t *order,
                                         size_t count,
                                         struct ReaderEditState *state);
+
+/**
+ * Stamp `text` on pages `pages` (`count` indices) at `place` (READER_STAMP_*), as the desktop's
+ * Stamp does: bold Helvetica in `style`'s colour and opacity, its width the size in points (the
+ * desktop's: 36 at opacity 0.6 at an edge, 72 at 0.25 as a watermark), drawn into the pages'
+ * content, not an annotation. `{page}` (its number), `{pages}` (the count) and `{file}` (the
+ * file's name, opened from a path; else nothing) are filled in on each page. One undo step.
+ * READER_STATUS_INVALID_ARGUMENT for a character the standard fonts can't show (they have
+ * Western European text only), nothing changed.
+ */
+enum ReaderStatus reader_edit_add_stamp(struct ReaderEdit *edit,
+                                        const uint32_t *pages,
+                                        size_t count,
+                                        const char *text,
+                                        uint32_t place,
+                                        const struct ReaderMarkupStyle *style,
+                                        struct ReaderEditState *state);
+
+/**
+ * A blank page after page `after` (-1: before the first), `width` by `height` points; both 0:
+ * the size of page `after` as shown (the first page's for -1), as the desktop's Insert blank page.
+ * One undo step; reader_edit_page_map then has -1 for it (new).
+ */
+enum ReaderStatus reader_edit_insert_blank_page(struct ReaderEdit *edit,
+                                                int32_t after,
+                                                float width,
+                                                float height,
+                                                struct ReaderEditState *state);
 
 /**
  * A new document of pages `pages` (`count` indices, in this order) as edited now: `path`

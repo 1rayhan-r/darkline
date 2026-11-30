@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 7
+    const val ABI = 8
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -227,4 +227,12 @@ object Native {
     external fun editSetPages(edit: Long, order: IntArray): Int
     /** A new document of these pages as edited: path, or with path null fd (open for writing). */
     external fun editExtractPages(edit: Long, pages: IntArray, path: String?, fd: Int): Int
+    /**
+     * The desktop's Stamp: text into the pages' content. place: READER_STAMP_TOP_LEFT 0 .. BOTTOM_RIGHT 8
+     * (edges and corners, row by row), WATERMARK 9 (across the middle, 45 degrees); style's width is
+     * the size. {page}, {pages} and {file} are filled in.
+     */
+    external fun editAddStamp(edit: Long, pages: IntArray, text: String, place: Int, style: FloatArray): Int
+    /** After page after (-1: first); width and height 0: page after's size (the first page's for -1). */
+    external fun editInsertBlankPage(edit: Long, after: Int, width: Float, height: Float): Int
 }

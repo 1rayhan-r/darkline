@@ -1,6 +1,7 @@
 //! Editing a document's own content through the edit session (the desktop's operations, each one
 //! undo step, journaled): a page's text runs edited in place, the images it draws moved, resized,
-//! removed or added, and its pages turned, removed, reordered or extracted to a new file.
+//! removed or added, its pages turned, removed, reordered or extracted to a new file, blank pages
+//! inserted, and text stamped on pages (the desktop's Stamp).
 //!
 //! Text is edited within PDF's limits (reader-ops' edit/text.rs): one run (a text showing
 //! operator) at a time, no reflow; what the run's font lacks is set in the standard font matching
@@ -11,6 +12,7 @@ use super::*;
 use reader_ops::edit::page_images::{self, PageImage};
 use reader_ops::edit::picture::ImageData;
 use reader_ops::edit::text;
+use reader_ops::edit::{Anchor, StampFont, StampSpec, stamp_labels};
 use std::ptr;
 
 /// A run of a page's text: one text showing operator.
@@ -337,6 +339,91 @@ pub unsafe extern "C" fn reader_edit_set_pages(edit: *mut ReaderEdit, order: *co
             let ps = pages_arg(s, order, count)?;
             let all = s.doc.picks();
             let picks = ps.iter().map(|&p| all[p]).collect();
+            s.apply(vec![Op::SetPages { picks, options: Default::default() }])
+        })
+    })
+}
+
+/// Stamp positions (reader_edit_add_stamp), the desktop's Stamp: at an edge or a corner of the
+/// page, 28 points in, or across its middle at 45 degrees as a watermark.
+pub const READER_STAMP_TOP_LEFT: u32 = 0;
+pub const READER_STAMP_TOP: u32 = 1;
+pub const READER_STAMP_TOP_RIGHT: u32 = 2;
+pub const READER_STAMP_LEFT: u32 = 3;
+pub const READER_STAMP_CENTER: u32 = 4;
+pub const READER_STAMP_RIGHT: u32 = 5;
+pub const READER_STAMP_BOTTOM_LEFT: u32 = 6;
+pub const READER_STAMP_BOTTOM: u32 = 7;
+pub const READER_STAMP_BOTTOM_RIGHT: u32 = 8;
+pub const READER_STAMP_WATERMARK: u32 = 9;
+
+/// Stamp `text` on pages `pages` (`count` indices) at `place` (READER_STAMP_*), as the desktop's
+/// Stamp does: bold Helvetica in `style`'s colour and opacity, its width the size in points (the
+/// desktop's: 36 at opacity 0.6 at an edge, 72 at 0.25 as a watermark), drawn into the pages'
+/// content, not an annotation. `{page}` (its number), `{pages}` (the count) and `{file}` (the
+/// file's name, opened from a path; else nothing) are filled in on each page. One undo step.
+/// READER_STATUS_INVALID_ARGUMENT for a character the standard fonts can't show (they have
+/// Western European text only), nothing changed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_add_stamp(edit: *mut ReaderEdit, pages: *const u32, count: usize, text: *const c_char, place: u32, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        const EDGES: [Anchor; 9] = [Anchor::TopLeft, Anchor::Top, Anchor::TopRight, Anchor::Left, Anchor::Center, Anchor::Right, Anchor::BottomLeft, Anchor::Bottom, Anchor::BottomRight];
+        // The desktop's: its Stamp at an edge, or as a watermark (stamps.rs `spec`).
+        let (anchor, rotate) = match place {
+            READER_STAMP_WATERMARK => (Anchor::Center, 45.0),
+            p => (*EDGES.get(p as usize).ok_or_else(|| bad("no such stamp place"))?, 0.0),
+        };
+        let st = style.as_ref().copied().ok_or_else(|| bad("no style"))?;
+        finite(&[st.color[0], st.color[1], st.color[2], st.opacity, st.width])?;
+        if !(st.width > 0.0 && st.width < 2000.0) {
+            return Err(bad("a stamp's size is in points, above 0 and under 2000"));
+        }
+        let t = text_arg(text, "the stamp's text")?.map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| bad("a stamp needs its text"))?;
+        if t.len() > MAX_STAMP_TEXT {
+            return Err(bad("a stamp's text is too long"));
+        }
+        session(edit, state, |s| {
+            let mut ps = pages_arg(s, pages, count)?;
+            ps.sort_unstable();
+            ps.dedup();
+            let items = stamp_labels(t, &ps, s.doc.page_count(), &s.file_stem());
+            let spec = StampSpec { font: StampFont::HelveticaBold, size: st.width as f64, color: st.color.map(|c| c.clamp(0.0, 1.0) as f64), opacity: st.opacity.clamp(0.0, 1.0) as f64, rotate, anchor, margin: 28.0, offset: (0.0, 0.0), under: false };
+            s.apply(vec![Op::Stamp { items, spec }])
+        })
+    })
+}
+
+/// A stamp's text's most bytes (a line of a few words, on every page).
+const MAX_STAMP_TEXT: usize = 4096;
+
+/// A page's largest side, in points: PDF's limit (ISO 32000-2, annex C).
+const MAX_PAGE_SIDE: f32 = 14_400.0;
+
+/// A blank page after page `after` (-1: before the first), `width` by `height` points; both 0:
+/// the size of page `after` as shown (the first page's for -1), as the desktop's Insert blank page.
+/// One undo step; reader_edit_page_map then has -1 for it (new).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_insert_blank_page(edit: *mut ReaderEdit, after: i32, width: f32, height: f32, state: *mut ReaderEditState) -> ReaderStatus {
+    call(|| unsafe {
+        finite(&[width, height])?;
+        let ok = |v: f32| v > 0.0 && v <= MAX_PAGE_SIDE;
+        let size = match (width, height) {
+            (0.0, 0.0) => None,
+            (w, h) if ok(w) && ok(h) => Some([w as f64, h as f64]),
+            _ => return Err(bad("a page's width and height are points, above 0 and at most 14 400 (or both 0: its neighbour's)")),
+        };
+        session(edit, state, |s| {
+            let n = s.doc.page_count();
+            if after < -1 || after >= n as i32 {
+                return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {after} is out of range (the document has {n} pages; -1 inserts before the first)")));
+            }
+            let [w, h] = match size {
+                Some(sz) => sz,
+                None => s.page_size(after.max(0) as usize)?,
+            };
+            let source = s.add_source(reader_ops::edit::blank_pdf(w, h))?;
+            let mut picks = s.doc.picks();
+            picks.insert((after + 1) as usize, Pick { source, page: 0, rotate: 0 });
             s.apply(vec![Op::SetPages { picks, options: Default::default() }])
         })
     })
