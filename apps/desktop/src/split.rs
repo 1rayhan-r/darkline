@@ -10,7 +10,7 @@ use crate::app::App;
 use crate::layout::{GAP, Layout};
 use crate::tab::View;
 use reader_i18n::t;
-use rune::{Cursor, Drag, El, Icon, KeyEvent, Phase, PointerPress, PopupItem, PopupMenu, Tx, col, el, icon, row, text};
+use rune::{Cursor, Drag, El, Icon, KeyEvent, Phase, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::shell::SidebarRow;
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
@@ -870,31 +870,36 @@ pub fn drop_tint(s: &App, k: &Kit) -> Option<El> {
 }
 
 /// The split's menu: on a pane's header or the divider, by right-click.
-pub fn menu(s: &App, p: PointerPress, tx: &mut Tx) {
+pub fn menu(s: &mut App, p: PointerPress, _tx: &mut Tx) {
+    use crate::own_menu::{Item, Rows};
     let Some(sp) = &s.split else { return };
-    let choosing = sp.choosing();
+    // While a pane is choosing its document, only what doesn't need two documents.
+    let both = !sp.choosing();
     let (first, second) = if sp.stacked { (t::close_top_pane(), t::close_bottom_pane()) } else { (t::close_left_pane(), t::close_right_pane()) };
-    let m = PopupMenu::new()
-        .item(PopupItem::new("sync", t::sync_scrolling()).checked(sp.sync.is_some()).enabled(!choosing))
-        .item(PopupItem::new("match", t::match_pages()).enabled(!choosing))
-        .item(if sp.compare { PopupItem::new("stop-compare", t::stop_comparing()) } else { PopupItem::new("compare", t::compare()).enabled(!choosing && !sp.same()) })
-        .separator()
-        .item(PopupItem::new("swap", t::swap_sides()).enabled(!choosing))
-        .item(PopupItem::new("stack", if sp.stacked { t::side_by_side() } else { t::stack_top_and_bottom() }))
-        .separator()
-        .item(PopupItem::new("separate", t::separate_views()))
-        .item(PopupItem::new("close-0", first))
-        .item(PopupItem::new("close-1", second));
-    tx.popup_menu(m, p, |s: &mut App, picked, _tx: &mut Tx| match picked {
-        Some("sync") => toggle_sync(s),
-        Some("match") => match_pages(s),
-        Some("compare") => crate::compare::begin(s),
-        Some("stop-compare") => crate::compare::stop(s),
-        Some("swap") => swap_sides(s),
-        Some("stack") => toggle_stacked(s),
-        Some("separate") => separate(s),
-        Some("close-0") => close_pane(s, 0),
-        Some("close-1") => close_pane(s, 1),
+    let stack = if sp.stacked { Item::new("stack", t::side_by_side()).icon(&ic::SPLIT) } else { Item::new("stack", t::stack_top_and_bottom()).icon(&ic::LAYOUT_BOTTOM) };
+    let rows = Rows::new()
+        .item_if(both, Item::new("sync", t::sync_scrolling()).icon(&LINKED).checked(sp.sync.is_some()))
+        .item_if(both, Item::new("match", t::match_pages()))
+        .item_if(sp.compare, Item::new("stop-compare", t::stop_comparing()).icon(&ic::OUTLINE_PAIR))
+        .item_if(!sp.compare && both && !sp.same(), Item::new("compare", t::compare()).icon(&ic::OUTLINE_PAIR))
+        .group()
+        .item_if(both, Item::new("swap", t::swap_sides()))
+        .item(stack)
+        .group()
+        .item(Item::new("separate", t::separate_views()))
+        .item(Item::new("close-0", first).icon(&ic::CLOSE))
+        .item(Item::new("close-1", second).icon(&ic::CLOSE))
+        .done();
+    crate::own_menu::open(s, t::separate_views(), rows, p, |s, picked, _| match picked {
+        "sync" => toggle_sync(s),
+        "match" => match_pages(s),
+        "compare" => crate::compare::begin(s),
+        "stop-compare" => crate::compare::stop(s),
+        "swap" => swap_sides(s),
+        "stack" => toggle_stacked(s),
+        "separate" => separate(s),
+        "close-0" => close_pane(s, 0),
+        "close-1" => close_pane(s, 1),
         _ => {}
     });
 }

@@ -7,7 +7,7 @@
 use crate::app::App;
 use crate::brand;
 use reader_i18n::{Language, t};
-use rune::{Direction, Label, PopupItem, PopupMenu, Tx};
+use rune::{Direction, Label, Tx};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Settings' choice in Rune's prefs: a language's tag; none follows the system.
@@ -98,16 +98,16 @@ pub fn choice_name() -> String {
 }
 
 /// Settings' Language menu: the system's, then every language in its own name.
-pub fn menu(tx: &mut Tx) {
+pub fn menu(s: &mut App, _tx: &mut Tx) {
+    use crate::own_menu::{At, Item, Rows};
     let chosen = chosen();
-    let mut m = PopupMenu::new().item(PopupItem::new("system", t::language_system()).checked(chosen.is_none())).separator();
+    let mut rows = Rows::new().item(Item::new("system", t::language_system()).checked(chosen.is_none())).group();
     for l in Language::all() {
-        m = m.item(PopupItem::new(l.tag(), l.name()).checked(chosen == Some(l)));
+        rows = rows.item(Item::new(l.tag(), l.name()).checked(chosen == Some(l)));
     }
-    tx.popup_menu(m, "language", |_: &mut App, picked, _tx: &mut Tx| match picked {
-        Some("system") => choose(None),
-        Some(tag) => choose(Language::from_tag(tag)),
-        None => {}
+    crate::own_menu::open(s, t::language_system(), rows.done(), At::Under("language".into()), |_, picked, _| match picked {
+        "system" => choose(None),
+        tag => choose(Language::from_tag(tag)),
     });
 }
 
