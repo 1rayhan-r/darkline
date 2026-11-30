@@ -140,6 +140,9 @@
     <string name="extract_pages">Извлечь страницы…</string>
     <string name="delete_pages">Удалить страницы</string>
     <string name="duplicate_pages">Дублировать страницы</string>
+    <string name="read_as_text">Читать как текст</string>
+    <string name="read_as_page">Читать как страницу</string>
+    <string name="page_no_text">На этой странице нет текста</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>

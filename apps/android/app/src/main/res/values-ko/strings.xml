@@ -134,6 +134,9 @@
     <string name="extract_pages">페이지 추출…</string>
     <string name="delete_pages">페이지 삭제</string>
     <string name="duplicate_pages">페이지 복제</string>
+    <string name="read_as_text">텍스트로 읽기</string>
+    <string name="read_as_page">페이지로 읽기</string>
+    <string name="page_no_text">이 페이지에는 텍스트가 없습니다</string>
     <string name="insert_blank_page">빈 페이지 삽입</string>
     <string name="stamp">스탬프</string>
     <string name="add_stamp">스탬프 추가</string>

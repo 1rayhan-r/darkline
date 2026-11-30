@@ -138,6 +138,9 @@
     <string name="extract_pages">Extraire les pages…</string>
     <string name="delete_pages">Supprimer les pages</string>
     <string name="duplicate_pages">Dupliquer les pages</string>
+    <string name="read_as_text">Lire en mode texte</string>
+    <string name="read_as_page">Lire en mode page</string>
+    <string name="page_no_text">Aucun texte sur cette page</string>
     <string name="insert_blank_page">Insérer une page vierge</string>
     <string name="stamp">Tampon</string>
     <string name="add_stamp">Ajouter un tampon</string>

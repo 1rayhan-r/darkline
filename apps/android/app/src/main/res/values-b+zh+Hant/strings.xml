@@ -134,6 +134,9 @@
     <string name="extract_pages">擷取頁面…</string>
     <string name="delete_pages">刪除頁面</string>
     <string name="duplicate_pages">製作頁面副本</string>
+    <string name="read_as_text">以文字閱讀</string>
+    <string name="read_as_page">以頁面閱讀</string>
+    <string name="page_no_text">此頁沒有文字</string>
     <string name="insert_blank_page">插入空白頁</string>
     <string name="stamp">印章</string>
     <string name="add_stamp">加入印章</string>

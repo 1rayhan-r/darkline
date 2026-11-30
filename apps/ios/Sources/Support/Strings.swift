@@ -370,6 +370,12 @@ enum Strings {
     static var deletePages: String { NSLocalizedString("mobile-delete-pages", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages).
     static var duplicatePages: String { NSLocalizedString("mobile-duplicate-pages", comment: "") }
+    /// Both apps, the reader's switch to reading mode: the document's text flowed to the screen's width, to read (the phone's top bar, the tablet's More menu).
+    static var readAsText: String { NSLocalizedString("mobile-read-as-text", comment: "") }
+    /// Both apps, the reader's switch back from reading mode to the pages as they're laid out.
+    static var readAsPage: String { NSLocalizedString("mobile-read-as-page", comment: "") }
+    /// Both apps, reading mode, beside a page's number when the page has no text to read (a picture, a scan without text).
+    static var pageNoText: String { NSLocalizedString("mobile-page-no-text", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
     static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
     /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

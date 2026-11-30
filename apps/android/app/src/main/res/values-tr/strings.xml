@@ -136,6 +136,9 @@
     <string name="extract_pages">Sayfaları çıkar…</string>
     <string name="delete_pages">Sayfaları sil</string>
     <string name="duplicate_pages">Sayfaları çoğalt</string>
+    <string name="read_as_text">Metin olarak oku</string>
+    <string name="read_as_page">Sayfa olarak oku</string>
+    <string name="page_no_text">Bu sayfada metin yok</string>
     <string name="insert_blank_page">Boş sayfa ekle</string>
     <string name="stamp">Kaşe</string>
     <string name="add_stamp">Kaşe ekle</string>

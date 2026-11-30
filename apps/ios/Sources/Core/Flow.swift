@@ -1,0 +1,134 @@
+import CoreGraphics
+import Foundation
+import ReaderFFI
+
+/// A document's pages flowed for reading (reading mode): the core's blocks in reading order
+/// (reader_flow, `reader.flow/1`), parsed off the main thread. Pages are 0-based here; the JSON's
+/// are 1-based and are converted as it's read.
+struct FlowBlock: Sendable {
+    enum Kind: Sendable, Equatable {
+        /// Before each page's first block; `empty`: the page has no text.
+        case page(empty: Bool)
+        case title, heading(Int), para, caption, code, list(ordered: Bool), footnote(n: Int, mark: String), figure, table
+    }
+
+    /// A run of text: its style, and a footnote it marks or a link it holds.
+    struct Span: Sendable {
+        let text: String
+        var bold = false, italic = false, code = false, sup = false
+        var note: Int?
+        var uri: String?
+        /// A link to a page (0-based) and the point at its top (page points).
+        var page: Int?
+        var top: CGFloat?
+    }
+
+    struct ListItem: Sendable {
+        let depth: Int
+        let number: String?
+        let spans: [Span]
+    }
+
+    /// Where the block is on a page: its lines (page points, from the page's top left).
+    struct Source: Sendable {
+        let page: Int
+        let rects: [CGRect]
+    }
+
+    let kind: Kind
+    /// The page it starts on (a page marker's own page).
+    let page: Int
+    let source: [Source]
+    var spans: [Span] = []
+    var items: [ListItem] = []
+    var lines: [String] = []
+    /// A figure's or table's place on its page, to draw at screen size.
+    var region: (page: Int, rect: CGRect)?
+    var alt: String?
+    var rows: [[String]] = []
+    var headerRows = 0
+
+    /// Its words, as plain text (search, VoiceOver, Contents).
+    var text: String {
+        switch kind {
+        case .list: items.map { $0.spans.map(\.text).joined() }.joined(separator: "\n")
+        case .code: lines.joined(separator: "\n")
+        case .figure: alt ?? ""
+        case .table: rows.map { $0.joined(separator: " ") }.joined(separator: "\n")
+        default: spans.map(\.text).joined()
+        }
+    }
+}
+
+enum Flow {
+    /// Pages `first..<first + count` flowed (0-based), or nil when cancelled or failed.
+    static func blocks(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> [FlowBlock]? {
+        var s: OpaquePointer?
+        guard reader_flow(document.handle, UInt32(first), UInt32(count), cancel.handle, &s) == READER_STATUS_OK, let s else { return nil }
+        defer { reader_string_free(s) }
+        var len = 0
+        guard let bytes = reader_string_utf8(s, &len), !cancel.isCancelled else { return nil }
+        let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: len, deallocator: .none)
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let blocks = root["blocks"] as? [[String: Any]] else { return nil }
+        return blocks.compactMap(block)
+    }
+
+    private static func rect(_ v: Any?) -> CGRect? {
+        guard let a = v as? [Double], a.count == 4 else { return nil }
+        return CGRect(x: a[0], y: a[1], width: a[2] - a[0], height: a[3] - a[1])
+    }
+
+    private static func spans(_ v: Any?) -> [FlowBlock.Span] {
+        ((v as? [[String: Any]]) ?? []).map { s in
+            var span = FlowBlock.Span(text: s["text"] as? String ?? "")
+            span.bold = s["bold"] as? Bool ?? false
+            span.italic = s["italic"] as? Bool ?? false
+            span.code = s["code"] as? Bool ?? false
+            span.sup = s["sup"] as? Bool ?? false
+            span.note = s["note"] as? Int
+            if let link = s["link"] as? [String: Any] {
+                span.uri = link["uri"] as? String
+                if let p = link["page"] as? Int { span.page = p - 1 }
+                span.top = (link["top"] as? Double).map { CGFloat($0) }
+            }
+            return span
+        }
+    }
+
+    private static func block(_ b: [String: Any]) -> FlowBlock? {
+        let source: [FlowBlock.Source] = ((b["source"] as? [[String: Any]]) ?? []).compactMap { s in
+            guard let p = s["page"] as? Int else { return nil }
+            return FlowBlock.Source(page: p - 1, rects: ((s["rects"] as? [Any]) ?? []).compactMap(rect))
+        }
+        let region: (page: Int, rect: CGRect)? = (b["region"] as? [String: Any]).flatMap { r in
+            guard let p = r["page"] as? Int, let rect = rect(r["rect"]) else { return nil }
+            return (p - 1, rect)
+        }
+        let page = (b["page"] as? Int).map { $0 - 1 } ?? source.first?.page ?? region?.page ?? 0
+        let kind: FlowBlock.Kind
+        switch b["kind"] as? String {
+        case "page": kind = .page(empty: b["empty"] as? Bool ?? false)
+        case "title": kind = .title
+        case "heading": kind = .heading(min(max(b["level"] as? Int ?? 2, 1), 6))
+        case "para": kind = .para
+        case "caption": kind = .caption
+        case "code": kind = .code
+        case "list": kind = .list(ordered: b["ordered"] as? Bool ?? false)
+        case "footnote": kind = .footnote(n: b["n"] as? Int ?? 0, mark: b["mark"] as? String ?? "\(b["n"] as? Int ?? 0)")
+        case "figure" where region != nil: kind = .figure
+        case "table" where region != nil: kind = .table
+        default: kind = .para
+        }
+        var block = FlowBlock(kind: kind, page: page, source: source)
+        block.spans = spans(b["spans"])
+        block.items = ((b["items"] as? [[String: Any]]) ?? []).map { FlowBlock.ListItem(depth: $0["depth"] as? Int ?? 0, number: ($0["number"] as? String) ?? ($0["number"] as? Int).map(String.init), spans: spans($0["spans"])) }
+        block.lines = (b["lines"] as? [String]) ?? []
+        block.region = region
+        block.alt = b["alt"] as? String
+        block.rows = (b["rows"] as? [[String]]) ?? []
+        block.headerRows = b["header_rows"] as? Int ?? 0
+        // A block of unknown kind with no words of its own (and no region to draw) shows nothing.
+        if case .para = kind, block.spans.isEmpty, block.items.isEmpty, block.lines.isEmpty { return nil }
+        return block
+    }
+}

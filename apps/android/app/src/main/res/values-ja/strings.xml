@@ -134,6 +134,9 @@
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
     <string name="duplicate_pages">ページを複製</string>
+    <string name="read_as_text">テキストとして読む</string>
+    <string name="read_as_page">ページとして読む</string>
+    <string name="page_no_text">このページにはテキストがありません</string>
     <string name="insert_blank_page">白紙ページを挿入</string>
     <string name="stamp">スタンプ</string>
     <string name="add_stamp">スタンプを追加</string>

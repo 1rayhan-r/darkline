@@ -134,6 +134,9 @@
     <string name="extract_pages">Ekstrak halaman…</string>
     <string name="delete_pages">Hapus halaman</string>
     <string name="duplicate_pages">Duplikat halaman</string>
+    <string name="read_as_text">Baca sebagai teks</string>
+    <string name="read_as_page">Baca sebagai halaman</string>
+    <string name="page_no_text">Tidak ada teks di halaman ini</string>
     <string name="insert_blank_page">Sisipkan halaman kosong</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Tambahkan stempel</string>

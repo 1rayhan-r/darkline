@@ -19,6 +19,8 @@ struct ReaderScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
+    /// Reading mode's size, font and theme (Aa), for every document.
+    @State private var readingStyle = ReadingStyle.saved
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -34,8 +36,12 @@ struct ReaderScreen: View {
                     .frame(width: DocumentSidebar.width)
                 Divider().ignoresSafeArea()
             }
-            PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
-                .ignoresSafeArea()
+            // Reading mode's flow lies over the pages, which keep their place under it.
+            ZStack {
+                PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
+                if session.readingText { FlowSurface(session: session, style: readingStyle) }
+            }
+            .ignoresSafeArea()
         }
         .background(Color(Palette.canvas).ignoresSafeArea())
         // The page number is read only by this small view, so a page change while scrolling
@@ -56,12 +62,19 @@ struct ReaderScreen: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            // Page ⇄ text in the phone's top bar (the iPad's is in ⋯ and its tool group).
+            if !regular {
+                ToolbarItem(placement: .topBarTrailing) { readingToggle }
+            }
+            // On the phone Share is in ⋯, so the title keeps its room beside Page ⇄ text.
+            if regular {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+                }
             }
             // Undo beside Search wherever the document can be edited: always there (it says so
             // when there's nothing to undo), never greyed. Redo is in ⋯.
-            if session.editing != nil {
+            if session.editing != nil, !session.readingText {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Strings.undo, systemImage: "arrow.uturn.backward") { session.undoOrSay() }
                         .accessibilityIdentifier("undo")
@@ -86,7 +99,7 @@ struct ReaderScreen: View {
                     if !session.chromeHidden {
                         if session.drawing {
                             DrawPill(session: session).frame(maxWidth: regular ? 480 : .infinity)
-                        } else if !regular, !session.searchShown {
+                        } else if !regular, !session.searchShown, !session.readingText {
                             // Search's own bar takes its place (not riding up on the keyboard).
                             ToolBar(session: session) { pagesShown = true }
                         }
@@ -151,6 +164,14 @@ struct ReaderScreen: View {
         return room >= words.reduce(0) { $0 + 44 + CGFloat($1.count) * 8.5 }
     }
 
+    /// Page ⇄ text: the page's icon while reading (back to it), the text's otherwise.
+    private var readingToggle: some View {
+        Button(session.readingText ? Strings.readAsPage : Strings.readAsText, systemImage: session.readingText ? "doc.text" : "text.justify.left") {
+            session.setReadingText(!session.readingText)
+        }
+        .accessibilityIdentifier("reading-toggle")
+    }
+
     /// The page typed (in the app's language's digits too), within the document.
     private func goToTyped() {
         let f = NumberFormatter()
@@ -181,10 +202,15 @@ struct ReaderScreen: View {
                     }
                 }
             }
+            if regular {
+                Button(session.readingText ? Strings.readAsPage : Strings.readAsText, systemImage: session.readingText ? "doc.text" : "text.justify.left") { session.setReadingText(!session.readingText) }
+            } else {
+                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            }
             Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
             Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
             // The iPad's tool group has no Add: what it holds is here.
-            if regular { Section(Strings.add) { AddItems(session: session) } }
+            if regular, !session.readingText { Section(Strings.add) { AddItems(session: session) } }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)
@@ -232,6 +258,9 @@ private struct ToolGroup: ViewModifier {
                     }
                     ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
+                    }
+                    ToolbarItem(id: "reading", placement: .secondaryAction, showsByDefault: false) {
+                        tool(Strings.text, session.readingText ? "doc.text" : "text.justify.left", on: session.readingText) { session.setReadingText(!session.readingText) }
                     }
                     ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
