@@ -31,7 +31,7 @@ struct HomeView: View {
                     .truncationMode(.middle)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
-                    .glassEffect(.regular, in: .capsule)
+                    .surface(in: .capsule)
                     .padding(.bottom, 16)
             }
         }

@@ -12,6 +12,7 @@ struct ReaderScreen: View {
     @Bindable var session: ReaderSession
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
     @SceneStorage("sidebar") private var sidebarShown = true
     /// The pages darkened (night reading), for every document.
     @AppStorage("dim-pages") private var dimmed = false
@@ -61,6 +62,10 @@ struct ReaderScreen: View {
         .background { if !ownTitle { PageSubtitle(session: session) } }
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
+        // In dark mode the bar's glass tinted dark: over a white page its words keep their contrast
+        // (on hardware the glass lightens there); elsewhere the system's own.
+        .toolbarBackground(Color.black.opacity(Surface.barTint), for: .navigationBar)
+        .toolbarBackgroundVisibility(scheme == .dark ? .visible : .hidden, for: .navigationBar)
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
@@ -218,8 +223,9 @@ struct ReaderScreen: View {
         }
 
         // A reading theme other than Auto: the bars over the flow take its light or dark, so their
-        // words stay legible over its paper (Sepia under a dark system's white words otherwise).
-        .toolbarColorScheme(session.readingText && readingStyle.theme != .auto ? (readingStyle.theme == .dark ? .dark : .light) : nil, for: .navigationBar)
+        // words stay legible over its paper (Sepia under a dark system's white words otherwise); not
+        // with the iPad's sidebar, whose paper (the app's) is under the title.
+        .toolbarColorScheme(session.readingText && readingStyle.theme != .auto && !(regular && sidebarShown) ? (readingStyle.theme == .dark ? .dark : .light) : nil, for: .navigationBar)
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }
@@ -403,7 +409,7 @@ private struct SearchPanel: View {
         VStack(spacing: 8) {
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary)
                     .accessibilityHidden(true)
                 TextField(Strings.searchTextAndCommands, text: $session.query)
                     .focused($focused)
@@ -419,7 +425,7 @@ private struct SearchPanel: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 2)
-            .barGlass(in: .capsule)
+            .surface(in: .capsule, interactive: true)
             let found = focused ? session.commands(matching: session.query) : []
             if !found.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -443,7 +449,7 @@ private struct SearchPanel: View {
                     }
                 }
                 .padding(.vertical, 6)
-                .barGlass(in: .rect(cornerRadius: 22))
+                .surface(in: .rect(cornerRadius: 22))
             }
         }
         .onAppear { focused = true }
@@ -459,7 +465,7 @@ private struct HintPill: View {
             .font(.subheadline)
             .padding(.horizontal, 16)
             .frame(minHeight: 36)
-            .barGlass(in: .capsule)
+            .surface(in: .capsule)
             .transition(.asymmetric(insertion: .identity, removal: .opacity))
             .accessibilityAddTraits(.isStaticText)
             .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
@@ -487,15 +493,13 @@ private struct ReaderTitle: View {
             Text(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
                 .font(.caption)
                 .monospacedDigit()
-                .foregroundStyle(Color(.textMuted))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-        // Opaque, as the notices are: legible over any page.
-        .background(Color(.systemBackground), in: .capsule)
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+        .surface(in: .capsule)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityShowsLargeContentViewer { Text(session.title) }
@@ -540,7 +544,7 @@ private struct SearchBar: View {
         .padding(.trailing, session.hitCount > 0 ? 4 : 16)
         // Taps anywhere on the bar stay on it; none fall through to the page (which hides the bars).
         .contentShape(.capsule)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
     }
 }
 
@@ -573,7 +577,7 @@ private struct RecoveryBanner: View {
             Text(Strings.recoveryTitle).font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(Strings.recoveryAbout(session.recoverable))
                 .font(.subheadline)
-                .foregroundStyle(Color(.textMuted))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // In a row while both fit on one line; else one under the other, the whole width.
             ViewThatFits(in: .horizontal) {
@@ -594,9 +598,7 @@ private struct RecoveryBanner: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(16)
         .frame(maxWidth: 520)
-        // An opaque card (clear glass let the page through, under its words' contrast).
-        .background(Color(.systemBackground), in: .rect(cornerRadius: 24))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        .surface(in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
     }
 
@@ -636,10 +638,7 @@ private struct RepairedBanner: View {
         }
         .padding(16)
         .frame(maxWidth: 520)
-        // Opaque: legible over any page (glass let a coloured cover through; the accessibility
-        // audit's contrast failed).
-        .background(Color(.systemBackground), in: .rect(cornerRadius: 24))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        .surface(in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
     }
 
@@ -673,6 +672,6 @@ private struct AddedPill: View {
         .font(.subheadline)
         .padding(.horizontal, 18)
         .frame(minHeight: 44)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .surface(in: .capsule, interactive: true)
     }
 }

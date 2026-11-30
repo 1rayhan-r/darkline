@@ -22,7 +22,7 @@ struct FieldBar: View {
                 .padding(.horizontal, 10)
         }
         .padding(4)
-        .glassEffect(.regular, in: .capsule)
+        .surface(in: .capsule)
         .padding(.horizontal, 8)
     }
 
@@ -461,6 +461,6 @@ struct CertifiedPill: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(maxWidth: 520)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+            .surface(in: .rect(cornerRadius: 18))
     }
 }
