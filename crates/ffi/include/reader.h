@@ -160,6 +160,15 @@
 #define READER_IMAGE_PNG 3
 
 /**
+ * The most pixels reader_figure_image decodes (4096 x 4096): an image stored decoded that's bigger
+ * comes back as none, so the app renders the region at screen scale. Decoding one and making it a
+ * PNG peaked at about 12 bytes a pixel (noise; a smooth picture 3), and Android copies the file
+ * once more: 200 MB at this size, 300 MB at 24 megapixels. A 300 dpi page (8.7 megapixels) and
+ * every screen at twice its size fit; a JPEG or JPEG 2000 is returned as stored, whatever its size.
+ */
+#define READER_FIGURE_IMAGE_MAX_PIXELS (16 << 20)
+
+/**
  * reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
  * plain text (a paragraph a line), Word (.docx: Word's own heading styles, lists, tables,
  * footnotes, links, figures drawn from the page), and Excel (.xlsx: a sheet per table, numbers as
@@ -1281,8 +1290,9 @@ enum ReaderStatus reader_figures(const struct ReaderDocument *document,
  * with reader_bytes_free) and its kind in `format` (READER_IMAGE_*). `rect` is the figure's: its
  * flow `region`'s, or reader_figures' (points from the page's top-left, the page space every call
  * takes). A JPEG or JPEG 2000 comes back as stored; an image stored decoded, as a PNG. A figure
- * that's drawn, or two images, or part of a bigger one: READER_STATUS_OK with `*bytes` null and
- * `*format` 0 (render its region instead). Off the main thread; `cancel` may be null.
+ * that's drawn, or two images, or part of a bigger one, and an image stored decoded with more
+ * than READER_FIGURE_IMAGE_MAX_PIXELS: READER_STATUS_OK with `*bytes` null and `*format` 0
+ * (render its region instead). Off the main thread; `cancel` may be null.
  */
 enum ReaderStatus reader_figure_image(const struct ReaderDocument *document,
                                       uint32_t page,

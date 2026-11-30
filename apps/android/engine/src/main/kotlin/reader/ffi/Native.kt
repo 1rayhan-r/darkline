@@ -125,7 +125,8 @@ object Native {
     /**
      * The image file a figure is, when it's exactly one, its kind in [format][0] (IMAGE_JPEG,
      * IMAGE_JP2, IMAGE_PNG): [page] 0-based, the rect its flow region's. Null with lastStatus OK
-     * when it isn't one image (render the region instead), else on failure. Off the main thread.
+     * when it isn't one image, or is one stored decoded past 16 megapixels (render the region
+     * instead), else on failure. Off the main thread.
      */
     external fun figureImage(doc: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, cancel: Long, format: IntArray): ByteArray?
     /**

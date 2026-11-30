@@ -91,6 +91,18 @@ struct Collect<'s> {
     out: PageImages,
     extract: Option<ExtractMode>,
     already: &'s Mutex<HashSet<String>>,
+    /// Extract only this image's pixels (`figure_image_within`): the others are listed, not decoded.
+    only: Option<String>,
+}
+
+/// The kind of standalone file an image's stored bytes are (its filters alone: JPEG, JPEG 2000),
+/// handed back as stored rather than decoded.
+fn stored_file(filters: &[String]) -> Option<&'static str> {
+    match filters.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["DCTDecode"] | ["DCT"] => Some("jpg"),
+        ["JPXDecode"] => Some("jp2"),
+        _ => None,
+    }
 }
 
 impl Collect<'_> {
@@ -235,7 +247,7 @@ impl<'a> Device<'a> for Collect<'_> {
             return;
         }
         let info = info_of(&id, &stream, w, h, stencil, inline);
-        let Some(mode) = self.extract else {
+        let Some(mode) = self.extract.filter(|_| self.only.as_ref().is_none_or(|o| *o == id)) else {
             self.out.images.push(info);
             return;
         };
@@ -243,11 +255,7 @@ impl<'a> Device<'a> for Collect<'_> {
             self.out.images.push(info);
             return;
         }
-        let stored = match info.filters.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-            ["DCTDecode"] | ["DCT"] => Some("jpg"),
-            ["JPXDecode"] => Some("jp2"),
-            _ => None,
-        };
+        let stored = stored_file(&info.filters);
         let mut px = None;
         if mode == ExtractMode::Original
             && let Some(ext) = stored
@@ -283,6 +291,14 @@ impl Inspector {
     /// None for a figure that's drawn, or two images, or part of a bigger one: a viewer saves
     /// the image itself, or else the region rendered.
     pub fn figure_image(&self, page: usize, rect: [f32; 4]) -> Result<Option<(ImageInfo, PixelData)>> {
+        self.figure_image_within(page, rect, None)
+    }
+
+    /// [`Self::figure_image`], but None for an image that would be decoded (not a JPEG or JPEG 2000
+    /// as stored) and has more than `max_pixels`: told from its size before it's decoded, so a
+    /// phone renders the figure's region instead of holding the whole image (a 24-megapixel image
+    /// stored decoded peaked at 300 MB, made into a PNG). Only the figure's own image is decoded.
+    pub fn figure_image_within(&self, page: usize, rect: [f32; 4], max_pixels: Option<u64>) -> Result<Option<(ImageInfo, PixelData)>> {
         let area = |b: [f32; 4]| (b[2] - b[0]).max(0.0) * (b[3] - b[1]).max(0.0);
         let common = |a: [f32; 4], b: [f32; 4]| area([a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]);
         let none = Mutex::new(HashSet::new());
@@ -293,7 +309,13 @@ impl Inspector {
             return Ok(None);
         }
         let (id, info) = (p.image.clone(), drawn.images.iter().find(|i| i.id == p.image).cloned());
-        let mut got = self.page_images(page, Some(ExtractMode::Original), &none)?;
+        if let (Some(max), Some(i)) = (max_pixels, &info)
+            && stored_file(&i.filters).is_none()
+            && u64::from(i.width) * u64::from(i.height) > max
+        {
+            return Ok(None);
+        }
+        let mut got = self.images_of(page, Some(ExtractMode::Original), &none, Some(id.clone()))?;
         let px = got.pixels.iter().position(|(i, _)| *i == id).map(|k| got.pixels.swap_remove(k).1);
         Ok(info.zip(px))
     }
@@ -302,6 +324,11 @@ impl Inspector {
     /// their pixels, except for ids already in `already` (shared across pages so an image
     /// repeated on every page is decoded once; ids decoded here are added).
     pub fn page_images(&self, page: usize, extract: Option<ExtractMode>, already: &Mutex<HashSet<String>>) -> Result<PageImages> {
+        self.images_of(page, extract, already, None)
+    }
+
+    /// [`Self::page_images`], extracting only image `only`'s pixels when it's given.
+    fn images_of(&self, page: usize, extract: Option<ExtractMode>, already: &Mutex<HashSet<String>>, only: Option<String>) -> Result<PageImages> {
         let p = self.page(page)?;
         let (w, h) = p.render_dimensions();
         let cache = InterpreterCache::new();
@@ -314,6 +341,7 @@ impl Inspector {
             out: PageImages { placements: vec![], images: vec![], pixels: vec![] },
             extract,
             already,
+            only,
         };
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| interpret_page(p, &mut ctx, &mut dev))) {
             Ok(()) => {}
