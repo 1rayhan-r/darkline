@@ -368,7 +368,7 @@ mod tests {
     /// iPhone's Cancel on the PDF Reference, half a second before it finished).
     #[test]
     fn a_cancelled_workbook_is_not_made() {
-        let table = Block::Table { rows: vec![vec!["Item".into(), "Count".into()], vec!["Apples".into(), "3".into()]], header_rows: 1, method: TableMethod::Stream };
+        let table = Block::Table { rows: vec![vec!["Item".into(), "Count".into()], vec!["Apples".into(), "3".into()]], header_rows: 1, method: TableMethod::Stream, spans: Vec::new(), widths: Vec::new() };
         let flow = Flow { pages: vec![0], blocks: vec![FlowBlock { block: table, source: Vec::new(), region: None }], left_out: Vec::new() };
         let cancel = CancelToken::new();
         cancel.cancel();
