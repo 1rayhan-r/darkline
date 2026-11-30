@@ -285,11 +285,13 @@ private fun ColumnScope.Colours(current: Int, onColour: (Int) -> Unit) {
  * What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it
  * writes a new file): [rotate] by degrees clockwise (90, or -90 for Rotate left), [duplicate] each
  * page a copy right after it, [reorder] the pages in a new order (a drag). And what its + puts into
- * a gap: [insertBlank] a page after the one given, [scan] the scanner's pages after it.
+ * a gap: [insertBlank] a page after the one given, [insertFile] a PDF's pages after it (picked first), [scan] the
+ * scanner's pages after it.
  */
 internal class PageActions(
     val rotate: (List<Int>, Int) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit,
-    val duplicate: (List<Int>) -> Unit, val reorder: (List<Int>) -> Unit, val insertBlank: (after: Int) -> Unit, val scan: (after: Int) -> Unit,
+    val duplicate: (List<Int>) -> Unit, val reorder: (List<Int>) -> Unit, val insertBlank: (after: Int) -> Unit,
+    val insertFile: (after: Int) -> Unit, val scan: (after: Int) -> Unit,
 )
 
 /**

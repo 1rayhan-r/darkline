@@ -301,6 +301,12 @@ class Edit private constructor(private var handle: Long) : Closeable {
     /** A blank page after page [after], the size of that page. */
     fun insertBlankPage(after: Int) = change(Native.editInsertBlankPage(handle, after, 0f, 0f))
 
+    /**
+     * Every page of the PDF open on [fd] before page [at] (the page count: after the last), read whole now (the
+     * caller closes [fd]); [password] an encrypted one's, null for none: PASSWORD_NEEDED or PASSWORD_WRONG, ask.
+     */
+    fun insertFile(fd: Int, password: String?, at: Int) = change(Native.editInsertFile(handle, null, fd, password?.toByteArray(), at))
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 
@@ -361,6 +367,9 @@ class Edit private constructor(private var handle: Long) : Closeable {
         /** READER_STATUS_UNSUPPORTED: a text box's text has letters its font lacks. */
         const val UNSUPPORTED = 8
         const val INVALID_ARGUMENT = 1
+        /** READER_STATUS_PASSWORD_*: a file to insert is encrypted (insertFile). */
+        const val PASSWORD_NEEDED = 10
+        const val PASSWORD_WRONG = 11
 
         // READER_STAMP_*: the places row by row, then the watermark.
         const val STAMP_TOP_LEFT = 0
