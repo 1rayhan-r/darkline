@@ -871,7 +871,14 @@ fn quad(w: usize, h: usize, [t, r, b, l]: [Line; 4]) -> Option<([[f32; 2]; 4], f
         return None;
     }
     let a = area_px(&q);
-    (a >= (w * h) as f32 * 0.08 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
+    // A page far off is small (5% of the frame: a sheet across a desk); one under 8% is page-shaped,
+    // not a strip of a page's text or the band between two pictures.
+    let side = |i: usize| ((q[i][0] - q[(i + 1) % 4][0]).powi(2) + (q[i][1] - q[(i + 1) % 4][1]).powi(2)).sqrt();
+    let aspect = (side(0) + side(2)) / (side(1) + side(3)).max(1.0);
+    if a < (w * h) as f32 * 0.08 && !(0.5..=2.0).contains(&aspect) {
+        return None;
+    }
+    (a >= (w * h) as f32 * 0.05 && (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).then_some((q, a))
 }
 
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {

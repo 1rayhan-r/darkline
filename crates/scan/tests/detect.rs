@@ -102,6 +102,15 @@ fn an_open_books_page_is_found_by_its_spine() {
 }
 
 #[test]
+fn a_page_far_off_is_found_a_strip_isnt() {
+    // A sheet across a desk, 6% of the frame; a strip as large (a band of a page's text) is no page.
+    let s = Detector::new().look(&frame(70, 220, (260, 380, 160, 320)), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some() && s.small, "{s:?}");
+    let s = Detector::new().look(&frame(70, 220, (170, 470, 210, 270)), W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_none(), "{s:?}");
+}
+
+#[test]
 fn a_page_running_off_the_frame_is_not_outlined() {
     // The same page with no facing page and no spine: it runs on past the frame's left edge.
     let s = Detector::new().look(&frame(50, 204, (0, 470, 40, 440)), W, H, W, 0, 0.0).unwrap();
