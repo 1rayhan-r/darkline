@@ -147,13 +147,16 @@ fn is_strong_ltr(c: char) -> bool {
 /// a comma or stop right after a last letter, no space between: "New York," before "NY" on the
 /// next line; not after a number: "אגף:00" is a label's colon) put back in reading order. Left to right: each right-to-left run (from its first right-to-left letter
 /// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
-/// so an Arabic or Hebrew address in an English line reads as written.
-fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool) -> bool {
+/// so an Arabic or Hebrew address in an English line reads as written. `reversed` gets the cells
+/// (in logical order) left right to left: their brackets may be the glyphs' shapes, mirrored
+/// (`mirror_brackets`).
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool, reversed: &mut Vec<usize>) -> bool {
     let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
     let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
     let rtl = rtl_n > ltr_n || (page_rtl && rtl_n > 0);
     if rtl {
         cells.reverse();
+        let mut kept = vec![false; cells.len()];
         let mut i = 0;
         while i < cells.len() {
             if is_strong_ltr(ch(&cells[i])) || ch(&cells[i]).is_ascii_digit() {
@@ -167,11 +170,13 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool) -> bo
                 }
                 let first = if i > 0 && matches!(ch(&cells[i - 1]), ',' | '.') && is_strong_ltr(ch(&cells[i])) { i - 1 } else { i };
                 cells[first..=last_strong].reverse();
+                kept[first..=last_strong].fill(true);
                 i = last_strong + 1;
             } else {
                 i += 1;
             }
         }
+        reversed.extend((0..cells.len()).filter(|&k| !kept[k]));
     } else if rtl_n > 0 {
         let mut i = 0;
         while i < cells.len() {
@@ -188,6 +193,7 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool) -> bo
                 j += 1;
             }
             cells[i..=last].reverse();
+            reversed.extend(i..=last);
             // Numbers in the run (a year, a house number) still read left to right.
             let mut k = i;
             while k <= last {
@@ -205,6 +211,53 @@ fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char, page_rtl: bool) -> bo
         }
     }
     rtl
+}
+
+/// Brackets and their mirror images (Unicode's paired brackets, and the guillemets).
+const BRACKETS: [(char, char); 38] = [
+    ('(', ')'), ('[', ']'), ('{', '}'), ('<', '>'), ('«', '»'), ('‹', '›'), ('⁅', '⁆'), ('⁽', '⁾'), ('₍', '₎'), ('⌈', '⌉'),
+    ('⌊', '⌋'), ('〈', '〉'), ('❨', '❩'), ('❪', '❫'), ('❬', '❭'), ('❮', '❯'), ('❰', '❱'), ('❲', '❳'), ('❴', '❵'), ('⟦', '⟧'),
+    ('⟨', '⟩'), ('⟪', '⟫'), ('⦃', '⦄'), ('⦅', '⦆'), ('〈', '〉'), ('《', '》'), ('「', '」'), ('『', '』'), ('【', '】'), ('〔', '〕'),
+    ('〖', '〗'), ('〘', '〙'), ('〚', '〛'), ('（', '）'), ('［', '］'), ('｛', '｝'), ('＜', '＞'), ('｢', '｣'),
+];
+
+/// A bracket's mirror image, and whether it opens.
+fn bracket(c: char) -> Option<(char, bool)> {
+    BRACKETS.iter().find_map(|&(o, e)| if c == o { Some((e, true)) } else if c == e { Some((o, false)) } else { None })
+}
+
+/// The brackets of a page's right-to-left runs (`at`, in reading order) mirrored when that pairs
+/// them better: a PDF names each glyph either by what it means (udhr_ar: the "(" right of "Elyx"
+/// opens it) or by its shape (Wikipedia's Cairo: "القاهرة )مصر(" as drawn, reversed), and one
+/// maker names them all one way. Unpaired: a closing one with no match open before it, and
+/// those left open.
+fn mirror_brackets(chars: &mut [TextChar], at: &[usize]) {
+    let seq: Vec<char> = at.iter().map(|&i| chars[i].c).filter(|&c| bracket(c).is_some()).collect();
+    if seq.is_empty() {
+        return;
+    }
+    let unpaired = |flip: bool| {
+        let (mut open, mut bad) = (Vec::new(), 0);
+        for &c in &seq {
+            let Some((m, opens)) = bracket(c) else { continue };
+            let (c, m, opens) = if flip { (m, c, !opens) } else { (c, m, opens) };
+            if opens {
+                open.push(m);
+            } else if open.last() == Some(&c) {
+                open.pop();
+            } else {
+                bad += 1;
+            }
+        }
+        bad + open.len()
+    };
+    if unpaired(true) < unpaired(false) {
+        for &i in at {
+            if let Some((m, _)) = bracket(chars[i].c) {
+                chars[i].c = m;
+            }
+        }
+    }
 }
 
 /// Split a quad along its text direction into `n` equal parts.
@@ -598,6 +651,7 @@ impl TextPage {
         // repeats the one before it at almost the same place is simulated bold; drop it.
         let mut tp = TextPage::empty(page, size);
         let mut prev: Option<Vec<G>> = None;
+        let mut reversed = Vec::new();
         // The page mostly right to left: its lines with any right-to-left letters read so.
         let (rtl_n, ltr_n) = runs.iter().flatten().fold((0, 0), |(r, l), g| (r + is_rtl(g.c) as usize, l + is_strong_ltr(g.c) as usize));
         let page_rtl = rtl_n > ltr_n;
@@ -618,8 +672,9 @@ impl TextPage {
             }
             // Drop exact duplicates (fake bold drawn twice).
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
-            tp.push_line(run, ocr, page_rtl);
+            tp.push_line(run, ocr, page_rtl, &mut reversed);
         }
+        mirror_brackets(&mut tp.chars, &reversed);
         for (s, (sum, n)) in styles.iter_mut().zip(inks) {
             s.ink = if n > 0 { sum / n as f32 } else { 0.0 };
         }
@@ -628,8 +683,8 @@ impl TextPage {
     }
 
     /// `drawn`: in drawn order (an OCR layer's), a step back is the next word; `page_rtl`: the
-    /// page is mostly right to left.
-    fn push_line(&mut self, visual: Vec<G>, drawn: bool, page_rtl: bool) {
+    /// page is mostly right to left; `reversed` gets the characters left right to left.
+    fn push_line(&mut self, visual: Vec<G>, drawn: bool, page_rtl: bool, reversed: &mut Vec<usize>) {
         // The gaps between letters (or digits) no space separates, and whether the line draws spaces.
         let (mut gaps, mut spaced, mut apart, mut last) = (Vec::new(), false, false, None::<&G>);
         for g in &visual {
@@ -685,8 +740,10 @@ impl TextPage {
         if cells.is_empty() {
             return;
         }
-        let rtl = to_logical(&mut cells, |c| c.0, page_rtl);
+        let mut back = Vec::new();
+        let rtl = to_logical(&mut cells, |c| c.0, page_rtl, &mut back);
         let start = self.chars.len();
+        reversed.extend(back.into_iter().map(|k| start + k));
         let wstart = self.words.len();
         let mut bbox = Rect::EMPTY;
         let mut word: Option<(usize, Rect)> = None;
