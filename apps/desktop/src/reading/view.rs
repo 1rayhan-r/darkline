@@ -309,7 +309,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 row().w_full().justify_center().mb(em * 0.4).child(picture(r, &key, i).w(w).shrink().min_w(0.0).aspect_ratio(aspect).label(figure_name(r, rw)).role("img"))
             }
         },
-        Block::Table { rows, header_rows, method, .. } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
+        Block::Table { rows, header_rows, method, spans, .. } => table(r, &key, rw, rows, spans, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
     // Every block sits in the same holder (its margins inside it, so the list measures them),
@@ -519,7 +519,7 @@ fn region(r: &Reading, key: &str, row: &super::Row, st: &Style, i: &Ink) -> El {
 /// A table: ruled ones as text (they read well), unruled ones as their page region (the cells
 /// a guess), each with the other way a press away.
 #[allow(clippy::too_many_arguments)]
-fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header: usize, method: TableMethod, st: &Style, i: &Ink, k: &Kit) -> El {
+fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans: &[reader_export::CellSpan], header: usize, method: TableMethod, st: &Style, i: &Ink, k: &Kit) -> El {
     let ruled = matches!(method, TableMethod::Lattice | TableMethod::Hybrid);
     let as_text = ruled != r.flipped.contains(key);
     let page = row_.block.region.map_or(0, |(p, _)| p) + 1;
@@ -527,24 +527,26 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header
     let shown = if as_text || row_.block.region.is_none() {
         // The columns that hold something, each at least as wide as its longest word and a share
         // of the rest by how much it holds: at a fixed 120 points the W-9's long first column
-        // was a strip of one word a line while the empty ones beside it kept their room.
-        let cols: Vec<usize> = (0..rows.iter().map(Vec::len).max().unwrap_or(0)).filter(|&j| rows.iter().any(|r| r.get(j).is_some_and(|c| !c.trim().is_empty()))).collect();
-        let cells = |j: usize| rows.iter().filter_map(move |r| r.get(j));
-        let share = |j: usize| cells(j).map(|c| c.chars().count()).max().unwrap_or(0).clamp(4, 40) as f32;
-        let least = |j: usize| (cells(j).flat_map(|c| c.split_whitespace()).map(|w| w.chars().count()).max().unwrap_or(0) as f32 * f.size * 0.62).clamp(28.0, 160.0) + 10.0;
-        let least_all: f32 = cols.iter().map(|&j| least(j)).sum();
+        // was a strip of one word a line while the empty ones beside it kept their room. A merged
+        // cell takes its columns together (a form's header over several no longer widens the
+        // first), the cells it covers aren't drawn, and each cell draws its own rule, so none
+        // crosses one merged down over rows.
+        let word = |c: &str| (c.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0) as f32 * f.size * 0.62).clamp(28.0, 160.0) + 10.0;
+        let g = super::grid::lay(rows, spans, &word);
+        let least_all: f32 = g.least.iter().sum();
         let mut grid = col().role("table").label(t::reading_table_page(page).to_string());
-        for (n, cells) in rows.iter().enumerate() {
-            let mut line = row().role("row").w_full();
-            for &j in &cols {
+        for (n, cells) in g.rows.iter().enumerate() {
+            let mut line = row().role("row").w_full().items_stretch();
+            for c in cells {
                 let mut cf = f;
                 if n < header {
                     cf.weight = 650.0;
                 }
-                let c = cells.get(j).cloned().unwrap_or_default();
-                line = line.child(text(c).font(cf).color(i.text).wrap_anywhere().w(0.0).grow(share(j)).min_w(least(j)).pr(10.0).py(3.0).role(if n < header { "columnheader" } else { "cell" }));
+                let cols = c.at..c.at + c.cols;
+                let cell = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().w(0.0).grow(g.share[cols.clone()].iter().sum()).min_w(g.least[cols].iter().sum()).pr(10.0).py(3.0);
+                line = line.child(if c.rule { cell.border_sides([0.0, 0.0, 1.0, 0.0], i.line) } else { cell }.role(if n < header { "columnheader" } else { "cell" }));
             }
-            grid = grid.child(line).child(el().h(1.0).w_full().fill(i.line).a11y_hidden());
+            grid = grid.child(line);
         }
         // Sideways only when the columns' least widths don't fit: in a scroller the grid had only
         // those, the words broken ("Invoice Summa ry") with the column's room beside them.

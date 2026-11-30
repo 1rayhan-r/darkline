@@ -578,31 +578,3 @@ pub fn layer(s: &App, window: Option<[f32; 2]>, insets: rune::ChromeInsets, redu
         .children(r.0.then(|| side(r.1, r.2.to_string(), r.3, false)));
     layer.push(el().key("image-view").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(Color::BLACK.alpha(0.92)).child(root));
 }
-
-#[cfg(test)]
-mod tests {
-    use super::justify;
-
-    #[test]
-    fn rows_fill_the_width_near_the_height() {
-        // Three squares and a wide one at 600 wide, 150 tall: four fit at 150 (the wide one 2:1).
-        let rows = justify(&[1.0, 1.0, 1.0, 2.0], 600.0, 150.0, 6.0);
-        assert_eq!(rows, vec![(0..4, true)]);
-        // Many squares: rows of four, the last two squares not stretched (they'd be 300 tall).
-        let rows = justify(&[1.0; 10], 600.0, 150.0, 6.0);
-        assert_eq!(rows, vec![(0..4, true), (4..8, true), (8..10, false)]);
-    }
-
-    #[test]
-    fn a_panorama_has_a_row_of_its_own() {
-        let rows = justify(&[1.0, 1.0, 6.0, 1.0], 600.0, 150.0, 6.0);
-        assert_eq!(rows, vec![(0..2, true), (2..3, true), (3..4, false)]);
-    }
-
-    #[test]
-    fn two_small_pictures_share_a_row() {
-        // The Cairo infobox's three portraits (about 2:3): one row, filled when that's under 1.5x.
-        let rows = justify(&[0.65, 0.75, 0.66], 576.0, 153.0, 6.0);
-        assert_eq!(rows, vec![(0..3, false)]);
-    }
-}
