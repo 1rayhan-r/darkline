@@ -132,6 +132,8 @@ pub struct App {
     pub default_app: crate::default_app::Offer,
     /// Agents working in the window (src/agents).
     pub agents: crate::agents::Agents,
+    /// The sounds' switches and when the next one is due (src/sounds.rs).
+    pub sounds: crate::sounds::Sounds,
     /// The offers' one queue.
     pub offers: crate::offers::Offers,
     pub about: crate::about::About,
@@ -218,6 +220,7 @@ pub fn init() -> App {
         prefetched: HashSet::new(),
         copy_rx: None,
         agents: Default::default(),
+        sounds: Default::default(),
         offers: Default::default(),
         export: crate::export::State::default(),
         sidebar: false,
