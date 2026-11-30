@@ -804,6 +804,27 @@ fn brackets_in_arabic_read_the_right_way_round() {
     }
 }
 
+/// A footnote set just under the page's text, which the text refers to, is a footnote, not more
+/// of the text's paragraph: attention.pdf's footnote 4, 7.6 pt under the paragraph above it, read
+/// as that paragraph's end.
+#[test]
+fn a_footnote_just_under_the_text_is_a_footnote() {
+    let d = tmp("note-under");
+    let mut content = String::new();
+    // The text refers to it: "gradients" and a raised 4.
+    for (k, t) in ["While for small values of d the two mechanisms perform similarly, additive attention", "outperforms dot product attention without scaling. We suspect the dot products grow", "large in magnitude, pushing the softmax function into regions with tiny gradients) Tj /F1 6 Tf 4 Ts (4) Tj /F1 10 Tf 0 Ts (.", "Instead of a single attention function, we project the queries and keys h times."].iter().enumerate() {
+        content.push_str(&format!("BT /F1 10 Tf 72 {} Td ({t}) Tj ET\n", 160 - 12 * k));
+    }
+    content.push_str("BT /F1 6 Tf 3 Ts 72 108 Td (4) Tj /F1 9 Tf 0 Ts (To illustrate why the dot products get large, assume that the components are) Tj ET\n");
+    content.push_str("BT /F1 9 Tf 72 97 Td (independent random variables with mean 0 and variance 1.) Tj ET\n");
+    let f = pages_pdf(&d, &[content]);
+    let flow: serde_json::Value = serde_json::from_str(&ok(&["export", "--to", "json", s(&f), "-o", "-"])).unwrap();
+    let text = |b: &serde_json::Value| b["spans"].as_array().into_iter().flatten().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>();
+    let blocks = flow["blocks"].as_array().unwrap();
+    let note = blocks.iter().find(|b| text(b).contains("To illustrate")).expect("the note");
+    assert!(note["kind"] == "footnote" && !text(note).contains("tiny gradients"), "{flow}");
+}
+
 /// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
 /// apart as lines of their own, and the rest of the formula as paragraphs.
 #[test]

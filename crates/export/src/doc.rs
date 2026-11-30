@@ -799,7 +799,45 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         // superscript, or when they read as notes: words or a link after each mark, none set in a
         // fixed-pitch font. Not a listing's or a hex dump's lines that start with a number
         // ("12 0 obj <<", "00 00 01 30"), nor a figure's labels ("1 DeviceGray").
-        let foot = |r: &Run| matches!(r, Run::Lines(ls) if ls[0].bbox.y0 > 0.6 * h && ls.iter().all(|l| l.size <= body * 0.92) && note_mark(&ls[0]).is_some());
+        let foot_lines = |ls: &[Line]| ls[0].bbox.y0 > 0.6 * h && ls.iter().all(|l| l.size <= body * 0.92) && note_mark(&ls[0]).is_some();
+        let foot = |r: &Run| matches!(r, Run::Lines(ls) if foot_lines(ls));
+        let reads = |ls: &[Line]| {
+            !ls.iter().any(|l| l.mono)
+                && ls.iter().filter(|l| (l.bbox.x0 - ls[0].bbox.x0).abs() < 2.0 * l.size && note_mark(l).is_some()).all(|l| {
+                    let k = note_mark(l).map_or(0, |(_, k)| k);
+                    let rest: String = l.text.chars().skip(k).collect();
+                    let rest = rest.trim();
+                    let words = rest.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2).count();
+                    !rest.starts_with(|c: char| c.is_ascii_digit()) && (words >= 2 || rest.contains("://") || rest.starts_with("www."))
+                })
+        };
+        // Notes set just under the page's text read as one block with it (attention.pdf's footnote
+        // 4, 7.6 pt under the text in 0.9 of its size): split off from the line that starts them,
+        // after one in the text's size, when from there on they'd be notes on their own that the
+        // page's text refers to with a superscript (a line of code starting "*index" isn't one).
+        let marked: HashSet<String> = runs
+            .iter()
+            .filter_map(|r| if let Run::Lines(ls) = r { Some(ls) } else { None })
+            .flatten()
+            .flat_map(|l| l.spans.iter().skip(note_mark(l).is_some() as usize).filter(|s| s.sup))
+            .flat_map(|s| split_marks(&s.text))
+            .map(|m| m.trim().to_string())
+            .filter(|m| !m.is_empty())
+            .collect();
+        let referred = |ls: &[Line]| note_mark(&ls[0]).is_some_and(|(m, _)| marked.contains(&m));
+        let runs: Vec<Run> = runs
+            .into_iter()
+            .flat_map(|r| match r {
+                Run::Lines(mut ls) if !foot_lines(&ls) => match (1..ls.len()).find(|&k| ls[k - 1].size > body * 0.92 && foot_lines(&ls[k..]) && referred(&ls[k..]) && reads(&ls[k..])) {
+                    Some(k) => {
+                        let notes = ls.split_off(k);
+                        vec![Run::Lines(ls), Run::Lines(notes)]
+                    }
+                    None => vec![Run::Lines(ls)],
+                },
+                r => vec![r],
+            })
+            .collect();
         let raised: HashSet<String> = runs
             .iter()
             .filter(|r| !foot(r))
@@ -816,17 +854,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             let Run::Lines(ls) = r else { continue };
             let starts: Vec<&Line> = ls.iter().filter(|l| (l.bbox.x0 - ls[0].bbox.x0).abs() < 2.0 * l.size && note_mark(l).is_some()).collect();
             let referred = starts.iter().any(|l| note_mark(l).is_some_and(|(m, _)| raised.contains(&m)));
-            let reads = || {
-                !ls.iter().any(|l| l.mono)
-                    && starts.iter().all(|l| {
-                        let k = note_mark(l).map_or(0, |(_, k)| k);
-                        let rest: String = l.text.chars().skip(k).collect();
-                        let rest = rest.trim();
-                        let words = rest.split_whitespace().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2).count();
-                        !rest.starts_with(|c: char| c.is_ascii_digit()) && (words >= 2 || rest.contains("://") || rest.starts_with("www."))
-                    })
-            };
-            if foot(r) && (referred || reads()) {
+            if foot(r) && (referred || reads(ls)) {
                 is_note[ri] = true;
                 let x0 = ls[0].bbox.x0;
                 for l in ls {
