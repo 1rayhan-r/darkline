@@ -56,6 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -223,7 +227,9 @@ private fun SettingsScreen(onBack: () -> Unit) {
 private fun TopBar(title: String, onBack: () -> Unit) {
     val t = LocalTokens.current
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back), Modifier.size(22.dp), tint = t.icon) }
+        // Back points to the start: right, in a language read right to left.
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_arrow_left), stringResource(R.string.back), Modifier.size(22.dp).graphicsLayer { scaleX = if (rtl) -1f else 1f }, tint = t.icon) }
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = t.text)
     }
 }
@@ -353,16 +359,29 @@ private fun <T> ChoiceRow(title: String, choices: Map<T, String>, chosen: T, onP
     }
 }
 
-/** A row with what it is, a line about it, and its one action as a neutral button. */
+/**
+ * A row with what it is, a line about it, and its one action as a neutral button: beside them, or
+ * under them once large text would squeeze the words (a long name broke inside a word).
+ */
 @Composable
 private fun ActionRow(title: String, about: String, action: String, onAction: () -> Unit) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
             Text(about, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
         }
-        NeutralButton(action, onAction)
+    }
+    if (LocalDensity.current.fontScale > 1.3f) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            words(Modifier)
+            NeutralButton(action, onAction)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            words(Modifier.weight(1f).padding(end = 16.dp))
+            NeutralButton(action, onAction)
+        }
     }
 }
 

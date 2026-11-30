@@ -71,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -202,6 +203,9 @@ private fun Home() {
     val any = s != null && (s.recents.isNotEmpty() || s.drafts.isNotEmpty() || s.scans.isNotEmpty())
     // A tablet (or a phone on its side, 600 dp and wider): a readable column, Open and Scan in the top bar.
     val wide = LocalConfiguration.current.screenWidthDp >= 600
+    // Large text puts the bottom bar's buttons one above the other: the list keeps clear of it.
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    val clear = if (wide) 24.dp else if (stacked) 200.dp else 96.dp
     Box(Modifier.fillMaxSize().background(t.bgBase)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,9 +226,9 @@ private fun Home() {
                 })
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     var scansOpen by remember { mutableStateOf(false) }
-                    LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), contentPadding = PaddingValues(bottom = if (wide) 24.dp else 96.dp)) {
+                    LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), contentPadding = PaddingValues(bottom = clear)) {
                         items(s.drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
-                            ResumeCard(d, thumb, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
+                            ResumeCard(d, thumb, wide, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
                                 shown = Shown(s.recents, s.drafts.filterNot { it.first.id == d.id }, s.scans, s.offerDefault)
                                 scope.launch(Dispatchers.IO) { drafts.delete(d) }
                             })
@@ -248,14 +252,23 @@ private fun Home() {
             }
         }
         // Over the list, above the bar.
-        removed?.let { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = if (wide) 24.dp else 88.dp), undo) }
+        removed?.let { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), undo) }
         // Open and Scan within the thumb's reach, once there are documents (a phone).
         if (any && !wide) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(t.bgBase)) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(t.borderMuted))
-                Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MainButton(stringResource(R.string.open_a_pdf), open, Modifier.weight(1f), icon = R.drawable.ic_plus)
-                    NeutralButton(stringResource(R.string.scan_document), scan, Modifier.weight(1f), icon = R.drawable.ic_scan)
+                // Side by side; one above the other once large text wouldn't fit them so.
+                val bar = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 12.dp)
+                if (stacked) {
+                    Column(bar, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MainButton(stringResource(R.string.open_a_pdf), open, Modifier.fillMaxWidth(), icon = R.drawable.ic_plus)
+                        NeutralButton(stringResource(R.string.scan_document), scan, Modifier.fillMaxWidth(), icon = R.drawable.ic_scan)
+                    }
+                } else {
+                    Row(bar, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MainButton(stringResource(R.string.open_a_pdf), open, Modifier.weight(1f), icon = R.drawable.ic_plus)
+                        NeutralButton(stringResource(R.string.scan_document), scan, Modifier.weight(1f), icon = R.drawable.ic_scan)
+                    }
                 }
             }
         }
@@ -311,13 +324,29 @@ private fun Header(text: String) {
     Text(text, Modifier.fillMaxWidth().semantics { heading() }.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = t.textMuted)
 }
 
-/** A scan not saved yet: on top until it's saved or discarded. Its first page, how many pages, Resume, and Discard in its menu. */
+/**
+ * A scan not saved yet: on top until it's saved or discarded. Its first page, how many pages,
+ * Resume, and Discard in its menu. Resume sits beside the words on a tablet and under them on a
+ * phone, where beside them it would squeeze them onto more lines.
+ */
 @Composable
-private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, onResume: () -> Unit, onDiscard: () -> Unit) {
+private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, wide: Boolean, onResume: () -> Unit, onDiscard: () -> Unit) {
     val t = LocalTokens.current
     var menu by remember { mutableStateOf(false) }
+    val more: @Composable () -> Unit = {
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }
+            Menu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.discard), color = t.danger) }, onClick = {
+                    menu = false
+                    onDiscard()
+                })
+            }
+        }
+    }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = MaterialTheme.shapes.small, color = t.layer01, border = BorderStroke(1.dp, t.border)) {
-        Row(Modifier.clickable(onClick = onResume).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.clickable(onClick = onResume).padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 36.dp, height = 48.dp).background(Color.White).border(1.dp, t.border), contentAlignment = Alignment.Center) {
                 if (thumb != null) Image(thumb, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
@@ -326,18 +355,15 @@ private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, onResume: () -> Unit, 
                 val what = d.target?.let { pluralStringResource(R.plurals.scan_for, d.pages, d.pages, it.name) } ?: pluralStringResource(R.plurals.page_count, d.pages, d.pages)
                 val now = System.currentTimeMillis()
                 val ago = if (now - d.created < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(d.created, now, DateUtils.MINUTE_IN_MILLIS).toString()
-                Text("$what · $ago", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                Text("$what · $ago", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            NeutralButton(stringResource(R.string.resume_scan), onResume)
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more), Modifier.size(22.dp), tint = t.icon) }
-                Menu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.discard), color = t.danger) }, onClick = {
-                        menu = false
-                        onDiscard()
-                    })
-                }
-            }
+            if (wide) NeutralButton(stringResource(R.string.resume_scan), onResume)
+            more()
+        }
+        if (!wide) {
+            Spacer(Modifier.height(8.dp))
+            NeutralButton(stringResource(R.string.resume_scan), onResume, Modifier.padding(start = 48.dp, end = 8.dp))
+        }
         }
     }
 }
@@ -455,7 +481,8 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (()
                     val now = System.currentTimeMillis()
                     val ago = if (now - r.opened < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.just_now) else DateUtils.getRelativeTimeSpanString(r.opened, now, DateUtils.MINUTE_IN_MILLIS)
                     // No page count yet (an encrypted file shared with others, not opened): when, alone.
-                    Text(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 1)
+                    // Two lines at most: the page and when, whole at the largest text in any language.
+                    Text(if (r.pages > 0) stringResource(R.string.recent_meta, r.page + 1, r.pages) + " · " + ago else ago.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             // The menu's anchor: the point the finger pressed.
