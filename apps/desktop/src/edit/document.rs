@@ -599,7 +599,7 @@ fn prompt(s: &App, k: &Kit, layer: &mut Vec<El>, a: Asking) {
         .w_full()
         .gap(8.0)
         .child(Button::new(t::cancel()).variant(ButtonVariant::Neutral).on_press(cancel).build(k).key("open-pw-cancel").grow(1.0))
-        .child(Button::new(t::password_unlock()).variant(ButtonVariant::Contrast).on_press(submit).build(k).key("open-pw-ok").grow(1.0));
+        .child(Button::new(t::password_unlock()).variant(ButtonVariant::Submit).on_press(submit).build(k).key("open-pw-ok").grow(1.0));
     let card = col()
         .key("open-password-dialog")
         .role("dialog")
