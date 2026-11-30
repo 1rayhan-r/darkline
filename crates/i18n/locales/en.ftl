@@ -1389,6 +1389,26 @@ mobile-appearance-system = System
 mobile-appearance-light = Light
 # Both apps, that row's choice: always dark.
 mobile-appearance-dark = Dark
+# Both apps, a Settings row under Appearance: the colour of primary buttons and switches.
+mobile-theme-colour = Theme colour
+# Both apps, that row's first choice: no colour, the text colour as now.
+mobile-theme-colour-auto = Auto
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-harbor = Harbor
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-lagoon = Lagoon
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-sage = Sage
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-lavender = Lavender
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-rose = Rose
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-clay = Clay
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-slate = Slate
+# Both apps, a theme colour's name (msg-bot's palette), as a screen reader names its swatch.
+mobile-theme-colour-heather = Heather
 # Android, a Settings row: which app opens PDF files.
 mobile-default-reader = Default PDF reader
 # Android, under that row when this app opens PDFs; $app is its name.
@@ -2258,6 +2278,25 @@ reading-theme-auto = Auto
 reading-theme-light = Light
 reading-theme-sepia = Sepia
 reading-theme-dark = Dark
+
+## Settings ▸ General: the theme colour, the colour of primary buttons, switches and checkboxes.
+
+# Settings row's title.
+theme-colour = Theme colour
+# That row's description.
+theme-colour-about = Primary buttons, switches and checkboxes in this colour.
+# The command palette's command that sets one ($colour: a theme colour's name, below).
+theme-colour-named = Theme colour: { $colour }
+# The theme colours, as their swatches' tooltips and a screen reader name them: Auto is the text colour, as without one; the others are msg-bot's palette, named after things of their colour.
+theme-colour-auto = Auto
+theme-colour-harbor = Harbor
+theme-colour-lagoon = Lagoon
+theme-colour-sage = Sage
+theme-colour-lavender = Lavender
+theme-colour-rose = Rose
+theme-colour-clay = Clay
+theme-colour-slate = Slate
+theme-colour-heather = Heather
 # Reading mode: a figure drawn from its page, as a screen reader names it (its alt text follows); $page is the page's number. The mobile apps' mobile-figure-page.
 reading-figure-page = Figure, page { $page }
 # Reading mode: a table drawn from its page, as a screen reader names it; $page is the page's number. The mobile apps' mobile-table-page.

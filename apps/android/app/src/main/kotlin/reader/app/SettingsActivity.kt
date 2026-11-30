@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -37,6 +40,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
@@ -44,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +59,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -76,10 +84,13 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import reader.app.ui.DarkTokens
+import reader.app.ui.LightTokens
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.NeutralButton
 import reader.app.ui.ReaderTheme
+import reader.app.ui.ThemeColor
 import reader.app.ui.tabularDigits
 
 /** Settings, from Home's Settings button: desktop's groups, in each platform's own controls and Rune's colours. */
@@ -256,6 +267,7 @@ private fun GroupRows(g: Group, v: Values, change: (Values, (Context) -> Unit) -
                 // Before Android 12 the app applies it itself: this screen again, in it.
                 if (Build.VERSION.SDK_INT < 31) (context as? ComponentActivity)?.recreate()
             }
+            ThemeColorRow()
             // The app's language is the system's per-app setting (Android 13 and up, from locales_config).
             if (Build.VERSION.SDK_INT >= 33) {
                 ValueRow(stringResource(R.string.language), v.language) {
@@ -345,7 +357,37 @@ private fun SwitchRow(title: String, about: String?, checked: Boolean, onChange:
             Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
             if (about != null) Text(about, style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
         }
-        Switch(checked, onCheckedChange = null)
+        Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = t.switchOn, checkedThumbColor = t.switchKnob))
+    }
+}
+
+/**
+ * The theme colour: Auto (the main button's colour without one), then msg-bot's palette, a 48 dp
+ * swatch each, the one chosen ringed in the text colour. Applies at once, every screen with it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeColorRow() {
+    val context = LocalContext.current
+    val t = LocalTokens.current
+    val dark = t.bgBase.luminance() < 0.5f
+    val chosen = AppThemeColor.current(context)
+    val title = stringResource(R.string.theme_colour)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
+        FlowRow(Modifier.padding(top = 6.dp).offset(x = (-6).dp).selectableGroup().semantics { contentDescription = title }) {
+            for (c in listOf(null) + ThemeColor.entries) {
+                val on = c == chosen
+                val fill = c?.let { if (dark) it.dark else it.light } ?: (if (dark) DarkTokens else LightTokens).contrast
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).selectable(on, role = Role.RadioButton) { if (!on) AppThemeColor.set(context, c) }
+                        .semantics { contentDescription = context.getString(c?.title ?: R.string.theme_colour_auto) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(34.dp).border(2.dp, if (on) t.text else Color.Transparent, CircleShape).padding(4.dp).background(fill, CircleShape).border(1.dp, t.border, CircleShape))
+                }
+            }
+        }
     }
 }
 

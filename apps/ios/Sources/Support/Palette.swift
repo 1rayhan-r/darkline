@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// The few colours the app draws itself; the rest is the system's. Highlights sit on paper, which
@@ -7,7 +8,8 @@ import UIKit
 enum Palette {
     /// Rune's accent, blue: the text selection and focus only, never a control.
     static let accent = UIColor(named: "RuneAccent")!
-    /// The primary action's fill (Rune's contrast) and what's on it.
+    /// The primary action's fill without a theme colour (Rune's contrast) and what's on it: views
+    /// take `.primaryFill` and `.onPrimary`, which are the theme colour's when one is chosen.
     static let contrast = UIColor(named: "Contrast")!
     static let onContrast = UIColor(named: "OnContrast")!
     static let paper = UIColor.white
@@ -88,4 +90,47 @@ enum Palette {
 
     /// The selection's handles: its colour, solid.
     static let handle = accent
+}
+
+/// The theme colour (Settings ▸ Theme colour, `theme-color`; none: Auto, as without one): its
+/// primary fills the main actions (`.primaryFill`, `.onPrimary` on it) and the switches
+/// (`ControlTint`). The accent's blue stays the selection's and focus's. Each window's root
+/// reads the setting into the environment, so a change shows at once, in its sheets too.
+extension ThemeColor {
+    static let key = "theme-color"
+
+    private static func rgb(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+
+    /// Its primary, light or dark as the view is.
+    var fill: UIColor { UIColor { $0.userInterfaceStyle == .dark ? Self.rgb(dark) : Self.rgb(light) } }
+    var onFill: UIColor { Self.rgb(ink) }
+}
+
+extension EnvironmentValues {
+    @Entry var themeColor: ThemeColor?
+}
+
+/// The main action's fill: the theme colour, else Rune's contrast.
+struct PrimaryFill: ShapeStyle {
+    func resolve(in e: EnvironmentValues) -> Color { Color(e.themeColor?.fill ?? Palette.contrast) }
+}
+
+/// What's on the main action's fill.
+struct OnPrimary: ShapeStyle {
+    func resolve(in e: EnvironmentValues) -> Color { Color(e.themeColor?.onFill ?? Palette.onContrast) }
+}
+
+/// Switches and checked controls: the theme colour, else the app's tint (Rune's text).
+struct ControlTint: ShapeStyle {
+    func resolve(in e: EnvironmentValues) -> Color { e.themeColor.map { Color($0.fill) } ?? .accentColor }
+}
+
+extension ShapeStyle where Self == PrimaryFill {
+    static var primaryFill: PrimaryFill { PrimaryFill() }
+}
+
+extension ShapeStyle where Self == OnPrimary {
+    static var onPrimary: OnPrimary { OnPrimary() }
 }

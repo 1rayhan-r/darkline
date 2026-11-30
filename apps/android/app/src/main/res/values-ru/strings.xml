@@ -20,6 +20,16 @@
     <string name="appearance_system">Системная</string>
     <string name="appearance_light">Светлая</string>
     <string name="appearance_dark">Тёмная</string>
+    <string name="theme_colour">Цвет темы</string>
+    <string name="theme_colour_auto">Авто</string>
+    <string name="theme_colour_harbor">Гавань</string>
+    <string name="theme_colour_lagoon">Лагуна</string>
+    <string name="theme_colour_sage">Шалфей</string>
+    <string name="theme_colour_lavender">Лаванда</string>
+    <string name="theme_colour_rose">Роза</string>
+    <string name="theme_colour_clay">Глина</string>
+    <string name="theme_colour_slate">Сланец</string>
+    <string name="theme_colour_heather">Вереск</string>
     <string name="default_reader">Приложение для PDF по умолчанию</string>
     <string name="default_reader_is">PDF-файлы открываются в %1$s.</string>
     <string name="default_reader_other">PDF-файлы открывает другое приложение. Откройте его настройки и сбросьте значения по умолчанию.</string>

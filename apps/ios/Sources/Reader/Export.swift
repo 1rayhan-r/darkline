@@ -136,13 +136,13 @@ struct ExportSheet: View {
             .safeAreaInset(edge: .bottom) {
                 Button { session.export(format, toFiles: true) } label: {
                     Group {
-                        if busy { ProgressView().tint(Color(Palette.onContrast)).accessibilityLabel(Strings.exporting) } else { Text(Strings.saveToFiles) }
+                        if busy { ProgressView().tint(OnPrimary()).accessibilityLabel(Strings.exporting) } else { Text(Strings.saveToFiles) }
                     }
-                    .foregroundStyle(Color(Palette.onContrast))
+                    .foregroundStyle(.onPrimary)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(Color(Palette.contrast))
+                .tint(PrimaryFill())
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
             }

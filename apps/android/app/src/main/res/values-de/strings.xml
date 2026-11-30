@@ -20,6 +20,16 @@
     <string name="appearance_system">System</string>
     <string name="appearance_light">Hell</string>
     <string name="appearance_dark">Dunkel</string>
+    <string name="theme_colour">Designfarbe</string>
+    <string name="theme_colour_auto">Automatisch</string>
+    <string name="theme_colour_harbor">Hafen</string>
+    <string name="theme_colour_lagoon">Lagune</string>
+    <string name="theme_colour_sage">Salbei</string>
+    <string name="theme_colour_lavender">Lavendel</string>
+    <string name="theme_colour_rose">Rose</string>
+    <string name="theme_colour_clay">Ton</string>
+    <string name="theme_colour_slate">Schiefer</string>
+    <string name="theme_colour_heather">Heide</string>
     <string name="default_reader">Standard-PDF-Reader</string>
     <string name="default_reader_is">%1$s öffnet PDF-Dateien.</string>
     <string name="default_reader_other">Eine andere App öffnet PDF-Dateien. In deren Einstellungen die Standardeinstellungen löschen.</string>

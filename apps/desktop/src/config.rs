@@ -15,6 +15,7 @@
 //! ```toml
 //! version = 1
 //! language = "de"
+//! theme-color = "rose"
 //!
 //! [reading]
 //! size = 2
@@ -39,6 +40,7 @@ const VERSION: i64 = 1;
 const KNOWN: &[(&str, Kind)] = &[
     ("version", Kind::Integer),
     ("language", Kind::Text),
+    ("theme-color", Kind::Text),
     ("reading.size", Kind::Integer),
     ("reading.sans", Kind::Switch),
     ("reading.theme", Kind::Text),

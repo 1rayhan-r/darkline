@@ -62,6 +62,7 @@ struct WindowRoot: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @SceneStorage("sidebar") private var sidebarShown = true
     @AppStorage(Appearance.key) private var appearance = 0
+    @AppStorage(ThemeColor.key) private var themeColor: String?
     @Environment(\.scenePhase) private var phase
 
     init(library: Library, ref: Binding<DocumentRef?>) {
@@ -110,5 +111,7 @@ struct WindowRoot: View {
         .onChange(of: phase) { _, p in
             if p == .background { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Perf.memory("window-background") } }
         }
+        // Outermost, so its sheets and covers have it too.
+        .environment(\.themeColor, themeColor.flatMap(ThemeColor.init(rawValue:)))
     }
 }

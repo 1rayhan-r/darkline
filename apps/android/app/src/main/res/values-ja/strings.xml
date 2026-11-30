@@ -20,6 +20,16 @@
     <string name="appearance_system">システム</string>
     <string name="appearance_light">ライト</string>
     <string name="appearance_dark">ダーク</string>
+    <string name="theme_colour">テーマカラー</string>
+    <string name="theme_colour_auto">自動</string>
+    <string name="theme_colour_harbor">ハーバー</string>
+    <string name="theme_colour_lagoon">ラグーン</string>
+    <string name="theme_colour_sage">セージ</string>
+    <string name="theme_colour_lavender">ラベンダー</string>
+    <string name="theme_colour_rose">ローズ</string>
+    <string name="theme_colour_clay">クレイ</string>
+    <string name="theme_colour_slate">スレート</string>
+    <string name="theme_colour_heather">ヘザー</string>
     <string name="default_reader">デフォルトのPDFリーダー</string>
     <string name="default_reader_is">%1$sでPDFファイルを開きます。</string>
     <string name="default_reader_other">別のアプリでPDFファイルを開きます。そのアプリの設定を開いて、デフォルト設定をクリアしてください。</string>

@@ -20,6 +20,16 @@
     <string name="appearance_system">सिस्टम</string>
     <string name="appearance_light">लाइट</string>
     <string name="appearance_dark">डार्क</string>
+    <string name="theme_colour">थीम का रंग</string>
+    <string name="theme_colour_auto">स्वचालित</string>
+    <string name="theme_colour_harbor">बंदरगाह</string>
+    <string name="theme_colour_lagoon">लैगून</string>
+    <string name="theme_colour_sage">सेज</string>
+    <string name="theme_colour_lavender">लैवेंडर</string>
+    <string name="theme_colour_rose">गुलाबी</string>
+    <string name="theme_colour_clay">मिट्टी</string>
+    <string name="theme_colour_slate">स्लेट</string>
+    <string name="theme_colour_heather">हीदर</string>
     <string name="default_reader">डिफ़ॉल्ट PDF रीडर</string>
     <string name="default_reader_is">PDF फ़ाइलें %1$s में खुलती हैं।</string>
     <string name="default_reader_other">PDF फ़ाइलें कोई दूसरा ऐप खोलता है। उसकी सेटिंग्स खोलें और उसके डिफ़ॉल्ट साफ़ करें।</string>

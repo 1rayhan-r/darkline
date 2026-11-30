@@ -9,10 +9,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import java.io.File
 import kotlin.concurrent.thread
+import reader.app.ui.ThemeColor
 
 /**
  * What Settings keeps, and where: the reader's defaults in "reader" (the keys the reader reads),
@@ -27,6 +30,7 @@ object Prefs {
 
     const val APP = "app"
     const val APPEARANCE = "appearance"
+    const val THEME_COLOR = "theme_color"
     const val DEBUG_LOGS = "debug_logs"
     /** Home's line offering to open PDFs from other apps, closed by the person. */
     const val DEFAULT_OFFER_CLOSED = "default_offer_closed"
@@ -62,6 +66,29 @@ object AppAppearance {
     @Volatile private var legacy: Appearance? = null
 
     fun legacy(context: Context): Appearance = legacy ?: get(context).also { legacy = it }
+}
+
+/**
+ * The theme colour (Settings ▸ Theme colour): one of [ThemeColor], or none for Auto (no key). Read
+ * the first time a screen needs it, as the appearance before Android 12 is; a change recomposes
+ * every screen showing at once.
+ */
+internal object AppThemeColor {
+    private var chosen: MutableState<ThemeColor?>? = null
+
+    fun current(context: Context): ThemeColor? = state(context).value
+
+    fun set(context: Context, c: ThemeColor?) {
+        state(context).value = c
+        Prefs.prefs(context, Prefs.APP).edit { if (c == null) remove(Prefs.THEME_COLOR) else putString(Prefs.THEME_COLOR, c.id) }
+    }
+
+    private fun state(context: Context) = chosen ?: mutableStateOf(read(context)).also { chosen = it }
+
+    private fun read(context: Context): ThemeColor? {
+        val id = Prefs.prefs(context, Prefs.APP).getString(Prefs.THEME_COLOR, null)
+        return ThemeColor.entries.firstOrNull { it.id == id }
+    }
 }
 
 /** Which app opens PDF files: this one, another, or none yet (Android asks). */
