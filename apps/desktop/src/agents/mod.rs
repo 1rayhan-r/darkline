@@ -57,8 +57,8 @@ impl Session {
 pub struct Agents {
     /// Sessions the person stopped: their calls are refused until Resume.
     pub stopped: Vec<Session>,
-    /// Which session works in which tab (by tab id): one at a time, until it goes quiet.
-    pub owners: HashMap<u64, Session>,
+    /// Which session works in which tab (by tab id): one at a time, until it goes quiet there.
+    pub owners: HashMap<u64, Owner>,
     /// What the pill says: the session, its tab, and the agent's own words.
     pub working: Option<Working>,
     /// The working agent has made no call for `IDLE`: its pill shows just its name and Stop.
@@ -87,6 +87,8 @@ pub(crate) struct Scanning {
     pub tab: Option<u64>,
     pub from: usize,
     pub count: usize,
+    /// Blank pages the row had left out before.
+    pub blanks: usize,
 }
 
 pub struct PasswordAsk {
@@ -97,6 +99,12 @@ pub struct PasswordAsk {
     /// The dialog's field has had the keyboard (again after a wrong password).
     pub focused: bool,
     pub wrong: bool,
+}
+
+pub struct Owner {
+    pub session: Session,
+    /// Its latest call in the tab: past `QUIET` the tab is free, whichever session the pill shows.
+    pub at: Instant,
 }
 
 pub struct Working {
@@ -118,7 +126,7 @@ pub struct Step {
 }
 
 /// How long after an agent's last call the pill stays, and its document stays its own.
-const QUIET: Duration = Duration::from_secs(12);
+pub(crate) const QUIET: Duration = Duration::from_secs(12);
 /// How long after its last call the pill keeps the agent's latest action.
 const IDLE: Duration = Duration::from_secs(5);
 /// How long a call's figure plays before the grid breathes: a loop or two of it. A call takes
@@ -184,6 +192,9 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             w.finished = true;
             changed = true;
         }
+        // Its turn is over, so its documents are free: the person's next request, often a new
+        // session, works in them at once rather than being refused until the pill goes quiet.
+        s.agents.owners.retain(|_, o| o.session.host != Host::OpenCode || o.session.id != id);
     }
     if let Some(w) = &s.agents.working {
         let quiet = w.at.elapsed();
@@ -191,7 +202,7 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             let session = w.session.clone();
             s.agents.working = None;
             s.agents.pointers = None;
-            s.agents.owners.retain(|_, o| *o != session);
+            s.agents.owners.retain(|_, o| o.session != session);
             changed = true;
         } else if let Some(next) = [ACT, IDLE, QUIET].into_iter().find(|d| quiet < *d) {
             tx.wake_after(next - quiet);
@@ -276,7 +287,7 @@ pub fn let_go(s: &mut App, host: &Host) {
         s.agents.pointers = None;
         s.agents.fading = None;
     }
-    s.agents.owners.retain(|_, o| o.host != *host);
+    s.agents.owners.retain(|_, o| o.session.host != *host);
     s.agents.stopped.retain(|x| x.host != *host);
     s.mark_dirty();
 }
@@ -396,7 +407,7 @@ mod tests {
         resume(&mut s);
         ask(&mut s, &a, Action::Status).unwrap();
         password_requests(&mut s, &root, &a);
-        let rev = |s: &App| s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.revision());
+        let rev = |s: &App| s.tabs[i].edit.rev();
         let at = rev(&s);
         ask(&mut s, &a, highlight(doc, at)).unwrap();
         let_go(&mut s, &Host::OpenCode);
@@ -404,6 +415,23 @@ mod tests {
         let other = Session { host: Host::Local("other".into()), id: "local-1".into() };
         let at = rev(&s);
         ask(&mut s, &other, highlight(doc, at)).unwrap();
+        // A session quiet in a document frees it though another session's read took the pill
+        // meanwhile: its claim was kept for good, refusing every later session's edits.
+        let c = Session { host: Host::OpenCode, id: "c".into() };
+        ask(&mut s, &c, Action::Snapshot { doc }).unwrap();
+        s.agents.owners.get_mut(&doc).unwrap().at -= super::QUIET;
+        let at = rev(&s);
+        ask(&mut s, &c, highlight(doc, at)).unwrap();
+        // A save starts the history again: the rev still moves on, so an agent's older rev never
+        // matches again, and its steps go with that history (its undo took back the person's
+        // edit made after the save).
+        assert!(crate::edit::save(&mut s, i, None));
+        assert!(rev(&s) > at + 1, "the rev came round again after a save");
+        crate::edit::editor_at(&mut s, i).unwrap();
+        let (id, date) = reader_ops::edit::annots::stamp();
+        let markup = crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 120.0, 220.0, 140.0]]), 0);
+        crate::edit::apply_to(&mut s, i, reader_ops::edit::Op::AddMarkup { page: 0, markup, id, date }).unwrap();
+        assert!(ask(&mut s, &c, Action::Undo { doc }).is_err(), "the agent's undo took back the person's edit");
     }
 
     /// Calls' work waiting for the UI thread, done.
