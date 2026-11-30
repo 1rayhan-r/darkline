@@ -64,6 +64,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -300,11 +301,15 @@ private fun GroupRows(g: Group, v: Values, change: (Values, (Context) -> Unit) -
     }
 }
 
-/** A row that opens something, or says something: its title and, below, its value. */
+/**
+ * A row that opens something, or says something: its title and, below, its value. Its name is on
+ * the row itself, so a row half scrolled under the top edge (its words out of view) still has one.
+ */
 @Composable
 private fun ValueRow(title: String, value: String?, onClick: (() -> Unit)?) {
     val t = LocalTokens.current
-    Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+    val said = listOfNotNull(title, value).joinToString(", ")
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = said }.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
         if (value != null) Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
     }
@@ -314,7 +319,8 @@ private fun ValueRow(title: String, value: String?, onClick: (() -> Unit)?) {
 @Composable
 private fun SwitchRow(title: String, about: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    val said = listOfNotNull(title, about).joinToString(", ")
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = said }.toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = t.text)
             if (about != null) Text(about, style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
