@@ -191,6 +191,8 @@ pub struct Reading {
     shown_hit: Option<(usize, usize)>,
     /// Back on the page view: the paragraph's place there, for its mark.
     pub page_mark: Option<(usize, [f32; 4], Instant)>,
+    /// Cmd+A over the column and the whole document's text for its copy.
+    pub all: copy::All,
 }
 
 impl Reading {
@@ -201,6 +203,7 @@ impl Reading {
 
     fn reset(&mut self) {
         self.cancel.cancel();
+        self.all.cancel();
         *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, from_page: self.from_page, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
 
@@ -213,8 +216,10 @@ impl Reading {
     fn restart(&mut self) {
         let (pass, flowed, order, doc) = (self.pass.take(), std::mem::take(&mut self.flowed), std::mem::take(&mut self.flowed_order), self.doc);
         let figures = (self.figures.take(), self.figures_asked);
+        let all_text = self.all.text.take();
         self.reset();
         (self.pass, self.flowed, self.flowed_order, self.doc) = (pass, flowed, order, doc);
+        self.all.text = all_text;
         (self.figures, self.figures_asked) = figures;
     }
 }
@@ -454,6 +459,7 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
 /// What the workers sent, every frame: true when the view changed.
 pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     let mut changed = false;
+    copy::poll(s, tx);
     // A document left in reading mode, opened again: into it once its tab is shown and laid out.
     if s.tab().is_some_and(|t| t.reading.resume && t.doc.is_some() && t.view.layout.len() > 0) {
         if let Some(t) = s.tab_mut() {
