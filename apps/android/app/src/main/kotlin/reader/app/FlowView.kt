@@ -279,7 +279,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         tv.includeFontPadding = false
         tv.breakStrategy = LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
         tv.hyphenationFrequency = if (hyphenated) Layout.HYPHENATION_FREQUENCY_NORMAL else Layout.HYPHENATION_FREQUENCY_NONE
-        tv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        // Each paragraph in its own text's direction, numbers alone left to right (as on iOS), not
+        // the window's.
+        tv.textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
     }
 
     private val templates = HashMap<String, PrecomputedText.Params>()
