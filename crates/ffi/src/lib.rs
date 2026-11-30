@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 15;
+pub const READER_ABI_VERSION: u32 = 16;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -120,8 +120,28 @@ pub struct ReaderDocument {
     doc: Document,
     /// Where it was read from, for an edit session to read it too (`edit.rs`).
     origin: Origin,
-    /// The document's measures for reader_flow, from a sample of its pages: taken on the first call.
+    /// The document's measures for reader_flow and reader_figures, from a sample of its pages:
+    /// taken on the first call.
     pass: std::sync::OnceLock<reader_export::Pass>,
+    /// reader_figure_image's reader of the file's images, over the engine's open file: made on
+    /// the first call (None: the engine shares none).
+    inspector: std::sync::OnceLock<Option<reader_ops::inspect::Inspector>>,
+}
+
+impl ReaderDocument {
+    pub(crate) fn new(doc: Document, origin: Origin) -> ReaderDocument {
+        ReaderDocument { doc, origin, pass: Default::default(), inspector: Default::default() }
+    }
+
+    /// The document's measures (`pass`), sampled on the first call.
+    fn pass(&self, cancel: &CancelToken) -> Result<&reader_export::Pass, Fail> {
+        if let Some(p) = self.pass.get() {
+            return Ok(p);
+        }
+        let p = reader_export::Pass::sample(&self.doc, cancel)?;
+        let _ = self.pass.set(p);
+        self.pass.get().ok_or_else(|| bad("no measures"))
+    }
 }
 
 /// The folder for private copies of documents opened from a descriptor (`reader_set_temp_dir`).
@@ -334,10 +354,16 @@ pub struct ReaderString {
     utf8: Vec<u8>,
 }
 
+/// Bytes a call made (a figure's image file). Opaque.
+pub struct ReaderBytes {
+    data: Vec<u8>,
+}
+
 // A document is shared across render threads: what the header promises.
 const _: fn() = || {
     fn shared<T: Send + Sync>() {}
     shared::<Document>();
+    shared::<ReaderDocument>();
     shared::<ReaderText>();
 };
 
@@ -431,7 +457,7 @@ pub(crate) fn open_error(e: reader_core::Error, password: Option<&str>) -> Fail 
 unsafe fn opened(r: reader_core::Result<Document>, password: Option<&str>, origin: Origin, document: *mut *mut ReaderDocument) -> Result<(), Fail> {
     let doc = r.map_err(|e| open_error(e, password))?;
     memory::opened(&doc);
-    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument { doc, origin, pass: Default::default() }))) }
+    unsafe { out(document, Box::into_raw(Box::new(ReaderDocument::new(doc, origin)))) }
 }
 
 unsafe fn out<T>(o: *mut T, v: T) -> Result<(), Fail> {
@@ -1333,19 +1359,96 @@ pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page
             return Err(Fail(ReaderStatus::PageOutOfRange, format!("pages {first}..{} of {n}", first + count)));
         }
         let cancel = token(cancel);
-        let pass = match d.pass.get() {
-            Some(p) => p,
-            None => {
-                let p = reader_export::Pass::sample(&d.doc, &cancel)?;
-                let _ = d.pass.set(p);
-                d.pass.get().ok_or_else(|| bad("no measures"))?
-            }
-        };
         let pages: Vec<usize> = (first..first + count).collect();
-        let f = reader_export::flow(&d.doc, &pages, pass, &cancel)?;
+        let f = reader_export::flow(&d.doc, &pages, d.pass(&cancel)?, &cancel)?;
         let utf8 = serde_json::to_vec(&f.to_json()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
         out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
     })
+}
+
+/// Every figure of the document in reading order, as reading mode shows them (an image viewer
+/// steps through them all, by the same index on every platform), as JSON in `json` (free it with
+/// reader_string_free): `{"schema": "reader.figures/1", "figures": [{"page", "rect", "alt",
+/// "caption"?}]}`. `page` is 1-based and `rect` is `[x0, y0, x1, y1]` in points from the page's
+/// top-left: exactly what reader_flow writes in a figure's `region`, so a tile finds its figure's
+/// index by them. `alt` is its caption's start, else "Figure"; `caption` the caption under it (or
+/// under the figures beside it, when they share one), left out when it has none. Flows the whole
+/// document, six pages at a time, with reader_flow's measures (sampled on the first call of
+/// either): off the main thread; `cancel` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_figures(document: *const ReaderDocument, cancel: *const ReaderCancel, json: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| unsafe {
+        let d = document.as_ref().ok_or_else(|| bad("no document"))?;
+        let cancel = token(cancel);
+        let figures = reader_export::figures(&d.doc, d.pass(&cancel)?, &cancel)?;
+        let utf8 = serde_json::to_vec(&reader_export::figures_json(&figures)).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
+        out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
+    })
+}
+
+/// reader_figure_image's formats: the image's own file as stored (JPEG, JPEG 2000), or a PNG of
+/// its pixels (an image stored decoded).
+pub const READER_IMAGE_JPEG: u32 = 1;
+pub const READER_IMAGE_JP2: u32 = 2;
+pub const READER_IMAGE_PNG: u32 = 3;
+
+/// The image a figure is, when it's exactly one (to show it at its own resolution, save or share
+/// it): the one image drawn over `rect` on page `page` (0-based), as a file in `bytes` (free it
+/// with reader_bytes_free) and its kind in `format` (READER_IMAGE_*). `rect` is the figure's: its
+/// flow `region`'s, or reader_figures' (points from the page's top-left, the page space every call
+/// takes). A JPEG or JPEG 2000 comes back as stored; an image stored decoded, as a PNG. A figure
+/// that's drawn, or two images, or part of a bigger one: READER_STATUS_OK with `*bytes` null and
+/// `*format` 0 (render its region instead). Off the main thread; `cancel` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_figure_image(document: *const ReaderDocument, page: u32, rect: ReaderRect, cancel: *const ReaderCancel, bytes: *mut *mut ReaderBytes, format: *mut u32) -> ReaderStatus {
+    call(|| unsafe {
+        let d = document.as_ref().ok_or_else(|| bad("no document"))?;
+        let (b, f) = (bytes.as_mut().ok_or_else(|| bad("no out pointer"))?, format.as_mut().ok_or_else(|| bad("no out pointer"))?);
+        (*b, *f) = (std::ptr::null_mut(), 0);
+        let n = d.doc.page_count();
+        let page = page as usize;
+        if page >= n {
+            return Err(reader_core::Error::page(page, n).into());
+        }
+        let r = [rect.x0, rect.y0, rect.x1, rect.y1];
+        if !r.iter().all(|v| v.is_finite()) || rect.x1 <= rect.x0 || rect.y1 <= rect.y0 {
+            return Err(bad("the rect is empty or not a number"));
+        }
+        let cancel = token(cancel);
+        let stop = || if cancel.is_cancelled() { Err(Fail::from(reader_core::Error::cancelled())) } else { Ok(()) };
+        stop()?;
+        let insp = d
+            .inspector
+            .get_or_init(|| d.doc.engine_pdf().map(reader_ops::inspect::Inspector::from_engine))
+            .as_ref()
+            .ok_or_else(|| Fail(ReaderStatus::Unsupported, "the engine doesn't share the file".into()))?;
+        let Some((_, px)) = insp.figure_image(page, r)? else { return Ok(()) };
+        stop()?;
+        let (data, kind) = match px {
+            reader_ops::inspect::PixelData::Encoded { bytes, ext: "jp2" } => (bytes, READER_IMAGE_JP2),
+            reader_ops::inspect::PixelData::Encoded { bytes, .. } => (bytes, READER_IMAGE_JPEG),
+            reader_ops::inspect::PixelData::Raw { width, height, channels, data } => (png_file(width, height, channels, &data)?, READER_IMAGE_PNG),
+        };
+        (*b, *f) = (Box::into_raw(Box::new(ReaderBytes { data })), kind);
+        Ok(())
+    })
+}
+
+/// 8-bit samples (1 gray, 2 gray and alpha, 3 RGB, 4 RGBA) as a PNG file.
+fn png_file(width: u32, height: u32, channels: u8, data: &[u8]) -> Result<Vec<u8>, Fail> {
+    let fail = |e: png::EncodingError| Fail(ReaderStatus::Internal, format!("encoding the image as PNG: {e}"));
+    let mut out = Vec::new();
+    let mut e = png::Encoder::new(&mut out, width, height);
+    e.set_color(match channels {
+        1 => png::ColorType::Grayscale,
+        2 => png::ColorType::GrayscaleAlpha,
+        3 => png::ColorType::Rgb,
+        _ => png::ColorType::Rgba,
+    });
+    e.set_depth(png::BitDepth::Eight);
+    e.set_compression(png::Compression::Fast);
+    e.write_header().and_then(|mut w| w.write_image_data(data)).map_err(fail)?;
+    Ok(out)
 }
 
 /// reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
@@ -1419,5 +1522,19 @@ pub unsafe extern "C" fn reader_string_free(string: *mut ReaderString) {
     if !string.is_null() {
         // SAFETY: from a call that made it, freed once.
         drop(unsafe { Box::from_raw(string) });
+    }
+}
+
+/// The bytes, valid until they're freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_bytes_data(bytes: *const ReaderBytes, len: *mut usize) -> *const u8 {
+    get(std::ptr::null(), || unsafe { bytes.as_ref() }.map_or(std::ptr::null(), |b| unsafe { slice_out(&b.data, len) }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_bytes_free(bytes: *mut ReaderBytes) {
+    if !bytes.is_null() {
+        // SAFETY: from a call that made it, freed once.
+        drop(unsafe { Box::from_raw(bytes) });
     }
 }

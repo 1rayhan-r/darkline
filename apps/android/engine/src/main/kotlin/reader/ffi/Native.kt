@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 15
+    const val ABI = 16
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -26,6 +26,10 @@ object Native {
     const val REPAIR_PAGE_TREE = 2
     const val REPAIR_OBJECT_STREAM = 3
     const val REPAIR_TRUNCATED = 4
+    /** [figureImage]'s formats (READER_IMAGE_*): the file as stored, or a PNG of decoded pixels. */
+    const val IMAGE_JPEG = 1
+    const val IMAGE_JP2 = 2
+    const val IMAGE_PNG = 3
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -112,6 +116,18 @@ object Native {
      * JSON, whose `page` fields are 1-based; null on failure (lastStatus). Off the main thread.
      */
     external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
+    /**
+     * Every figure of the document in reading order, as reader.figures/1 JSON: each one's 1-based
+     * `page` and `rect` are its flow `region`'s, to find a tile's index by. Null on failure
+     * (lastStatus). Off the main thread.
+     */
+    external fun figures(doc: Long, cancel: Long): String?
+    /**
+     * The image file a figure is, when it's exactly one, its kind in [format][0] (IMAGE_JPEG,
+     * IMAGE_JP2, IMAGE_PNG): [page] 0-based, the rect its flow region's. Null with lastStatus OK
+     * when it isn't one image (render the region instead), else on failure. Off the main thread.
+     */
+    external fun figureImage(doc: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, cancel: Long, format: IntArray): ByteArray?
     /**
      * The whole document as [format] (EXPORT_MARKDOWN, EXPORT_TEXT, EXPORT_DOCX, EXPORT_XLSX) into
      * [fd], open for writing on a new file to share; the caller closes its own. A status. Off the

@@ -512,6 +512,8 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
 
 #[cfg(feature = "json")]
 mod json;
+#[cfg(feature = "json")]
+pub use json::figures_json;
 
 #[cfg(test)]
 mod tests {

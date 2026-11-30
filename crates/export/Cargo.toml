@@ -17,7 +17,8 @@ default = []
 files = ["dep:reader-ops", "dep:png"]
 # The report's JSON schema (the CLI's `reader.export/1`).
 serde = ["dep:serde", "dep:schemars"]
-# A flow as JSON (`reader.flow/1`: reader_flow's and `derringer export --to json`'s).
+# A flow as JSON (`reader.flow/1`: reader_flow's and `derringer export --to json`'s), and the
+# document's figures (`reader.figures/1`: reader_figures').
 json = ["dep:serde_json"]
 # Word (.docx): WordprocessingML in a zip, figures drawn as PNG.
 docx = ["dep:zip", "dep:png"]

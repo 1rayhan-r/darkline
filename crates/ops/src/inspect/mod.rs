@@ -29,7 +29,7 @@ use std::sync::{Arc, OnceLock};
 
 /// An open document, for structure reports.
 pub struct Inspector {
-    pdf: Pdf,
+    pdf: Arc<Pdf>,
     bytes: Arc<Bytes>,
     page_ids: HashMap<ObjectIdentifier, usize>,
     dests: OnceLock<HashMap<Vec<u8>, Dest>>,
@@ -142,7 +142,16 @@ impl Inspector {
             return Err(bad_pdf("the document has no pages the engine can read"));
         }
         let page_ids = pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (id, i))).collect();
-        Ok(Self { pdf, bytes, page_ids, dests: OnceLock::new(), password: password.is_some_and(|p| !p.is_empty()) })
+        Ok(Self { pdf: Arc::new(pdf), bytes, page_ids, dests: OnceLock::new(), password: password.is_some_and(|p| !p.is_empty()) })
+    }
+
+    /// Reading the file reader-core has open (`reader_core::Document::engine_pdf`): nothing read
+    /// or decrypted again, the pages those it draws, edits included. Whether it took a password
+    /// isn't known here (`Security::user_password` says no).
+    pub fn from_engine(pdf: Arc<Pdf>) -> Self {
+        let bytes = Arc::new(Bytes::Shared(pdf.data().clone()));
+        let page_ids = pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (id, i))).collect();
+        Self { pdf, bytes, page_ids, dests: OnceLock::new(), password: false }
     }
 
     pub fn page_count(&self) -> usize {

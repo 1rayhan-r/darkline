@@ -7,6 +7,8 @@ use std::path::Path;
 pub enum Bytes {
     Mapped(memmap2::Mmap),
     Owned(Vec<u8>),
+    /// What the engine holds already (a document reader-core opened: `Inspector::from_engine`).
+    Shared(hayro_interpret::hayro_syntax::PdfData),
 }
 
 impl Bytes {
@@ -108,6 +110,7 @@ impl AsRef<[u8]> for Bytes {
         match self {
             Bytes::Mapped(m) => m,
             Bytes::Owned(v) => v,
+            Bytes::Shared(d) => d.as_ref(),
         }
     }
 }

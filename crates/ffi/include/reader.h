@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 15
+#define READER_ABI_VERSION 16
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -148,6 +148,16 @@
 #define READER_REPAIR_OBJECT_STREAM 3
 
 #define READER_REPAIR_TRUNCATED 4
+
+/**
+ * reader_figure_image's formats: the image's own file as stored (JPEG, JPEG 2000), or a PNG of
+ * its pixels (an image stored decoded).
+ */
+#define READER_IMAGE_JPEG 1
+
+#define READER_IMAGE_JP2 2
+
+#define READER_IMAGE_PNG 3
 
 /**
  * reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
@@ -371,6 +381,11 @@ typedef enum ReaderStatus {
  * A page's annotations. Opaque.
  */
 typedef struct ReaderAnnots ReaderAnnots;
+
+/**
+ * Bytes a call made (a figure's image file). Opaque.
+ */
+typedef struct ReaderBytes ReaderBytes;
 
 /**
  * A flag to stop renders and searches the caller no longer needs. Opaque.
@@ -1246,6 +1261,37 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
                               struct ReaderString **json);
 
 /**
+ * Every figure of the document in reading order, as reading mode shows them (an image viewer
+ * steps through them all, by the same index on every platform), as JSON in `json` (free it with
+ * reader_string_free): `{"schema": "reader.figures/1", "figures": [{"page", "rect", "alt",
+ * "caption"?}]}`. `page` is 1-based and `rect` is `[x0, y0, x1, y1]` in points from the page's
+ * top-left: exactly what reader_flow writes in a figure's `region`, so a tile finds its figure's
+ * index by them. `alt` is its caption's start, else "Figure"; `caption` the caption under it (or
+ * under the figures beside it, when they share one), left out when it has none. Flows the whole
+ * document, six pages at a time, with reader_flow's measures (sampled on the first call of
+ * either): off the main thread; `cancel` may be null.
+ */
+enum ReaderStatus reader_figures(const struct ReaderDocument *document,
+                                 const struct ReaderCancel *cancel,
+                                 struct ReaderString **json);
+
+/**
+ * The image a figure is, when it's exactly one (to show it at its own resolution, save or share
+ * it): the one image drawn over `rect` on page `page` (0-based), as a file in `bytes` (free it
+ * with reader_bytes_free) and its kind in `format` (READER_IMAGE_*). `rect` is the figure's: its
+ * flow `region`'s, or reader_figures' (points from the page's top-left, the page space every call
+ * takes). A JPEG or JPEG 2000 comes back as stored; an image stored decoded, as a PNG. A figure
+ * that's drawn, or two images, or part of a bigger one: READER_STATUS_OK with `*bytes` null and
+ * `*format` 0 (render its region instead). Off the main thread; `cancel` may be null.
+ */
+enum ReaderStatus reader_figure_image(const struct ReaderDocument *document,
+                                      uint32_t page,
+                                      struct ReaderRect rect,
+                                      const struct ReaderCancel *cancel,
+                                      struct ReaderBytes **bytes,
+                                      uint32_t *format);
+
+/**
  * Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
  * on a new, empty file (one to share; the caller closes its own), and what it wrote into `report`
  * (may be null). Word and Excel read the document as reader_flow does. Off the main thread: a
@@ -1264,6 +1310,13 @@ enum ReaderStatus reader_export(const struct ReaderDocument *document,
 const uint8_t *reader_string_utf8(const struct ReaderString *string, size_t *len);
 
 void reader_string_free(struct ReaderString *string);
+
+/**
+ * The bytes, valid until they're freed.
+ */
+const uint8_t *reader_bytes_data(const struct ReaderBytes *bytes, size_t *len);
+
+void reader_bytes_free(struct ReaderBytes *bytes);
 
 /**
  * Begin editing `document` (opened from a path or a file descriptor; READER_STATUS_UNSUPPORTED
