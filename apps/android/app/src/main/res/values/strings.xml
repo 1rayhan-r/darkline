@@ -607,12 +607,16 @@
     <string name="insert_after_page">Insert after page %1$d</string>
     <!-- Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it. -->
     <string name="blank_page">Blank page</string>
+    <!-- Both apps, the Pages sheet's + menu: every page of a PDF the person picks goes into that gap. -->
+    <string name="insert_file">From file…</string>
     <!-- Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page. -->
     <string name="select_page_range">Select pages %1$d–%2$d</string>
     <!-- Both apps, the same, for a section that's one page. -->
     <string name="select_one_page">Select page %1$d</string>
     <!-- Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is). -->
     <string name="extract">Extract</string>
+    <!-- Both apps, a page menu's item (iOS: long press on a thumbnail): Extract, which asks where the new PDF goes. -->
+    <string name="extract_more">Extract…</string>
     <!-- Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5"). -->
     <plurals name="extracted_name">
         <item quantity="one">%2$s, page %3$s</item>

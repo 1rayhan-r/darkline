@@ -1320,9 +1320,11 @@ mobile-pages-selected = { $count ->
 }
 mobile-insert-after-page = पृष्ठ { $page } के बाद डालें
 mobile-blank-page = खाली पृष्ठ
+mobile-insert-file = फ़ाइल से…
 mobile-select-page-range = पृष्ठ { $from }–{ $to } चुनें
 mobile-select-one-page = पृष्ठ { $page } चुनें
 mobile-extract = निकालें
+mobile-extract-more = निकालें…
 mobile-extracted-name = { $count ->
     [one] { $name }, पृष्ठ { $pages }
    *[other] { $name }, पृष्ठ { $pages }

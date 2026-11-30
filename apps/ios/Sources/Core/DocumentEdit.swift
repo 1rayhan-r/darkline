@@ -426,6 +426,19 @@ final class DocumentEdit: @unchecked Sendable {
         try change { s in reader_edit_insert_scan(handle, scan, UInt32(at), &s) }
     }
 
+    /// Every page of the PDF at `url` before page `at`, as one step to undo; `password` for one
+    /// that's encrypted (without it, or wrong: .passwordNeeded or .passwordWrong, nothing changed).
+    func insertFile(_ url: URL, password: String?, at: Int) throws -> Change {
+        let pw = Array((password ?? "").utf8)
+        return try change { s in
+            url.withUnsafeFileSystemRepresentation { path in
+                pw.withUnsafeBufferPointer { b in
+                    reader_edit_insert_file(handle, path, -1, password == nil ? nil : b.baseAddress, password == nil ? 0 : b.count, UInt32(at), &s)
+                }
+            }
+        }
+    }
+
     // MARK: Signatures
 
     /// A drawn signature in `rect` of `page` (as large as fits, its shape kept): its strokes in the

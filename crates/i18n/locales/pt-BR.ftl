@@ -1351,9 +1351,11 @@ mobile-pages-selected = { $count ->
 }
 mobile-insert-after-page = Inserir após a página { $page }
 mobile-blank-page = Página em branco
+mobile-insert-file = Do arquivo…
 mobile-select-page-range = Selecionar as páginas { $from }–{ $to }
 mobile-select-one-page = Selecionar a página { $page }
 mobile-extract = Extrair
+mobile-extract-more = Extrair…
 mobile-extracted-name = { $count ->
     [one] { $name }, página { $pages }
     [many] { $name }, páginas { $pages }

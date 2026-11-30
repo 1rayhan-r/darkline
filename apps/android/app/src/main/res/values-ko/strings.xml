@@ -310,9 +310,11 @@
     </plurals>
     <string name="insert_after_page">%1$d페이지 뒤에 삽입</string>
     <string name="blank_page">빈 페이지</string>
+    <string name="insert_file">파일에서…</string>
     <string name="select_page_range">%1$d–%2$d페이지 선택</string>
     <string name="select_one_page">%1$d페이지 선택</string>
     <string name="extract">추출</string>
+    <string name="extract_more">추출…</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s, %3$s페이지</item>
     </plurals>

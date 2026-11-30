@@ -499,6 +499,22 @@ final class ReaderSession: Hashable, Identifiable {
         didSet { if !selectingPages { selectedPages = [] } }
     }
     var selectedPages: Set<Int> = []
+    /// The Insert menu is open: the gap its pages go into (after this page), drawn in the thumbnails.
+    var insertLine: Int?
+    /// Insert ▸ Scan pages…: the page the scanned pages go after (else the page in view).
+    @ObservationIgnored var scanAfter: Int?
+    /// Insert ▸ From file…: the picker shows; its PDF's pages go after page `fileAfter`.
+    var choosingFile = false
+    @ObservationIgnored var fileAfter = 0
+    /// An encrypted PDF to insert: its password asked.
+    var insertLocked: LockedInsert?
+
+    struct LockedInsert: Identifiable {
+        let id = UUID()
+        let url: URL
+        let after: Int
+        let wrong: Bool
+    }
     /// Pages extracted to a new file, for the reader to put somewhere.
     var extracted: URL?
     /// Export: the one under way; Share's file (for the share sheet) or why it made none; the Export
@@ -540,11 +556,48 @@ final class ReaderSession: Hashable, Identifiable {
         edit { try $0.setPages(order) }
     }
 
-    /// An empty page after the last page picked (else the page in view), its size: one step to undo.
+    /// The PDF at `url`, every page, after page `after`: one step to undo. The reader goes to its
+    /// first page; picked pages stay picked. An encrypted one asks for its password.
+    func insertFile(_ url: URL, after: Int, password: String? = nil) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        let before = document.pageCount
+        insertLine = after
+        edit({ try $0.insertFile(url, password: password, at: after + 1) }) { [weak self] r in
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            guard let self else { return }
+            self.insertLine = nil
+            switch r {
+            case .success:
+                let added = self.document.pageCount - before
+                self.selectedPages = Set(self.selectedPages.map { $0 > after ? $0 + added : $0 })
+                self.currentPage = after + 1
+                self.surface?.show(page: after + 1, point: nil)
+            case let .failure(e as DocumentEdit.Failure) where e.status == READER_STATUS_PASSWORD_NEEDED || e.status == READER_STATUS_PASSWORD_WRONG:
+                self.insertLine = after
+                self.insertLocked = LockedInsert(url: url, after: after, wrong: e.status == READER_STATUS_PASSWORD_WRONG)
+            case .failure(is RestoredFirst): break
+            case let .failure(e): self.show(hint: Strings.errorOther((e as? DocumentEdit.Failure)?.detail ?? ""))
+            }
+        }
+    }
+
+    /// Outline ▸ Select pages 12–18: the section's pages picked, for the bar's commands.
+    func pick(section pages: ClosedRange<Int>) {
+        selectingPages = true
+        selectedPages = Set(pages)
+    }
+
+    /// Where an insert goes: after the last page picked, else after the page in view. Inserts never
+    /// take the picked pages' place.
+    var insertAfter: Int { selectedPages.max() ?? currentPage }
+
+    /// An empty page after `insertAfter`, its size: one step to undo. The picked pages stay picked.
     func insertBlankPage() {
-        let after = selectedPages.max() ?? currentPage
-        selectedPages = []
-        edit { try $0.insertBlankPage(after: after) }
+        let after = insertAfter
+        edit({ try $0.insertBlankPage(after: after) }) { [weak self] r in
+            guard case .success = r, let self else { return }
+            self.selectedPages = Set(self.selectedPages.map { $0 > after ? $0 + 1 : $0 })
+        }
     }
 
     /// Add ▸ Stamp: its sheet shows.
@@ -574,14 +627,20 @@ final class ReaderSession: Hashable, Identifiable {
         }
     }
 
-    /// Page `from` moved to be page `to` (a thumbnail dragged), one step to undo.
-    func movePage(from: Int, to: Int) {
-        guard from != to else { return }
-        var moved = Array(0..<document.pageCount)
-        moved.insert(moved.remove(at: from), at: to)
-        let order = moved
+    /// Pages moved together, in their order, to be pages `to` on (thumbnails dragged), one step to
+    /// undo; picked pages stay picked where they land.
+    func movePages(_ pages: [Int], to: Int) {
+        let moving = Set(pages)
+        var order = (0..<document.pageCount).filter { !moving.contains($0) }
+        let at = min(max(to, 0), order.count)
+        order.insert(contentsOf: pages.sorted(), at: at)
+        guard order != Array(0..<document.pageCount) else { return }
+        let picked = selectingPages ? Set(at..<at + pages.count) : []
         selectedPages = []
-        edit { try $0.setPages(order) }
+        let o = order
+        edit({ try $0.setPages(o) }) { [weak self] r in
+            if case .success = r { self?.selectedPages = picked }
+        }
     }
 
     /// Pages saved as a new PDF (named for the document and the pages, "report, pages 2–3, 5",

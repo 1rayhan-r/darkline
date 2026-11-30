@@ -794,6 +794,8 @@ enum Strings {
     }
     /// Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it.
     static var blankPage: String { NSLocalizedString("mobile-blank-page", comment: "") }
+    /// Both apps, the Pages sheet's + menu: every page of a PDF the person picks goes into that gap.
+    static var insertFile: String { NSLocalizedString("mobile-insert-file", comment: "") }
     /// Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page.
     static func selectPageRange(_ from: Int, _ to: Int) -> String {
         String(format: NSLocalizedString("mobile-select-page-range", comment: ""), locale: locale, from, to)
@@ -804,6 +806,8 @@ enum Strings {
     }
     /// Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
     static var extract: String { NSLocalizedString("mobile-extract", comment: "") }
+    /// Both apps, a page menu's item (iOS: long press on a thumbnail): Extract, which asks where the new PDF goes.
+    static var extractMore: String { NSLocalizedString("mobile-extract-more", comment: "") }
     /// Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
     static func extractedName(_ count: Int, _ name: String, _ pages: String) -> String {
         String(format: NSLocalizedString("mobile-extracted-name", comment: ""), locale: locale, count, name, pages)

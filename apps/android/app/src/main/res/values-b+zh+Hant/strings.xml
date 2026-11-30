@@ -310,9 +310,11 @@
     </plurals>
     <string name="insert_after_page">在第 %1$d 頁後插入</string>
     <string name="blank_page">空白頁</string>
+    <string name="insert_file">從檔案…</string>
     <string name="select_page_range">選取第 %1$d–%2$d 頁</string>
     <string name="select_one_page">選取第 %1$d 頁</string>
     <string name="extract">擷取</string>
+    <string name="extract_more">擷取…</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s，第 %3$s 頁</item>
     </plurals>

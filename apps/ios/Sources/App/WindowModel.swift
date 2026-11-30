@@ -157,7 +157,9 @@ final class WindowModel {
             s.onLeftUnsaved = { [weak self] s in self?.leftUnsaved = s }
             s.onScan = { [weak self, weak s] in
                 guard let s else { return }
-                self?.scan(ScanTarget(entry: s.entry, name: s.url.lastPathComponent, after: s.currentPage))
+                let after = s.scanAfter ?? s.currentPage
+                s.scanAfter = nil
+                self?.scan(ScanTarget(entry: s.entry, name: s.url.lastPathComponent, after: after))
             }
             var t = Transaction()
             t.disablesAnimations = !a.animated

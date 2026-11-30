@@ -1320,9 +1320,11 @@ mobile-pages-selected = { $count ->
 }
 mobile-insert-after-page = { $page }. sayfadan sonra ekle
 mobile-blank-page = Boş sayfa
+mobile-insert-file = Dosyadan…
 mobile-select-page-range = { $from }–{ $to }. sayfaları seç
 mobile-select-one-page = { $page }. sayfayı seç
 mobile-extract = Çıkar
+mobile-extract-more = Çıkar…
 mobile-extracted-name = { $count ->
     [one] { $name }, sayfa { $pages }
    *[other] { $name }, sayfa { $pages }
