@@ -845,6 +845,17 @@ fn a_footnote_just_under_the_text_is_a_footnote() {
     assert!(note["kind"] == "footnote" && !text(note).contains("tiny gradients"), "{flow}");
 }
 
+/// A word in capitals broken over a line is joined back like one in lower case: the Harry Allen
+/// playbill's "MUSIC, SONGS, CHO-" "RUSES, SCENIC EFFECTS" read "CHO- RUSES".
+#[test]
+fn a_word_in_capitals_broken_over_a_line_is_joined() {
+    let d = tmp("caps-hyphen");
+    let content = "BT /F1 12 Tf 72 700 Td (WITH NEW AND ORIGINAL TABLEAUX, MUSIC, SONGS, CHO-) Tj ET\nBT /F1 12 Tf 72 686 Td (RUSES, SCENIC EFFECTS, AND SITUATIONS, NEVER BEFORE SEEN.) Tj ET\n".to_string();
+    let f = pages_pdf(&d, &[content]);
+    let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    assert!(out.contains("SONGS, CHORUSES, SCENIC"), "{out}");
+}
+
 /// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
 /// apart as lines of their own, and the rest of the formula as paragraphs.
 #[test]

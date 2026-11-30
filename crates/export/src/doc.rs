@@ -198,6 +198,14 @@ fn starts_lower(text: &str) -> bool {
     text.trim_start().chars().next().is_some_and(|c| c.is_lowercase())
 }
 
+/// A word in capitals broken over the line: the letters before `acc`'s hyphen and the next line's
+/// first word all capitals ("CHO-" "RUSES"), as a lower-case word's break starts lower case.
+fn caps_break(acc: &str, next: &str) -> bool {
+    let before: String = acc.trim_end().trim_end_matches(['-', '\u{2010}', '\u{00AD}']).chars().rev().take_while(|c| c.is_alphabetic()).collect();
+    let word: String = next.split_whitespace().next().unwrap_or("").chars().take_while(|c| c.is_alphabetic()).collect();
+    !before.is_empty() && before.chars().all(char::is_uppercase) && word.chars().count() >= 2 && word.chars().all(char::is_uppercase)
+}
+
 /// Ends in a hyphen after a letter: maybe a word broken over the line.
 fn hyphen_end(text: &str) -> bool {
     let mut it = text.trim_end().chars().rev();
@@ -303,7 +311,8 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
         acc.extend(next);
         return;
     }
-    if hyphen_end(&acc_text) && starts_lower(&next_text) {
+    let caps = caps_break(&acc_text, &next_text);
+    if hyphen_end(&acc_text) && (starts_lower(&next_text) || caps) {
         let trimmed = acc_text.trim_end();
         let hy = trimmed.chars().last().unwrap();
         let left: String = trimmed[..trimmed.len() - hy.len_utf8()].chars().rev().take_while(|c| c.is_alphabetic()).collect::<Vec<_>>().into_iter().rev().collect();
@@ -312,7 +321,13 @@ pub(crate) fn join(acc: &mut Inline, next: Inline, vocab: &HashSet<String>) {
         let token: String = next_text.split_whitespace().next().unwrap_or("").trim_end_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
         // Code isn't hyphenated: its hyphen at a line's end is its own (`--with-` `systemd`).
         let code = acc.last().is_some_and(|s| s.code);
-        let keep = code || hy != '\u{00AD}' && compound_hyphen(&left, &token, vocab);
+        // In capitals, with no case to tell, a word of the document's before it and none joined is a
+        // name's own hyphen ("NULL-MD5", "TIMELINE-LSN", "WET-SETTING"; not "IN-TERNAL", "CHO-RUSES").
+        let named = || {
+            let (l, r) = (left.to_lowercase(), token.chars().take_while(|c| c.is_alphabetic()).collect::<String>());
+            vocab.contains(&l) && !vocab.contains(&format!("{l}{r}"))
+        };
+        let keep = code || hy != '\u{00AD}' && (compound_hyphen(&left, &token, vocab) || caps && named());
         // Drop trailing whitespace and, unless kept, the hyphen.
         while let Some(last) = acc.last_mut() {
             let t = last.text.trim_end().to_string();
