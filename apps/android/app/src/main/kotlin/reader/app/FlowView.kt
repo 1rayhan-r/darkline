@@ -316,8 +316,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private fun make(b: FlowBlock, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int, asText: Boolean = b.ruled): Row {
         val (top, bottom) = s.padding(b.kind, sz)
         b.region?.let { r ->
-            if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w) + bottom)
-            return Row(b, null, top + (if (asText) cells(b, sz, textWidth(w)).height else regionHeight(r, w)) + controls + bottom, asText)
+            if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w, sz) + bottom)
+            return Row(b, null, top + (if (asText) cells(b, sz, textWidth(w)).height else regionHeight(r, w, sz)) + controls + bottom, asText)
         }
         if (b.kind == FlowBlock.Kind.PAGE) return Row(b, null, markerHeight + if (!b.reflows) bannerHeight else 0)
         val t = s.text(b, c, sz, links) ?: return Row(b, null, 0)
@@ -371,13 +371,18 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private val bannerHeight get() = (72 * dp).roundToInt()
     private val controls get() = (48 * dp).roundToInt()
 
-    /** A region's size on screen: the text's width, at most 1.6 times its size on the page (a small picture isn't blown up), its shape kept. */
-    private fun regionSize(r: FlowBlock.Region, w: Int = width): Pair<Int, Int> {
-        val rw = min(textWidth(w).toFloat(), r.width * 1.6f * dp)
+    /**
+     * A region's size on screen, its shape kept, at most the text's width: at the scale the reading text has to the page's
+     * body text (as the desktop's), so a logo or a small photo is its size beside the words, not the column's width. A
+     * document with no text: at most 1.6 times its size on the page.
+     */
+    private fun regionSize(r: FlowBlock.Region, w: Int = width, sz: Float = size): Pair<Int, Int> {
+        val scaled = if (r.bodySize > 1f) r.width * sz / r.bodySize else r.width * 1.6f * dp
+        val rw = max(1f, min(textWidth(w).toFloat(), scaled))
         return rw.roundToInt() to (rw * r.height / max(r.width, 1f)).roundToInt()
     }
 
-    private fun regionHeight(r: FlowBlock.Region, w: Int) = regionSize(r, w).second
+    private fun regionHeight(r: FlowBlock.Region, w: Int, sz: Float = size) = regionSize(r, w, sz).second
 
     private fun regionKey(b: FlowBlock): String? = b.region?.let { r -> "${r.page}:${r.x0.toInt()}:${r.y0.toInt()}:${r.width.toInt()}:${regionSize(r).first}" }
 
@@ -1066,7 +1071,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             picture.bitmap = null
             picture.placeholder = c.line
             picture.visibility = if (asGrid) GONE else VISIBLE
-            picture.layoutParams = LayoutParams(w, h).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            // A figure centred; a table's region at the column's start, over its buttons (as the desktop's).
+            picture.layoutParams = LayoutParams(w, h).apply { gravity = if (table) Gravity.START else Gravity.CENTER_HORIZONTAL }
             val page = r.page + 1
             // Named "Figure, page 3" (or "Table, page 6"); its alt text only when no caption shows, so
             // TalkBack doesn't read the caption twice.
