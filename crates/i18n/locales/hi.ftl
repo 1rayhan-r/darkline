@@ -33,6 +33,7 @@ zoom-in-help = ज़ूम इन
 find = ढूंढें
 find-invalid = अमान्य पैटर्न
 find-no-matches = कोई मिलान नहीं
+find-hit-page = पृष्ठ { $page }
 previous-match = पिछला मिलान
 next-match = अगला मिलान
 outline = रूपरेखा

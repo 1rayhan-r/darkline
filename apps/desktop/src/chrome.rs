@@ -513,7 +513,12 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         _ if found.error.is_some() => t::find_invalid().to_string(),
         (0, _, true) if !found.query.trim().is_empty() => t::find_no_matches().to_string(),
         (0, _, _) => String::new(),
-        (n, Some(i), done) => format!("{}/{n}{}", i + 1, if done { "" } else { "+" }),
+        // The match stepped to, and beside it its page (the approved mockup: a hit's page beside
+        // it), in reading mode as on the pages.
+        (n, Some(i), done) => {
+            let page = found.current.map_or(String::new(), |(p, _)| format!(" · {}", t::find_hit_page(p + 1)));
+            format!("{}/{n}{}{page}", i + 1, if done { "" } else { "+" })
+        }
         (n, None, done) => format!("{n}{}", if done { "" } else { "+" }),
     };
     let hits = found.total() > 0;
@@ -567,7 +572,7 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
         .hit()
         .child(icon(&ic::MAGNIFYING_GLASS, 14.0).color(c.icon_muted))
         .child(input)
-        .child(row().key("find-count").w(80.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
+        .child(row().key("find-count").min_w(80.0).max_w(180.0).justify_end().child(text(count).font(k.ty.small.features(TNUM)).color(c.text_faint).truncate()))
         // Shown once there's a hit to step to (DESIGN.md: no greyed-out buttons).
         .children(hits.then(|| step(&CHEVRON_UP, t::previous_match(), crate::shortcuts::label("find-previous"), false).key("find-prev").preserve_focus_on_press(true)))
         .children(hits.then(|| step(&ic::CHEVRON_DOWN, t::next_match(), crate::shortcuts::label("find-next"), true).key("find-next").preserve_focus_on_press(true)))

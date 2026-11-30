@@ -33,6 +33,7 @@ zoom-in-help = Perbesar
 find = Cari
 find-invalid = Pola tidak valid
 find-no-matches = Tidak ada hasil
+find-hit-page = halaman { $page }
 previous-match = Hasil sebelumnya
 next-match = Hasil berikutnya
 outline = Kerangka

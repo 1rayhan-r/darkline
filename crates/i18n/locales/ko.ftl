@@ -33,6 +33,7 @@ zoom-in-help = 확대
 find = 찾기
 find-invalid = 잘못된 패턴
 find-no-matches = 일치 항목 없음
+find-hit-page = { $page }페이지
 previous-match = 이전 일치
 next-match = 다음 일치
 outline = 개요
