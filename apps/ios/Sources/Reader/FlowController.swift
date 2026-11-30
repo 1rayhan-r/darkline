@@ -47,6 +47,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// far down it.
     private var marked: (key: String, fraction: CGFloat)?
     private let marker = UIView()
+    private let hitches = HitchMeter()
 
     /// Pages a window flows: a small first one (to show soon), then larger ones.
     private static let firstWindow = 3, window = 6
@@ -330,6 +331,13 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard self.generation == gen, !cancel.isCancelled, let blocks else { return }
+                    let t0 = CACurrentMediaTime()
+                    defer {
+                        let main = CACurrentMediaTime() - t0
+                        Perf.busy += main
+                        Perf.busiest = max(Perf.busiest, main)
+                        Perf.report("reading window above=\(isAbove) pages=\(count) blocks=\(blocks.count) main-ms=\(String(format: "%.1f", main * 1000)) rows=\(self.rows.count)")
+                    }
                     if isAbove {
                         guard first + count == self.lo else { return }
                         self.above = nil
@@ -547,7 +555,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     /// The session's search changed: every occurrence in the flow highlighted, the current hit
     /// more; with `reveal`, the current hit brought into view (its pages flowed first if need be).
     func searchChanged(reveal: Bool = false) {
+        let was = query
         query = session.searched ? session.query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        // Nothing searched before or now: the rows are as they are.
+        if was.isEmpty, query.isEmpty, current == nil { return }
         current = nil
         if !query.isEmpty, let (page, rects) = session.currentHitRects, let first = rects.first {
             let all = session.hits(on: page).hits
@@ -708,14 +719,25 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     func scrollViewDidScroll(_ s: UIScrollView) {
         guard shown else { return }
         if marked != nil { layoutMarker() }
+        // A figure or table on screen still waiting for its pixels.
+        if table.visibleCells.contains(where: { ($0 as? RegionCell)?.waiting ?? false }) { Perf.blankFrames += 1 }
         if let (i, _) = topPlace(), rows[i].block.page != session.currentPage { session.currentPage = rows[i].block.page }
         loadMore()
     }
 
-    func scrollViewWillBeginDragging(_ s: UIScrollView) { pending = nil }
+    func scrollViewWillBeginDragging(_ s: UIScrollView) {
+        pending = nil
+        hitches.start()
+    }
 
-    func scrollViewDidEndDecelerating(_ s: UIScrollView) { session.pageSettled() }
-    func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { session.pageSettled() } }
+    func scrollViewDidEndDecelerating(_ s: UIScrollView) { scrollEnded() }
+    func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate d: Bool) { if !d { scrollEnded() } }
+
+    private func scrollEnded() {
+        hitches.stop("flow \(hi - lo)p \(rows.count)r")
+        Perf.memory("flow")
+        session.pageSettled()
+    }
 }
 
 /// Measures text as the cells' text views lay it out (TextKit 1, no padding, no insets).
@@ -827,6 +849,8 @@ final class RegionCell: UITableViewCell {
     private var grid: TableGrid?
     private let asTextButton = UIButton(type: .system), pageButton = UIButton(type: .system)
     private(set) var key: String?
+    /// Shown as its page region with no pixels yet.
+    var waiting: Bool { !picture.isHidden && picture.layer.contents == nil }
     var onPage: (() -> Void)?
     var onAsText: (() -> Void)?
 
