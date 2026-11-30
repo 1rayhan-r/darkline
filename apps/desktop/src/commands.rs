@@ -593,6 +593,19 @@ fn table() -> Vec<Command> {
         key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
         key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages"),
         // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
+        // Reading mode's image viewer: the document's pictures in reading order (← and → as they
+        // lie, mirrored right to left; Space and Shift+Space onward and back), zoom, save, copy.
+        key(ImageViewer, msg::IMAGE_LEFT, same("left"), |s, _| crate::reading::images::left(s)),
+        key(ImageViewer, msg::IMAGE_RIGHT, same("right"), |s, _| crate::reading::images::right(s)),
+        key(ImageViewer, msg::IMAGE_NEXT, same("space"), |s, _| crate::reading::images::step(s, 1)),
+        key(ImageViewer, msg::IMAGE_PREVIOUS, same("shift+space"), |s, _| crate::reading::images::step(s, -1)),
+        key(ImageViewer, msg::IMAGE_FIRST, same("home"), |s, _| crate::reading::images::first(s)),
+        key(ImageViewer, msg::IMAGE_LAST, same("end"), |s, _| crate::reading::images::last(s)),
+        key(ImageViewer, msg::ZOOM_IN, same("mod+plus, plus"), crate::reading::images::zoom_in).id_("image-zoom-in"),
+        key(ImageViewer, msg::ZOOM_OUT, same("mod+minus, minus"), crate::reading::images::zoom_out).id_("image-zoom-out"),
+        key(ImageViewer, msg::IMAGE_FIT, same("mod+0, 0"), crate::reading::images::fit).id_("image-fit"),
+        key(ImageViewer, msg::IMAGE_SAVE, same("mod+s"), crate::reading::images::save).id_("image-save"),
+        key(ImageViewer, msg::IMAGE_COPY, same("mod+c"), crate::reading::images::copy).id_("image-copy"),
         key(Grid, msg::PAGE_ABOVE, same("up"), |s, _| crate::arrange::step(s, 0, -1)).instead(&["scroll-up"]).id_("grid-up"),
         key(Grid, msg::PAGE_BELOW, same("down"), |s, _| crate::arrange::step(s, 0, 1)).instead(&["scroll-down"]).id_("grid-down"),
         key(Grid, msg::PAGE_LEFT, same("left"), |s, _| crate::arrange::step(s, -1, 0)).instead(&["scroll-left"]).id_("grid-left"),

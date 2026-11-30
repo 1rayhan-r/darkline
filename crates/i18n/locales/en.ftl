@@ -2393,3 +2393,21 @@ previous-page = Previous page
 next-page = Next page
 # The palette and Settings: the next pages scanned replace the selected pages (the pages' menus say how many).
 rescan-selected-pages = Rescan selected pages
+
+# Reading mode's image viewer: a figure opened from the column, the document's others a step away.
+scope-image-viewer = Image viewer
+reading-open-image = Open image
+image-left = Image on the left
+image-right = Image on the right
+image-next = Next image
+image-previous = Previous image
+image-first = First image
+image-last = Last image
+image-fit = Fit image
+image-save = Save image…
+image-copy = Copy image
+image-position = Image { $n } of { $count } · page { $page }
+image-file-name = { $name } image { $n }
+image-saved = Saved
+image-copied = Copied
+image-save-failed = Couldn’t save the image

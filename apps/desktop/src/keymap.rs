@@ -80,6 +80,7 @@ pub enum Scope {
     Field,
     Menu,
     Modal,
+    ImageViewer,
     Selection,
     Tool,
     Reading,
@@ -88,13 +89,14 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const ALL: [Scope; 8] = [Scope::Global, Scope::Document, Scope::Selection, Scope::Tool, Scope::Reading, Scope::Field, Scope::Menu, Scope::Modal];
+    pub const ALL: [Scope; 9] = [Scope::Global, Scope::Document, Scope::Selection, Scope::Tool, Scope::Reading, Scope::ImageViewer, Scope::Field, Scope::Menu, Scope::Modal];
 
     pub fn name(self) -> &'static str {
         match self {
             Scope::Field => t::scope_field(),
             Scope::Menu => t::scope_menu(),
             Scope::Modal => t::scope_modal(),
+            Scope::ImageViewer => t::scope_image_viewer(),
             Scope::Selection => t::scope_selection(),
             Scope::Tool => t::scope_tool(),
             Scope::Reading => t::reading_mode(),
@@ -112,6 +114,8 @@ pub enum Layer {
     /// A menu or popover: Rune's pop-up menu, the app's own menus, the toolbar's, the popovers.
     Popup,
     Palette,
+    /// Reading mode's image viewer (a modal over everything).
+    ImageViewer,
     /// A dialog.
     Dialog,
     /// Settings ▸ Keyboard shortcuts' list, its search field included.
@@ -146,10 +150,10 @@ pub enum Layer {
 /// The stack's order, top first. Pages selected and a text selection sit under the tools, so ⌫
 /// with a redaction tool takes back its mark rather than deleting the pages selected in the
 /// sidebar (the thumbnails with the keyboard on them come first).
-const ORDER: [Layer; 28] = {
+const ORDER: [Layer; 29] = {
     use Layer::*;
     [
-        Recording, Popup, Palette, Dialog, ShortcutList, Settings, Customize, Find, GoTo, OutlineFilter, TextEdit, FormField, OutlinePreview, Picked, Thumbnails, Outline, Crop, Sign, Markup, SplitChooser, Scan,
+        Recording, Popup, Palette, ImageViewer, Dialog, ShortcutList, Settings, Customize, Find, GoTo, OutlineFilter, TextEdit, FormField, OutlinePreview, Picked, Thumbnails, Outline, Crop, Sign, Markup, SplitChooser, Scan,
         PagesSelected, TextSelection, ReadingNote, Reading, Grid, Document, Global,
     ]
 };
@@ -171,6 +175,7 @@ impl Layer {
             Find | GoTo | OutlineFilter | TextEdit | FormField => Scope::Field,
             Recording | Popup | Palette => Scope::Menu,
             Dialog | ShortcutList | Settings | Customize => Scope::Modal,
+            ImageViewer => Scope::ImageViewer,
             OutlinePreview | Picked | Thumbnails | Outline | PagesSelected | TextSelection => Scope::Selection,
             Crop | Sign | Markup | SplitChooser | Scan => Scope::Tool,
             ReadingNote | Reading => Scope::Reading,
@@ -185,6 +190,7 @@ impl Layer {
         use Layer::*;
         match self {
             Palette => &["palette"],
+            ImageViewer => &[rune_kit::image_zoom::KEY],
             ShortcutList => &["set-shortcuts"],
             Settings => &["settings-nav"],
             Customize => &["tools-buttons"],
@@ -208,7 +214,7 @@ impl Layer {
     /// While it's open, the layers below hear nothing but the commands that work everywhere
     /// (`Command::always`: Settings, All commands, Quit).
     fn blocks(self) -> bool {
-        matches!(self, Layer::Recording | Layer::Popup | Layer::Palette | Layer::Dialog | Layer::Settings)
+        matches!(self, Layer::Recording | Layer::Popup | Layer::Palette | Layer::ImageViewer | Layer::Dialog | Layer::Settings)
     }
 
     fn open(self, s: &App, tx: &Tx) -> bool {
@@ -229,6 +235,7 @@ impl Layer {
                     || crate::scan::popover_open(s)
             }
             Palette => s.palette.open,
+            ImageViewer => s.viewer.open.is_some(),
             Dialog => {
                 s.edit.closing.is_some()
                     || s.recovery.offer
@@ -269,7 +276,8 @@ impl Layer {
         use Layer::*;
         match self {
             // The palette is a Rune modal too: its Esc closes it and puts focus back where it was.
-            Popup | Dialog | Palette => return Esc::Component,
+            // The image viewer's (Rune Kit's Preview) fits a zoomed picture first, then closes.
+            Popup | Dialog | Palette | ImageViewer => return Esc::Component,
             // A conflict's notice: Esc is its Cancel.
             ShortcutList if crate::settings::notice_open(s) => crate::settings::cancel_notice(s),
             Settings => crate::settings::leave(s, tx),

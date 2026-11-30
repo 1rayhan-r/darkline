@@ -229,6 +229,10 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             para(t_, body(st), i.text).mb(if short(rw) && next_short { em * 0.2 } else { em * 0.7 })
         }
         Block::Caption(t_) => {
+            // A caption in a run of tiles is drawn there.
+            if r.rows.iter().position(|x| x.key == rw.key).is_some_and(|n| matches!(super::images::at(&r.rows, n), super::images::At::Inside)) {
+                return el().w_full().a11y_hidden();
+            }
             let mut f = sans(em * 0.78, 400.0);
             f.italic = true;
             para(t_, f, i.muted).mb(em)
@@ -286,15 +290,25 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             f.line_height = (em * 0.82 * 1.45).round();
             col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true))
         }
-        Block::Figure { alt, .. } => {
-            // "Figure, page 3", as on every platform. Its alt text only when no caption shows
-            // under it (past the figures beside it, as Figure 2's two halves share one): else
-            // a screen reader heard the caption twice.
-            let page = rw.block.region.map_or(0, |(p, _)| p) + 1;
-            let captioned = r.rows.iter().skip_while(|x| x.key != rw.key).skip(1).find(|x| !matches!(x.block.block, Block::Figure { .. })).is_some_and(|x| matches!(x.block.block, Block::Caption(_)));
-            let name = if captioned || alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
-            row().w_full().justify_center().mb(em * 0.4).child(region(r, &key, rw, st, i).label(name).role("img"))
-        }
+        Block::Figure { .. } => match r.rows.iter().position(|x| x.key == rw.key).map(|n| super::images::at(&r.rows, n)) {
+            // Figures with no words between them: tiles side by side, at the first.
+            Some(super::images::At::First(run)) => {
+                let caption = |c: usize| match &r.rows[c].block.block {
+                    Block::Caption(t_) => {
+                        let mut f = sans(em * 0.78, 400.0);
+                        f.italic = true;
+                        Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()))
+                    }
+                    _ => None,
+                };
+                tiles(r, &run, st, i, &caption)
+            }
+            Some(super::images::At::Inside) => return el().w_full().a11y_hidden(),
+            _ => {
+                let (w, aspect) = sized(r, rw, st);
+                row().w_full().justify_center().mb(em * 0.4).child(picture(r, &key, i).w(w).shrink().min_w(0.0).aspect_ratio(aspect).label(figure_name(r, rw)).role("img"))
+            }
+        },
         Block::Table { rows, header_rows, method, .. } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
@@ -309,7 +323,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
 /// A block's direction from its own text, as on iOS and Android: right to left when its first
 /// strong character is Arabic or Hebrew, else left to right; numbers alone (a footnote's "3", a
 /// year) too, not the window's (Direction::Auto's fallback).
-fn direction(text: &str) -> rune::Direction {
+pub(super) fn direction(text: &str) -> rune::Direction {
     for c in text.chars() {
         if matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) {
             return rune::Direction::Rtl;
@@ -403,15 +417,93 @@ fn on_link(s: &mut App, id: &str, tx: &mut Tx) {
 
 /// A figure's or table's page region, at the column's width: its box from its size before its
 /// pixels (DESIGN.md: nothing moves as it loads). A press shows it on the page.
-fn region(r: &Reading, key: &str, row: &super::Row, st: &Style, i: &Ink) -> El {
-    let Some((_, rect)) = row.block.region else { return el() };
-    let aspect = rect.width().max(1.0) / rect.height().max(1.0);
-    // At the scale the column's text has to the page's body text, as wide as the column at most:
-    // a logo, a portrait or a small table at its size beside the words, not blown up to the
-    // column's width (an invoice's 150-point logo, a slide's side band, a table's figures half
-    // again the text's size).
+/// A figure's or table's width in the column and its shape: at the scale the column's text has
+/// to the page's body text, as wide as the column at most (a logo, a portrait or a small table at
+/// its size beside the words, not blown up to the column's width: an invoice's 150-point logo, a
+/// slide's side band, a table's figures half again the text's size).
+fn sized(r: &Reading, row: &super::Row, st: &Style) -> (f32, f32) {
+    let Some((_, rect)) = row.block.region else { return (0.0, 1.0) };
     let room = measure(st) - 36.0;
     let w = r.pass.as_ref().and_then(|p| p.body_size()).filter(|b| *b > 1.0).map_or(room, |b| (rect.width() * st.size / b).min(room));
+    (w, rect.width().max(1.0) / rect.height().max(1.0))
+}
+
+/// "Figure, page 3", as on every platform; its alt text too only when no caption shows under it
+/// (past the figures beside it, as Figure 2's two halves share one): else a screen reader heard
+/// the caption twice.
+fn figure_name(r: &Reading, rw: &super::Row) -> String {
+    let page = rw.block.region.map_or(0, |(p, _)| p) + 1;
+    let alt = match &rw.block.block {
+        Block::Figure { alt, .. } => alt.as_str(),
+        _ => "",
+    };
+    let captioned = r.rows.iter().skip_while(|x| x.key != rw.key).skip(1).find(|x| !matches!(x.block.block, Block::Figure { .. })).is_some_and(|x| matches!(x.block.block, Block::Caption(_)));
+    if captioned || alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) }
+}
+
+/// A figure's picture: its page region drawn for the column, white till it's in (whoever places
+/// it keeps its shape); a press, or Return with the keyboard on it, opens the image viewer.
+fn picture(r: &Reading, key: &str, i: &Ink) -> El {
+    let (k2, k3) = (key.to_string(), key.to_string());
+    let mut e = el()
+        .key(format!("tile-{key}"))
+        .radius(4.0)
+        .border(1.0, i.line)
+        .fill(Color::WHITE)
+        .cursor(rune::Cursor::Pointer)
+        .focusable(true)
+        .on_press_tx(move |s: &mut App, tx: &mut Tx| super::images::open(s, &k2, tx))
+        .on_key(move |s: &mut App, e: &rune::KeyEvent, tx: &mut Tx| {
+            let open = e.key == rune::Key::Enter;
+            if open {
+                super::images::open(s, &k3, tx);
+            }
+            open
+        })
+        .help(t::reading_open_image().to_string());
+    if let Some(reg) = r.regions.get(key) {
+        e = e.pixels(&reg.px);
+        if i.dark {
+            e = e.opacity(0.92);
+        }
+    }
+    e
+}
+
+/// A run of figures as rows of tiles across the column (`images::justify`): each keeps its shape
+/// in a row about nine lines tall, right to left where the document reads so; a figure's own
+/// caption under it, a shared one under them all.
+fn tiles(r: &Reading, run: &super::images::Run, st: &Style, i: &Ink, caption: &dyn Fn(usize) -> Option<El>) -> El {
+    let em = st.size;
+    let shape = |f: usize| r.rows[f].block.region.map_or(1.0, |(_, b)| b.width().max(1.0) / b.height().max(1.0));
+    let aspects: Vec<f32> = run.figures.iter().map(|&(f, _)| shape(f)).collect();
+    let (width, height, gap) = (measure(st) - 36.0, (em * 9.0).round(), 6.0);
+    let dir = super::images::direction_near(&r.rows, run.figures[0].0);
+    let mut out = col().w_full().gap(gap).mb(em * 0.6);
+    for (range, fills) in super::images::justify(&aspects, width, height, gap) {
+        // A row that doesn't fill: as tall as its tallest figure would be alone (never smaller
+        // than that, nor wider than the column), at least the row's height.
+        let alone = range.clone().map(|n| sized(r, &r.rows[run.figures[n].0], st)).map(|(w, a)| w / a).fold(height, f32::max);
+        let most = (width - gap * range.len().saturating_sub(1) as f32) / range.clone().map(|n| aspects[n]).sum::<f32>().max(1e-3);
+        let tall = alone.min(most);
+        let mut line = row().w_full().gap(gap).dir(dir);
+        for n in range {
+            let (f, own) = run.figures[n];
+            let (a, rw) = (aspects[n], &r.rows[f]);
+            // Filling the row, each as wide as its shape's share; else as wide as it is that tall.
+            let cell = if fills { col().w(0.0).grow(a).min_w(0.0) } else { col().w(a * tall).shrink().min_w(0.0) };
+            line = line.child(cell.gap(4.0).child(picture(r, &rw.key, i).w_full().aspect_ratio(a).label(figure_name(r, rw)).role("img")).children(own.and_then(caption)));
+        }
+        out = out.child(line);
+    }
+    out.children(run.shared.and_then(caption))
+}
+
+fn region(r: &Reading, key: &str, row: &super::Row, st: &Style, i: &Ink) -> El {
+    if row.block.region.is_none() {
+        return el();
+    }
+    let (w, aspect) = sized(r, row, st);
     let k2 = key.to_string();
     let mut e = el().w(w).shrink().min_w(0.0).aspect_ratio(aspect).radius(4.0).border(1.0, i.line).fill(Color::WHITE).cursor(rune::Cursor::Pointer).on_press(move |s: &mut App| super::show_on_page(s, &k2)).help(t::reading_show_on_page().to_string());
     if let Some(reg) = r.regions.get(key) {

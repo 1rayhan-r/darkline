@@ -435,6 +435,50 @@ pub struct Flow {
     pub left_out: Vec<Source>,
 }
 
+/// A figure of the document, as `figures` lists them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FigureRef {
+    /// 0-based.
+    pub page: usize,
+    /// Its region on the page, in page space.
+    pub rect: Rect,
+    /// Its alt text: its caption's start, else "Figure".
+    pub alt: String,
+    /// The caption under it, or under the figures beside it when they share one.
+    pub caption: Option<String>,
+}
+
+/// Every figure of the document in reading order, as reading mode shows them: an image viewer
+/// steps through them all, by the same index on every platform. Flows the document six pages at
+/// a time, as the readers do, with `pass`.
+pub fn figures(doc: &Document, pass: &Pass, cancel: &CancelToken) -> Result<Vec<FigureRef>> {
+    let n = doc.page_count();
+    let mut out: Vec<FigureRef> = Vec::new();
+    for w in (0..n).step_by(6) {
+        let pages: Vec<usize> = (w..(w + 6).min(n)).collect();
+        // The figures since the last caption: it's theirs (Figure 2's two halves share one).
+        let mut waiting = Vec::new();
+        for b in flow(doc, &pages, pass, cancel)?.blocks {
+            match (&b.block, b.region) {
+                (Block::Figure { alt, .. }, Some((page, rect))) => {
+                    waiting.push(out.len());
+                    out.push(FigureRef { page, rect, alt: alt.clone(), caption: None });
+                }
+                (Block::Caption(t), _) => {
+                    let text = plain(t);
+                    for &i in &waiting {
+                        out[i].caption = Some(text.clone());
+                    }
+                    waiting.clear();
+                }
+                (Block::Page { .. }, _) => {}
+                _ => waiting.clear(),
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// `pages` (0-based, in order) flowed: their blocks in reading order with their sources, the
 /// document's measures from `pass`.
 pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) -> Result<Flow> {
@@ -466,3 +510,56 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
 
 #[cfg(feature = "json")]
 mod json;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A PDF from object bodies (each without `N 0 obj`).
+    fn pdf(objs: &[String]) -> Vec<u8> {
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut offs = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offs.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+        }
+        let x = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+        for o in offs {
+            out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out
+    }
+
+    /// Two pictures side by side over one caption, a paragraph, then a third over its own.
+    #[test]
+    fn figures_are_listed_in_reading_order_with_their_captions() {
+        let image = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 25 >>\nstream\nff000000ff000000ffffffff>\nendstream".to_string();
+        let line = |x: i32, y: i32, s: &str| format!("BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n");
+        let mut content = String::from("q 150 0 0 150 72 560 cm /Im1 Do Q q 150 0 0 150 300 560 cm /Im1 Do Q\n");
+        content += &line(72, 540, "Figure 1: Two pictures side by side, the caption running under both of them.");
+        for (k, words) in ["The text between the figures reads as a paragraph of the page, long enough", "to be the body of the document and not a label on a figure or a caption."].iter().enumerate() {
+            content += &line(72, 500 - 14 * k as i32, words);
+        }
+        content += "q 150 0 0 150 72 250 cm /Im1 Do Q\n";
+        content += &line(72, 230, "Figure 2: A third picture alone.");
+        let bytes = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> /Font << /F1 6 0 R >> >> >>".into(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            image,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        ]);
+        let path = std::env::temp_dir().join(format!("reader-export-figures-{}.pdf", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let doc = Document::open(&path).unwrap();
+        let cancel = CancelToken::new();
+        let all = figures(&doc, &Pass::sample(&doc, &cancel).unwrap(), &cancel).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let got: Vec<(i32, i32, Option<&str>)> = all.iter().map(|f| (f.rect.x0 as i32, f.rect.y0 as i32, f.caption.as_deref())).collect();
+        let (one, two) = (Some("Figure 1: Two pictures side by side, the caption running under both of them."), Some("Figure 2: A third picture alone."));
+        assert_eq!(got, vec![(72, 82, one), (300, 82, one), (72, 392, two)], "{all:#?}");
+    }
+}

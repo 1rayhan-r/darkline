@@ -11,6 +11,7 @@
 //! Switching keeps the place: the paragraph at the top of the column is the one the page view
 //! opens on, and back; a mark in its margin shows it for `MARK`.
 
+pub mod images;
 pub mod view;
 
 use crate::app::App;
@@ -156,6 +157,9 @@ pub struct Reading {
     tx: Option<Sender<Done>>,
     cancel: CancelToken,
     pub regions: HashMap<String, Region>,
+    /// The document's figures in reading order, for the image viewer (`images`): read once.
+    pub figures: Option<Arc<Vec<reader_export::FigureRef>>>,
+    figures_asked: bool,
     /// Tables shown the other way (as text for a region, as the page for text).
     pub flipped: HashSet<String>,
     /// The rows in view (`on_visible_rows`).
@@ -206,8 +210,10 @@ impl Reading {
     /// Start over elsewhere in the same document: its measures and the windows flowed kept.
     fn restart(&mut self) {
         let (pass, flowed, order, doc) = (self.pass.take(), std::mem::take(&mut self.flowed), std::mem::take(&mut self.flowed_order), self.doc);
+        let figures = (self.figures.take(), self.figures_asked);
         self.reset();
         (self.pass, self.flowed, self.flowed_order, self.doc) = (pass, flowed, order, doc);
+        (self.figures, self.figures_asked) = figures;
     }
 }
 
