@@ -33,12 +33,29 @@ pub enum Scope {
     Odd,
     Even,
     Range,
+    /// The pages selected when the mode or dialog opened (`State::selected`).
+    Selected,
 }
 
-fn scopes() -> [&'static str; 5] {
-    [t::scope_this_page(), t::scope_all(), t::scope_odd(), t::scope_even(), t::scope_range()]
+/// The page choices, the selected pages first when the mode or dialog opened with two or more
+/// selected (`page_commands::for_dialog`).
+fn scopes(cr: &State) -> Vec<(Scope, String)> {
+    let selected = (!cr.selected.is_empty()).then(|| (Scope::Selected, t::scope_selected(cr.selected.len() as u64)));
+    selected.into_iter().chain([(Scope::This, t::scope_this_page()), (Scope::All, t::scope_all()), (Scope::Odd, t::scope_odd()), (Scope::Even, t::scope_even()), (Scope::Range, t::scope_range())].map(|(sc, w)| (sc, w.to_string()))).collect()
 }
-const SCOPE_OF: [Scope; 5] = [Scope::This, Scope::All, Scope::Odd, Scope::Even, Scope::Range];
+
+/// The selected pages to offer as the mode or dialog opens, and the choice to start on: those
+/// pages when there are some, else the last choice (but not a selection that's gone).
+fn take_selection(s: &mut App) {
+    let pages = super::page_commands::for_dialog(s).unwrap_or_default();
+    let cr = &mut s.edit.cr;
+    cr.scope = match (pages.is_empty(), cr.scope) {
+        (false, _) => Scope::Selected,
+        (true, Scope::Selected) => Scope::This,
+        (true, sc) => sc,
+    };
+    cr.selected = pages;
+}
 
 /// What a press on the box took hold of.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -62,6 +79,9 @@ pub struct State {
     pub rect: Option<[f64; 4]>,
     grab: Option<Grab>,
     pub scope: Scope,
+    /// The pages selected (two or more) when the mode or dialog opened: pressing the page to draw
+    /// the box lets go of the sidebar's selection, and the choice keeps them.
+    pub selected: Vec<usize>,
     pub range: TextEdit,
     /// The Page Size dialog.
     pub size_open: bool,
@@ -81,6 +101,7 @@ impl Default for State {
             rect: None,
             grab: None,
             scope: Scope::This,
+            selected: Vec::new(),
             range: TextEdit::new(""),
             size_open: false,
             paper: 0,
@@ -107,6 +128,7 @@ pub fn open(s: &mut App, _tx: &mut Tx) {
     }
     let page = s.tab().map(|t| t.view.current_page(s.viewport)).unwrap_or(0);
     s.edit.cr = State { on: true, page, scope: s.edit.cr.scope, range: s.edit.cr.range.clone(), paper: s.edit.cr.paper, unit: s.edit.cr.unit, fit: s.edit.cr.fit, ..Default::default() };
+    take_selection(s);
     fit_box(s);
 }
 
@@ -135,8 +157,9 @@ fn fit_box(s: &mut App) {
 }
 
 /// The pages `scope` names in a document of `n` pages, `current` being this page.
-pub fn scope_pages(scope: Scope, range: &str, current: usize, n: usize) -> Result<Vec<usize>, String> {
+fn scope_pages(scope: Scope, range: &str, current: usize, selected: &[usize], n: usize) -> Result<Vec<usize>, String> {
     Ok(match scope {
+        Scope::Selected => selected.iter().copied().filter(|p| *p < n).collect(),
         Scope::This => vec![current.min(n.saturating_sub(1))],
         Scope::All => (0..n).collect(),
         Scope::Odd => (0..n).step_by(2).collect(),
@@ -149,7 +172,7 @@ fn pages(s: &App) -> Result<Vec<usize>, String> {
     let n = s.tab().map_or(0, |t| t.view.layout.len());
     let cr = &s.edit.cr;
     let current = if cr.on { cr.page } else { s.tab().map_or(0, |t| t.view.current_page(s.viewport)) };
-    scope_pages(cr.scope, &cr.range.text, current, n)
+    scope_pages(cr.scope, &cr.range.text, current, &cr.selected, n)
 }
 
 /// Return: the box goes to the chosen pages (clipped to each), and the mode closes.
@@ -211,13 +234,16 @@ fn size_words(w: f64, h: f64) -> String {
 
 fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
     let cr = &s.edit.cr;
-    let i = SCOPE_OF.iter().position(|x| *x == cr.scope).unwrap_or(0);
+    let choices = scopes(cr);
+    let i = choices.iter().position(|(x, _)| *x == cr.scope).unwrap_or(0);
+    let words: Vec<String> = choices.iter().map(|(_, w)| w.clone()).collect();
+    let of: Vec<Scope> = choices.iter().map(|(x, _)| *x).collect();
     let mut r = row().gap(6.0).center_y().child(
-        SegmentedControl::new(&scopes(), Some(i))
+        SegmentedControl::new(&words, Some(i))
             .label(t::crop_apply_to())
             .fit()
-            .on_pick(|s: &mut App, i, tx: &mut Tx| {
-                s.edit.cr.scope = SCOPE_OF[i];
+            .on_pick(move |s: &mut App, i, tx: &mut Tx| {
+                s.edit.cr.scope = of.get(i).copied().unwrap_or_default();
                 s.edit.cr.error = None;
                 if s.edit.cr.scope == Scope::Range {
                     tx.focus("crop-range", true);
@@ -452,6 +478,7 @@ pub fn open_size(s: &mut App, _tx: &mut Tx) {
 }
 
 fn show_size(s: &mut App) {
+    take_selection(s);
     s.edit.cr.size_open = true;
     s.edit.cr.error = None;
     if s.trace {

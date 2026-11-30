@@ -1,18 +1,23 @@
 //! The page sidebar: thumbnails, rendered small and lazily (only rows on screen and a few
 //! around them, under the renderer's shared budget), with selection (by pointer, and by keyboard
-//! on a focused thumbnail: `on_key`), drag to reorder, the page menu, and PDFs dropped in to
-//! insert their pages. Selected pages get a strip beside the sidebar: Rotate, Extract, Delete and
-//! ⋯ (the page menu).
+//! on a focused thumbnail: `on_key`), drag to reorder, and PDFs dropped in to insert their pages.
+//! The commands come from `page_commands`: selected pages get a strip beside the sidebar (Rotate,
+//! Extract, Delete and ⋯ for the rest) and a right-click menu with all of them; the gaps between
+//! thumbnails take inserts (a line and + under the pointer, or a right-click on the gap).
 
 use reader_i18n::t;
 use crate::app::App;
+use crate::edit::page_commands::{self, Scope};
 use crate::tiles::Shown;
 use reader_core::{Document, Size, TileJob, TileKey};
 use rune::{Color, Drag, El, GrowthSpec, Key, KeyEvent, Phase, Pixels, PointerPress, ScrollSpec, Tx, col, el, text};
-use rune_kit::Kit;
+use rune_kit::{Kit, Menu, Placement};
 
-/// A thumbnail row's height, and the box a thumbnail fits in.
-pub const ROW_H: f32 = 196.0;
+/// A thumbnail row's height, and the box a thumbnail fits in: room for a gap's edge (`EDGE`)
+/// above and below the tallest page and its number.
+pub const ROW_H: f32 = 212.0;
+/// How far into a row from its top or bottom the gap before or after its page reaches.
+const EDGE: f32 = 10.0;
 
 /// Where files dragged over page `i`'s row at height `y` (row points) go: images between pages
 /// (before page `i` above its middle, after it below), PDFs after the page, as they always have.
@@ -254,120 +259,181 @@ fn reveal(tx: &mut Tx, i: usize) {
     tx.focus_when_shown(key, true);
 }
 
-/// The page menu while it's open: the page it opened on, and where (a right-click's point in the
-/// window; none under the strip's ⋯).
+/// A page menu while it's open: where it opened (a right-click's point in the window, or the Menu
+/// key's at the thumbnail), or none under the strip's ⋯.
 #[derive(Clone, Copy, Debug)]
 pub struct PageMenu {
-    pub page: usize,
     pub at: Option<(f32, f32)>,
 }
 
-/// The thumbnails' right-click menu, for the selection (the page clicked joins it, or becomes
-/// it when it wasn't selected), and the page strip's ⋯: the app's own menu, as the toolbar's.
+/// A right-click on thumbnail `i` (or the Menu key, Shift+F10 on it) acts on the selection: a
+/// page not selected becomes the selection first, so the menu's pages are the blue ones.
 fn page_menu(s: &mut App, i: usize, at: Option<(f32, f32)>) {
     let Some(tab) = s.tab_mut() else { return };
     if !tab.edit.selected.contains(&i) {
         tab.edit.selected = [i].into();
         tab.edit.anchor = Some(i);
     }
-    s.edit.page_menu = Some(PageMenu { page: i, at });
+    s.edit.gap_menu = None;
+    s.edit.page_menu = Some(PageMenu { at });
     s.mark_dirty();
 }
 
-/// What a page menu item does.
-type Act = Box<dyn Fn(&mut App, &mut Tx)>;
+fn close_page_menu(s: &mut App) {
+    s.edit.page_menu = None;
+}
 
-/// The page menu, open or (for the strip's ⋯ to anchor it) closed. What the strip shows (Rotate,
-/// Extract, Delete) isn't repeated, as the toolbar's ⋯ doesn't repeat the toolbar; Interleave and
-/// Deinterleave show for two pages or more, what they act on (DESIGN.md: no greyed items).
-pub fn menu(s: &App, trigger: Option<El>) -> rune_kit::Menu {
-    use rune_kit::{Menu, MenuItem, Placement};
-    use rune_theme_opencode::icons as ic;
-    let open = s.edit.page_menu;
-    let page = open.map_or(0, |m| m.page);
-    let several = s.tab().is_some_and(|t| t.edit.selected.len() >= 2);
-    let item = |key: &str, label: &str, icon: &'static rune::Icon, f: Act| {
-        MenuItem::new(label).key(format!("pages-menu-{key}")).icon(icon).on_select_tx(move |s: &mut App, tx: &mut Tx| {
-            s.edit.page_menu = None;
-            f(s, tx);
-        })
-    };
-    let mut m = Menu::new("pages-menu").label(t::more()).open(open.is_some()).placement(Placement::BottomStart).min_width(220.0).on_close(|s: &mut App| s.edit.page_menu = None);
+/// The strip's ⋯: the selection's commands the strip doesn't show (open, or closed for the ⋯ to
+/// anchor it), as the toolbar's ⋯ doesn't repeat the toolbar.
+fn more_menu(s: &App, trigger: Option<El>) -> Menu {
+    let open = s.edit.page_menu.is_some_and(|m| m.at.is_none());
+    let mut m = Menu::new("pages-more").label(t::more()).open(open).placement(Placement::BottomStart).min_width(220.0).on_close(close_page_menu);
     if let Some(trigger) = trigger {
         m = m.trigger(trigger);
     }
-    if let Some((x, y)) = open.and_then(|o| o.at) {
-        m = m.at(x, y);
-    }
-    m = m
-        .item(item("left", t::rotate_left(), &crate::tools::ROTATE_LEFT, Box::new(|s, _| super::rotate(s, -90))).shortcut(crate::shortcuts::label("rotate-left")))
-        .item(item("right", t::rotate_right(), &ic::OUTLINE_ROTATE_CLOCKWISE, Box::new(|s, _| super::rotate(s, 90))).shortcut(crate::shortcuts::label("rotate-right")))
-        .separator()
-        .item(item("duplicate", t::pages_duplicate(), &ic::OUTLINE_COPY, Box::new(|s, _| super::duplicate(s))))
-        .separator()
-        .item(item("blank", t::insert_blank_page(), &crate::tools::BLANK_PAGE, Box::new(|s, _| super::insert_blank(s))))
-        .item(item("insert", t::insert_from_file(), &crate::tools::INSERT, Box::new(super::insert_dialog)))
-        .item(item("scan", t::scan_insert(), &crate::scan::SCANNER, Box::new(crate::scan::insert)))
-        .item(item("rescan", t::pages_rescan(), &ic::REFRESH, Box::new(move |s, tx| crate::scan::rescan(s, page, tx))));
-    if several {
-        m = m
-            .separator()
-            .item(item("interleave", t::pages_interleave(), &crate::tools::INTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::Interleave))))
-            .item(item("interleave-reversed", t::pages_interleave_reversed(), &crate::tools::INTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed))))
-            .item(item("deinterleave", t::pages_deinterleave(), &crate::tools::DEINTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave))));
-    }
-    m.separator()
-        .item(item("stamp", t::stamp(), &crate::tools::STAMP, Box::new(|s, _| super::stamps::open(s, super::stamps::Kind::Stamp))))
-        .item(item("number", t::number_pages(), &crate::tools::NUMBER, Box::new(|s, _| super::stamps::open(s, super::stamps::Kind::Number))))
+    page_commands::add_to(m, s, |c| c.scope == Scope::Selection && !c.is_bar(), None, close_page_menu)
 }
 
-/// The open page menu, in the window's layer.
+/// The thumbnails' right-click menu: every command for the selection, at the pointer, under how
+/// many pages it acts on. No shortcuts (Apple's guidance: the menu bar shows them).
+fn context_menu(s: &App) -> Menu {
+    let at = s.edit.page_menu.and_then(|m| m.at);
+    let n = page_commands::count(s);
+    let first = page_commands::selected(s).and_then(|sel| sel.first().copied()).unwrap_or(0);
+    let title = if n == 1 { t::page_n(first + 1) } else { t::pages_selected(n as u64) };
+    let mut m = Menu::new("pages-menu").label(title.clone()).open(at.is_some()).min_width(220.0).on_close(close_page_menu);
+    if let Some((x, y)) = at {
+        m = m.at(x, y);
+    }
+    page_commands::add_to(m.group_label(title), s, |c| c.scope == Scope::Selection, None, close_page_menu)
+}
+
+/// A gap's menu while it's open: the gap (an insertion index), and where a right-click on it
+/// opened it (none under its +).
+#[derive(Clone, Copy, Debug)]
+pub struct GapMenu {
+    pub gap: usize,
+    pub at: Option<(f32, f32)>,
+}
+
+fn close_gap_menu(s: &mut App) {
+    s.edit.gap_menu = None;
+}
+
+/// A gap's menu: what goes into it, under where that is ("Insert between 4 and 5").
+fn gap_menu(s: &App, trigger: Option<El>) -> Menu {
+    let open = s.edit.gap_menu;
+    let gap = open.map_or(0, |g| g.gap);
+    let title = page_commands::gap_title(s, gap);
+    let mut m = Menu::new("gap").label(title.clone()).open(open.is_some()).placement(Placement::BottomEnd).min_width(220.0).on_close(close_gap_menu);
+    if let Some(trigger) = trigger {
+        m = m.trigger(trigger);
+    }
+    if let Some((x, y)) = open.and_then(|g| g.at) {
+        m = m.at(x, y);
+    }
+    page_commands::add_to(m.group_label(title), s, |c| c.scope == Scope::Gap, Some(gap), close_gap_menu)
+}
+
+/// The open page or gap menu, in the window's layer.
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
-    if s.edit.page_menu.is_some() {
-        let _ = menu(s, None).build(k, layer);
+    match s.edit.page_menu {
+        Some(PageMenu { at: Some(_) }) => {
+            let _ = context_menu(s).build(k, layer);
+        }
+        Some(PageMenu { at: None }) => {
+            let _ = more_menu(s, None).build(k, layer);
+        }
+        None => {}
+    }
+    if s.edit.gap_menu.is_some() {
+        let _ = gap_menu(s, None).build(k, layer);
     }
 }
 
 /// The pages selected in the sidebar or the grid: their strip, at the top left of the pages
-/// (beside the sidebar), with how many, Rotate, Extract, Delete and ⋯.
+/// (beside the sidebar), with how many, the commands marked for it (Rotate, Extract, Delete) and
+/// ⋯ for the rest.
 pub fn strip(s: &App, k: &Kit) -> Option<El> {
-    let tab = s.tab()?;
-    let n = tab.edit.selected.len();
-    if n == 0 || !(open(s) || crate::arrange::grid(s)) || s.custom.open {
+    let n = page_commands::count(s);
+    if n == 0 || s.custom.open {
         return None;
     }
     use crate::edit::markup::strip_button as b;
-    let first = tab.edit.selected.first().copied().unwrap_or(0);
-    let all = n >= tab.view.layout.len();
-    let items = vec![
-        text(t::pages_selected(n as u64)).font(k.ty.small.features(crate::chrome::TNUM)).color(k.c.text_muted).px(8.0),
-        crate::edit::markup::strip_rule(k),
-        b(k, Some(&rune_theme_opencode::icons::OUTLINE_ROTATE_CLOCKWISE), t::rotate(), false).help(t::rotate_right()).shortcut(crate::shortcuts::label("rotate-right")).on_press(|s: &mut App| super::rotate(s, 90)).build(k).key("pages-rotate").preserve_focus_on_press(true),
-        b(k, Some(&crate::tools::EXTRACT), t::pages_extract(), false).on_press_tx(super::extract_dialog).build(k).key("pages-extract").preserve_focus_on_press(true),
-    ]
-    .into_iter()
-    // Not every page: a document keeps one (DESIGN.md: say why, rather than grey it; ⋯ has the rest).
-    .chain((!all).then(|| b(k, Some(&rune_theme_opencode::icons::TRASH), t::pages_delete(), true).on_press(super::delete).build(k).key("pages-delete").preserve_focus_on_press(true)))
-    .chain([
-        crate::edit::markup::strip_rule(k),
-        // The menu's anchor: its open surface is built in the window's layer (`layers`).
-        menu(
-            s,
-            Some(
-                rune_kit::IconButton::new(&rune_theme_opencode::icons::OUTLINE_DOTS)
-                    .variant(rune_kit::IconButtonVariant::GhostMuted)
-                    .control_size(rune_kit::ControlSize::Large)
-                    .help(t::more())
-                    .on_press(move |s: &mut App| if s.edit.page_menu.is_some() { s.edit.page_menu = None } else { page_menu(s, first, None) })
-                    .build(k)
-                    .key("pages-more")
-                    .preserve_focus_on_press(true),
-            ),
-        )
-        .build(k, &mut Vec::new()),
-    ])
-    .collect();
+    let first = page_commands::selected(s).and_then(|sel| sel.first().copied()).unwrap_or(0);
+    let mut items = vec![text(t::pages_selected(n as u64)).font(k.ty.small.features(crate::chrome::TNUM)).color(k.c.text_muted).px(8.0), crate::edit::markup::strip_rule(k)];
+    for c in page_commands::ALL.iter().filter(|c| c.is_bar() && c.applies(s)) {
+        let mut button = b(k, Some(c.icon()), c.bar_label(), c.danger()).on_press_tx(move |s: &mut App, tx: &mut Tx| c.run(s, tx, None));
+        // Rotate's word is short; its tooltip says which way, with its keys.
+        if c.id == "rotate-right" {
+            button = button.help(t::rotate_right()).shortcut(crate::shortcuts::label(c.id));
+        }
+        items.push(button.build(k).key(format!("pages-{}", c.id)).preserve_focus_on_press(true));
+    }
+    items.push(crate::edit::markup::strip_rule(k));
+    // The menu's anchor: its open surface is built in the window's layer (`layers`).
+    let more = rune_kit::IconButton::new(&rune_theme_opencode::icons::OUTLINE_DOTS)
+        .variant(rune_kit::IconButtonVariant::GhostMuted)
+        .control_size(rune_kit::ControlSize::Large)
+        .help(t::more())
+        .on_press(move |s: &mut App| if s.edit.page_menu.is_some() { s.edit.page_menu = None } else { page_menu(s, first, None) })
+        .build(k)
+        .key("pages-more")
+        .preserve_focus_on_press(true);
+    items.push(more_menu(s, Some(more)).build(k, &mut Vec::new()));
     Some(rune::row().key("pages-strip-at").pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), None, None).child(crate::edit::markup::strip("pages-strip", k, items)))
+}
+
+/// The pointer over gap `gap` at row `row`'s edge, or off it. The row says which, so the next
+/// row's edge taking the same gap isn't undone by this one's leave.
+fn hover_gap(s: &mut App, row: usize, gap: usize, inside: bool) {
+    let was = s.edit.gap;
+    if inside {
+        s.edit.gap = Some((gap, row));
+    } else if was == Some((gap, row)) {
+        s.edit.gap = None;
+    }
+    if s.edit.gap != was {
+        s.mark_dirty();
+    }
+}
+
+/// Row `row`'s top or bottom edge: the gap before or after its page. Under the pointer its line
+/// shows, with a + at the end that opens the gap's menu (drawn by the row above the gap, or the
+/// first row's top); a right-click on it opens the menu there. Not a hit target for presses, so
+/// a press at the edge still picks and drags the page.
+fn gap_edge(s: &App, k: &Kit, row: usize, top: bool) -> El {
+    let gap = if top { row } else { row + 1 };
+    let busy = s.edit.drag.is_some() || s.edit.drop_at.is_some();
+    let menu_here = s.edit.gap_menu.is_some_and(|m| m.gap == gap && m.at.is_none());
+    let plus = !busy && top == (gap == 0) && (menu_here || s.edit.gap.is_some_and(|(g, _)| g == gap));
+    let mut e = rune::row()
+        .key(if top { "gap-before" } else { "gap-after" })
+        .h(EDGE)
+        .pin(Some(0.0), top.then_some(0.0), Some(4.0), (!top).then_some(0.0))
+        .items_end()
+        .on_hover_change(move |s: &mut App, inside: bool, _tx: &mut Tx| hover_gap(s, row, gap, inside))
+        .on_secondary_press(move |s: &mut App, p: PointerPress, _tx: &mut Tx| {
+            s.edit.page_menu = None;
+            s.edit.gap_menu = Some(GapMenu { gap, at: Some((p.x, p.y)) });
+            s.mark_dirty();
+        });
+    if plus {
+        let title = page_commands::gap_title(s, gap);
+        let button = rune_kit::IconButton::new(&rune_theme_opencode::icons::PLUS_SMALL)
+            .variant(rune_kit::IconButtonVariant::GhostMuted)
+            .control_size(rune_kit::ControlSize::Small)
+            .help(title)
+            .on_press(move |s: &mut App| {
+                s.edit.page_menu = None;
+                s.edit.gap_menu = if menu_here { None } else { Some(GapMenu { gap, at: None }) };
+            })
+            .build(k)
+            .key("gap-plus")
+            .preserve_focus_on_press(true);
+        e = e.child(el().grow(1.0)).child(gap_menu(s, Some(button)).build(k, &mut Vec::new()));
+    }
+    e
 }
 
 /// The thumbnails, with why the last edit or save failed above them.
@@ -429,8 +495,12 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
     // The current page ringed in the focus colour; the page sits on it, raised like the pages.
     let ring = if tab.view.vis.current == i { c.border_focus } else { Color { a: 0.0, ..c.border_focus } };
     let page = el().padding(2.0).radius(4.0).border(2.0, ring).child(k.elevate(page, &k.elevation.raised));
-    let mark = s.edit.drag.or(s.edit.drop_at);
-    let line = |show: bool| el().w_full().h(2.0).fill(if show { c.border_focus } else { Color { a: 0.0, ..c.border_focus } });
+    // Where pages would go: a drag, files dragged in, an insert waiting on its dialog or the scan
+    // row, a gap's open menu, the gap under the pointer. In the text colour: blue is for the
+    // selection and focus (DESIGN.md).
+    let scan = crate::scan::gap(s, tab.id);
+    let mark = s.edit.drag.or(s.edit.drop_at).or(s.edit.inserting).or(scan).or(s.edit.gap_menu.map(|m| m.gap)).or(s.edit.gap.map(|(g, _)| g));
+    let line = |show: bool| el().w_full().h(2.0).fill(if show { c.text_base } else { Color { a: 0.0, ..c.text_base } });
     let stop = tab.edit.anchor.filter(|a| tab.edit.selected.contains(a)).unwrap_or(tab.view.vis.current) == i;
     let mut r = col()
         .key(format!("p{i}"))
@@ -451,6 +521,8 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         .child(text((i + 1).to_string()).font(k.ty.small.features(crate::chrome::TNUM)).color(if tab.view.vis.current == i { c.text_base } else { c.text_muted }))
         .child(el().grow(1.0))
         .child(line(mark == Some(i + 1)))
+        .child(gap_edge(s, k, i, true))
+        .child(gap_edge(s, k, i, false))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))
         .on_secondary_press(move |s: &mut App, p: PointerPress, _tx: &mut Tx| page_menu(s, i, Some((p.x, p.y))))
         // A PDF dropped on a page goes after it; images go between pages, where they're dropped.

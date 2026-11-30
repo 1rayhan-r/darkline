@@ -101,7 +101,20 @@ fn number(m: &Vars, k: &str) -> Option<f64> {
 
 fn run(job: Job, parent: &str) -> Result<(), Fail> {
     let conn = Connection::session().map_err(|e| Fail::Unavailable(reader_log::chain(&e)))?;
-    let (settings, setup) = LAST.lock().unwrap().clone().unwrap_or_default();
+    let (mut settings, setup) = LAST.lock().unwrap().clone().unwrap_or_default();
+    // Two pages selected or more (`print::source`): the dialog starts on Selection; else on what
+    // it had, unless that was a selection there's no longer.
+    match (job.selected.is_empty(), text(&settings, "print-pages").as_deref()) {
+        (false, _) => {
+            if let Ok(v) = OwnedValue::try_from(Value::from("selection")) {
+                settings.insert("print-pages".into(), v);
+            }
+        }
+        (true, Some("selection")) => {
+            settings.remove("print-pages");
+        }
+        _ => {}
+    }
     let t = token();
     let mut o: HashMap<&str, Value> = HashMap::new();
     o.insert("handle_token", Value::from(t.as_str()));

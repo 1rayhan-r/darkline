@@ -9,6 +9,7 @@ pub mod document;
 pub mod forms;
 pub mod image_pages;
 pub mod markup;
+pub mod page_commands;
 pub mod pages;
 pub mod picture;
 pub mod redact;
@@ -90,8 +91,15 @@ pub enum Closing {
 #[derive(Default)]
 pub struct Edit {
     pub panel: Panel,
-    /// The page menu, while it's open (`pages::menu`).
+    /// The thumbnails' right-click menu or the strip's ⋯, while one is open (`pages::layers`).
     pub page_menu: Option<pages::PageMenu>,
+    /// The gap between two thumbnails under the pointer (an insertion index), and the row whose
+    /// edge said so: its line and + show.
+    pub gap: Option<(usize, usize)>,
+    /// A gap's menu, while it's open (`pages::layers`).
+    pub gap_menu: Option<pages::GapMenu>,
+    /// Where Insert from file… puts its pages while its dialog is open: the gap's line stays.
+    pub inserting: Option<usize>,
     /// Thumbnails shown in the sidebar.
     pub thumbs: HashMap<TileKey, Shown>,
     /// The sidebar's visible rows.
@@ -203,11 +211,16 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
     }
 }
 
-/// Insert a blank page (the size of the one before it) after the selection or the page in view.
+/// Insert a blank page after the selection or the page in view (`page_commands::insert_gap`).
 pub fn insert_blank(s: &mut App) {
+    insert_blank_at(s, page_commands::insert_gap(s));
+}
+
+/// Insert a blank page before page `at`, the size of the one before it (the first page's at the
+/// start).
+pub fn insert_blank_at(s: &mut App, at: usize) {
     let Some(tab) = s.tab() else { return };
-    let at = tab.edit.selected.last().copied().unwrap_or(tab.view.vis.current) + 1;
-    let sz = tab.view.layout.sizes.get(at - 1).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
+    let sz = tab.view.layout.sizes.get(at.saturating_sub(1)).copied().unwrap_or(reader_core::Size::new(612.0, 792.0));
     let Some(ed) = editor(s) else { return };
     let index = ed.doc.source_count();
     let src = match edit::source(Arc::new(Bytes::Owned(edit::blank_pdf(sz.w as f64, sz.h as f64))), None, None, index as u16) {
@@ -476,9 +489,13 @@ fn relay(v: &mut crate::tab::View, sizes: Arc<Vec<reader_core::Size>>, pairs: &[
     v.apply_scroll(viewport, scale);
 }
 
-fn targets(s: &App) -> Vec<usize> {
+/// What a selection command acts on: the pages selected where they show, else the page in view.
+pub(crate) fn targets(s: &App) -> Vec<usize> {
     let Some(tab) = s.tab() else { return vec![] };
-    if tab.edit.selected.is_empty() { vec![tab.view.vis.current.min(tab.view.layout.len().saturating_sub(1))] } else { tab.edit.selected.iter().copied().collect() }
+    match page_commands::selected(s) {
+        Some(sel) => sel.iter().copied().collect(),
+        None => vec![tab.view.vis.current.min(tab.view.layout.len().saturating_sub(1))],
+    }
 }
 
 fn picks(s: &mut App) -> Option<Vec<Pick>> {
@@ -570,10 +587,17 @@ pub fn insert_files(s: &mut App, files: &[PathBuf], at: usize) {
     set_pages(s, all, (at..at + n).collect());
 }
 
+/// Insert from file… after the selection or the page in view (`page_commands::insert_gap`).
 pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
-    let at = s.tab().and_then(|t| t.edit.selected.last().map(|p| p + 1)).unwrap_or(usize::MAX);
+    insert_dialog_at(s, page_commands::insert_gap(s), tx);
+}
+
+/// Insert from file… before page `at`; the gap's line shows while the dialog is open.
+pub fn insert_dialog_at(s: &mut App, at: usize, tx: &mut Tx) {
+    s.edit.inserting = Some(at);
     let options = FileDialogOptions { title: t::insert_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
     tx.open_files(options, move |s: &mut App, result, _tx| {
+        s.edit.inserting = None;
         if let Ok(Some(paths)) = result {
             insert_files(s, &paths, at);
         }

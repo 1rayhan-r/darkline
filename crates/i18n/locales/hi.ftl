@@ -788,7 +788,20 @@ scan-remove-blank = खाली पृष्ठ हटाएँ
 scan-recognize = टेक्स्ट पहचानें
 scan-keep-images = स्कैनर की छवियाँ रखें
 scan-remembered = { $name } के लिए याद रखा गया
-pages-rescan = पृष्ठ फिर से स्कैन करें
+rescan-pages = { $count ->
+    [one] पृष्ठ फिर से स्कैन करें
+   *[other] { $count } पृष्ठ फिर से स्कैन करें
+}
+insert-after-page = पृष्ठ { $page } के बाद डालें
+insert-before-page = पृष्ठ { $page } से पहले डालें
+insert-between = { $before } और { $after } के बीच डालें
+insert-blank = खाली पृष्ठ
+insert-file = फ़ाइल से…
+insert-scanner = स्कैनर से…
+scope-selected = { $count ->
+    [one] चयनित
+   *[other] { $count } चयनित
+}
 pages-interleave = बारी-बारी से मिलाएँ
 pages-interleave-reversed = बारी-बारी से मिलाएँ (पिछले पक्ष उलटे क्रम में)
 pages-deinterleave = बारी-बारी से अलग करें

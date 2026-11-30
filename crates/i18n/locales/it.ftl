@@ -802,7 +802,20 @@ scan-remove-blank = Rimuovi pagine vuote
 scan-recognize = Riconosci il testo
 scan-keep-images = Conserva le immagini dello scanner
 scan-remembered = Memorizzate per { $name }
-pages-rescan = Riscansiona pagina
+rescan-pages = { $count ->
+    [one] Riscansiona pagina
+   *[other] Riscansiona { $count } pagine
+}
+insert-after-page = Inserisci dopo la pagina { $page }
+insert-before-page = Inserisci prima della pagina { $page }
+insert-between = Inserisci tra { $before } e { $after }
+insert-blank = Pagina vuota
+insert-file = Da file…
+insert-scanner = Da scanner…
+scope-selected = { $count ->
+    [one] Selezionata
+   *[other] { $count } selezionate
+}
 pages-interleave = Intercala
 pages-interleave-reversed = Intercala (retri in ordine inverso)
 pages-deinterleave = Annulla intercalazione

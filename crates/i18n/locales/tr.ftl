@@ -788,7 +788,20 @@ scan-remove-blank = Boş sayfaları kaldır
 scan-recognize = Metni tanı
 scan-keep-images = Tarayıcının görüntülerini sakla
 scan-remembered = { $name } için hatırlanır
-pages-rescan = Sayfayı Yeniden Tara
+rescan-pages = { $count ->
+    [one] Sayfayı Yeniden Tara
+   *[other] { $count } Sayfayı Yeniden Tara
+}
+insert-after-page = { $page }. Sayfadan Sonra Ekle
+insert-before-page = { $page }. Sayfadan Önce Ekle
+insert-between = { $before } ile { $after } Arasına Ekle
+insert-blank = Boş Sayfa
+insert-file = Dosyadan…
+insert-scanner = Tarayıcıdan…
+scope-selected = { $count ->
+    [one] Seçili
+   *[other] { $count } Seçili
+}
 pages-interleave = Harmanla
 pages-interleave-reversed = Harmanla (arka yüzler ters)
 pages-deinterleave = Harmanlamayı Ayır

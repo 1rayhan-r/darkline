@@ -7,7 +7,7 @@
 //! A run inserts each page as it comes (`Op::InsertScans`, or a source of its own spliced in once
 //! the page list was rearranged) and joins them into one step (`Editor::join`). Blank pages
 //! wait to be restored; back sides scanned after a one-sided run slot in after their fronts (last
-//! sheet first); Rescan Page replaces a page with the next one scanned. Text is recognised behind
+//! sheet first); Rescan replaces the selected pages with the next ones scanned, in order. Text is recognised behind
 //! the scanner and laid over the pages when the document is saved, which waits for it.
 
 mod work;
@@ -186,6 +186,8 @@ pub struct Scan {
     backs: Option<Backs>,
     /// The next page scanned replaces this one (by key).
     rescan: Option<(u64, u64)>,
+    /// With `rescan`: the pages the scans after it replace, in order (Rescan of several pages).
+    rescan_next: Vec<u64>,
     blanks: Vec<Blank>,
     /// Pages put in this session, and their encoded size.
     count: usize,
@@ -233,13 +235,18 @@ pub fn new_document(s: &mut App, _tx: &mut Tx) {
     open(s, None);
 }
 
-/// Insert from Scanner…: the row, its pages after the selected page (or the page in view).
-pub fn insert(s: &mut App, _tx: &mut Tx) {
+/// Insert from Scanner…: the row, its pages after the selection or the page in view
+/// (`page_commands::insert_gap`).
+pub fn insert(s: &mut App, tx: &mut Tx) {
+    insert_at(s, crate::edit::page_commands::insert_gap(s), tx);
+}
+
+/// The row, its pages before page `at` (a gap's From scanner…).
+pub fn insert_at(s: &mut App, at: usize, _tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
     if tab.doc.is_none() {
         return;
     }
-    let at = tab.edit.selected.last().map(|p| p + 1).unwrap_or_else(|| tab.view.current_page(s.viewport) + 1);
     let id = tab.id;
     open(s, Some((id, at)));
 }
@@ -298,6 +305,15 @@ pub fn close(s: &mut App) {
     sc.start_when_ready = false;
     (sc.options_open, sc.help_open, sc.address_open, sc.menu_open) = (false, false, false, false);
     (sc.problem, sc.next_page, sc.offer_backs, sc.backs, sc.rescan) = (None, false, None, None, None);
+    sc.rescan_next.clear();
+}
+
+/// Where the open row puts tab `id`'s next page, for the page sidebar's line: none while pages
+/// are rescanned (they replace pages), back sides slot in after their fronts, or the scan goes into
+/// a new document.
+pub fn gap(s: &App, id: u64) -> Option<usize> {
+    let sc = &s.scan;
+    (sc.open && sc.tab == Some(id) && sc.rescan.is_none() && sc.offer_backs.is_none() && sc.run.as_ref().is_none_or(|r| r.backs.is_none())).then_some(sc.at)
 }
 
 /// The row is up (it gives way to Crop, which takes the same place).
@@ -577,7 +593,8 @@ fn place(s: &mut App, i: usize, w: Waiting) -> Result<(), String> {
                 take_out(s, i, p)?;
             }
         }
-        s.scan.rescan = None;
+        // Several pages being rescanned: the next scan replaces the next of them.
+        s.scan.rescan = (!s.scan.rescan_next.is_empty()).then(|| (id, s.scan.rescan_next.remove(0)));
         s.scan.uncounted = 0;
         s.scan.at = index_of(s, i, key).map_or(idx + 1, |p| p + 1);
         landed(s, id, key, (w.side, w.sheet));
@@ -835,18 +852,26 @@ fn restore_blanks(s: &mut App) {
 
 // ---- The thumbnails' menu ----
 
-/// Rescan Page: the next page scanned takes page `p`'s place.
-pub fn rescan(s: &mut App, p: usize, tx: &mut Tx) {
+/// Rescan: the next pages scanned take the selected pages' places (else the page in view's), in
+/// order, each where it is; pages scanned after them go after the last.
+pub fn rescan(s: &mut App, tx: &mut Tx) {
     let Some(tab) = s.tab() else { return };
     let id = tab.id;
+    let pages = crate::edit::targets(s);
     if crate::edit::editor(s).is_none() {
         return;
     }
     let Some(i) = tab_index(s, id) else { return };
-    let Some(key) = keys(s, i).get(p).copied() else { return };
+    let all = keys(s, i);
+    let mut queue: Vec<u64> = pages.iter().filter_map(|p| all.get(*p).copied()).collect();
+    if queue.is_empty() {
+        return;
+    }
+    let first = queue.remove(0);
     insert(s, tx);
     s.scan.tab = Some(id);
-    s.scan.rescan = Some((id, key));
+    s.scan.rescan = Some((id, first));
+    s.scan.rescan_next = queue;
     s.scan.rescan_also.clear();
 }
 
@@ -1538,6 +1563,7 @@ fn rescan_last(s: &mut App) {
             s.scan.count = s.scan.count.saturating_sub(1 + sides.len());
             s.scan.uncounted = 1 + sides.len();
             s.scan.rescan = Some((tab, first));
+            s.scan.rescan_next.clear();
             s.scan.rescan_also = sides;
         }
     }
@@ -1547,6 +1573,7 @@ fn rescan_last(s: &mut App) {
 /// The page (or sheet) stays: the row's count has it again.
 fn cancel_rescan(s: &mut App) {
     s.scan.rescan = None;
+    s.scan.rescan_next.clear();
     s.scan.rescan_also.clear();
     s.scan.count += std::mem::take(&mut s.scan.uncounted);
 }

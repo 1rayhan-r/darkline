@@ -912,7 +912,22 @@ scan-remove-blank = إزالة الصفحات الفارغة
 scan-recognize = التعرف على النص
 scan-keep-images = الاحتفاظ بصور الماسح الضوئي
 scan-remembered = محفوظة لـ { $name }
-pages-rescan = إعادة مسح الصفحة
+rescan-pages = { $count ->
+    [one] إعادة مسح الصفحة
+    [two] إعادة مسح صفحتين
+    [few] إعادة مسح { $count } صفحات
+   *[other] إعادة مسح { $count } صفحة
+}
+insert-after-page = إدراج بعد الصفحة { $page }
+insert-before-page = إدراج قبل الصفحة { $page }
+insert-between = إدراج بين { $before } و{ $after }
+insert-blank = صفحة فارغة
+insert-file = من ملف…
+insert-scanner = من الماسح الضوئي…
+scope-selected = { $count ->
+    [one] المحددة
+   *[other] { $count } محددة
+}
 pages-interleave = دمج متداخل
 pages-interleave-reversed = دمج متداخل (الوجوه الخلفية معكوسة)
 pages-deinterleave = فك الدمج المتداخل

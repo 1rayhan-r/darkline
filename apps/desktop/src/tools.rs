@@ -1,9 +1,9 @@
 //! The toolbar's tool group, between the page number and the layout: the tools as labelled
 //! buttons (Highlight ▾, Note, Draw ▾, Text, Sign ▾ by default), the ▾ menus beside three of them,
-//! the ⋯ menu after Find (Pages, Add, Document, then Customize toolbar… and All commands…), and
-//! customising the group: Customize toolbar… (⋯, View, a right-click on the toolbar) shows a grid
-//! of every tool to drag into the group, out of it or along it, or click to add, with Reset to
-//! default. Only the group changes; the ends stay. Each tool is a command with a tool id in the
+//! the ⋯ menu after Find (Insert after page n, Pages, Add, Document, then Customize toolbar… and
+//! All commands…), and customising the group: Customize toolbar… (⋯, View, a right-click on the
+//! toolbar) shows a grid of every tool to drag into the group, out of it or along it, or click to
+//! add, with Reset to default. Only the group changes; the ends stay. Each tool is a command with a tool id in the
 //! one table (`menu.rs`), so the group runs what the menus and the palette do and adds no logic.
 //! A narrow toolbar drops the labels, then folds tools from the end into ⋯.
 
@@ -204,8 +204,9 @@ pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Entry>) {
     (g, tools[n..].to_vec())
 }
 
-/// ⋯ after Find: tools the toolbar had no room for, then Pages, Add and Document, then
-/// Customize toolbar… and All commands… (the way in to every command where there's no menu bar).
+/// ⋯ after Find: tools the toolbar had no room for, then Insert after page n, Pages, Add and
+/// Document, then Customize toolbar… and All commands… (the way in to every command where there's
+/// no menu bar).
 pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
     let open = s.custom.menu == Some("more");
     let trigger = IconButton::new(&ic::OUTLINE_DOTS)
@@ -244,7 +245,15 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Entry]) -> Menu {
     if !rest.is_empty() {
         m = m.separator();
     }
-    let groups: [(&str, &[&str]); 3] = [(t::pages(), &["insert", "extract", "crop"]), (t::more_add(), &["image", "stamp", "number", "scan"]), (t::more_document(), &["reduce", "encrypt", "print"])];
+    // The inserts under where they go, and the page dialogs (`page_commands`: Extract, which acts
+    // on selected pages, is the strip's).
+    if s.tab().is_some_and(|t| t.doc.is_some()) {
+        use crate::edit::page_commands::{self, Scope};
+        let close = |s: &mut App| s.custom.menu = None;
+        m = page_commands::add_to(m.group_label(t::insert_after_page(page_commands::insert_gap(s))), s, |c| c.scope == Scope::Gap, None, close).separator();
+        m = page_commands::add_to(m.group_label(t::pages()), s, |c| c.scope == Scope::Document, None, close).separator();
+    }
+    let groups: [(&str, &[&str]); 2] = [(t::more_add(), &["image"]), (t::more_document(), &["reduce", "encrypt", "print"])];
     for (title, ids) in groups {
         m = m.group_label(title);
         for e in ids.iter().filter_map(|id| menu::by_id(id)) {
