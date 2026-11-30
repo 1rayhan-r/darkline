@@ -493,3 +493,28 @@ fn a_descriptor_save_never_rewrites_under_a_mapping() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+/// A restore that moved pages says so, with where each page came from across all of it, though
+/// its last step moved none: an app lays out again from it rather than guess (Android, editing
+/// while the restore was still offered, built a page order from the count before it).
+#[test]
+fn a_restore_reports_its_page_moves() {
+    let (file, journals) = setup("restore-map");
+    unsafe {
+        let d = open(&file);
+        let e = begin(d, &journals);
+        let mut st = ReaderEditState::default();
+        // The two pages swapped, the first of them (the second page) duplicated, a note added.
+        assert_eq!(reader_edit_set_pages(e, [1u32, 0].as_ptr(), 2, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_set_pages(e, [0u32, 1, 1].as_ptr(), 3, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_add_note(e, 2, 100.0, 100.0, c"Kept".as_ptr(), &YELLOW, &mut st), ReaderStatus::Ok);
+        reader_edit_end(e);
+        let e = begin(d, &journals);
+        assert_eq!(reader_edit_recoverable(e), 3);
+        assert_eq!(reader_edit_recover(e, &mut st), ReaderStatus::Ok);
+        let mut map = [9i32; 3];
+        assert_eq!((st.page_count, st.pages_moved, reader_edit_page_map(e, map.as_mut_ptr(), 3), map), (3, 1, 3, [1, 0, 0]));
+        reader_edit_end(e);
+        reader_close(d);
+    }
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}

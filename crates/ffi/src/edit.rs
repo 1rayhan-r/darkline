@@ -369,7 +369,7 @@ impl Session {
     /// After a change: what moved, the journal, the revision.
     fn changed(&mut self, damage: Vec<ReaderDirty>, resized: bool) {
         let picks = self.doc.picks();
-        self.map = picks.iter().map(|p| self.picks.iter().position(|o| o.source == p.source && o.page == p.page).map_or(-1, |i| i as i32)).collect();
+        self.map = page_map(&self.picks, &picks);
         self.moved = resized || picks != self.picks;
         self.dirty = if self.moved { (0..picks.len()).map(whole).collect() } else { damage };
         self.picks = picks;
@@ -545,7 +545,9 @@ pub unsafe extern "C" fn reader_edit_recoverable(edit: *const ReaderEdit) -> u32
 }
 
 /// Apply the journaled edits (reader_edit_recoverable), each a step to undo. One that no longer
-/// applies stops it there, with its error; those before it stay.
+/// applies stops it there, with its error; those before it stay. The state's pages_moved,
+/// reader_edit_page_map and reader_edit_dirty then tell of the whole restore (where each page was
+/// in the document before it), not only its last step: lay out again from them before any edit.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {
@@ -560,9 +562,11 @@ pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut 
                 let Extra::Bytes(b) = x else { return Err(bad("a journal naming another file")) };
                 s.add_source(b)?;
             }
-            // Each step reports only its own areas: what all of them redrew, those before one that
-            // no longer applies included, is what the caller draws again.
-            let mut damage = Vec::new();
+            // Each step reports only its own areas and page moves: what all of them redrew, and
+            // where each page came from across all of them (those before one that no longer
+            // applies included), is what the caller draws and lays out again.
+            let before = s.picks.clone();
+            let (mut damage, mut moved) = (Vec::new(), false);
             let mut done = Ok(());
             for op in j.ops {
                 if let Err(e) = s.apply(vec![op]) {
@@ -570,8 +574,11 @@ pub unsafe extern "C" fn reader_edit_recover(edit: *mut ReaderEdit, state: *mut 
                     break;
                 }
                 damage.extend_from_slice(&s.dirty);
+                moved |= s.moved;
             }
-            s.dirty = damage;
+            s.map = page_map(&before, &s.picks);
+            s.moved = moved || s.picks != before;
+            s.dirty = if s.moved { (0..s.picks.len()).map(whole).collect() } else { damage };
             done
         })
     })
@@ -648,6 +655,11 @@ pub unsafe extern "C" fn reader_edit_page_map(edit: *const ReaderEdit, out: *mut
         })
     });
     n
+}
+
+/// For each page of `now`, its index in `before` (-1: new), as reader_edit_page_map gives it.
+fn page_map(before: &[Pick], now: &[Pick]) -> Vec<i32> {
+    now.iter().map(|p| before.iter().position(|o| o.source == p.source && o.page == p.page).map_or(-1, |i| i as i32)).collect()
 }
 
 /// Copy as many of `items` as fit into the caller's `out` (`capacity` of them; null: none).
