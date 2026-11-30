@@ -12,6 +12,7 @@ use super::*;
 use reader_ops::edit::page_images::{self, PageImage};
 use reader_ops::edit::picture::ImageData;
 use reader_ops::edit::text;
+use reader_ops::edit::{Anchor, StampFont, StampSpec, stamp_labels};
 use std::ptr;
 
 /// A run of a page's text: one text showing operator.
@@ -365,17 +366,67 @@ pub const READER_STAMP_WATERMARK: u32 = 9;
 /// Western European text only), nothing changed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_add_stamp(edit: *mut ReaderEdit, pages: *const u32, count: usize, text: *const c_char, place: u32, style: *const ReaderMarkupStyle, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, pages, count, text, place, style, state);
-    call(|| Err(Fail(ReaderStatus::Unsupported, "reader_edit_add_stamp isn't built yet".into())))
+    call(|| unsafe {
+        const EDGES: [Anchor; 9] = [Anchor::TopLeft, Anchor::Top, Anchor::TopRight, Anchor::Left, Anchor::Center, Anchor::Right, Anchor::BottomLeft, Anchor::Bottom, Anchor::BottomRight];
+        // The desktop's: its Stamp at an edge, or as a watermark (stamps.rs `spec`).
+        let (anchor, rotate) = match place {
+            READER_STAMP_WATERMARK => (Anchor::Center, 45.0),
+            p => (*EDGES.get(p as usize).ok_or_else(|| bad("no such stamp place"))?, 0.0),
+        };
+        let st = style.as_ref().copied().ok_or_else(|| bad("no style"))?;
+        finite(&[st.color[0], st.color[1], st.color[2], st.opacity, st.width])?;
+        if !(st.width > 0.0 && st.width < 2000.0) {
+            return Err(bad("a stamp's size is in points, above 0 and under 2000"));
+        }
+        let t = text_arg(text, "the stamp's text")?.map(str::trim).filter(|t| !t.is_empty()).ok_or_else(|| bad("a stamp needs its text"))?;
+        if t.len() > MAX_STAMP_TEXT {
+            return Err(bad("a stamp's text is too long"));
+        }
+        session(edit, state, |s| {
+            let mut ps = pages_arg(s, pages, count)?;
+            ps.sort_unstable();
+            ps.dedup();
+            let items = stamp_labels(t, &ps, s.doc.page_count(), &s.file_stem());
+            let spec = StampSpec { font: StampFont::HelveticaBold, size: st.width as f64, color: st.color.map(|c| c.clamp(0.0, 1.0) as f64), opacity: st.opacity.clamp(0.0, 1.0) as f64, rotate, anchor, margin: 28.0, offset: (0.0, 0.0), under: false };
+            s.apply(vec![Op::Stamp { items, spec }])
+        })
+    })
 }
+
+/// A stamp's text's most bytes (a line of a few words, on every page).
+const MAX_STAMP_TEXT: usize = 4096;
+
+/// A page's largest side, in points: PDF's limit (ISO 32000-2, annex C).
+const MAX_PAGE_SIDE: f32 = 14_400.0;
 
 /// A blank page after page `after` (-1: before the first), `width` by `height` points; both 0:
 /// the size of page `after` as shown (the first page's for -1), as the desktop's Insert blank page.
 /// One undo step; reader_edit_page_map then has -1 for it (new).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_insert_blank_page(edit: *mut ReaderEdit, after: i32, width: f32, height: f32, state: *mut ReaderEditState) -> ReaderStatus {
-    let _ = (edit, after, width, height, state);
-    call(|| Err(Fail(ReaderStatus::Unsupported, "reader_edit_insert_blank_page isn't built yet".into())))
+    call(|| unsafe {
+        finite(&[width, height])?;
+        let ok = |v: f32| v > 0.0 && v <= MAX_PAGE_SIDE;
+        let size = match (width, height) {
+            (0.0, 0.0) => None,
+            (w, h) if ok(w) && ok(h) => Some([w as f64, h as f64]),
+            _ => return Err(bad("a page's width and height are points, above 0 and at most 14 400 (or both 0: its neighbour's)")),
+        };
+        session(edit, state, |s| {
+            let n = s.doc.page_count();
+            if after < -1 || after >= n as i32 {
+                return Err(Fail(ReaderStatus::PageOutOfRange, format!("page {after} is out of range (the document has {n} pages; -1 inserts before the first)")));
+            }
+            let [w, h] = match size {
+                Some(sz) => sz,
+                None => s.page_size(after.max(0) as usize)?,
+            };
+            let source = s.add_source(reader_ops::edit::blank_pdf(w, h))?;
+            let mut picks = s.doc.picks();
+            picks.insert((after + 1) as usize, Pick { source, page: 0, rotate: 0 });
+            s.apply(vec![Op::SetPages { picks, options: Default::default() }])
+        })
+    })
 }
 
 /// A new document of pages `pages` (`count` indices, in this order) as edited now: `path`

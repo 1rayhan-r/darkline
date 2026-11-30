@@ -102,6 +102,30 @@ pub fn source(bytes: Arc<Bytes>, password: Option<&str>, path: Option<&std::path
     Ok(s)
 }
 
+/// A one-page PDF with nothing on its page, `w` by `h` points: a blank page to insert (as a source
+/// of its own).
+pub fn blank_pdf(w: f64, h: f64) -> Vec<u8> {
+    let objs = [
+        "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+        "<</Type/Pages/Kids[3 0 R]/Count 1>>".to_string(),
+        format!("<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w:.2} {h:.2}]/Resources<<>>>>"),
+    ];
+    let mut out = b"%PDF-1.4\n".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        at.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let x = out.len();
+    // Each entry 20 bytes, its end of line two (ISO 32000-2, 7.5.4): 19 read as a broken table.
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f\r\n", objs.len() + 1).as_bytes());
+    for o in at {
+        out.extend_from_slice(format!("{o:010} 00000 n\r\n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<</Size {}/Root 1 0 R>>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out
+}
+
 pub(crate) fn rect_of(doc: &EditDoc, o: &Obj) -> Option<[f64; 4]> {
     let a = doc.resolve(o);
     let v: Vec<f64> = a.as_array()?.iter().filter_map(|x| doc.resolve(x).as_f64()).collect();

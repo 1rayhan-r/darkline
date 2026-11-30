@@ -107,14 +107,27 @@ fn offsets_at_the_line_feed_before_objects_are_sound() {
     assert_eq!(d.pages_found, 3);
 }
 
+/// The page Insert blank page adds (a source of its own) reads sound. Its cross-reference entries
+/// were 19 bytes, not 20: read as a broken table, rebuilt by a scan.
+fn a_blank_page_reads_sound() {
+    let dir = Tmp::new("repair-blank");
+    let f = dir.join("blank.pdf");
+    std::fs::write(&f, edit::blank_pdf(612.0, 792.0)).unwrap();
+    let d = repair::check(&open(&f));
+    assert!(!d.damaged, "{d:?}");
+    assert_eq!(d.pages_found, 1);
+}
+
 /// Repair: a damaged file is rewritten, never appended to; its repaired copy reads sound with the
-/// same pages; offsets at the white space before objects are no damage.
+/// same pages; offsets at the white space before objects are no damage; a blank page made to
+/// insert reads sound.
 #[test]
 fn a_damaged_file_is_repaired() {
     let cases: &[(&str, fn())] = &[
         ("a_damaged_file_is_rewritten_never_appended_to", a_damaged_file_is_rewritten_never_appended_to),
         ("a_repaired_copy_reads_sound_with_the_same_pages", a_repaired_copy_reads_sound_with_the_same_pages),
         ("offsets_at_the_line_feed_before_objects_are_sound", offsets_at_the_line_feed_before_objects_are_sound),
+        ("a_blank_page_reads_sound", a_blank_page_reads_sound),
     ];
     for (name, case) in cases {
         eprintln!("case: {name}");
