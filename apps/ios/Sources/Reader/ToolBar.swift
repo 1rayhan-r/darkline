@@ -111,7 +111,8 @@ extension View {
     /// The glass of the bars and pills over the pages, tinted with the background: the glass alone
     /// turns light over white paper while what's on it stays light in dark mode, and goes unseen.
     func barGlass(in shape: some Shape) -> some View {
-        glassEffect(.regular.tint(Color(.systemBackground).opacity(0.6)), in: shape)
+        // Tinted nearly to the background: the words and icons keep their contrast over any page.
+        glassEffect(.regular.tint(Color(.systemBackground).opacity(0.94)), in: shape)
     }
 }
 
@@ -167,7 +168,7 @@ struct BarLabel<Icon: View>: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityShowsLargeContentViewer { Text(title) }
+        .accessibilityShowsLargeContentViewer { Label { Text(title) } icon: { icon } }
     }
 }
 

@@ -58,6 +58,8 @@ struct PagesSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        // Opaque at either height: the outline's words never sit over the page showing through.
+        .presentationBackground(Color(.systemBackground))
         // The reader stays usable above it at half height: its Undo, and the pages changing.
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .onDisappear {
@@ -321,7 +323,10 @@ private final class ThumbnailCell: UICollectionViewCell {
         paper.layer.shadowOffset = CGSize(width: 0, height: 1)
         image.isOpaque = true
         paper.layer.addSublayer(image)
-        number.font = .monospacedDigitSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
+        // The reader's text size, up to what the strip under the page holds (the cell says its page).
+        number.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .regular))
+        number.adjustsFontForContentSizeCategory = true
+        number.maximumContentSizeCategory = .extraExtraLarge
         number.textColor = .secondaryLabel
         number.textAlignment = .center
         contentView.addSubview(paper)
