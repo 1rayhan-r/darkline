@@ -24,6 +24,7 @@ struct ReaderScreen: View {
     @State private var readingPanelShown = false
     @State private var readingPanelHeight: CGFloat = 300
     @State private var contentsShown = false
+    @State private var exportShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -170,6 +171,22 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
+        // Share's export: its progress over the reader (the Export sheet's is in its button).
+        .overlay { if let job = session.exporting, !job.toFiles { ExportProgress(job: job) { session.cancelExport() } } }
+        .sheet(isPresented: $exportShown) { ExportSheet(session: session) }
+        .sheet(item: $session.exported, onDismiss: { session.exportShared() }) { f in
+            ShareFile(url: f.url) { session.exportShared() }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+        }
+        .alert(session.exportProblem?.message ?? "", isPresented: Binding(get: { session.exportProblem != nil }, set: { if !$0 { session.exportProblem = nil } }), presenting: session.exportProblem) { p in
+            if p == .noTables {
+                Button(Strings.exportToWord) { session.export(.word, toFiles: false) }
+                Button(Strings.cancel, role: .cancel) {}
+            } else {
+                Button(Strings.ok, role: .cancel) {}
+            }
+        }
         .sheet(isPresented: $contentsShown) { ContentsSheet(session: session) }
         .photosPicker(isPresented: $session.imagePicking, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
@@ -228,37 +245,52 @@ struct ReaderScreen: View {
     }
 
     private var moreMenuReady: some View {
+        // Every platform's ⋯ alike (Android's android-export c1cb5d26): an icon on every row, the same
+        // symbols for the same commands, groups between dividers, toggles and the fit with their
+        // check mark, and only what applies.
         Menu {
-            // Redo first, when there's something to redo (Undo is in the bar).
+            // Redo, when there's something to redo (Undo is in the bar).
             if session.editState.canRedo {
-                Button(Strings.redo, systemImage: "arrow.uturn.forward") { session.redo() }
+                Section { Button(Strings.redo, systemImage: "arrow.uturn.forward") { session.redo() } }
             }
-            if let folder = session.folderName {
+            Section {
+                Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
+                if session.readingText {
+                    Button(Strings.contents, systemImage: "list.bullet") { contentsShown = true }
+                }
+                Button(Strings.copyPageText, systemImage: "doc.on.clipboard") { session.copyPageText() }
+            }
+            Section {
+                Button(Strings.exportMenu, systemImage: "arrow.up.doc") { exportShown = true }
+            }
+            Section {
+                // The iPad's Share is in the top bar.
+                if !regular {
+                    ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+                }
+                Button(Strings.printDialog, systemImage: "printer") { session.print() }
+            }
+            if let folder = session.folderName, session.revealable {
                 Section(Strings.inFolder(folder)) {
-                    if session.revealable {
-                        Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
-                    }
+                    Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
                 }
             }
-            if session.readingText {
-                Button(Strings.contents, systemImage: "list.bullet") { contentsShown = true }
+            // The iPad's tool group has no Add: what it holds is here, one row (five would push the
+            // view toggles past the menu's height).
+            if regular, !session.readingText {
+                Section { Menu(Strings.add, systemImage: "plus.circle") { AddItems(session: session) } }
             }
-            if regular {
-                Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
-            } else {
-                ShareLink(item: session.url) { Label(Strings.share, systemImage: "square.and.arrow.up") }
+            Section {
+                if regular {
+                    Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
+                }
+                Toggle(isOn: $dimmed) { Label(Strings.dimPages, systemImage: "moon") }
             }
-            Button(Strings.goToPage, systemImage: "arrow.turn.down.right") { session.goToShown = true }
-            Button(Strings.copyPageText, systemImage: "doc.on.doc") { session.copyPageText() }
-            // The iPad's tool group has no Add: what it holds is here.
-            if regular, !session.readingText { Section(Strings.add) { AddItems(session: session) } }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)
                 Label(Strings.fitPage, systemImage: "doc").tag(true)
             } label: { EmptyView() }
                 .pickerStyle(.inline)
-            Toggle(Strings.dimPages, systemImage: "moon", isOn: $dimmed)
-            Button(Strings.printDialog, systemImage: "printer") { session.print() }
         } label: {
             Label(Strings.more, systemImage: "ellipsis")
         }

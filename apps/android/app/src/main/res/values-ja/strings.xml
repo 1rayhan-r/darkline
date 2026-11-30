@@ -103,6 +103,7 @@
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
+    <string name="export_to_word">Word に書き出す</string>
     <string name="markup">マークアップ</string>
     <string name="highlight">ハイライト</string>
     <string name="underline">下線</string>

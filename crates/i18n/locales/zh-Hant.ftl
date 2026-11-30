@@ -879,6 +879,7 @@ mobile-link-to-page = 連結至第 { $page } 頁
 mobile-link-to-site = 連結至 { $site }
 mobile-print-dialog = 列印…
 mobile-copy-page-text = 拷貝頁面文字
+mobile-export-to-word = 匯出為 Word
 mobile-show-in-files = 在「檔案」中顯示
 mobile-in-folder = 位於「{ $folder }」
 mobile-match-total = { $count ->

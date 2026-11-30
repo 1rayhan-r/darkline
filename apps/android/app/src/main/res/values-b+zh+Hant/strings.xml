@@ -103,6 +103,7 @@
     <string name="fit_width">符合寬度</string>
     <string name="choose_again">重新選擇檔案</string>
     <string name="try_again">再試一次</string>
+    <string name="export_to_word">匯出為 Word</string>
     <string name="markup">標示</string>
     <string name="highlight">螢光標示</string>
     <string name="underline">底線</string>

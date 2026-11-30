@@ -218,6 +218,23 @@ final class FfiDocument: PdfDocument, @unchecked Sendable {
     /// How many repairs reading the file has needed so far (none for a sound file).
     var repairs: Int { reader_document_repairs(doc, nil, 0) }
 
+    /// The whole document written as `format` (READER_EXPORT_*) into a new file at `url`, as the
+    /// reading flow reads it, and how many tables went in (none: Excel holds the text instead).
+    /// Off the main thread: a long document takes seconds.
+    func export(format: UInt32, to url: URL, cancel: Cancel) -> (status: ReaderStatus, tables: Int, error: String) {
+        let fd = open(url.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard fd >= 0 else { return (READER_STATUS_IO, 0, "") }
+        defer { close(fd) }
+        var report = ReaderExportReport()
+        let status = reader_export(doc, format, fd, cancel.handle, &report)
+        var error = ""
+        if status != READER_STATUS_OK, status != READER_STATUS_CANCELLED {
+            error = Self.lastError
+            Self.log.error("export \(format): \(error, privacy: .public)")
+        }
+        return (status, Int(report.tables), error)
+    }
+
     static var lastError: String { String(cString: reader_last_error()) }
 }
 

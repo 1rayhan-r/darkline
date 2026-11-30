@@ -107,6 +107,7 @@
     <string name="fit_width">Ajustar al ancho</string>
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
+    <string name="export_to_word">Exportar a Word</string>
     <string name="markup">Marcado</string>
     <string name="highlight">Resaltar</string>
     <string name="underline">Subrayar</string>

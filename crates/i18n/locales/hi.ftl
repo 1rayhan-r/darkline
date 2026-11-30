@@ -939,6 +939,7 @@ mobile-link-to-page = पृष्ठ { $page } का लिंक
 mobile-link-to-site = { $site } का लिंक
 mobile-print-dialog = प्रिंट करें…
 mobile-copy-page-text = पृष्ठ का टेक्स्ट कॉपी करें
+mobile-export-to-word = Word में एक्सपोर्ट करें
 mobile-show-in-files = फ़ाइल्स में दिखाएँ
 mobile-in-folder = “{ $folder }” में
 mobile-match-total = { $count ->

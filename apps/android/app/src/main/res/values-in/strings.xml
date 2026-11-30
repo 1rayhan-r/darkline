@@ -103,6 +103,7 @@
     <string name="fit_width">Sesuaikan lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
+    <string name="export_to_word">Ekspor ke Word</string>
     <string name="markup">Markup</string>
     <string name="highlight">Sorot</string>
     <string name="underline">Garis Bawah</string>

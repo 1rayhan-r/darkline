@@ -1007,6 +1007,7 @@ mobile-link-to-page = Ссылка на страницу { $page }
 mobile-link-to-site = Ссылка на сайт { $site }
 mobile-print-dialog = Печать…
 mobile-copy-page-text = Копировать текст страницы
+mobile-export-to-word = Экспорт в Word
 mobile-show-in-files = Показать в приложении «Файлы»
 mobile-in-folder = В папке «{ $folder }»
 mobile-match-total = { $count ->

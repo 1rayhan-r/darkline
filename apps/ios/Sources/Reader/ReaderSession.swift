@@ -501,6 +501,13 @@ final class ReaderSession: Hashable, Identifiable {
     var selectedPages: Set<Int> = []
     /// Pages extracted to a new file, for the reader to put somewhere.
     var extracted: URL?
+    /// Export: the one under way; Share's file (for the share sheet) or why it made none; the Export
+    /// sheet's file (to save where the reader picks) or why it made none (said in the sheet).
+    var exporting: ExportJob?
+    var exported: ExportedFile?
+    var exportProblem: ExportProblem?
+    var exportToSave: ExportedFile?
+    var exportNote: ExportProblem?
 
     /// The pages a page command acts on: those selected, else the page in view.
     var targetPages: [Int] { selectedPages.isEmpty ? [currentPage] : selectedPages.sorted() }

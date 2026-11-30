@@ -1554,6 +1554,8 @@ mobile-link-to-site = Link to { $site }
 mobile-print-dialog = Print…
 # iOS, the reader's More menu: copies all the text of the page in view.
 mobile-copy-page-text = Copy page text
+# Both apps, the button under 'No tables found': export the document to Word instead.
+mobile-export-to-word = Export to Word
 # iOS, the reader's More menu: opens the Files app where the document is (Apple's Files app).
 mobile-show-in-files = Show in Files
 # iOS, the reader's More menu, a line saying where the document is; $folder is its folder's name.

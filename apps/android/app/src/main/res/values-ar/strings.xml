@@ -113,6 +113,7 @@
     <string name="fit_width">ملاءمة العرض</string>
     <string name="choose_again">اختيار الملف مرة أخرى</string>
     <string name="try_again">إعادة المحاولة</string>
+    <string name="export_to_word">التصدير إلى Word</string>
     <string name="markup">تعليم</string>
     <string name="highlight">تظليل</string>
     <string name="underline">تسطير</string>

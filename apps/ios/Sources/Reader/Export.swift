@@ -1,0 +1,223 @@
+import ReaderFFI
+import SwiftUI
+import UIKit
+
+/// Export: the whole document as the reading flow reads it, written to a file of its own. ⋯ ▸
+/// Export… opens the Export sheet (Android's: Word or Excel, then Save to Files…); Share's Export
+/// to Word and Export to Excel offer the file in the share sheet.
+enum ExportFormat: Sendable {
+    case word, excel
+
+    var code: UInt32 { self == .word ? UInt32(READER_EXPORT_DOCX) : UInt32(READER_EXPORT_XLSX) }
+    var fileExtension: String { self == .word ? "docx" : "xlsx" }
+    var title: String { self == .word ? Strings.exportWord : Strings.exportExcel }
+    var about: String { self == .word ? Strings.exportWordAbout : Strings.exportExcelAbout }
+    var symbol: String { self == .word ? "doc.richtext" : "tablecells" }
+}
+
+/// An export under way, for its progress and Cancel; `toFiles`: the Export sheet's (saved where the
+/// reader picks), else Share's (offered in the share sheet).
+struct ExportJob: Identifiable {
+    let id = UUID()
+    let format: ExportFormat
+    let toFiles: Bool
+    let cancel = Cancel()
+}
+
+/// A finished export: the file to save or share.
+struct ExportedFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// Why an export gave no file.
+enum ExportProblem: Equatable {
+    /// Excel: the document has no tables (the core's report counts none); no file is made.
+    case noTables
+    /// The file couldn't be written (a full disk, as a rule).
+    case write
+    /// The core couldn't make it; its words say why.
+    case failed(String)
+
+    var message: String {
+        switch self {
+        case .noTables: Strings.exportNoTables
+        case .write: Strings.exportCantWrite
+        case let .failed(why): Strings.exportFailed(why)
+        }
+    }
+}
+
+extension ReaderSession {
+    /// Exports are written into a folder of their own, emptied as the next one begins.
+    private static var exportFolder: URL { URL.temporaryDirectory.appending(path: "Export", directoryHint: .isDirectory) }
+
+    func export(_ format: ExportFormat, toFiles: Bool) {
+        guard exporting == nil, let doc = pagesDocument as? FfiDocument else { return }
+        let job = ExportJob(format: format, toFiles: toFiles)
+        exporting = job
+        exportNote = nil
+        let base = (name as NSString).pathExtension.lowercased() == "pdf" ? (name as NSString).deletingPathExtension : name
+        let folder = Self.exportFolder
+        let dir = folder.appending(path: job.id.uuidString, directoryHint: .isDirectory)
+        let url = dir.appending(path: base + "." + format.fileExtension)
+        let started = CACurrentMediaTime()
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let (status, tables, error) = doc.export(format: format.code, to: url, cancel: job.cancel)
+            // Excel without tables: the core writes the text instead, and its report counts none.
+            let noTables = format == .excel && status == READER_STATUS_OK && tables == 0
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    Perf.report("export \(format.fileExtension) ms=\(String(format: "%.0f", (CACurrentMediaTime() - started) * 1000)) status=\(status.rawValue) no-tables=\(noTables)")
+                    // Cancelled (or another began): nothing to show.
+                    guard self.exporting?.id == job.id, !job.cancel.isCancelled else {
+                        try? FileManager.default.removeItem(at: dir)
+                        return
+                    }
+                    self.exporting = nil
+                    if status == READER_STATUS_OK, !noTables {
+                        if toFiles { self.exportToSave = ExportedFile(url: url) } else { self.exported = ExportedFile(url: url) }
+                        return
+                    }
+                    try? FileManager.default.removeItem(at: dir)
+                    let problem: ExportProblem = noTables ? .noTables : status == READER_STATUS_IO ? .write : .failed(error)
+                    if toFiles { self.exportNote = problem } else { self.exportProblem = problem }
+                }
+            }
+        }
+    }
+
+    func cancelExport() {
+        exporting?.cancel.cancel()
+        exporting = nil
+    }
+
+    /// The share sheet or the save closed: the file goes (anything that kept it has its own copy).
+    func exportShared() {
+        for f in [exported, exportToSave].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f.url.deletingLastPathComponent()) }
+        exported = nil
+        exportToSave = nil
+    }
+}
+
+/// ⋯ ▸ Export…: Word or Excel, what each holds, and Save to Files… (the spinner in it while the file
+/// is written); no tables said under Excel, a failure under the choices. As Android's sheet.
+struct ExportSheet: View {
+    @Bindable var session: ReaderSession
+    @State private var format = ExportFormat.word
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let busy = session.exporting?.toFiles == true
+        NavigationStack {
+            List {
+                Section {
+                    choice(.word)
+                    choice(.excel)
+                } footer: {
+                    if let note = session.exportNote, note != .noTables {
+                        Text(note.message).foregroundStyle(Color(.systemRed))
+                    }
+                }
+            }
+            .navigationTitle(Strings.export)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Strings.cancel) {
+                        session.cancelExport()
+                        dismiss()
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button { session.export(format, toFiles: true) } label: {
+                    Group {
+                        if busy { ProgressView().tint(Color(Palette.onContrast)).accessibilityLabel(Strings.exporting) } else { Text(Strings.saveToFiles) }
+                    }
+                    .foregroundStyle(Color(Palette.onContrast))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Color(Palette.contrast))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
+            .fileMover(isPresented: Binding(get: { session.exportToSave != nil }, set: { if !$0 { session.exportShared() } }), file: session.exportToSave?.url) { result in
+                if case .success = result { dismiss() }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onDisappear {
+            session.cancelExport()
+            session.exportNote = nil
+        }
+    }
+
+    private func choice(_ f: ExportFormat) -> some View {
+        Button {
+            format = f
+            session.exportNote = nil
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: f.symbol).frame(width: 28).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(f.title).foregroundStyle(.primary)
+                    Text(f.about).font(.subheadline).foregroundStyle(.secondary)
+                    if f == .excel, session.exportNote == .noTables {
+                        Text(Strings.exportNoTables).font(.subheadline).foregroundStyle(Color(.systemRed))
+                    }
+                }
+                Spacer()
+                if format == f { Image(systemName: "checkmark").foregroundStyle(Color(Palette.accent)).accessibilityHidden(true) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(format == f ? .isSelected : [])
+    }
+}
+
+/// While Share's export runs: what it's doing, and Cancel; the reader waits behind it.
+struct ExportProgress: View {
+    let job: ExportJob
+    let cancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.15).ignoresSafeArea()
+            VStack(spacing: 14) {
+                ProgressView()
+                Text(Strings.exporting)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Button(Strings.cancel, role: .cancel, action: cancel)
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+            }
+            .padding(24)
+            .frame(minWidth: 240)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+        .onAppear { UIAccessibility.post(notification: .announcement, argument: Strings.exporting) }
+    }
+}
+
+/// The system share sheet for an exported file.
+struct ShareFile: UIViewControllerRepresentable {
+    let url: URL
+    let done: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        vc.completionWithItemsHandler = { _, _, _, _ in done() }
+        return vc
+    }
+
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}

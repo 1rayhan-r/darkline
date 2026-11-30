@@ -879,6 +879,7 @@ mobile-link-to-page = 指向第 { $page } 页的链接
 mobile-link-to-site = 指向 { $site } 的链接
 mobile-print-dialog = 打印…
 mobile-copy-page-text = 拷贝页面文本
+mobile-export-to-word = 导出为 Word
 mobile-show-in-files = 在“文件”App 中显示
 mobile-in-folder = 位于“{ $folder }”
 mobile-match-total = { $count ->

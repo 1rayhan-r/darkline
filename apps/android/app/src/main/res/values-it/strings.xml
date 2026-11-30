@@ -107,6 +107,7 @@
     <string name="fit_width">Adatta alla larghezza</string>
     <string name="choose_again">Scegli di nuovo il file</string>
     <string name="try_again">Riprova</string>
+    <string name="export_to_word">Esporta in Word</string>
     <string name="markup">Annota</string>
     <string name="highlight">Evidenzia</string>
     <string name="underline">Sottolinea</string>
