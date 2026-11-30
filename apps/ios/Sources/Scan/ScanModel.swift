@@ -8,12 +8,17 @@ import Vision
 /// A page's words, read by Vision (accurate, the languages it finds), each word's box from the
 /// line's: normalised to the page as shown, y down. Off the main thread.
 enum ScanText {
-    nonisolated static func words(_ image: CGImage) -> [ScanWord] {
+    nonisolated static func words(_ image: CVPixelBuffer) -> [ScanWord] {
+        // Each page's Vision work let go of when it's done (it autoreleases what it made).
+        autoreleasepool { read(image) }
+    }
+
+    nonisolated private static func read(_ image: CVPixelBuffer) -> [ScanWord] {
         let r = VNRecognizeTextRequest()
         r.recognitionLevel = .accurate
         r.usesLanguageCorrection = true
         r.automaticallyDetectsLanguage = true
-        try? VNImageRequestHandler(cgImage: image, orientation: .up).perform([r])
+        try? VNImageRequestHandler(cvPixelBuffer: image, orientation: .up).perform([r])
         var out: [ScanWord] = []
         for line in r.results ?? [] {
             guard let c = line.topCandidates(1).first else { continue }

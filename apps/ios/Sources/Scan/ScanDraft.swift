@@ -279,13 +279,13 @@ final class ScanDraft {
 
     /// Makes page `id` as it'll go into the document (its bytes in each mode), with its thumbnail,
     /// its larger picture and (text) a larger image for recognising its words.
-    func process(_ id: UUID, text: Bool, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CGImage?) -> Void) {
+    func process(_ id: UUID, text: Bool, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CVPixelBuffer?) -> Void) {
         let scan = self.scan
         work.async {
             var info = ReaderScanPageInfo()
             guard let i = scan.index(id), reader_scan_process(scan.ptr, UInt32(i), nil, &info) == READER_STATUS_OK else { return }
             let at = { scan.index(id) }
-            let thumb = at().flatMap { Self.preview(scan, $0, 240) }, picture = at().flatMap { Self.preview(scan, $0, 1400) }, words = text ? at().flatMap { Self.preview(scan, $0, 2400)?.cgImage } : nil
+            let thumb = at().flatMap { Self.preview(scan, $0, 240) }, picture = at().flatMap { Self.preview(scan, $0, 1400) }, words = text ? at().flatMap { Self.textBuffer(scan, $0, 2400) } : nil
             let shown = Unsendable((thumb, picture, words))
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -442,6 +442,27 @@ final class ScanDraft {
                                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
         return UIImage(cgImage: img)
+    }
+
+    /// Page `i` at most `side` long for reading its words: a pixel buffer on an IOSurface, ours
+    /// to let go of. (Given a CGImage, Vision's CoreImage makes a surface from it and caches it, with
+    /// the image, for as long as the app runs: 24 MiB a page on an iPhone.)
+    nonisolated private static func textBuffer(_ scan: ScanHandle, _ i: Int, _ side: Int) -> CVPixelBuffer? {
+        let stride = side * 4, capacity = stride * side
+        let pixels = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        defer { pixels.deallocate() }
+        var w: UInt32 = 0, h: UInt32 = 0
+        var buffer: CVPixelBuffer?
+        guard reader_scan_preview(scan.ptr, UInt32(i), UInt32(side), UInt32(side), pixels, stride, capacity, UInt32(READER_RENDER_BGRX), &w, &h) == READER_STATUS_OK, w > 0, h > 0,
+              CVPixelBufferCreate(nil, Int(w), Int(h), kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer) == kCVReturnSuccess, let buffer
+        else { return nil }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        // BGRX's fourth byte is 255: the same bytes as opaque BGRA.
+        let row = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<Int(h) { memcpy(base + y * row, pixels + y * stride, Int(w) * 4) }
+        return buffer
     }
 
     /// The degrees a JPEG says it's turned from upright (its orientation tag).
