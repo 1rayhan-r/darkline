@@ -226,7 +226,8 @@ private fun Home() {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(20.dp), contentAlignment = Alignment.BottomEnd) {
                 ExtendedFloatingActionButton(
                     onClick = open,
-                    icon = { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp)) },
+                    // Its name comes from the icon: Material hides the text from accessibility.
+                    icon = { Icon(painterResource(R.drawable.ic_plus), stringResource(R.string.open_file), Modifier.size(22.dp)) },
                     text = { Text(stringResource(R.string.open_file)) },
                     containerColor = t.contrast,
                     contentColor = t.onContrast,
