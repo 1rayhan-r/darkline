@@ -378,6 +378,14 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
             region.y0 = rows[0].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - 2.0;
             captioned = true;
         }
+        // Likewise a figure's caption under a drawing between two rules (the PDF Reference's
+        // FIGURE 6.3): the region ends above it.
+        if rows.len() >= 2 && crate::doc::caption(&cell_text(&mut rows[rows.len() - 1].clone())) {
+            let cap = rows.pop().unwrap();
+            mine.retain(|&k| !cap.iter().any(|w| std::ptr::eq(*w, &words[k])));
+            region.y1 = cap.iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - 2.0;
+            captioned = true;
+        }
         if rows.len() < 2 && !captioned {
             continue;
         }

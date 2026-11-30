@@ -480,6 +480,45 @@ fn rows_of_vertical_labels_on_a_drawing_are_a_figure() {
     assert!(!flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "figure"), "no drawing, no figure: {flow}");
 }
 
+/// A drawing of marks between two rules, its caption under it inside them, is a figure and the
+/// caption a caption: the PDF Reference's FIGURE 6.2 (a halftone cell's asterisks, read as an
+/// 11-row hybrid table) and FIGURE 6.3 (its caption read as the table's last row). A real table
+/// with a few asterisks among its words stays a table, beside a figure's caption too.
+#[test]
+fn a_drawing_of_marks_between_rules_is_a_figure() {
+    let d = tmp("marks-figure");
+    let rules = |top: i32, bottom: i32| format!("0.5 w 72 {top} m 540 {top} l S 72 {bottom} m 540 {bottom} l S\n");
+    let mut c = rules(716, 560);
+    for (r, cols) in [(0, 3..5), (1, 2..6), (2, 1..7), (3, 0..8), (4, 1..7), (5, 2..6)] {
+        for k in cols {
+            c.push_str(&format!("BT /F1 9 Tf {} {} Td (*) Tj ET\n", 220 + 18 * k, 700 - 14 * r));
+        }
+    }
+    c.push_str("BT /F2 9 Tf 200 572 Td (FIGURE 6.3) Tj ET\nBT /F1 9 Tf 260 572 Td (Angled halftone cell divided into two squares) Tj ET\n");
+    for k in 0..6 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text of the book runs on this line, a sentence or two of it.) Tj ET\n", 520 - 14 * k));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default();
+    assert!(!blocks.iter().any(|b| b["kind"] == "table"), "{blocks:?}");
+    let fig = blocks.iter().find(|b| b["kind"] == "figure").unwrap_or_else(|| panic!("no figure: {blocks:?}"));
+    assert!(fig["alt"].as_str().unwrap().starts_with("FIGURE 6.3 Angled"), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "caption" && text(b) == "FIGURE 6.3 Angled halftone cell divided into two squares"), "{blocks:?}");
+
+    let mut c = rules(716, 620);
+    c.push_str("BT /F2 8 Tf 72 704 Td (KEY) Tj ET\nBT /F2 8 Tf 200 704 Td (TYPE) Tj ET\nBT /F2 8 Tf 320 704 Td (VALUE) Tj ET\n");
+    for (r, (k, t, v)) in [("Length", "integer", "*"), ("Filter", "name", "(Optional) The filter"), ("DecodeParms", "*", "(Optional) Its parameters"), ("F", "string", "*")].iter().enumerate() {
+        let y = 688 - 14 * r as i32;
+        c.push_str(&format!("BT /F1 8 Tf 72 {y} Td ({k}) Tj ET\nBT /F1 8 Tf 200 {y} Td ({t}) Tj ET\nBT /F1 8 Tf 320 {y} Td ({v}) Tj ET\n"));
+    }
+    c.push_str("BT /F2 9 Tf 200 606 Td (FIGURE 3.1) Tj ET\nBT /F1 9 Tf 260 606 Td (Entries in a stream dictionary) Tj ET\n");
+    let f = pages_pdf(&tmp("marks-table"), &[c]);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    assert!(flow["blocks"].as_array().unwrap().iter().any(|b| b["kind"] == "table" && b.to_string().contains("DecodeParms")), "{flow}");
+}
+
 /// "Figure 1. Text" is a caption, as "Figure 1: Text" is (Pro Git's), and "Figure 3 shows" is not.
 #[test]
 fn a_caption_numbered_with_a_full_stop_is_a_caption() {
