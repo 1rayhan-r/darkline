@@ -419,7 +419,7 @@ fn note(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let x = at[0].min(right - w - 12.0).max(12.0);
     let below = at[1] + at[3] + 6.0;
     let words = text(format!("{mark} {}", super::plain(&Block::Para(t_.clone())))).font(k.ty.small).color(c.text_base).wrap().selectable(true);
-    let card = col().key("reading-note").w(w).max_h((bottom * 0.6).max(80.0)).scroll(ScrollSpec::default()).padding(10.0).radius(k.radius.md).fill(c.surface_float).border(1.0, c.border_base).role("dialog").label(t::reading_footnote(mark.clone())).child(words);
+    let card = col().key("reading-note").w(w).max_h((bottom * 0.6).max(80.0)).scroll(ScrollSpec::default()).padding(10.0).radius(k.radius.md).fill(c.bg_base).border(1.0, c.border_base).role("dialog").label(t::reading_footnote(mark.clone())).child(words);
     let card = k.elevate(card, &k.elevation.floating);
     layer.push(
         el()
