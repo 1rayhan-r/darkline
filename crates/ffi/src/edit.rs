@@ -339,6 +339,20 @@ impl Session {
         Ok(self.doc.add_source(std::sync::Arc::new(src)))
     }
 
+    /// Every page of another PDF to insert (a file the caller read whole): a source of the session's
+    /// document, journaled as its bytes, so a recovery doesn't need the file again (on a phone,
+    /// another app's). Returns its index, for a `Pick`, and how many pages it has. One that wants a
+    /// password says whether it was missing or wrong.
+    pub(crate) fn add_file(&mut self, bytes: Vec<u8>, password: Option<&str>) -> Result<(usize, usize), Fail> {
+        let index = u16::try_from(self.doc.source_count()).map_err(|_| bad("too many inserted documents"))?;
+        let src = ops::source(std::sync::Arc::new(Bytes::Owned(bytes)), password, None, index).map_err(|e| open_error(e, password))?;
+        let pages = src.page_refs().len();
+        if pages == 0 {
+            return Err(bad("the file has no pages"));
+        }
+        Ok((self.doc.add_source(std::sync::Arc::new(src)), pages))
+    }
+
     /// The document's file name without its extension, opened from a path; else empty.
     pub(crate) fn file_stem(&self) -> String {
         match &self.home {

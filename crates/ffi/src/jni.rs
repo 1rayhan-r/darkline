@@ -133,7 +133,7 @@
 //!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
 //!     // content: editTextRuns, runs*, editCheckText, editSetText, editPageImages, editImageAt,
 //!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages,
-//!     // editAddStamp, editInsertBlankPage
+//!     // editAddStamp, editInsertBlankPage, editInsertFile
 //! }
 //! ```
 //!
@@ -1397,6 +1397,16 @@ extern "system" fn edit_insert_blank_page(_: *mut JNIEnv, _: jclass, e: jlong, a
     guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_insert_blank_page(ed(e), after, width, height, ptr::null_mut())) })
 }
 
+extern "system" fn edit_insert_file(env: *mut JNIEnv, _: jclass, e: jlong, path: jstring, fd: jint, pass: jbyteArray, at: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = opt_c(env, path);
+        let pass = password(env, pass);
+        let (pp, pn) = pw(&pass);
+        // A negative place reads as out of range.
+        status(reader_edit_insert_file(ed(e), opt_ptr(&p), fd, pp, pn, at as u32, ptr::null_mut()))
+    })
+}
+
 extern "system" fn edit_extract_pages(env: *mut JNIEnv, _: jclass, e: jlong, pages: jintArray, path: jstring, fd: jint) -> jint {
     guard(ReaderStatus::Internal as jint, || unsafe {
         let p = page_list(env, pages);
@@ -1554,6 +1564,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editExtractPages", c"(J[ILjava/lang/String;I)I", edit_extract_pages as *mut c_void),
             method(c"editAddStamp", c"(J[ILjava/lang/String;I[F)I", edit_add_stamp as *mut c_void),
             method(c"editInsertBlankPage", c"(JIFF)I", edit_insert_blank_page as *mut c_void),
+            method(c"editInsertFile", c"(JLjava/lang/String;I[BI)I", edit_insert_file as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {

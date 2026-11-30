@@ -299,3 +299,62 @@ fn stamps_and_blank_pages_are_undo_steps_and_hostile_ones_are_refused() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A file's pages inserted, by path and by descriptor, each one undo step, new in the page map; kept
+/// in the journal (a crash brings them back without the file); in the file once saved. Hostile
+/// arguments refused with a status, nothing changed.
+#[test]
+fn a_files_pages_go_in_as_one_step_and_hostile_ones_are_refused() {
+    use std::os::fd::AsRawFd;
+    let dir = std::env::temp_dir().join(format!("reader-insert-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = doc(&dir);
+    let other = dir.join("other.pdf");
+    std::fs::copy(&file, &other).unwrap();
+    let journals = dir.join("journals");
+    unsafe {
+        let mut d = ptr::null_mut();
+        assert_eq!(reader_open_path(c(&file).as_ptr(), ptr::null(), 0, &mut d), ReaderStatus::Ok);
+        let mut e = ptr::null_mut();
+        assert_eq!(reader_edit_begin(d, ptr::null(), 0, c(&journals).as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);
+        let mut st = ReaderEditState::default();
+
+        // By path, after the first page: its two pages, new in the page map, one step.
+        assert_eq!(reader_edit_insert_file(e, c(&other).as_ptr(), -1, ptr::null(), 0, 1, &mut st), ReaderStatus::Ok);
+        assert_eq!((st.page_count, st.pages_moved, st.can_undo), (4, 1, 1));
+        let mut map = [9i32; 4];
+        assert_eq!((reader_edit_page_map(e, map.as_mut_ptr(), 4), map), (4, [0, -1, -1, 1]));
+        // By descriptor, after the last, then undone.
+        let f = std::fs::File::open(&other).unwrap();
+        assert_eq!(reader_edit_insert_file(e, ptr::null(), f.as_raw_fd(), ptr::null(), 0, 4, &mut st), ReaderStatus::Ok);
+        assert_eq!(st.page_count, 6);
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(st.page_count, 4);
+        let rev = st.revision;
+
+        // Refused, nothing changed: past the end, no such file, not a PDF, no session, neither path nor descriptor.
+        std::fs::write(dir.join("not.pdf"), b"not a pdf").unwrap();
+        assert_eq!(reader_edit_insert_file(e, c(&other).as_ptr(), -1, ptr::null(), 0, 5, &mut st), ReaderStatus::PageOutOfRange);
+        assert_eq!(reader_edit_insert_file(e, c(&dir.join("none.pdf")).as_ptr(), -1, ptr::null(), 0, 0, &mut st), ReaderStatus::Io);
+        assert_ne!(reader_edit_insert_file(e, c(&dir.join("not.pdf")).as_ptr(), -1, ptr::null(), 0, 0, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_insert_file(ptr::null_mut(), c(&other).as_ptr(), -1, ptr::null(), 0, 0, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_insert_file(e, ptr::null(), -1, ptr::null(), 0, 0, &mut st), ReaderStatus::InvalidArgument);
+        assert_eq!(reader_edit_state(e, &mut st), ReaderStatus::Ok);
+        assert_eq!((st.revision, st.page_count), (rev, 4), "a refused call changed nothing");
+
+        // A crash, the inserted file gone: the journal has its pages.
+        reader_edit_end(e);
+        std::fs::remove_file(&other).unwrap();
+        assert_eq!(reader_edit_begin(d, ptr::null(), 0, c(&journals).as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);
+        assert_eq!(reader_edit_recoverable(e), 1);
+        assert_eq!(reader_edit_recover(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(st.page_count, 4);
+        // Saved: the file has them.
+        assert_eq!(reader_edit_save(e, -1, ptr::null_mut(), &mut st), ReaderStatus::Ok);
+        reader_edit_end(e);
+        reader_close(d);
+        assert_eq!(reader_open_path(c(&file).as_ptr(), ptr::null(), 0, &mut d), ReaderStatus::Ok);
+        assert_eq!(reader_page_count(d), 4);
+        reader_close(d);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
