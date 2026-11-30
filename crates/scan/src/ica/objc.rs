@@ -97,6 +97,14 @@ fn string(s: Option<Retained<NSString>>) -> Option<String> {
     s.map(|s| s.to_string()).filter(|s| !s.is_empty())
 }
 
+/// Whether `dev` is a scanner. The browser hands over cameras too, its scanner mask set (macOS
+/// 26.7: an iPhone and an iPad on USB), and a scanner's selectors sent to a camera throw an
+/// Objective-C exception, which aborts the process: the app died when an agent started a scan.
+fn is_scanner(dev: &AnyObject) -> bool {
+    // SAFETY: NSObject's isKindOfClass:, with a class ImageCaptureCore defines.
+    AnyClass::get(c"ICScannerDevice").is_some_and(|cls| unsafe { msg_send![dev, isKindOfClass: cls] })
+}
+
 pub(crate) fn info_of(dev: &AnyObject) -> Option<DeviceInfo> {
     // SAFETY: ICDevice's properties, read on the main thread.
     let (uuid, name, transport) = unsafe {
@@ -167,6 +175,9 @@ define_class!(
     impl BrowserDelegate {
         #[unsafe(method(deviceBrowser:didAddDevice:moreComing:))]
         fn did_add(&self, _browser: &AnyObject, device: &AnyObject, _more: bool) {
+            if !is_scanner(device) {
+                return;
+            }
             let Some(info) = info_of(device) else { return };
             WORLD.with_borrow_mut(|w| w.present.push(device.retain()));
             let mut p = PRESENT.lock().unwrap_or_else(|e| e.into_inner());

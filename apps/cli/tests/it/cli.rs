@@ -327,6 +327,11 @@ fn agent_surface() {
     assert_eq!(by_id(1)["result"]["protocolVersion"], "2025-06-18");
     let tools = by_id(2)["result"]["tools"].as_array().unwrap().clone();
     assert!(tools.iter().any(|t| t["name"] == "split" && t["inputSchema"]["properties"]["every"].is_object()));
+    // Each name once: annotations and forms were listed both as commands and as document tools,
+    // and a call by the name only ever reached the document tool.
+    let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert!(names.windows(2).all(|w| w[0] != w[1]), "a tool listed twice: {names:?}");
     let call = by_id(3)["result"].clone();
     assert_eq!(call["isError"], false);
     assert_eq!(call["structuredContent"]["page_count"], 3);

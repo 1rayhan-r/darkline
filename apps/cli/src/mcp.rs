@@ -85,7 +85,9 @@ fn tool_list() -> Vec<Tool> {
     let mut tools: Vec<Tool> = root
         .get_subcommands()
         // `scan` is its subcommands and session steps (below): a scan outlasts a tool call.
-        .filter(|c| !SKIP.contains(&c.get_name()) && c.get_name() != "scan" && !AS_DOCUMENT_TOOLS.contains(&c.get_name()))
+        // A document tool of the same name (annotations, forms) takes the command's place: a call
+        // by that name runs it (`call`), so the command listed as well would be unreachable.
+        .filter(|c| !SKIP.contains(&c.get_name()) && c.get_name() != "scan" && !AS_DOCUMENT_TOOLS.contains(&c.get_name()) && !pdf::TOOLS.contains(&c.get_name()))
         .map(|c| {
             let meta = crate::meta::meta(c.get_name());
             let about = c.get_about().map(|s| s.to_string()).unwrap_or_default();

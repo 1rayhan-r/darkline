@@ -1389,6 +1389,7 @@ pub(crate) fn agent_state(s: &App) -> serde_json::Value {
         "running": s.scan.run.is_some() || s.scan.start_when_ready,
         "ended": s.scan.ended,
         "pages": s.scan.count,
+        "blank": s.scan.blanks.len(),
         "doc": s.scan.tab,
         "problem": s.scan.problem.as_ref().map(|p| problem_words(s, p)),
     })

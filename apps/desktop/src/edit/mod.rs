@@ -61,9 +61,17 @@ pub struct TabEdit {
     pub untitled: bool,
     /// An untitled document its owner chose not to save (closing goes on without asking again).
     pub discarded: bool,
+    /// Revisions of editors before this one (a save starts the history again), so the document's
+    /// rev never comes round to one an agent read before.
+    revs: u64,
 }
 
 impl TabEdit {
+    /// The document's revision, as agents read it: every change, undo and save moves it on.
+    pub fn rev(&self) -> u64 {
+        self.revs + self.editor.as_ref().map_or(0, |e| e.doc.revision())
+    }
+
     pub fn dirty(&self) -> bool {
         (self.untitled && !self.discarded) || self.editor.as_ref().is_some_and(|e| e.doc.history().len() != e.saved)
     }
@@ -779,7 +787,10 @@ pub(crate) fn reopen(s: &mut App, i: usize, path: PathBuf) {
     let Ok(doc) = Document::open_with_password(&path, document::password(&path).as_deref()) else { return };
     s.edit.mk.picked = None;
     let tab = &mut s.tabs[i];
+    tab.edit.revs = tab.edit.rev() + 1;
     tab.edit.editor = None;
+    // Agents' steps were ranges of the history that's gone.
+    s.agents.steps.remove(&tab.id);
     if tab.path != path {
         tab.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
         tab.path = path;
