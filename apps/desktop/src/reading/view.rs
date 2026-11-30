@@ -264,7 +264,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                             .gap(em * 0.6)
                             .cursor(rune::Cursor::Pointer)
                             .on_press(go)
-                            .child(text(title).font(body(st)).color(i.text).wrap().grow(1.0).shrink().min_w(0.0))
+                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().grow(1.0).shrink().min_w(0.0))
                             .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted))
                             .role("listitem")
                             .key(format!("li{n}")),
@@ -275,7 +275,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     (true, Some(m)) => format!("{m}."),
                     _ => "•".to_string(),
                 };
-                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap().grow(1.0).shrink().min_w(0.0);
+                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().grow(1.0).shrink().min_w(0.0);
                 c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
             }
             c
@@ -284,7 +284,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let mut f = TextStyle::new(em * 0.82, 400.0);
             f.family = Family::SystemMono;
             f.line_height = (em * 0.82 * 1.45).round();
-            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap().selectable(true))
+            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true))
         }
         Block::Figure { alt, .. } => {
             // "Figure, page 3", as on every platform. Its alt text only when no caption shows
@@ -293,7 +293,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let page = rw.block.region.map_or(0, |(p, _)| p) + 1;
             let captioned = r.rows.iter().skip_while(|x| x.key != rw.key).skip(1).find(|x| !matches!(x.block.block, Block::Figure { .. })).is_some_and(|x| matches!(x.block.block, Block::Caption(_)));
             let name = if captioned || alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
-            region(r, &key, rw, i).label(name).role("img").mb(em * 0.4)
+            row().w_full().justify_center().mb(em * 0.4).child(region(r, &key, rw, st, i).label(name).role("img"))
         }
         Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
@@ -369,7 +369,9 @@ fn inline(spans: &[FlowSpan], font: TextStyle, ink: Color, i: &Ink, key: &str, p
             if cur { h.key("hit") } else { h }
         })
         .collect();
-    let mut e = text(s).font(font).color(ink).wrap().selectable(true).spans(styled).text_highlights(hits);
+    // A word longer than the line (a PDF's lost spaces: "infrastructureoperations,and…") breaks
+    // inside rather than running past the column.
+    let mut e = text(s).font(font).color(ink).wrap_anywhere().selectable(true).spans(styled).text_highlights(hits);
     if !links.is_empty() {
         for l in links {
             e = e.link(l);
@@ -401,11 +403,17 @@ fn on_link(s: &mut App, id: &str, tx: &mut Tx) {
 
 /// A figure's or table's page region, at the column's width: its box from its size before its
 /// pixels (DESIGN.md: nothing moves as it loads). A press shows it on the page.
-fn region(r: &Reading, key: &str, row: &super::Row, i: &Ink) -> El {
+fn region(r: &Reading, key: &str, row: &super::Row, st: &Style, i: &Ink) -> El {
     let Some((_, rect)) = row.block.region else { return el() };
     let aspect = rect.width().max(1.0) / rect.height().max(1.0);
+    // At the scale the column's text has to the page's body text, as wide as the column at most:
+    // a logo, a portrait or a small table at its size beside the words, not blown up to the
+    // column's width (an invoice's 150-point logo, a slide's side band, a table's figures half
+    // again the text's size).
+    let room = measure(st) - 36.0;
+    let w = r.pass.as_ref().and_then(|p| p.body_size()).filter(|b| *b > 1.0).map_or(room, |b| (rect.width() * st.size / b).min(room));
     let k2 = key.to_string();
-    let mut e = el().w_full().aspect_ratio(aspect).radius(4.0).border(1.0, i.line).fill(Color::WHITE).cursor(rune::Cursor::Pointer).on_press(move |s: &mut App| super::show_on_page(s, &k2)).help(t::reading_show_on_page().to_string());
+    let mut e = el().w(w).shrink().min_w(0.0).aspect_ratio(aspect).radius(4.0).border(1.0, i.line).fill(Color::WHITE).cursor(rune::Cursor::Pointer).on_press(move |s: &mut App| super::show_on_page(s, &k2)).help(t::reading_show_on_page().to_string());
     if let Some(reg) = r.regions.get(key) {
         e = e.pixels(&reg.px);
         if i.dark {
@@ -425,21 +433,36 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], header
     let page = row_.block.region.map_or(0, |(p, _)| p) + 1;
     let f = sans(st.size * 0.74, 400.0);
     let shown = if as_text || row_.block.region.is_none() {
+        // The columns that hold something, each at least as wide as its longest word and a share
+        // of the rest by how much it holds: at a fixed 120 points the W-9's long first column
+        // was a strip of one word a line while the empty ones beside it kept their room.
+        let cols: Vec<usize> = (0..rows.iter().map(Vec::len).max().unwrap_or(0)).filter(|&j| rows.iter().any(|r| r.get(j).is_some_and(|c| !c.trim().is_empty()))).collect();
+        let cells = |j: usize| rows.iter().filter_map(move |r| r.get(j));
+        let share = |j: usize| cells(j).map(|c| c.chars().count()).max().unwrap_or(0).clamp(4, 40) as f32;
+        let least = |j: usize| (cells(j).flat_map(|c| c.split_whitespace()).map(|w| w.chars().count()).max().unwrap_or(0) as f32 * f.size * 0.62).clamp(28.0, 160.0) + 10.0;
+        let least_all: f32 = cols.iter().map(|&j| least(j)).sum();
         let mut grid = col().role("table").label(t::reading_table_page(page).to_string());
         for (n, cells) in rows.iter().enumerate() {
-            let mut line = row().role("row");
-            for c in cells {
+            let mut line = row().role("row").w_full();
+            for &j in &cols {
                 let mut cf = f;
                 if n < header {
                     cf.weight = 650.0;
                 }
-                line = line.child(text(c.clone()).font(cf).color(i.text).wrap().w(120.0).shrink().min_w(48.0).pr(10.0).py(3.0).role(if n < header { "columnheader" } else { "cell" }));
+                let c = cells.get(j).cloned().unwrap_or_default();
+                line = line.child(text(c).font(cf).color(i.text).wrap_anywhere().w(0.0).grow(share(j)).min_w(least(j)).pr(10.0).py(3.0).role(if n < header { "columnheader" } else { "cell" }));
             }
             grid = grid.child(line).child(el().h(1.0).w_full().fill(i.line).a11y_hidden());
         }
-        col().w_full().scroll_x().child(grid)
+        // Sideways only when the columns' least widths don't fit: in a scroller the grid had only
+        // those, the words broken ("Invoice Summa ry") with the column's room beside them.
+        if least_all <= measure(st) - 36.0 {
+            grid.w_full()
+        } else {
+            col().w_full().scroll_x().child(grid.w(least_all))
+        }
     } else {
-        region(r, key, row_, i).label(t::reading_table_page(page).to_string()).role("img")
+        row().w_full().child(region(r, key, row_, st, i).label(t::reading_table_page(page).to_string()).role("img"))
     };
     let link = |words: &str, f2: fn(&mut App, &str), key: String| Button::new(words.to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| f2(s, &key)).build(k);
     let note = row()
