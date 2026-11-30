@@ -325,6 +325,13 @@ impl Detector {
                 b.step(luma, w, h, stride, &q);
                 // A second piece when this frame has room for it, by what it has taken so far and
                 // what the first piece did (a page found late is steady a few frames on).
+                //
+                // The floor, measured (iPhone 17e, book3 at 15 Hz): a page found again only a few
+                // frames before it's steady (after a loss past GONE, or a turn) leaves the onset
+                // the pieces it couldn't do, up to ~2.5 ms on a held frame of ~4.5 ms: two onsets
+                // of 566 at ~7 ms, accepted. Going lower takes a cheaper signature (other duplicate
+                // decisions), a later steady frame, or a build kept across the loss or turn (another
+                // page's signature at 30 Hz): each tried or ruled out, none exact.
                 if !b.ready() && started.elapsed() + t.elapsed() <= ROOM {
                     b.step(luma, w, h, stride, &q);
                 }
