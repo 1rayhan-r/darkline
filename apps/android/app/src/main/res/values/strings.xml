@@ -297,6 +297,8 @@
     <string name="as_on_page">As on the page</string>
     <!-- Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure. -->
     <string name="show_on_page">Show on page</string>
+    <!-- Both apps, reading mode: a footnote's mark (∗, †, 1) as a screen reader says it, in its paragraph; $n is the footnote's number. -->
+    <string name="footnote">Footnote %1$s</string>
     <!-- Both apps, reading mode's Contents for a document with no outline when no headings were found in it. -->
     <string name="no_headings">No headings found</string>
     <!-- Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item. -->

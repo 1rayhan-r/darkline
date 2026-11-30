@@ -944,6 +944,7 @@ mobile-table-page = Tabel, halaman { $page }
 mobile-as-text = Sebagai teks
 mobile-as-on-page = Seperti di halaman
 mobile-show-on-page = Tampilkan di halaman
+mobile-footnote = Catatan kaki { $n }
 mobile-no-headings = Tidak ada judul yang ditemukan
 mobile-reading-mode = Mode baca
 mobile-page-form = Halaman ini formulir: isi di halaman

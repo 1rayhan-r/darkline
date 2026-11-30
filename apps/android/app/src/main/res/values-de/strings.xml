@@ -152,6 +152,7 @@
     <string name="as_text">Als Text</string>
     <string name="as_on_page">Wie auf der Seite</string>
     <string name="show_on_page">Auf der Seite zeigen</string>
+    <string name="footnote">Fußnote %1$s</string>
     <string name="no_headings">Keine Überschriften gefunden</string>
     <string name="reading_mode">Lesemodus</string>
     <string name="page_form">Diese Seite ist ein Formular: auf der Seite ausfüllen</string>

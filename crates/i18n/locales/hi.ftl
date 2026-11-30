@@ -1005,6 +1005,7 @@ mobile-table-page = तालिका, पृष्ठ { $page }
 mobile-as-text = टेक्स्ट के रूप में
 mobile-as-on-page = पृष्ठ की तरह
 mobile-show-on-page = पृष्ठ पर दिखाएँ
+mobile-footnote = फ़ुटनोट { $n }
 mobile-no-headings = कोई शीर्षक नहीं मिला
 mobile-reading-mode = पठन मोड
 mobile-page-form = यह पृष्ठ एक फ़ॉर्म है: इसे पृष्ठ पर भरें

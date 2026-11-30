@@ -1673,6 +1673,8 @@ mobile-as-text = As text
 mobile-as-on-page = As on the page
 # Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
 mobile-show-on-page = Show on page
+# Both apps, reading mode: a footnote's mark (∗, †, 1) as a screen reader says it, in its paragraph; $n is the footnote's number.
+mobile-footnote = Footnote { $n }
 # Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
 mobile-no-headings = No headings found
 # Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.

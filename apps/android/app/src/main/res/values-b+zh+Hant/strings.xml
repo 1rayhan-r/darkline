@@ -150,6 +150,7 @@
     <string name="as_text">以文字顯示</string>
     <string name="as_on_page">按頁面顯示</string>
     <string name="show_on_page">在頁面中顯示</string>
+    <string name="footnote">註腳 %1$s</string>
     <string name="no_headings">找不到標題</string>
     <string name="reading_mode">閱讀模式</string>
     <string name="page_form">此頁是表單，請在頁面中填寫</string>

@@ -944,6 +944,7 @@ mobile-table-page = 표, { $page }페이지
 mobile-as-text = 텍스트로
 mobile-as-on-page = 페이지 그대로
 mobile-show-on-page = 페이지에서 보기
+mobile-footnote = 각주 { $n }
 mobile-no-headings = 제목을 찾지 못했습니다
 mobile-reading-mode = 읽기 모드
 mobile-page-form = 이 페이지는 양식입니다. 페이지에서 작성하세요

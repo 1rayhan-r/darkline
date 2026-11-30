@@ -150,6 +150,7 @@
     <string name="as_text">Sebagai teks</string>
     <string name="as_on_page">Seperti di halaman</string>
     <string name="show_on_page">Tampilkan di halaman</string>
+    <string name="footnote">Catatan kaki %1$s</string>
     <string name="no_headings">Tidak ada judul yang ditemukan</string>
     <string name="reading_mode">Mode baca</string>
     <string name="page_form">Halaman ini formulir: isi di halaman</string>

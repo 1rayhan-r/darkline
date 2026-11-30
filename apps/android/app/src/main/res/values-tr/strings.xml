@@ -152,6 +152,7 @@
     <string name="as_text">Metin olarak</string>
     <string name="as_on_page">Sayfadaki gibi</string>
     <string name="show_on_page">Sayfada göster</string>
+    <string name="footnote">Dipnot %1$s</string>
     <string name="no_headings">Başlık bulunamadı</string>
     <string name="reading_mode">Okuma modu</string>
     <string name="page_form">Bu sayfa bir form: sayfada doldurun</string>

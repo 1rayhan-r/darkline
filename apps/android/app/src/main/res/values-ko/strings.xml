@@ -150,6 +150,7 @@
     <string name="as_text">텍스트로</string>
     <string name="as_on_page">페이지 그대로</string>
     <string name="show_on_page">페이지에서 보기</string>
+    <string name="footnote">각주 %1$s</string>
     <string name="no_headings">제목을 찾지 못했습니다</string>
     <string name="reading_mode">읽기 모드</string>
     <string name="page_form">이 페이지는 양식입니다. 페이지에서 작성하세요</string>

@@ -406,6 +406,10 @@ enum Strings {
     static var asOnPage: String { NSLocalizedString("mobile-as-on-page", comment: "") }
     /// Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
     static var showOnPage: String { NSLocalizedString("mobile-show-on-page", comment: "") }
+    /// Both apps, reading mode: a footnote's mark (∗, †, 1) as a screen reader says it, in its paragraph; $n is the footnote's number.
+    static func footnote(_ n: String) -> String {
+        String(format: NSLocalizedString("mobile-footnote", comment: ""), locale: locale, n)
+    }
     /// Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
     static var noHeadings: String { NSLocalizedString("mobile-no-headings", comment: "") }
     /// Both apps, the reader's reading mode switch (a toggle with a page-of-text icon, selected while reading): its name for a screen reader, and the tablet's More menu item.

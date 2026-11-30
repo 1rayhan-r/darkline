@@ -945,6 +945,7 @@ mobile-table-page = 表、{ $page } ページ
 mobile-as-text = テキストで表示
 mobile-as-on-page = ページどおりに表示
 mobile-show-on-page = ページで表示
+mobile-footnote = 脚注 { $n }
 mobile-no-headings = 見出しが見つかりません
 mobile-reading-mode = リーディングモード
 mobile-page-form = このページはフォームです。ページ上で入力してください
