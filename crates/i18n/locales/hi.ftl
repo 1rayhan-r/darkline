@@ -292,7 +292,7 @@ crop-apply-to = किस पर लागू करें
 crop-misses-pages = बॉक्स उन पृष्ठों तक नहीं पहुँचता
 crop-needs-box = पहले पृष्ठ पर एक बॉक्स खींचें
 crop-note = बॉक्स के बाहर की सामग्री छिपाता है। रिडैक्ट सामग्री हटाता है।
-crop-fit-to-content = सामग्री फ़िट करें
+crop-fit-to-content = सामग्री में फ़िट करें
 crop-reset = क्रॉप रीसेट करें
 crop-button = क्रॉप करें
 crop-button-help = Return. बॉक्स के बाहर की सामग्री छिपाता है; रिडैक्ट सामग्री हटाता है
@@ -530,8 +530,8 @@ redact-not-applied = लागू नहीं किया गया।
 redact-not-applied-because = लागू नहीं किया गया: { $error }
 redact-unchecked = लागू नहीं किया गया: परिणाम की जाँच नहीं हो सकी ({ $error })।
 redact-left = { $count ->
-    [one] लागू नहीं किया गया: चिह्नों के नीचे { $count } अक्षर हटाया नहीं जा सका (“{ $sample }”)। टेक्स्ट शायद ऐसे बनाया गया है जिसे रिडैक्टर अभी फिर से नहीं लिख सकता।
-   *[other] लागू नहीं किया गया: चिह्नों के नीचे { $count } अक्षर हटाए नहीं जा सके (“{ $sample }”)। टेक्स्ट शायद ऐसे बनाया गया है जिसे रिडैक्टर अभी फिर से नहीं लिख सकता।
+    [one] लागू नहीं किया गया: चिह्नों के नीचे { $count } वर्ण हटाया नहीं जा सका (“{ $sample }”)। टेक्स्ट शायद ऐसे बनाया गया है जिसे रिडैक्टर अभी फिर से नहीं लिख सकता।
+   *[other] लागू नहीं किया गया: चिह्नों के नीचे { $count } वर्ण हटाए नहीं जा सके (“{ $sample }”)। टेक्स्ट शायद ऐसे बनाया गया है जिसे रिडैक्टर अभी फिर से नहीं लिख सकता।
 }
 text-cant-set = { $chars } सेट नहीं किया जा सकता: यह न { $font } में है, न मानक फ़ॉन्ट में
 text-substituted = { $chars } एम्बेड किए गए { $font } में नहीं है: इसके बजाय { $other } में सेट किया गया
@@ -565,8 +565,8 @@ recovery-cant = { $name } के बदलाव पुनर्स्थाप�
 recovery-none-apply = { $name } अब जैसा है, उस पर कोई भी बदलाव लागू नहीं होता
 recovery-none-apply-because = { $name } अब जैसा है, उस पर कोई भी बदलाव लागू नहीं होता ({ $error })
 recovery-some-apply = { $all ->
-    [one] { $all } में से { $done } बदलाव पुनर्स्थापित किया गया: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
-   *[other] { $all } में से { $done } बदलाव पुनर्स्थापित किए गए: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
+    [one] { $all } में से { $done } बदलाव पुनर्स्थापित: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
+   *[other] { $all } में से { $done } बदलाव पुनर्स्थापित: बाकी बदलाव फ़ाइल के मौजूदा रूप पर लागू नहीं होते ({ $error })
 }
 ocr-preparing = टेक्स्ट पहचान की तैयारी हो रही है (पहली बार)…
 ocr-running = टेक्स्ट पहचाना जा रहा है…
@@ -670,7 +670,7 @@ sys-spotlight = Spotlight
 sys-input-sources = इनपुट स्रोत
 sys-app-switcher = ऐप स्विचर
 sys-window-switcher = विंडो स्विचर
-sys-force-quit = ज़बरदस्ती बाहर निकलें
+sys-force-quit = बलपूर्वक बंद करें
 sys-screenshot = स्क्रीनशॉट
 sys-log-out = लॉग आउट करें
 sys-lock-screen = स्क्रीन लॉक करें
@@ -902,8 +902,8 @@ mobile-page-count = { $count ->
    *[other] { $count } पृष्ठ
 }
 mobile-just-now = अभी-अभी
-mobile-remove-recent = हाल ही के से हटाएँ
-mobile-removed-recent = हाल ही के से हटाया गया
+mobile-remove-recent = हाल की फ़ाइलों से हटाएँ
+mobile-removed-recent = हाल की फ़ाइलों से हटाया गया
 mobile-more = और
 mobile-back = वापस जाएँ
 mobile-search = खोजें
@@ -960,7 +960,7 @@ mobile-fit-page = पृष्ठ फ़िट करें
 mobile-fit-width = चौड़ाई फ़िट करें
 mobile-choose-again = फ़ाइल फिर से चुनें
 mobile-try-again = फिर से कोशिश करें
-mobile-moved = यह अब वहाँ नहीं है जहाँ पहले था। इसे फ़ाइल्स से फिर खोलें।
+mobile-moved = यह अब वहाँ नहीं है जहाँ पहले था। इसे फ़ाइलें से फिर खोलें।
 mobile-find = ढूंढें…
 mobile-find-next = अगला ढूंढें
 mobile-find-previous = पिछला ढूंढें
@@ -978,14 +978,14 @@ mobile-copy-page-text = पृष्ठ का टेक्स्ट कॉप�
 mobile-export-to-word = Word में एक्सपोर्ट करें
 mobile-share-pages = पृष्ठ शेयर करें…
 mobile-export-to-excel = Excel में एक्सपोर्ट करें
-mobile-show-in-files = फ़ाइल्स में दिखाएँ
+mobile-show-in-files = फ़ाइलें में दिखाएँ
 mobile-in-folder = “{ $folder }” में
 mobile-match-total = { $count ->
     [one] { $count } मिलान
    *[other] { $count } मिलान
 }
-mobile-open-from-files = फ़ाइल्स से खोलें…
-mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइल्स से फिर खोलें।
+mobile-open-from-files = फ़ाइलें से खोलें…
+mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइलें से फिर खोलें।
 mobile-damaged = यह क्षतिग्रस्त है, या यह PDF नहीं है।
 mobile-truncated = यह अधूरी है: बचे हुए हिस्से में इसका कोई भी पृष्ठ नहीं है।
 mobile-markup = मार्कअप
@@ -998,7 +998,7 @@ mobile-note = नोट
 mobile-rectangle = आयत
 mobile-arrow = तीर
 mobile-text-box = टेक्स्ट बॉक्स
-mobile-text-unsupported = इस टेक्स्ट में ऐसे अक्षर हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।
+mobile-text-unsupported = इस टेक्स्ट में ऐसे वर्ण हैं जिन्हें इस डिवाइस का कोई भी फ़ॉन्ट नहीं दिखा सकता।
 mobile-colour = रंग
 mobile-colour-yellow = पीला
 mobile-colour-green = हरा
@@ -1103,7 +1103,7 @@ mobile-sign-delete = हस्ताक्षर हटाएँ
 mobile-clear = साफ़ करें
 mobile-sign-kept = केवल इस डिवाइस पर रखे जाते हैं।
 mobile-sign-from-photos = तस्वीरों से
-mobile-sign-from-files = फ़ाइल्स से
+mobile-sign-from-files = फ़ाइलें से
 mobile-signature-n = हस्ताक्षर { $n }
 mobile-delete-signature = हस्ताक्षर हटाएँ
 mobile-kept-on-device = केवल इस डिवाइस पर रखे जाते हैं।
@@ -1128,7 +1128,7 @@ mobile-next-field = अगला फ़ील्ड
 mobile-choice-other = अन्य
 mobile-scan-document = दस्तावेज़ स्कैन करें
 mobile-scan-pages = पृष्ठ स्कैन करें
-mobile-scan-new-pdf = स्कैन में नया PDF
+mobile-scan-new-pdf = स्कैन फ़ोल्डर में नया PDF
 mobile-scan-after-page = पृष्ठ { $page } के बाद · { $name }
 mobile-close = बंद करें
 mobile-torch = टॉर्च
@@ -1140,7 +1140,7 @@ mobile-off = बंद
 mobile-line-up-page = पृष्ठ को फ़्रेम में लाएँ
 mobile-hold-steady = स्थिर रखें
 mobile-page-found = पृष्ठ मिल गया
-mobile-move-closer = और पास लाएँ
+mobile-move-closer = और पास जाएँ
 mobile-too-dark = बहुत अँधेरा है — टॉर्च टैप करें
 mobile-pages-captured = { $count ->
     [one] { $count } पृष्ठ कैप्चर किया गया
@@ -1207,7 +1207,7 @@ agents-opencode-about = OpenCode के एजेंट को इस विं�
 agents-opencode-connected = कनेक्ट हो गया। OpenCode का एजेंट इस विंडो में काम कर सकता है।
 agents-opencode-not-running = कनेक्ट हो गया। OpenCode नहीं चल रहा है; शुरू होने पर उसका एजेंट यहाँ काम कर सकता है।
 agents-opencode-too-old = यह OpenCode ({ $version }) अभी ऐप्स से कनेक्ट नहीं हो सकता। इसे 2.3.1 या बाद के संस्करण में अपडेट करें।
-agents-opencode-not-installed = OpenCode इंस्टॉल नहीं है। इसके इंस्टॉल होने पर, इसका एजेंट इस विंडो में आपकी PDF पर काम कर सकता है।
+agents-opencode-not-installed = OpenCode इंस्टॉल नहीं है। इसके इंस्टॉल होने पर, इसका एजेंट इस विंडो में आपके PDF पर काम कर सकता है।
 agents-opencode-not-ours = OpenCode द्वारा पंजीकृत पता आपके खाते से चल रहे OpenCode का नहीं है, इसलिए उसे कुछ नहीं भेजा जाता।
 agents-connect = कनेक्ट करें
 agents-disconnect = डिस्कनेक्ट करें
@@ -1226,7 +1226,7 @@ agents-working-now = { $agent } अभी काम कर रहा है।
 agents-local-off-error = { $app } का MCP सर्वर बंद है। { $app } की सेटिंग्स में, एजेंट के अंतर्गत, “अन्य ऐप्स को { $app } नियंत्रित करने दें” चालू करें, फिर दोबारा प्रयास करें।
 agents-local-not-listening = { $app } ने समय पर अपना MCP सर्वर शुरू नहीं किया। { $app } खोलें, सेटिंग्स में एजेंट के अंतर्गत जाँचें, फिर दोबारा प्रयास करें।
 agents-offer-title = OpenCode के साथ { $app } का उपयोग करें
-agents-offer-about = OpenCode इस कंप्यूटर पर है। इसे कनेक्ट करें, और इसका एजेंट इस विंडो में आपके सामने ही आपकी PDF खोल, पढ़ और हाइलाइट कर सकता है।
+agents-offer-about = OpenCode इस कंप्यूटर पर है। इसे कनेक्ट करें, और इसका एजेंट इस विंडो में आपके सामने ही आपके PDF खोल, पढ़ और हाइलाइट कर सकता है।
 agents-stop-menu = एजेंट को रोकें
 agents-resume-menu = एजेंट को फिर से शुरू करें
 setup-title = { $name } सेटअप
@@ -1332,7 +1332,7 @@ mobile-extracted-name = { $count ->
    *[other] { $name }, पृष्ठ { $pages }
 }
 mobile-extracted = “{ $name }” सहेजा गया
-mobile-keep-one-page = दस्तावेज़ में कम से कम एक पृष्ठ रहता है
+mobile-keep-one-page = दस्तावेज़ में कम से कम एक पृष्ठ होना चाहिए
 mobile-tool-options = { $name } विकल्प
 mobile-restored-first = पिछली बार के बदलाव वापस आ गए हैं। फिर से कोशिश करें।
 

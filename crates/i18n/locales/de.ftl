@@ -189,7 +189,7 @@ export-range-invalid = { $count ->
    *[other] Seiten wie 1-5, 8 eingeben (das Dokument hat { $count } Seiten).
 }
 export-images = Bilder in einem Ordner daneben sichern
-export-page-marks = Markieren, wo Seiten beginnen
+export-page-marks = Seitenanfänge kennzeichnen
 export-front-matter = Die Angaben zum Dokument oben hinzufügen
 export-layout = Layout
 export-layout-paragraphs = Absätze
@@ -246,8 +246,8 @@ delete-bookmark = Lesezeichen löschen
 set-bookmark-to-current-view = Lesezeichen auf aktuelle Ansicht setzen
 indent-bookmark = Lesezeichen einrücken
 outdent-bookmark = Lesezeichen ausrücken
-expand-all = Alles aufklappen
-collapse-all = Alles zuklappen
+expand-all = Alles ausklappen
+collapse-all = Alles einklappen
 filter-outline = Gliederung filtern
 generate-outline-from-contents = Gliederung aus Inhaltsverzeichnis erstellen
 generate-outline-from-headings = Gliederung aus Überschriften erstellen
@@ -295,7 +295,7 @@ crop-note = Blendet aus, was außerhalb des Rahmens liegt. Schwärzen entfernt I
 crop-fit-to-content = An Inhalt anpassen
 crop-reset = Zurücksetzen
 crop-button = Zuschneiden
-crop-button-help = Return. Blendet aus, was außerhalb des Rahmens liegt; Schwärzen entfernt Inhalte
+crop-button-help = Eingabe. Blendet aus, was außerhalb des Rahmens liegt; Schwärzen entfernt Inhalte
 page-size-title = Seitengröße
 page-size-about = Legt Seiten auf anderes Papier. Beim Skalieren bleibt alles erhalten; in Originalgröße wird ausgeblendet, was über den neuen Rand hinausragt.
 page-size-size = Größe
@@ -533,8 +533,8 @@ redact-left = { $count ->
     [one] Nicht angewendet: { $count } Zeichen unter den Markierungen konnte nicht entfernt werden („{ $sample }“). Der Text ist möglicherweise so gezeichnet, dass die Schwärzungsfunktion ihn noch nicht neu schreiben kann.
    *[other] Nicht angewendet: { $count } Zeichen unter den Markierungen konnten nicht entfernt werden („{ $sample }“). Der Text ist möglicherweise so gezeichnet, dass die Schwärzungsfunktion ihn noch nicht neu schreiben kann.
 }
-text-cant-set = Nicht setzbar: { $chars } – weder { $font } noch die Standardschriften enthalten es
-text-substituted = Zeichen { $chars } fehlt in der eingebetteten Schrift { $font }; stattdessen wird es in { $other } gesetzt
+text-cant-set = Nicht setzbar: { $chars } – weder in { $font } noch in den Standardschriften enthalten
+text-substituted = Nicht in der eingebetteten Schrift { $font } enthalten: { $chars }; stattdessen in { $other } gesetzt
 text-embedded = Schrift { $font } (eingebettet)
 text-not-embedded = Schrift { $font } (nicht eingebettet: Leseprogramme zeichnen sie selbst)
 text-click-line = Zeile anklicken, um ihren Text zu ändern
@@ -611,7 +611,7 @@ cut = Ausschneiden
 paste = Einsetzen
 learn-spelling = Rechtschreibung lernen
 no-guesses = Keine Vorschläge
-spellcheck = Rechtschreibung
+spellcheck = Rechtschreibprüfung
 spellcheck-languages = Sprachen der Rechtschreibprüfung
 minimize = Im Dock ablegen
 maximize = Maximieren
@@ -818,7 +818,7 @@ sys-unread = Ungelesen
 sys-failed = Fehlgeschlagen
 sys-loading = Wird geladen
 sys-search = Suchen
-sys-search-named = { $name } suchen
+sys-search-named = { $name } durchsuchen
 sys-zoom-to-fit = An Fenster anpassen
 key-shift = Umschalt
 key-super = Super
@@ -956,8 +956,8 @@ mobile-open-location = Speicherort öffnen
 mobile-print = Drucken
 mobile-next-page = Nächste Seite
 mobile-previous-page = Vorherige Seite
-mobile-fit-page = Ganze Seite
-mobile-fit-width = Seitenbreite
+mobile-fit-page = An Seite anpassen
+mobile-fit-width = An Breite anpassen
 mobile-choose-again = Datei erneut auswählen
 mobile-try-again = Erneut versuchen
 mobile-moved = Die Datei befindet sich nicht mehr am ursprünglichen Ort. Erneut über „Dateien“ öffnen.
@@ -1178,8 +1178,8 @@ mobile-camera-off = Kamerazugriff ist deaktiviert. In den Einstellungen aktivier
 mobile-open-settings = Einstellungen öffnen
 mobile-camera-failed = Kamera konnte nicht verwendet werden. Erneut versuchen.
 mobile-scan-not-saved = { $count ->
-    [one] Speichern fehlgeschlagen. Die Seite bleibt erhalten.
-   *[other] Speichern fehlgeschlagen. Die { $count } Seiten bleiben erhalten.
+    [one] Sichern fehlgeschlagen. Die Seite bleibt erhalten.
+   *[other] Sichern fehlgeschlagen. Die { $count } Seiten bleiben erhalten.
 }
 mobile-getting-ocr = Texterkennung wird geladen · { $percent } %
 mobile-scan-untitled = Scan { $date } { $time }
@@ -1215,7 +1215,7 @@ agents-get-opencode = OpenCode laden
 agents-update-opencode = OpenCode aktualisieren
 agents-local = Andere Apps
 agents-local-switch = Anderen Apps die Steuerung von { $app } erlauben (MCP)
-agents-local-about = Anderen Apps die Steuerung von { $app } erlauben (MCP): Claude, Cursor, Codex und andere starten es als Server – eingerichtet über „Einrichtung kopieren“.
+agents-local-about = Anderen Apps die Steuerung von { $app } erlauben (MCP): Claude, Cursor, Codex und andere starten die App als Server. Einrichtung über „Einrichtung kopieren“.
 agents-local-connected = Verbundene Apps: { $count }
 agents-copy-setup = Einrichtung kopieren
 agents-copy-claude = Für Claude Desktop

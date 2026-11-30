@@ -108,8 +108,8 @@
     <string name="print">Drucken</string>
     <string name="next_page">Nächste Seite</string>
     <string name="previous_page">Vorherige Seite</string>
-    <string name="fit_page">Ganze Seite</string>
-    <string name="fit_width">Seitenbreite</string>
+    <string name="fit_page">An Seite anpassen</string>
+    <string name="fit_width">An Breite anpassen</string>
     <string name="choose_again">Datei erneut auswählen</string>
     <string name="try_again">Erneut versuchen</string>
     <string name="select_all">Alles auswählen</string>
@@ -281,8 +281,8 @@
     <string name="open_settings">Einstellungen öffnen</string>
     <string name="camera_failed">Kamera konnte nicht verwendet werden. Erneut versuchen.</string>
     <plurals name="scan_not_saved">
-        <item quantity="one">Speichern fehlgeschlagen. Die Seite bleibt erhalten.</item>
-        <item quantity="other">Speichern fehlgeschlagen. Die %1$d Seiten bleiben erhalten.</item>
+        <item quantity="one">Sichern fehlgeschlagen. Die Seite bleibt erhalten.</item>
+        <item quantity="other">Sichern fehlgeschlagen. Die %1$d Seiten bleiben erhalten.</item>
     </plurals>
     <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
     <string name="scan_untitled">Scan %1$s %2$s</string>

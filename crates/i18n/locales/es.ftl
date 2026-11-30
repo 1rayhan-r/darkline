@@ -39,14 +39,17 @@ next-match = Coincidencia siguiente
 outline = Esquema
 outline-made-from-links = { $count ->
     [one] { $count } entrada creada a partir de los enlaces de las páginas del índice.
+    [many] { $count } de entradas creadas a partir de los enlaces de las páginas del índice.
    *[other] { $count } entradas creadas a partir de los enlaces de las páginas del índice.
 }
 outline-made-from-tags = { $count ->
     [one] { $count } entrada creada a partir de los encabezados etiquetados del documento.
+    [many] { $count } de entradas creadas a partir de los encabezados etiquetados del documento.
    *[other] { $count } entradas creadas a partir de los encabezados etiquetados del documento.
 }
 outline-made-from-text = { $count ->
     [one] { $count } entrada creada a partir de líneas que parecen encabezados.
+    [many] { $count } de entradas creadas a partir de líneas que parecen encabezados.
    *[other] { $count } entradas creadas a partir de líneas que parecen encabezados.
 }
 outline-made-replaces = { $made } Reemplaza el esquema actual del documento.
@@ -89,18 +92,22 @@ close-top-pane = Cerrar panel superior
 close-bottom-pane = Cerrar panel inferior
 split-right-ahead = { $count ->
     [one] El panel derecho va { $count } página por delante
+    [many] El panel derecho va { $count } de páginas por delante
    *[other] El panel derecho va { $count } páginas por delante
 }
 split-left-ahead = { $count ->
     [one] El panel izquierdo va { $count } página por delante
+    [many] El panel izquierdo va { $count } de páginas por delante
    *[other] El panel izquierdo va { $count } páginas por delante
 }
 split-bottom-ahead = { $count ->
     [one] El panel inferior va { $count } página por delante
+    [many] El panel inferior va { $count } de páginas por delante
    *[other] El panel inferior va { $count } páginas por delante
 }
 split-top-ahead = { $count ->
     [one] El panel superior va { $count } página por delante
+    [many] El panel superior va { $count } de páginas por delante
    *[other] El panel superior va { $count } páginas por delante
 }
 split-pane-of = { $n } de 2
@@ -114,7 +121,7 @@ previous-change = Cambio anterior
 change-n-of = { $n } de { $count }
 changes-count = { $count ->
     [one] { $count } cambio
-    [many] { $count } cambios
+    [many] { $count } de cambios
    *[other] { $count } cambios
 }
 no-differences = Sin diferencias
@@ -139,19 +146,19 @@ words-replaced = “{ $old }” → “{ $new }”
 words-moved = Se movió “{ $text }”
 words-added = { $count ->
     [one] { $count } palabra añadida
-    [many] { $count } palabras añadidas
+    [many] { $count } de palabras añadidas
    *[other] { $count } palabras añadidas
 }
 words-added-text = Se añadió “{ $text }”
 words-deleted = { $count ->
     [one] { $count } palabra eliminada
-    [many] { $count } palabras eliminadas
+    [many] { $count } de palabras eliminadas
    *[other] { $count } palabras eliminadas
 }
 words-deleted-text = Se eliminó “{ $text }”
 change-map-page = Página { $page } · { $count ->
     [one] { $count } cambio
-    [many] { $count } cambios
+    [many] { $count } de cambios
    *[other] { $count } cambios
 }
 settings = Ajustes
@@ -190,7 +197,7 @@ export-range = Páginas para exportar
 export-range-example = 1-5, 8
 export-range-invalid = { $count ->
     [one] Escribe páginas como 1-5, 8 (el documento tiene una página).
-    [many] Escribe páginas como 1-5, 8 (el documento tiene { $count } páginas).
+    [many] Escribe páginas como 1-5, 8 (el documento tiene { $count } de páginas).
    *[other] Escribe páginas como 1-5, 8 (el documento tiene { $count } páginas).
 }
 export-images = Guardar las imágenes en una carpeta junto a él
@@ -300,7 +307,7 @@ crop-note = Oculta lo que queda fuera del recuadro. Redactar elimina el contenid
 crop-fit-to-content = Ajustar al contenido
 crop-reset = Restablecer recorte
 crop-button = Recortar
-crop-button-help = Retorno. Oculta lo que queda fuera del recuadro; Redactar elimina el contenido
+crop-button-help = Intro. Oculta lo que queda fuera del recuadro; Redactar elimina el contenido
 page-size-title = Tamaño de página
 page-size-about = Coloca las páginas en otro papel. Al escalar para ajustar, todo se conserva; al mantener el tamaño, se oculta lo que queda más allá del nuevo borde.
 page-size-size = Tamaño
@@ -315,6 +322,7 @@ page-size-scale-to-fit = Escalar para ajustar
 page-size-keep-centred = Mantener tamaño, centrado
 page-size-note = { $count ->
     [one] En { $count } página. Cada página conserva su orientación.
+    [many] En { $count } de páginas. Cada página conserva su orientación.
    *[other] En { $count } páginas. Cada página conserva su orientación.
 }
 page-size-invalid = Escribe un ancho y un alto entre ¼ de pulgada y 200 pulgadas
@@ -342,11 +350,12 @@ not-saved-appended = No se guardó: se habría añadido contenido a { $name } en
 not-saved-doesnt-open = No se guardó: el resultado no se abre ({ $error })
 not-saved-page-count = { $got ->
     [one] No se guardó: el resultado tiene una página en lugar de { $want }
-    [many] No se guardó: el resultado tiene { $got } páginas en lugar de { $want }
+    [many] No se guardó: el resultado tiene { $got } de páginas en lugar de { $want }
    *[other] No se guardó: el resultado tiene { $got } páginas en lugar de { $want }
 }
 not-saved-redactions = { $count ->
     [one] No se guardó: queda { $count } carácter bajo las redacciones (“{ $sample }”)
+    [many] No se guardó: quedan { $count } de caracteres bajo las redacciones (“{ $sample }”)
    *[other] No se guardó: quedan { $count } caracteres bajo las redacciones (“{ $sample }”)
 }
 not-saved-unchecked = No se guardó: no se pudo comprobar el resultado ({ $error })
@@ -363,6 +372,7 @@ size-mb = { $size } MB
 size-kb = { $size } KB
 size-bytes = { $count ->
     [one] { $count } byte
+    [many] { $count } de bytes
    *[other] { $count } bytes
 }
 month-1 = ene
@@ -391,14 +401,14 @@ reduce-smallest-about = Además, las imágenes con más de 72 dpi se reducen de 
 reduce-working = Calculando el tamaño…
 reduce-cant = No se puede comprimir: { $error }
 reduce-no-smaller = Ocupa { $size } ahora; comprimirlo no lo haría más pequeño.
-reduce-smaller = { $before } → { $after }, un { $percent }% más pequeño
+reduce-smaller = { $before } → { $after }, un { $percent } % más pequeño
 reduce-unsaved-kept = Tus cambios sin guardar se conservan en ella.
 reduce-save-copy = Guardar copia…
 reduce-save-title = Guardar copia reducida
 reduce-file-name = { $name } (reducido).pdf
 result-page-count = { $got ->
     [one] el resultado tiene una página en lugar de { $want }
-    [many] el resultado tiene { $got } páginas en lugar de { $want }
+    [many] el resultado tiene { $got } de páginas en lugar de { $want }
    *[other] el resultado tiene { $got } páginas en lugar de { $want }
 }
 result-doesnt-open = el resultado no se abre ({ $error })
@@ -467,11 +477,13 @@ at-bottom-right = Abajo a la derecha
 stamp-all-pages = Todas las páginas
 stamp-selected-pages = { $count ->
     [one] Página seleccionada
+    [many] { $count } de páginas seleccionadas
    *[other] { $count } páginas seleccionadas
 }
 stamp-preview = Vista previa
 stamp-on-pages = { $count ->
     [one] En { $count } página.
+    [many] En { $count } de páginas.
    *[other] En { $count } páginas.
 }
 stamp-start-invalid = “Empezar en” debe ser un número entero.
@@ -512,6 +524,7 @@ sign-cant-use = No se puede usar { $name }: { $error }
 redact-drag = Arrastra para marcar un área
 redact-marked = { $count ->
     [one] { $count } área marcada
+    [many] { $count } de áreas marcadas
    *[other] { $count } áreas marcadas
 }
 redact-mark-hit = Marcar
@@ -521,6 +534,7 @@ redact-mark-all-help = Marcar todas las coincidencias
 redact-apply-ellipsis = Aplicar redacciones…
 redact-confirm = { $count ->
     [one] ¿Aplicar { $count } redacción?
+    [many] ¿Aplicar { $count } de redacciones?
    *[other] ¿Aplicar { $count } redacciones?
 }
 redact-about = El texto, los píxeles de las imágenes y las anotaciones que hay bajo las áreas marcadas se eliminan y se cubren de negro. Cuando guardes, desaparecerán del archivo; hasta entonces, Deshacer los recupera.
@@ -530,7 +544,7 @@ form-certified-locked = Este documento está certificado contra cualquier cambio
 redact-pictures = Donde algo no pueda eliminarse con exactitud, esa parte de la página se convierte en una imagen.
 redact-hidden = { $count ->
     [one] Un marcador o una propiedad del documento también contiene el texto marcado.
-    [many] { $count } marcadores o propiedades del documento también contienen el texto marcado.
+    [many] { $count } de marcadores o propiedades del documento también contienen el texto marcado.
    *[other] { $count } marcadores o propiedades del documento también contienen el texto marcado.
 }
 redact-remove-hidden = Eliminarlo también de ellos
@@ -539,15 +553,16 @@ redact-not-applied-because = No se aplicó: { $error }
 redact-unchecked = No se aplicó: no se pudo comprobar el resultado ({ $error }).
 redact-left = { $count ->
     [one] No se aplicó: no se pudo eliminar { $count } carácter bajo las marcas (“{ $sample }”). Puede que el texto esté dibujado de una forma que la herramienta de redacción aún no puede reescribir.
+    [many] No se aplicó: no se pudieron eliminar { $count } de caracteres bajo las marcas (“{ $sample }”). Puede que el texto esté dibujado de una forma que la herramienta de redacción aún no puede reescribir.
    *[other] No se aplicó: no se pudieron eliminar { $count } caracteres bajo las marcas (“{ $sample }”). Puede que el texto esté dibujado de una forma que la herramienta de redacción aún no puede reescribir.
 }
-text-cant-set = No se puede componer { $chars }: ni { $font } ni las fuentes estándar lo contienen
+text-cant-set = No se puede componer { $chars } ni con { $font } ni con las fuentes estándar
 text-substituted = La fuente incrustada { $font } no tiene { $chars }: se usa { $other } en su lugar
 text-embedded = { $font } (incrustada)
 text-not-embedded = { $font } (no incrustada: los lectores usan su propia fuente)
 text-click-line = Haz clic en una línea para cambiar su texto
 ok = OK
-saved-at = Guardado a las { $time }
+saved-at = Guardado: { $time }
 window-title-edited = { $name } — Editado — { $app }
 save-failed = No se pudo guardar “{ $name }”
 save-failed-about = El archivo está como estaba y tus cambios siguen aquí (y se conservan por si la aplicación se cierra). Vuelve a intentarlo o guarda una copia en otro lugar.
@@ -555,6 +570,7 @@ recovery-title = ¿Restaurar los cambios sin guardar?
 recovery-about = { $app } se cerró antes de que se guardaran estos cambios. Al restaurarlos, se abren sin guardar para revisarlos, deshacerlos o guardarlos; los archivos no se modifican hasta que guardes.
 recovery-changes-from = { $count ->
     [one] { $count } cambio de { $time }
+    [many] { $count } de cambios de { $time }
    *[other] { $count } cambios de { $time }
 }
 recovery-restore = Restaurar
@@ -584,8 +600,8 @@ ocr-models-row-title = Modelos de reconocimiento
 ocr-models-download = Descargar
 ocr-models-try-again = Volver a intentarlo
 ocr-models-ready = Descargado
-ocr-models-percent = { $percent }%
-ocr-models-downloading = Descargando el reconocimiento de texto… { $percent }%
+ocr-models-percent = { $percent } %
+ocr-models-downloading = Descargando el reconocimiento de texto… { $percent } %
 ocr-models-failed = No se pudo descargar el reconocimiento de texto: { $reason }. Vuelve a intentarlo en Ajustes.
 ocr-models-row-failed = No se pudo descargar: { $reason }.
 ocr-models-offline = no hay conexión a internet
@@ -620,7 +636,7 @@ cut = Cortar
 paste = Pegar
 learn-spelling = Aprender ortografía
 no-guesses = No hay sugerencias
-spellcheck = Ortografía
+spellcheck = Revisar ortografía
 spellcheck-languages = Idiomas de ortografía
 minimize = Minimizar
 maximize = Maximizar
@@ -637,6 +653,7 @@ show-all = Mostrar todo
 quit-app = Salir de { $app }
 more-nested-lines = { $count ->
     [one] { $count } línea anidada más
+    [many] { $count } de líneas anidadas más
    *[other] { $count } líneas anidadas más
 }
 open-link = Abrir enlace
@@ -707,7 +724,7 @@ about-copy-version = Copiar versión
 about-copied = Copiado
 about-built-on = { $count ->
     [one] Creado con hayro, vello, Rune y otro crate de código abierto.
-    [many] Creado con hayro, vello, Rune y otros { $count } crates de código abierto.
+    [many] Creado con hayro, vello, Rune y otros { $count } de crates de código abierto.
    *[other] Creado con hayro, vello, Rune y otros { $count } crates de código abierto.
 }
 about-website = Sitio web
@@ -719,7 +736,7 @@ about-icon = Icono de { $app }
 about-licence-text = { $app } es software libre, bajo la licencia MIT o Apache 2.0, a tu elección.
 about-crates = { $count ->
     [one] Creado con un crate de código abierto, bajo su propia licencia:
-    [many] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
+    [many] Creado con { $count } de crates de código abierto, cada uno bajo su propia licencia:
    *[other] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
 }
 about-back = Acerca de
@@ -753,7 +770,7 @@ scan-next-on-glass = Coloca la siguiente página sobre el cristal
 scan-scanning-page = Escaneando la página { $page }
 scan-size = { $count ->
     [one] Una página · { $size }
-    [many] { $count } páginas · { $size }
+    [many] { $count } de páginas · { $size }
    *[other] { $count } páginas · { $size }
 }
 scan-none-found = No se encontró ningún escáner
@@ -781,14 +798,14 @@ scan-replaces = El siguiente escaneo sustituye la página { $page }.
 scan-replaces-pages = El siguiente escaneo sustituye las páginas { $first } y { $last }.
 scan-blanks = { $count ->
     [one] Se eliminó una página en blanco
-    [many] Se eliminaron { $count } páginas en blanco
+    [many] Se eliminaron { $count } de páginas en blanco
    *[other] Se eliminaron { $count } páginas en blanco
 }
 scan-restore = Restaurar
 scan-untitled = Escaneo { $date } { $time }
 scan-saving-waits = { $count ->
     [one] Reconociendo texto antes de guardar · queda una página
-    [many] Reconociendo texto antes de guardar · quedan { $count } páginas
+    [many] Reconociendo texto antes de guardar · quedan { $count } de páginas
    *[other] Reconociendo texto antes de guardar · quedan { $count } páginas
 }
 scan-colour = Color
@@ -811,6 +828,7 @@ scan-keep-images = Conservar las imágenes del escáner
 scan-remembered = Se recuerda para { $name }
 rescan-pages = { $count ->
     [one] Volver a escanear la página
+    [many] Volver a escanear { $count } de páginas
    *[other] Volver a escanear { $count } páginas
 }
 insert-after-page = Insertar después de la página { $page }
@@ -838,7 +856,7 @@ key-shift = Mayús
 key-super = Super
 key-win = Win
 key-space = Espacio
-key-return = Entrar
+key-return = Intro
 key-tab = Tab
 key-esc = Esc
 key-backspace = Retroceso
@@ -909,13 +927,13 @@ mobile-licences = Licencias de código abierto
 mobile-licence-text = { $app } es software libre, bajo la licencia MIT o Apache 2.0, a tu elección.
 mobile-crates = { $count ->
     [one] Creado con un crate de código abierto, bajo su propia licencia:
-    [many] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
+    [many] Creado con { $count } de crates de código abierto, cada uno bajo su propia licencia:
    *[other] Creado con { $count } crates de código abierto, cada uno bajo su propia licencia:
 }
 mobile-recent-meta = Página { $page } de { $count }
 mobile-page-count = { $count ->
     [one] { $count } página
-    [many] { $count } páginas
+    [many] { $count } de páginas
    *[other] { $count } páginas
 }
 mobile-just-now = Ahora mismo
@@ -1077,6 +1095,7 @@ mobile-stamp-opacity = Opacidad
 mobile-stamp-all-pages = Todas las páginas
 mobile-stamp-selected-pages = { $count ->
     [one] Página seleccionada
+    [many] { $count } de páginas seleccionadas
    *[other] { $count } páginas seleccionadas
 }
 mobile-stamp-cant-set = Algunos de estos caracteres no se pueden estampar: la fuente del sello solo tiene letras de Europa occidental.
@@ -1128,7 +1147,7 @@ mobile-delete-signature = Eliminar firma
 mobile-kept-on-device = Se guarda solo en este dispositivo.
 mobile-new-signature = Nueva firma
 mobile-signature-from = Origen de la firma
-mobile-draw = Dibujo
+mobile-draw = Dibujar
 mobile-type = Texto
 mobile-image = Imagen
 mobile-sign-name = Nombre
@@ -1163,7 +1182,7 @@ mobile-move-closer = Acércate
 mobile-too-dark = Demasiado oscuro — toca la linterna
 mobile-pages-captured = { $count ->
     [one] { $count } página capturada
-    [many] { $count } páginas capturadas
+    [many] { $count } de páginas capturadas
    *[other] { $count } páginas capturadas
 }
 mobile-keep-scanning = Seguir escaneando
@@ -1174,13 +1193,13 @@ mobile-text-mode = Texto
 mobile-colour-mode = Color
 mobile-add-pages = { $count ->
     [one] Añadir { $count } página a { $name }
-    [many] Añadir { $count } páginas a { $name }
+    [many] Añadir { $count } de páginas a { $name }
    *[other] Añadir { $count } páginas a { $name }
 }
 mobile-save-as-pdf = Guardar como PDF
 mobile-scan-summary = { $count ->
     [one] { $count } página · { $size } · con búsqueda
-    [many] { $count } páginas · { $size } · con búsqueda
+    [many] { $count } de páginas · { $size } · con búsqueda
    *[other] { $count } páginas · { $size } · con búsqueda
 }
 mobile-scanned-page = Página { $page }, escaneada, { $size }
@@ -1188,13 +1207,13 @@ mobile-reset = Restablecer
 mobile-looks-right = Está bien
 mobile-pages-added = { $count ->
     [one] { $count } página añadida
-    [many] { $count } páginas añadidas
+    [many] { $count } de páginas añadidas
    *[other] { $count } páginas añadidas
 }
 mobile-unfinished-scan = Escaneo sin terminar
 mobile-scan-for = { $count ->
     [one] { $count } página para { $name }
-    [many] { $count } páginas para { $name }
+    [many] { $count } de páginas para { $name }
    *[other] { $count } páginas para { $name }
 }
 mobile-resume-scan = Reanudar escaneo
@@ -1203,7 +1222,7 @@ mobile-open-settings = Abrir ajustes
 mobile-camera-failed = No se pudo usar la cámara. Inténtalo de nuevo.
 mobile-scan-not-saved = { $count ->
     [one] No se pudo guardar. Se conserva tu página.
-    [many] No se pudo guardar. Se conservan tus { $count } páginas.
+    [many] No se pudo guardar. Se conservan tus { $count } de páginas.
    *[other] No se pudo guardar. Se conservan tus { $count } páginas.
 }
 mobile-getting-ocr = Descargando el reconocimiento de texto · { $percent } %
@@ -1240,7 +1259,7 @@ agents-get-opencode = Obtener OpenCode
 agents-update-opencode = Actualizar OpenCode
 agents-local = Otras apps
 agents-local-switch = Permitir que otras apps controlen { $app } (MCP)
-agents-local-about = Permite que otras apps controlen { $app } (MCP): Claude, Cursor, Codex y otras lo inician como servidor con “Copiar configuración”.
+agents-local-about = Permite que otras apps controlen { $app } (MCP): Claude, Cursor, Codex y otras lo inician como servidor. Configúralas con “Copiar configuración”.
 agents-local-connected = Apps conectadas: { $count }
 agents-copy-setup = Copiar configuración
 agents-copy-claude = Para Claude Desktop
@@ -1262,7 +1281,7 @@ setup-uninstall = Desinstalar
 setup-try-again = Volver a intentarlo
 setup-close = Cerrar
 setup-closing = Cerrando { $name }…
-setup-installing = Instalando… { $percent }%
+setup-installing = Instalando… { $percent } %
 setup-finishing = Preparando { $name }…
 setup-checking = Windows está comprobando { $name } (solo esta vez)…
 setup-removing = Eliminando { $name }…
@@ -1275,7 +1294,7 @@ setup-remove-failed = No se pudo eliminar: { $reason }
 default-app = Lector de PDF predeterminado
 default-app-is = { $name } abre los archivos PDF.
 default-app-other = Otra app abre los archivos PDF.
-default-app-other-windows = Otra app abre los archivos PDF. Windows no deja que las apps lo cambien: solo desde su configuración.
+default-app-other-windows = Otra app abre los archivos PDF. En Windows, solo tú puedes cambiarlo, desde Configuración.
 default-app-set = Establecer como predeterminado
 default-app-choose = En Aplicaciones predeterminadas, elige { $name } para los archivos .pdf.
 default-app-failed = No se pudo establecer { $name } como lector de PDF: { $reason }
@@ -1334,12 +1353,12 @@ mobile-nothing-to-undo = Nada que deshacer
 mobile-text-not-editable = Este texto no se puede editar
 mobile-text-substituted = { $count ->
     [one] { $count } carácter no está en { $font }: se compone en { $other }
-    [many] { $count } caracteres no están en { $font }: se componen en { $other }
+    [many] { $count } de caracteres no están en { $font }: se componen en { $other }
    *[other] { $count } caracteres no están en { $font }: se componen en { $other }
 }
 mobile-text-cant-set = { $count ->
     [one] { $count } carácter no se puede componer: ni { $font } ni las fuentes estándar lo tienen
-    [many] { $count } caracteres no se pueden componer: ni { $font } ni las fuentes estándar los tienen
+    [many] { $count } de caracteres no se pueden componer: ni { $font } ni las fuentes estándar los tienen
    *[other] { $count } caracteres no se pueden componer: ni { $font } ni las fuentes estándar los tienen
 }
 mobile-select = Seleccionar

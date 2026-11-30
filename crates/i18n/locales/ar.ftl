@@ -88,7 +88,7 @@ open-truncated = الملف مقطوع: لا توجد أي من صفحاته ف�
 open-unreadable = تعذّرت قراءة الملف.
 open-details = التفاصيل
 open-hide-details = إخفاء التفاصيل
-open-in-split-view = فتح في عرض منقسم
+open-in-split-view = فتح في عرض مقسَّم
 choose-a-document = اختيار مستند
 this-document = هذا المستند
 swap-sides = تبديل الجانبين
@@ -165,7 +165,7 @@ page-only-in-new = صفحة في الجديد فقط
 page-not-in-new = صفحة ليست في الجديد
 drawing-changed = تغيّر الرسم
 field-changed = { $name }: «{ $old }» → «{ $new }»
-comment-changed = تغيّر { $name }
+comment-changed = تم تغيير { $name }
 words-replaced = «{ $old }» → «{ $new }»
 words-moved = نُقل «{ $text }»
 words-added = { $count ->
@@ -284,8 +284,8 @@ forward = تقدم
 toggle-sidebar = تبديل الشريط الجانبي
 pages = الصفحات
 customize-toolbar = تخصيص شريط الأدوات…
-split-view = عرض منقسم
-toggle-split-view = تبديل العرض المنقسم
+split-view = عرض مقسَّم
+toggle-split-view = تبديل العرض المقسَّم
 close-pane = إغلاق الجزء
 sync-scrolling = مزامنة التمرير
 match-pages = مطابقة الصفحات
@@ -648,7 +648,7 @@ recovery-changes-from = { $count ->
 recovery-restore = استعادة
 recovery-restore-anyway = استعادة على أي حال
 recovery-discard = تجاهل
-recovery-file-changed = تغيّر الملف على القرص منذ ذلك الحين. وقد لا تتوافق تغييراته مع حالته الحالية الآن.
+recovery-file-changed = تغيّر الملف على القرص منذ ذلك الحين. وقد لا تتوافق هذه التغييرات معه الآن.
 recovery-file-missing = الملف لم يعد موجودًا.
 recovery-partial-title = تعذر استعادة بعض التغييرات
 recovery-failed-title = تعذر استعادة التغييرات
@@ -767,7 +767,7 @@ next-shortcut = الاختصار التالي
 show-tab-n = إظهار علامة التبويب { $n }
 show-last-tab = إظهار علامة التبويب الأخيرة
 sys-windows-itself = Windows
-sys-the-desktop = سطح المكتب
+sys-the-desktop = بيئة سطح المكتب
 sys-hide = إخفاء
 sys-minimize-all = تصغير الكل
 sys-spotlight = Spotlight
@@ -1090,7 +1090,7 @@ mobile-dim-pages = تعتيم الصفحات
 mobile-matches = النتائج
 mobile-show-matches = عرض كل النتائج
 mobile-from = من { $place }
-mobile-open-location = فتح الموقع
+mobile-open-location = فتح موقع الملف
 mobile-print = طباعة
 mobile-next-page = الصفحة التالية
 mobile-previous-page = الصفحة السابقة
@@ -1254,8 +1254,8 @@ mobile-clear = مسح
 mobile-sign-kept = تُحفظ على هذا الجهاز فقط.
 mobile-sign-from-photos = من الصور
 mobile-sign-from-files = من الملفات
-mobile-form-certified = المستند معتمد: قد يُبطل ملء نموذجه الاعتماد
-mobile-form-certified-locked = المستند معتمد ولا يسمح بأي تغيير: ملء نموذجه يُبطل الاعتماد
+mobile-form-certified = المستند مُصدَّق: قد يُبطل ملء نموذجه التصديق
+mobile-form-certified-locked = المستند مُصدَّق ولا يسمح بأي تغيير: ملء نموذجه يُبطل التصديق
 mobile-previous-field = الحقل السابق
 mobile-next-field = الحقل التالي
 mobile-choice-other = غير ذلك
@@ -1504,12 +1504,12 @@ mobile-text-cant-set = { $count ->
 mobile-select = تحديد
 mobile-select-pages = حدّد الصفحات
 mobile-pages-selected = { $count ->
-    [zero] { $count } محددة
+    [zero] { $count } صفحة محددة
     [one] صفحة واحدة محددة
     [two] صفحتان محددتان
-    [few] { $count } محددة
-    [many] { $count } محددة
-   *[other] { $count } محددة
+    [few] { $count } صفحات محددة
+    [many] { $count } صفحة محددة
+   *[other] { $count } صفحة محددة
 }
 mobile-insert-after-page = إدراج بعد الصفحة { $page }
 mobile-blank-page = صفحة فارغة

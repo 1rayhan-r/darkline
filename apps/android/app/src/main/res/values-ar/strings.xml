@@ -112,7 +112,7 @@
     <string name="matches">النتائج</string>
     <string name="show_matches">عرض كل النتائج</string>
     <string name="from">من ⁨%1$s⁩</string>
-    <string name="open_location">فتح الموقع</string>
+    <string name="open_location">فتح موقع الملف</string>
     <string name="print">طباعة</string>
     <string name="next_page">الصفحة التالية</string>
     <string name="previous_page">الصفحة السابقة</string>
@@ -222,8 +222,8 @@
     <string name="sign_need_name">اكتب اسمك أولًا.</string>
     <string name="sign_need_image">اختر صورة لتوقيعك أولًا.</string>
     <string name="clear">مسح</string>
-    <string name="form_certified">المستند معتمد: قد يُبطل ملء نموذجه الاعتماد</string>
-    <string name="form_certified_locked">المستند معتمد ولا يسمح بأي تغيير: ملء نموذجه يُبطل الاعتماد</string>
+    <string name="form_certified">المستند مُصدَّق: قد يُبطل ملء نموذجه التصديق</string>
+    <string name="form_certified_locked">المستند مُصدَّق ولا يسمح بأي تغيير: ملء نموذجه يُبطل التصديق</string>
     <string name="previous_field">الحقل السابق</string>
     <string name="next_field">الحقل التالي</string>
     <string name="signature_n">التوقيع ⁨%1$s⁩</string>
@@ -362,12 +362,12 @@
     <string name="select">تحديد</string>
     <string name="select_pages">حدّد الصفحات</string>
     <plurals name="pages_selected">
-        <item quantity="zero">⁨%1$d⁩ محددة</item>
+        <item quantity="zero">⁨%1$d⁩ صفحة محددة</item>
         <item quantity="one">صفحة واحدة محددة</item>
         <item quantity="two">صفحتان محددتان</item>
-        <item quantity="few">⁨%1$d⁩ محددة</item>
-        <item quantity="many">⁨%1$d⁩ محددة</item>
-        <item quantity="other">⁨%1$d⁩ محددة</item>
+        <item quantity="few">⁨%1$d⁩ صفحات محددة</item>
+        <item quantity="many">⁨%1$d⁩ صفحة محددة</item>
+        <item quantity="other">⁨%1$d⁩ صفحة محددة</item>
     </plurals>
     <string name="insert_after_page">إدراج بعد الصفحة ⁨%1$d⁩</string>
     <string name="blank_page">صفحة فارغة</string>

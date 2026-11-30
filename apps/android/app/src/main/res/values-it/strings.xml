@@ -25,7 +25,7 @@
     <string name="default_reader_other">Un’altra app apre i file PDF. Apri le sue impostazioni e cancella i valori predefiniti.</string>
     <string name="default_reader_ask">Android chiede ogni volta quale app usare per i file PDF.</string>
     <string name="reading">Lettura</string>
-    <string name="dim_pages_dark">Oscura pagine in modalità scura</string>
+    <string name="dim_pages_dark">Attenua pagine in modalità scura</string>
     <string name="dim_pages_about">Riduce la luminosità della carta bianca.</string>
     <string name="fit">Adatta</string>
     <string name="fit_width_choice">Larghezza</string>
@@ -58,7 +58,7 @@
     <string name="recent_meta">Pagina %1$d di %2$d</string>
     <plurals name="page_count">
         <item quantity="one">%1$d pagina</item>
-        <item quantity="many">%1$d pagine</item>
+        <item quantity="many">%1$d di pagine</item>
         <item quantity="other">%1$d pagine</item>
     </plurals>
     <string name="just_now">Proprio ora</string>
@@ -102,7 +102,7 @@
     <string name="password_wrong">Quella password non lo ha aperto. Riprova.</string>
     <string name="open">Apri</string>
     <string name="language">Lingua</string>
-    <string name="dim_pages">Oscura pagine</string>
+    <string name="dim_pages">Attenua pagine</string>
     <string name="matches">Risultati</string>
     <string name="show_matches">Mostra tutti i risultati</string>
     <string name="from">Da %1$s</string>
@@ -189,7 +189,7 @@
     <string name="stamp_all_pages">Tutte le pagine</string>
     <plurals name="stamp_selected_pages">
         <item quantity="one">Pagina selezionata</item>
-        <item quantity="many">%1$d pagine selezionate</item>
+        <item quantity="many">%1$d di pagine selezionate</item>
         <item quantity="other">%1$d pagine selezionate</item>
     </plurals>
     <string name="stamp_cant_set">Alcuni di questi caratteri non possono essere timbrati: il font del timbro ha solo lettere dell’Europa occidentale.</string>
@@ -250,7 +250,7 @@
     <string name="too_dark">Troppo buio — tocca la torcia</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d pagina acquisita</item>
-        <item quantity="many">%1$d pagine acquisite</item>
+        <item quantity="many">%1$d di pagine acquisite</item>
         <item quantity="other">%1$d pagine acquisite</item>
     </plurals>
     <string name="keep_scanning">Continua a scansionare</string>
@@ -261,13 +261,13 @@
     <string name="colour_mode">Colore</string>
     <plurals name="add_pages">
         <item quantity="one">Aggiungi %1$d pagina a %2$s</item>
-        <item quantity="many">Aggiungi %1$d pagine a %2$s</item>
+        <item quantity="many">Aggiungi %1$d di pagine a %2$s</item>
         <item quantity="other">Aggiungi %1$d pagine a %2$s</item>
     </plurals>
     <string name="save_as_pdf">Salva come PDF</string>
     <plurals name="scan_summary">
         <item quantity="one">%1$d pagina · %2$s · ricercabile</item>
-        <item quantity="many">%1$d pagine · %2$s · ricercabili</item>
+        <item quantity="many">%1$d di pagine · %2$s · ricercabili</item>
         <item quantity="other">%1$d pagine · %2$s · ricercabili</item>
     </plurals>
     <string name="scanned_page">Pagina %1$d, scansionata, %2$s</string>
@@ -275,13 +275,13 @@
     <string name="looks_right">Va bene</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d pagina aggiunta</item>
-        <item quantity="many">%1$d pagine aggiunte</item>
+        <item quantity="many">%1$d di pagine aggiunte</item>
         <item quantity="other">%1$d pagine aggiunte</item>
     </plurals>
     <string name="unfinished_scan">Scansione non completata</string>
     <plurals name="scan_for">
         <item quantity="one">%1$d pagina per %2$s</item>
-        <item quantity="many">%1$d pagine per %2$s</item>
+        <item quantity="many">%1$d di pagine per %2$s</item>
         <item quantity="other">%1$d pagine per %2$s</item>
     </plurals>
     <string name="resume_scan">Riprendi scansione</string>
@@ -290,7 +290,7 @@
     <string name="camera_failed">Impossibile usare la fotocamera. Riprova.</string>
     <plurals name="scan_not_saved">
         <item quantity="one">Impossibile salvare. La pagina è stata conservata.</item>
-        <item quantity="many">Impossibile salvare. Le %1$d pagine sono state conservate.</item>
+        <item quantity="many">Impossibile salvare. Le %1$d di pagine sono state conservate.</item>
         <item quantity="other">Impossibile salvare. Le %1$d pagine sono state conservate.</item>
     </plurals>
     <string name="getting_ocr">Download del riconoscimento del testo · %1$s%%</string>
@@ -318,12 +318,12 @@
     <string name="text_not_editable">Questo testo non può essere modificato</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d carattere non è in %2$s: viene composto in %3$s</item>
-        <item quantity="many">%1$d caratteri non sono in %2$s: vengono composti in %3$s</item>
+        <item quantity="many">%1$d di caratteri non sono in %2$s: vengono composti in %3$s</item>
         <item quantity="other">%1$d caratteri non sono in %2$s: vengono composti in %3$s</item>
     </plurals>
     <plurals name="text_cant_set">
         <item quantity="one">%1$d carattere non può essere composto: né %2$s né i font standard lo contengono</item>
-        <item quantity="many">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
+        <item quantity="many">%1$d di caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
         <item quantity="other">%1$d caratteri non possono essere composti: né %2$s né i font standard li contengono</item>
     </plurals>
     <string name="select">Seleziona</string>

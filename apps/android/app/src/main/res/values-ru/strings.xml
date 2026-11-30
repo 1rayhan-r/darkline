@@ -107,7 +107,7 @@
     <string name="dim_pages">Затемнить страницы</string>
     <string name="matches">Совпадения</string>
     <string name="show_matches">Показать все совпадения</string>
-    <string name="from">Из %1$s</string>
+    <string name="from">Источник: %1$s</string>
     <string name="open_location">Открыть расположение</string>
     <string name="print">Печать</string>
     <string name="next_page">Следующая страница</string>
@@ -122,9 +122,9 @@
     <string name="export_to_excel">Экспорт в Excel</string>
     <string name="truncated">Файл обрезан: в сохранившейся части нет ни одной его страницы.</string>
     <string name="markup">Разметка</string>
-    <string name="highlight">Выделение</string>
-    <string name="underline">Подчёркивание</string>
-    <string name="strike_through">Зачёркивание</string>
+    <string name="highlight">Выделить</string>
+    <string name="underline">Подчеркнуть</string>
+    <string name="strike_through">Зачеркнуть</string>
     <string name="ink">Чернила</string>
     <string name="note">Примечание</string>
     <string name="rectangle">Прямоугольник</string>

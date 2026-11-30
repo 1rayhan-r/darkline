@@ -58,7 +58,7 @@
     <string name="recent_meta">Página %1$d de %2$d</string>
     <plurals name="page_count">
         <item quantity="one">%1$d página</item>
-        <item quantity="many">%1$d páginas</item>
+        <item quantity="many">%1$d de páginas</item>
         <item quantity="other">%1$d páginas</item>
     </plurals>
     <string name="just_now">Ahora mismo</string>
@@ -189,7 +189,7 @@
     <string name="stamp_all_pages">Todas las páginas</string>
     <plurals name="stamp_selected_pages">
         <item quantity="one">Página seleccionada</item>
-        <item quantity="many">%1$d páginas seleccionadas</item>
+        <item quantity="many">%1$d de páginas seleccionadas</item>
         <item quantity="other">%1$d páginas seleccionadas</item>
     </plurals>
     <string name="stamp_cant_set">Algunos de estos caracteres no se pueden estampar: la fuente del sello solo tiene letras de Europa occidental.</string>
@@ -222,7 +222,7 @@
     <string name="kept_on_device">Se guarda solo en este dispositivo.</string>
     <string name="new_signature">Nueva firma</string>
     <string name="signature_from">Origen de la firma</string>
-    <string name="draw">Dibujo</string>
+    <string name="draw">Dibujar</string>
     <string name="type">Texto</string>
     <string name="image">Imagen</string>
     <string name="sign_name">Nombre</string>
@@ -250,7 +250,7 @@
     <string name="too_dark">Demasiado oscuro — toca la linterna</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d página capturada</item>
-        <item quantity="many">%1$d páginas capturadas</item>
+        <item quantity="many">%1$d de páginas capturadas</item>
         <item quantity="other">%1$d páginas capturadas</item>
     </plurals>
     <string name="keep_scanning">Seguir escaneando</string>
@@ -261,13 +261,13 @@
     <string name="colour_mode">Color</string>
     <plurals name="add_pages">
         <item quantity="one">Añadir %1$d página a %2$s</item>
-        <item quantity="many">Añadir %1$d páginas a %2$s</item>
+        <item quantity="many">Añadir %1$d de páginas a %2$s</item>
         <item quantity="other">Añadir %1$d páginas a %2$s</item>
     </plurals>
     <string name="save_as_pdf">Guardar como PDF</string>
     <plurals name="scan_summary">
         <item quantity="one">%1$d página · %2$s · con búsqueda</item>
-        <item quantity="many">%1$d páginas · %2$s · con búsqueda</item>
+        <item quantity="many">%1$d de páginas · %2$s · con búsqueda</item>
         <item quantity="other">%1$d páginas · %2$s · con búsqueda</item>
     </plurals>
     <string name="scanned_page">Página %1$d, escaneada, %2$s</string>
@@ -275,13 +275,13 @@
     <string name="looks_right">Está bien</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d página añadida</item>
-        <item quantity="many">%1$d páginas añadidas</item>
+        <item quantity="many">%1$d de páginas añadidas</item>
         <item quantity="other">%1$d páginas añadidas</item>
     </plurals>
     <string name="unfinished_scan">Escaneo sin terminar</string>
     <plurals name="scan_for">
         <item quantity="one">%1$d página para %2$s</item>
-        <item quantity="many">%1$d páginas para %2$s</item>
+        <item quantity="many">%1$d de páginas para %2$s</item>
         <item quantity="other">%1$d páginas para %2$s</item>
     </plurals>
     <string name="resume_scan">Reanudar escaneo</string>
@@ -290,7 +290,7 @@
     <string name="camera_failed">No se pudo usar la cámara. Inténtalo de nuevo.</string>
     <plurals name="scan_not_saved">
         <item quantity="one">No se pudo guardar. Se conserva tu página.</item>
-        <item quantity="many">No se pudo guardar. Se conservan tus %1$d páginas.</item>
+        <item quantity="many">No se pudo guardar. Se conservan tus %1$d de páginas.</item>
         <item quantity="other">No se pudo guardar. Se conservan tus %1$d páginas.</item>
     </plurals>
     <string name="getting_ocr">Descargando el reconocimiento de texto · %1$s %%</string>
@@ -318,12 +318,12 @@
     <string name="text_not_editable">Este texto no se puede editar</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d carácter no está en %2$s: se compone en %3$s</item>
-        <item quantity="many">%1$d caracteres no están en %2$s: se componen en %3$s</item>
+        <item quantity="many">%1$d de caracteres no están en %2$s: se componen en %3$s</item>
         <item quantity="other">%1$d caracteres no están en %2$s: se componen en %3$s</item>
     </plurals>
     <plurals name="text_cant_set">
         <item quantity="one">%1$d carácter no se puede componer: ni %2$s ni las fuentes estándar lo tienen</item>
-        <item quantity="many">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
+        <item quantity="many">%1$d de caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
         <item quantity="other">%1$d caracteres no se pueden componer: ni %2$s ni las fuentes estándar los tienen</item>
     </plurals>
     <string name="select">Seleccionar</string>

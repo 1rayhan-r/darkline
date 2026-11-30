@@ -58,7 +58,7 @@
     <string name="recent_meta">Página %1$d de %2$d</string>
     <plurals name="page_count">
         <item quantity="one">%1$d página</item>
-        <item quantity="many">%1$d páginas</item>
+        <item quantity="many">%1$d de páginas</item>
         <item quantity="other">%1$d páginas</item>
     </plurals>
     <string name="just_now">Agora mesmo</string>
@@ -173,7 +173,7 @@
     <string name="watermark">Marca d\'água</string>
     <string name="stamp_text">Texto</string>
     <string name="stamp_text_help">Os códigos %1$s, %2$s e %3$s são preenchidos.</string>
-    <string name="stamp_text_needed">O texto do carimbo é obrigatório.</string>
+    <string name="stamp_text_needed">Digite o texto do carimbo.</string>
     <string name="stamp_position">Posição</string>
     <string name="at_top_left">Superior esquerdo</string>
     <string name="at_top">Superior</string>
@@ -189,7 +189,7 @@
     <string name="stamp_all_pages">Todas as páginas</string>
     <plurals name="stamp_selected_pages">
         <item quantity="one">%1$d página selecionada</item>
-        <item quantity="many">%1$d páginas selecionadas</item>
+        <item quantity="many">%1$d de páginas selecionadas</item>
         <item quantity="other">%1$d páginas selecionadas</item>
     </plurals>
     <string name="stamp_cant_set">Alguns destes caracteres não podem ser carimbados: a fonte do carimbo só tem letras da Europa Ocidental.</string>
@@ -219,7 +219,7 @@
     <string name="next_field">Próximo campo</string>
     <string name="signature_n">Assinatura %1$s</string>
     <string name="delete_signature">Apagar assinatura</string>
-    <string name="kept_on_device">Mantidas apenas neste dispositivo.</string>
+    <string name="kept_on_device">Ficam apenas neste dispositivo.</string>
     <string name="new_signature">Nova assinatura</string>
     <string name="signature_from">Origem da assinatura</string>
     <string name="draw">Desenhar</string>
@@ -250,24 +250,24 @@
     <string name="too_dark">Muito escuro — toque na lanterna</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d página capturada</item>
-        <item quantity="many">%1$d páginas capturadas</item>
+        <item quantity="many">%1$d de páginas capturadas</item>
         <item quantity="other">%1$d páginas capturadas</item>
     </plurals>
     <string name="keep_scanning">Continuar digitalizando</string>
     <string name="crop">Recortar</string>
     <string name="rotate">Girar</string>
-    <string name="retake">Recapturar</string>
+    <string name="retake">Tirar de novo</string>
     <string name="text_mode">Texto</string>
     <string name="colour_mode">Cor</string>
     <plurals name="add_pages">
         <item quantity="one">Adicionar %1$d página a %2$s</item>
-        <item quantity="many">Adicionar %1$d páginas a %2$s</item>
+        <item quantity="many">Adicionar %1$d de páginas a %2$s</item>
         <item quantity="other">Adicionar %1$d páginas a %2$s</item>
     </plurals>
     <string name="save_as_pdf">Salvar como PDF</string>
     <plurals name="scan_summary">
         <item quantity="one">%1$d página · %2$s · pesquisável</item>
-        <item quantity="many">%1$d páginas · %2$s · pesquisáveis</item>
+        <item quantity="many">%1$d de páginas · %2$s · pesquisáveis</item>
         <item quantity="other">%1$d páginas · %2$s · pesquisáveis</item>
     </plurals>
     <string name="scanned_page">Página %1$d, digitalizada, %2$s</string>
@@ -275,13 +275,13 @@
     <string name="looks_right">Ficou bom</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d página adicionada</item>
-        <item quantity="many">%1$d páginas adicionadas</item>
+        <item quantity="many">%1$d de páginas adicionadas</item>
         <item quantity="other">%1$d páginas adicionadas</item>
     </plurals>
     <string name="unfinished_scan">Digitalização inacabada</string>
     <plurals name="scan_for">
         <item quantity="one">%1$d página para %2$s</item>
-        <item quantity="many">%1$d páginas para %2$s</item>
+        <item quantity="many">%1$d de páginas para %2$s</item>
         <item quantity="other">%1$d páginas para %2$s</item>
     </plurals>
     <string name="resume_scan">Retomar digitalização</string>
@@ -290,7 +290,7 @@
     <string name="camera_failed">Não foi possível usar a câmera. Tente novamente.</string>
     <plurals name="scan_not_saved">
         <item quantity="one">Não foi possível salvar. %1$d página mantida.</item>
-        <item quantity="many">Não foi possível salvar. Suas %1$d páginas foram mantidas.</item>
+        <item quantity="many">Não foi possível salvar. Suas %1$d de páginas foram mantidas.</item>
         <item quantity="other">Não foi possível salvar. Suas %1$d páginas foram mantidas.</item>
     </plurals>
     <string name="getting_ocr">Baixando o reconhecimento de texto · %1$s%%</string>
@@ -318,12 +318,12 @@
     <string name="text_not_editable">Este texto não pode ser editado</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d caractere não está em %2$s: é composto em %3$s</item>
-        <item quantity="many">%1$d caracteres não estão em %2$s: são compostos em %3$s</item>
+        <item quantity="many">%1$d de caracteres não estão em %2$s: são compostos em %3$s</item>
         <item quantity="other">%1$d caracteres não estão em %2$s: são compostos em %3$s</item>
     </plurals>
     <plurals name="text_cant_set">
         <item quantity="one">%1$d caractere não pode ser composto: nem %2$s nem as fontes padrão o têm</item>
-        <item quantity="many">%1$d caracteres não podem ser compostos: nem %2$s nem as fontes padrão os têm</item>
+        <item quantity="many">%1$d de caracteres não podem ser compostos: nem %2$s nem as fontes padrão os têm</item>
         <item quantity="other">%1$d caracteres não podem ser compostos: nem %2$s nem as fontes padrão os têm</item>
     </plurals>
     <string name="select">Selecionar</string>

@@ -22,7 +22,7 @@
     <string name="appearance_dark">ダーク</string>
     <string name="default_reader">デフォルトのPDFリーダー</string>
     <string name="default_reader_is">%1$sでPDFファイルを開きます。</string>
-    <string name="default_reader_other">別のアプリでPDFファイルを開きます。そのアプリの設定を開いて、デフォルトを消去してください。</string>
+    <string name="default_reader_other">別のアプリでPDFファイルを開きます。そのアプリの設定を開いて、デフォルト設定をクリアしてください。</string>
     <string name="default_reader_ask">PDFファイルを開くアプリをAndroidが毎回確認します。</string>
     <string name="reading">閲覧</string>
     <string name="dim_pages_dark">ダークモードでページを暗くする</string>
@@ -299,10 +299,10 @@
     <string name="nothing_to_undo">取り消す操作はありません</string>
     <string name="text_not_editable">このテキストは編集できません</string>
     <plurals name="text_substituted">
-        <item quantity="other">%1$d文字が%2$sにありません：%3$sで設定されます</item>
+        <item quantity="other">%1$d文字が%2$sにありません：%3$sで表示されます</item>
     </plurals>
     <plurals name="text_cant_set">
-        <item quantity="other">%1$d文字を設定できません：%2$sにも標準フォントにも含まれていません</item>
+        <item quantity="other">%1$d文字を表示できません：%2$sにも標準フォントにも含まれていません</item>
     </plurals>
     <string name="select">選択</string>
     <string name="select_pages">ページを選択</string>
