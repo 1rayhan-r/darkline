@@ -633,9 +633,13 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return hi >= host.pageCount
     }
 
-    /** The page of the line at the middle of the view (in the space under the bars): the page being read. */
+    /**
+     * The page of the line at the middle of the view (in the space under the bars): the page being read. At the
+     * document's start, its first page (a short first page, a cover, never reaches the middle of a tall view).
+     */
     fun middlePage(): Int? {
         if (rows.isEmpty()) return null
+        if (lo == 0 && !list.canScrollVertically(-1)) return rows.first().block.page
         val y = list.paddingTop + (list.height - list.paddingTop - list.paddingBottom) / 2f
         val v = list.findChildViewUnder(list.width / 2f, y) ?: return if (rows.isNotEmpty() && (layoutManager.findLastVisibleItemPosition() == rows.size - 1)) rows.last().block.page else null
         val i = list.getChildAdapterPosition(v)
