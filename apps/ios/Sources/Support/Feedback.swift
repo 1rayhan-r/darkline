@@ -26,8 +26,9 @@ enum Feedback {
     private static var player: AVAudioPlayer?
     private static var last: CFTimeInterval = -.infinity
 
+    /// A switch: on until set (`bool(forKey:)` also reads a launch argument's "NO").
     private static func on(_ key: String) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? true
+        UserDefaults.standard.object(forKey: key) == nil || UserDefaults.standard.bool(forKey: key)
     }
 
     /// An impact haptic, unless Haptics is off.
