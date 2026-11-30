@@ -1392,13 +1392,21 @@ pub const READER_IMAGE_JPEG: u32 = 1;
 pub const READER_IMAGE_JP2: u32 = 2;
 pub const READER_IMAGE_PNG: u32 = 3;
 
+/// The most pixels reader_figure_image decodes (4096 x 4096): an image stored decoded that's bigger
+/// comes back as none, so the app renders the region at screen scale. Decoding one and making it a
+/// PNG peaked at about 12 bytes a pixel (noise; a smooth picture 3), and Android copies the file
+/// once more: 200 MB at this size, 300 MB at 24 megapixels. A 300 dpi page (8.7 megapixels) and
+/// every screen at twice its size fit; a JPEG or JPEG 2000 is returned as stored, whatever its size.
+pub const READER_FIGURE_IMAGE_MAX_PIXELS: u64 = 16 << 20;
+
 /// The image a figure is, when it's exactly one (to show it at its own resolution, save or share
 /// it): the one image drawn over `rect` on page `page` (0-based), as a file in `bytes` (free it
 /// with reader_bytes_free) and its kind in `format` (READER_IMAGE_*). `rect` is the figure's: its
 /// flow `region`'s, or reader_figures' (points from the page's top-left, the page space every call
 /// takes). A JPEG or JPEG 2000 comes back as stored; an image stored decoded, as a PNG. A figure
-/// that's drawn, or two images, or part of a bigger one: READER_STATUS_OK with `*bytes` null and
-/// `*format` 0 (render its region instead). Off the main thread; `cancel` may be null.
+/// that's drawn, or two images, or part of a bigger one, and an image stored decoded with more
+/// than READER_FIGURE_IMAGE_MAX_PIXELS: READER_STATUS_OK with `*bytes` null and `*format` 0
+/// (render its region instead). Off the main thread; `cancel` may be null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_figure_image(document: *const ReaderDocument, page: u32, rect: ReaderRect, cancel: *const ReaderCancel, bytes: *mut *mut ReaderBytes, format: *mut u32) -> ReaderStatus {
     call(|| unsafe {
@@ -1422,7 +1430,7 @@ pub unsafe extern "C" fn reader_figure_image(document: *const ReaderDocument, pa
             .get_or_init(|| d.doc.engine_pdf().map(reader_ops::inspect::Inspector::from_engine))
             .as_ref()
             .ok_or_else(|| Fail(ReaderStatus::Unsupported, "the engine doesn't share the file".into()))?;
-        let Some((_, px)) = insp.figure_image(page, r)? else { return Ok(()) };
+        let Some((_, px)) = insp.figure_image_within(page, r, Some(READER_FIGURE_IMAGE_MAX_PIXELS))? else { return Ok(()) };
         stop()?;
         let (data, kind) = match px {
             reader_ops::inspect::PixelData::Encoded { bytes, ext: "jp2" } => (bytes, READER_IMAGE_JP2),

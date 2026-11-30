@@ -175,3 +175,58 @@ fn attentions_figures_are_the_flows() {
         reader_close(d);
     }
 }
+
+/// One page drawing one image, 400 pt square at (72, 92) from the top, whose dictionary entries
+/// and stored bytes are given.
+fn one_image(dict: &str, data: &[u8]) -> Vec<u8> {
+    let content = "q 400 0 0 400 72 300 cm /Im1 Do Q";
+    let text = pdf(&[
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>".into(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "@@IM1@@".into(),
+    ]);
+    let mut im = format!("<< /Type /XObject /Subtype /Image {dict} /Length {} >>\nstream\n", data.len()).into_bytes();
+    im.extend_from_slice(data);
+    im.extend_from_slice(b"\nendstream");
+    let at = text.windows(7).position(|w| w == b"@@IM1@@").unwrap();
+    [&text[..at], &im[..], &text[at + 7..]].concat()
+}
+
+/// A gray image of `w` x `h` pixels, all one shade, run-length coded (a few hundred KB stored).
+fn gray(w: u32, h: u32) -> Vec<u8> {
+    let n = w as usize * h as usize;
+    let mut data: Vec<u8> = [129u8, 200].repeat(n / 128);
+    if !n.is_multiple_of(128) {
+        data.extend_from_slice(&[(257 - n % 128) as u8, 200]);
+    }
+    data.push(128);
+    one_image(&format!("/Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /RunLengthDecode"), &data)
+}
+
+/// An image stored decoded and bigger than READER_FIGURE_IMAGE_MAX_PIXELS isn't decoded (the app
+/// renders the region); one at the limit is; a JPEG is its file as stored, whatever its size.
+#[test]
+fn a_decoded_image_over_the_limit_is_left_to_the_region() {
+    let rect = serde_json::json!([72, 92, 472, 492]);
+    assert_eq!(READER_FIGURE_IMAGE_MAX_PIXELS, 4096 * 4096);
+    unsafe {
+        let (_, d) = open(&gray(4096, 4096));
+        let (s, got) = image(d, 0, &rect, ptr::null());
+        let (png, kind) = got.expect("the image at the limit");
+        assert_eq!((s, kind), (ReaderStatus::Ok, READER_IMAGE_PNG));
+        let info = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap().info().clone();
+        assert_eq!((info.width, info.height), (4096, 4096));
+        reader_close(d);
+        let (_, d) = open(&gray(4096, 4097));
+        assert_eq!(image(d, 0, &rect, ptr::null()), (ReaderStatus::Ok, None), "a row past the limit");
+        reader_close(d);
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 50).encode(&vec![200u8; 4097 * 4096], 4097, 4096, jpeg_encoder::ColorType::Luma).unwrap();
+        let (_, d) = open(&one_image("/Width 4097 /Height 4096 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", &jpeg));
+        assert_eq!(image(d, 0, &rect, ptr::null()), (ReaderStatus::Ok, Some((jpeg, READER_IMAGE_JPEG))));
+        reader_close(d);
+    }
+}
+
