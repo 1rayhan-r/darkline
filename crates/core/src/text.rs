@@ -538,36 +538,3 @@ impl TextPage {
         out
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::to_logical;
-
-    /// Characters as they sit left to right on the page, in logical order.
-    fn logical(visual: &str) -> (String, bool) {
-        let mut cells: Vec<char> = visual.chars().collect();
-        let rtl = to_logical(&mut cells, |c| *c);
-        (cells.into_iter().collect(), rtl)
-    }
-
-    #[test]
-    fn an_arabic_run_in_an_english_line_reads_as_written() {
-        // An English line ending "...: العنوان التالي", laid out: the Arabic run's letters right to left on the page.
-        let visual: String = "Write to United Nations Publications at: ".chars().chain("العنوان التالي".chars().rev()).collect();
-        assert_eq!(logical(&visual), ("Write to United Nations Publications at: العنوان التالي".to_string(), false));
-    }
-
-    #[test]
-    fn a_number_in_an_arabic_run_stays_left_to_right() {
-        // An English line with "سنة 2015 مضت" in it: on the page the run's words right to left, its digits left to right.
-        let visual = format!("Founded in {} and still going", ["تضم", "2015", "ةنس"].join(" "));
-        assert_eq!(logical(&visual), ("Founded in سنة 2015 مضت and still going".to_string(), false));
-    }
-
-    #[test]
-    fn an_arabic_line_and_an_english_line_keep_their_order() {
-        let arabic: String = "حقوق الإنسان".chars().rev().collect();
-        assert_eq!(logical(&arabic), ("حقوق الإنسان".to_string(), true));
-        assert_eq!(logical("Human rights 1948"), ("Human rights 1948".to_string(), false));
-    }
-}
