@@ -71,8 +71,8 @@ pub struct Agents {
     pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
     /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
     pub steps: HashMap<u64, Vec<Step>>,
-    /// Opens waiting for their document, answered once it's in (`poll`).
-    pub(crate) opening: Vec<(u64, live::Reply)>,
+    /// Opens waiting for their document, answered once it's in (`poll`), at the page asked for.
+    pub(crate) opening: Vec<(u64, Option<usize>, live::Reply)>,
     /// Undo's title in the menus, while the top of the history is an agent's.
     undo_title: Option<String>,
     /// An agent's request for a file's password, in the password dialog until it's answered.
