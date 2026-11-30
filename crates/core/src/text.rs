@@ -101,6 +101,70 @@ fn is_strong_ltr(c: char) -> bool {
     c.is_alphabetic() && !is_rtl(c)
 }
 
+/// A line's characters from visual order (left to right) to logical order, and whether its base
+/// direction is right to left (more right-to-left letters than left-to-right ones). Right to left:
+/// the line reversed, then its left-to-right runs (with the neutrals between their letters) put
+/// back in reading order. Left to right: each right-to-left run (from its first right-to-left letter
+/// to its last, with the neutrals between) reversed in place, the digits in it still left to right,
+/// so an Arabic or Hebrew address in an English line reads as written.
+fn to_logical<T>(cells: &mut [T], ch: impl Fn(&T) -> char) -> bool {
+    let rtl_n = cells.iter().filter(|c| is_rtl(ch(c))).count();
+    let ltr_n = cells.iter().filter(|c| is_strong_ltr(ch(c))).count();
+    let rtl = rtl_n > ltr_n;
+    if rtl {
+        cells.reverse();
+        let mut i = 0;
+        while i < cells.len() {
+            if is_strong_ltr(ch(&cells[i])) || ch(&cells[i]).is_ascii_digit() {
+                let mut j = i;
+                let mut last_strong = i;
+                while j < cells.len() && !is_rtl(ch(&cells[j])) {
+                    if is_strong_ltr(ch(&cells[j])) || ch(&cells[j]).is_ascii_digit() {
+                        last_strong = j;
+                    }
+                    j += 1;
+                }
+                cells[i..=last_strong].reverse();
+                i = last_strong + 1;
+            } else {
+                i += 1;
+            }
+        }
+    } else if rtl_n > 0 {
+        let mut i = 0;
+        while i < cells.len() {
+            if !is_rtl(ch(&cells[i])) {
+                i += 1;
+                continue;
+            }
+            let mut j = i;
+            let mut last = i;
+            while j < cells.len() && !is_strong_ltr(ch(&cells[j])) {
+                if is_rtl(ch(&cells[j])) {
+                    last = j;
+                }
+                j += 1;
+            }
+            cells[i..=last].reverse();
+            // Numbers in the run (a year, a house number) still read left to right.
+            let mut k = i;
+            while k <= last {
+                if ch(&cells[k]).is_ascii_digit() {
+                    let s = k;
+                    while k <= last && ch(&cells[k]).is_ascii_digit() {
+                        k += 1;
+                    }
+                    cells[s..k].reverse();
+                } else {
+                    k += 1;
+                }
+            }
+            i = last + 1;
+        }
+    }
+    rtl
+}
+
 /// Split a quad along its text direction into `n` equal parts.
 fn split_quad(q: &Quad, n: usize) -> Vec<Quad> {
     if n <= 1 {
@@ -336,33 +400,7 @@ impl TextPage {
         if cells.is_empty() {
             return;
         }
-        // Base direction from the first strong character in visual order from the right
-        // for RTL lines (more RTL letters than LTR letters).
-        let rtl_n = cells.iter().filter(|c| is_rtl(c.0)).count();
-        let ltr_n = cells.iter().filter(|c| is_strong_ltr(c.0)).count();
-        let rtl = rtl_n > ltr_n;
-        if rtl {
-            // Visual to logical for an RTL base: reverse, then put LTR runs (with the
-            // neutrals between their letters) back in reading order.
-            cells.reverse();
-            let mut i = 0;
-            while i < cells.len() {
-                if is_strong_ltr(cells[i].0) || cells[i].0.is_ascii_digit() {
-                    let mut j = i;
-                    let mut last_strong = i;
-                    while j < cells.len() && !is_rtl(cells[j].0) {
-                        if is_strong_ltr(cells[j].0) || cells[j].0.is_ascii_digit() {
-                            last_strong = j;
-                        }
-                        j += 1;
-                    }
-                    cells[i..=last_strong].reverse();
-                    i = last_strong + 1;
-                } else {
-                    i += 1;
-                }
-            }
-        }
+        let rtl = to_logical(&mut cells, |c| c.0);
         let start = self.chars.len();
         let wstart = self.words.len();
         let mut bbox = Rect::EMPTY;
@@ -498,5 +536,38 @@ impl TextPage {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::to_logical;
+
+    /// Characters as they sit left to right on the page, in logical order.
+    fn logical(visual: &str) -> (String, bool) {
+        let mut cells: Vec<char> = visual.chars().collect();
+        let rtl = to_logical(&mut cells, |c| *c);
+        (cells.into_iter().collect(), rtl)
+    }
+
+    #[test]
+    fn an_arabic_run_in_an_english_line_reads_as_written() {
+        // An English line ending "...: العنوان التالي", laid out: the Arabic run's letters right to left on the page.
+        let visual: String = "Write to United Nations Publications at: ".chars().chain("العنوان التالي".chars().rev()).collect();
+        assert_eq!(logical(&visual), ("Write to United Nations Publications at: العنوان التالي".to_string(), false));
+    }
+
+    #[test]
+    fn a_number_in_an_arabic_run_stays_left_to_right() {
+        // An English line with "سنة 2015 مضت" in it: on the page the run's words right to left, its digits left to right.
+        let visual = format!("Founded in {} and still going", ["تضم", "2015", "ةنس"].join(" "));
+        assert_eq!(logical(&visual), ("Founded in سنة 2015 مضت and still going".to_string(), false));
+    }
+
+    #[test]
+    fn an_arabic_line_and_an_english_line_keep_their_order() {
+        let arabic: String = "حقوق الإنسان".chars().rev().collect();
+        assert_eq!(logical(&arabic), ("حقوق الإنسان".to_string(), true));
+        assert_eq!(logical("Human rights 1948"), ("Human rights 1948".to_string(), false));
     }
 }
