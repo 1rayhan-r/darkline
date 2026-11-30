@@ -34,7 +34,7 @@ pic-scale = { version = "0.7.12", default-features = false, features = ["neon", 
 rustc-hash = "2"
 memmap2 = "0.9"
 # Random names for this user's private files (src/private.rs).
-getrandom = "0.3"
+getrandom = "0.4"
 self_cell = "1"
 unicode-normalization = "0.1"
 # Search: SIMD substring search and regular expressions (src/search.rs).
