@@ -834,8 +834,9 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .grow(1.0)
         .min_h(0.0)
         .clip_rounded(FRAME_RADIUS)
-        // With no tab there's nothing for the toolbar to say.
-        .children((!s.tabs.is_empty()).then(|| toolbar(s, k)))
+        // With no tab, or one that couldn't open (or is locked), there's nothing for the toolbar
+        // to say.
+        .children(s.tab().is_some_and(|t| t.error.is_none()).then(|| toolbar(s, k)))
         .children(crate::edit::crop::row_el(s, k))
         .children(crate::scan::row_el(s, k))
         .child(content);
@@ -906,17 +907,83 @@ pub fn empty_with(s: &App, k: &Kit, top: Option<El>) -> El {
     e
 }
 
-/// A document that couldn't be opened: its name and why, where the pages would be.
-pub fn failed(title: &str, why: &str, k: &Kit) -> El {
+/// Why a document couldn't be opened, as a person reads it: worked out once, when it failed
+/// (`Failure::of`). The engine's error itself is behind Details, and in the log (boot.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Missing,
+    Denied,
+    Folder,
+    Empty,
+    NotPdf,
+    Damaged,
+    Unreadable,
+}
+
+impl Failure {
+    /// From a look at the file and the engine's error (`code: message`, `io` when reading it
+    /// failed): gone, not this user's to read, a folder, empty, no PDF header in its first 1024
+    /// bytes (where the format allows it), else damaged past what the engine repairs.
+    pub fn of(path: &std::path::Path, error: &str) -> Failure {
+        use std::io::{ErrorKind, Read};
+        match std::fs::metadata(path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Failure::Missing,
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Failure::Denied,
+            Ok(m) if m.is_dir() => return Failure::Folder,
+            Ok(m) if m.len() == 0 => return Failure::Empty,
+            _ => {}
+        }
+        let mut head = [0u8; 1024];
+        match std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) {
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => Failure::Denied,
+            Err(_) => Failure::Unreadable,
+            Ok(n) if !head[..n].windows(5).any(|w| w == b"%PDF-") => Failure::NotPdf,
+            Ok(_) if error.starts_with("io:") => Failure::Unreadable,
+            Ok(_) => Failure::Damaged,
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Failure::Missing => t::open_missing(),
+            Failure::Denied => t::open_denied(),
+            Failure::Folder => t::open_folder(),
+            Failure::Empty => t::open_empty(),
+            Failure::NotPdf => t::open_not_pdf(),
+            Failure::Damaged => t::open_damaged(),
+            Failure::Unreadable => t::open_unreadable(),
+        }
+    }
+}
+
+/// A document that couldn't be opened, where the pages would be: its name, why in words, and the
+/// engine's error under Details.
+pub fn failed(tab: &crate::tab::Tab, error: &str, k: &Kit) -> El {
     let c = &k.c;
+    let id = tab.id;
+    let why = tab.failure.unwrap_or(Failure::Unreadable).words();
+    let details = Button::new(if tab.details { t::open_hide_details() } else { t::open_details() })
+        .variant(ButtonVariant::GhostMuted)
+        .expanded(tab.details)
+        .on_press(move |s: &mut App| {
+            if let Some(t) = s.tabs.iter_mut().find(|t| t.id == id) {
+                t.details = !t.details;
+            }
+        })
+        .build(k)
+        .key("failed-details");
     col()
         .key("failed")
         .w_full()
         .h_full()
         .center()
+        .px(24.0)
         .gap(6.0)
-        .child(text(t::cant_open(title)).font(TITLE).color(c.text_base))
-        .child(text(why.to_string()).font(k.ty.ui).color(c.text_muted))
+        .child(text(t::cant_open(&tab.title)).font(TITLE).color(c.text_base).wrap().align(rune::Align::Center).max_w(520.0))
+        .child(text(why).font(k.ty.ui).color(c.text_muted).wrap().align(rune::Align::Center).max_w(420.0))
+        .child(el().h(6.0))
+        .child(details)
+        .children(tab.details.then(|| text(error.to_string()).font(k.ty.small).color(c.text_faint).wrap_anywhere().align(rune::Align::Center).max_w(520.0).key("failed-why")))
 }
 
 /// The caption buttons' symbols (Windows, frameless Linux): whichever of white and black reads

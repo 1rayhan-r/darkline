@@ -618,7 +618,7 @@ fn prompt(s: &App, k: &Kit, layer: &mut Vec<El>, a: Asking) {
         .child(text(about).font(k.ty.ui.lh(20.0)).color(c.text_muted).wrap().align(rune::Align::Center).w_full().mt(6.0))
         .child(field.mt(20.0))
         // Its line is kept free, so saying a password didn't work moves nothing.
-        .child(row().w_full().h(16.0).mt(6.0).children(a.wrong.then(|| text(t::password_didnt_work()).font(k.ty.small).color(c.text_base).key("open-pw-wrong"))))
+        .child(row().w_full().h(18.0).mt(6.0).justify_center().children(a.wrong.then(|| text(t::password_didnt_work()).font(k.ty.ui).color(c.danger.fg).align(rune::Align::Center).role("alert").key("open-pw-wrong"))))
         .child(buttons.mt(14.0))
         .modal(true, cancel);
     layer.push(el().key("open-password-scrim").absolute(0.0, 0.0).w_full().h_full().fill(c.scrim).a11y_hidden());

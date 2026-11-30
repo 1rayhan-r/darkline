@@ -127,6 +127,16 @@ empty-hint = { $keys }, or drop files here
 recent = Recent
 # In place of the pages when a document can't be opened; $name is its file name.
 cant-open = Can’t open { $name }
+# Why a document couldn’t be opened, under “Can’t open”: the file is gone, unreadable for this user, a folder, empty, not a PDF, or damaged past repair; the error itself is behind Details.
+open-missing = The file isn’t there any more. It may have been moved, renamed or deleted.
+open-denied = You don’t have permission to read this file.
+open-folder = This is a folder, not a PDF.
+open-empty = The file is empty.
+open-not-pdf = This file isn’t a PDF.
+open-damaged = The file is damaged and can’t be repaired.
+open-unreadable = The file couldn’t be read.
+open-details = Details
+open-hide-details = Hide details
 ## Split view: two panes in the window, each showing a document, with a divider between them.
 
 # A tab's and a link's context menu item: shows it in a second pane beside the current one. Also the heading of the new pane's list of documents, and the hint over the half of the window a dragged tab would open in.
