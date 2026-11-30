@@ -138,7 +138,7 @@ page-only-in-new = Страница только в новом
 page-not-in-new = Страницы нет в новом
 drawing-changed = Рисунок изменён
 field-changed = { $name }: «{ $old }» → «{ $new }»
-comment-changed = { $name } изменено
+comment-changed = Изменено: { $name }
 words-replaced = «{ $old }» → «{ $new }»
 words-moved = «{ $text }» перемещено
 words-added = { $count ->
@@ -312,7 +312,7 @@ page-size-height = Высота
 page-size-unit = Единицы
 page-size-content = Содержимое
 page-size-scale-to-fit = Вписать в размер
-page-size-keep-centred = Сохранить размер по центру
+page-size-keep-centred = Сохранить размер, по центру
 page-size-note = { $count ->
     [one] На { $count } странице. Каждая страница сохраняет свою ориентацию.
     [few] На { $count } страницах. Каждая страница сохраняет свою ориентацию.
@@ -410,13 +410,13 @@ result-page-count = { $got ->
   *[other] получено { $got } страницы, требуется: { $want }
 }
 result-doesnt-open = результат не открывается ({ $error })
-cant-write = Не удаётся записать { $name }: { $error }
+cant-write = Не удаётся записать «{ $name }»: { $error }
 not-saved = Не сохранено: { $error }
 encrypt-title = Зашифровать «{ $name }»
 encrypt-about = Для открытия потребуется пароль (AES-256). Забытый пароль невозможно восстановить.
 encrypt-button = Зашифровать
 password = Пароль
-password-verify = Проверка
+password-verify = Подтверждение
 password-dialog-about = Для открытия «{ $name }» требуется пароль. Введите новый, чтобы изменить его, или удалите пароль, чтобы документ мог открыть любой.
 password-change = Изменить пароль
 password-remove = Удалить пароль
@@ -461,7 +461,7 @@ stamp-bates = Бейтс
 stamp-watermark = Водяной знак
 stamp-stamp = Штамп
 stamp-format-page = Страница { $n }
-stamp-format-of = Страница { $n } из { $pages }
+stamp-format-of = { $n } из { $pages }
 stamp-text-help = Коды { $page }, { $pages } и { $file } подставляются автоматически.
 at-top-left = Сверху слева
 at-top = Сверху
@@ -484,7 +484,7 @@ stamp-on-pages = { $count ->
     [one] На { $count } странице.
     [few] На { $count } страницах.
     [many] На { $count } страницах.
-   *[other] На { $count } страницах.
+   *[other] На { $count } страницы.
 }
 stamp-start-invalid = В поле «Начать с» можно ввести только целое число.
 stamp-digits-invalid = В поле «Количество цифр» можно ввести от 1 до 12.
@@ -802,7 +802,7 @@ scan-replaces = Следующее сканирование заменит ст�
 scan-replaces-pages = Следующее сканирование заменит страницы { $first } и { $last }.
 scan-blanks = { $count ->
     [one] Удалена { $count } пустая страница
-    [few] Удалено { $count } пустые страницы
+    [few] Удалены { $count } пустые страницы
     [many] Удалено { $count } пустых страниц
    *[other] Удалено { $count } пустой страницы
 }
@@ -901,7 +901,7 @@ mobile-signatures-kept = { $count ->
 }
 mobile-no-signatures = Пока нет. Здесь появятся подписи, сохранённые при подписании.
 mobile-storage = Хранилище
-mobile-page-images = Изображения страниц и миниатюры
+mobile-page-images = Изображения страниц и эскизы
 mobile-troubleshooting = Устранение неполадок
 mobile-debug-logs = Журналы отладки
 mobile-debug-logs-about = Подробнее в журнале — помогает найти проблему
@@ -1075,14 +1075,14 @@ mobile-clear = Очистить
 mobile-sign-kept = Хранятся только на этом устройстве.
 mobile-sign-from-photos = Из «Фото»
 mobile-sign-from-files = Из «Файлов»
-mobile-form-certified = Документ сертифицирован: при заполнении формы сертификация может стать недействительной
-mobile-form-certified-locked = Документ сертифицирован без права изменений: при заполнении формы сертификация станет недействительной
+mobile-form-certified = Документ заверен: заполнение формы может сделать заверение недействительным
+mobile-form-certified-locked = Документ заверен с запретом любых изменений: заполнение формы сделает заверение недействительным
 mobile-previous-field = Предыдущее поле
 mobile-next-field = Следующее поле
 mobile-choice-other = Другое
 mobile-signature-n = Подпись { $n }
 mobile-delete-signature = Удалить подпись
-mobile-kept-on-device = Хранится только на этом устройстве.
+mobile-kept-on-device = Хранятся только на этом устройстве.
 mobile-new-signature = Новая подпись
 mobile-signature-from = Источник подписи
 mobile-draw = Нарисовать
@@ -1164,7 +1164,7 @@ mobile-scan-not-saved = { $count ->
     [many] Не удалось сохранить. Ваши { $count } страниц не потеряны.
    *[other] Не удалось сохранить. Ваши { $count } страницы не потеряны.
 }
-mobile-getting-ocr = Загрузка распознавания текста · { $percent } %
+mobile-getting-ocr = Загрузка распознавания текста · { $percent }%
 mobile-scan-untitled = Скан { $date } { $time }
 mobile-page-not-kept = Не удалось сохранить эту страницу. Освободите место и снимите её снова.
 mobile-camera-usage = Для сканирования страниц в PDF. Фото остаются в приложении.
@@ -1285,7 +1285,7 @@ agents-restart-failed = Не удалось перезапустить серв�
 
 mobile-pen = Перо
 mobile-highlight-hint = Проведите по тексту, чтобы выделить его
-mobile-note-hint = Коснитесь места для заметки
+mobile-note-hint = Коснитесь места для примечания
 mobile-text-box-hint = Коснитесь места для текста
 mobile-nothing-to-undo = Нечего отменять
 mobile-text-not-editable = Этот текст нельзя изменить

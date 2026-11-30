@@ -102,7 +102,7 @@
     <string name="print">Imprimir</string>
     <string name="next_page">Página siguiente</string>
     <string name="previous_page">Página anterior</string>
-    <string name="fit_page">Ajustar página</string>
+    <string name="fit_page">Ajustar a la página</string>
     <string name="fit_width">Ajustar al ancho</string>
     <string name="choose_again">Elegir el archivo de nuevo</string>
     <string name="try_again">Reintentar</string>
@@ -279,6 +279,6 @@
         <item quantity="many">%2$s, páginas %3$s</item>
         <item quantity="other">%2$s, páginas %3$s</item>
     </plurals>
-    <string name="extracted">Se guardó «%1$s»</string>
-    <string name="keep_one_page">Un documento conserva al menos una página</string>
+    <string name="extracted">Se guardó “%1$s”</string>
+    <string name="keep_one_page">Un documento necesita al menos una página</string>
 </resources>

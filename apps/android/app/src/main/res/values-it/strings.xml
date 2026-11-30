@@ -102,8 +102,8 @@
     <string name="print">Stampa</string>
     <string name="next_page">Pagina successiva</string>
     <string name="previous_page">Pagina precedente</string>
-    <string name="fit_page">Adatta pagina</string>
-    <string name="fit_width">Adatta larghezza</string>
+    <string name="fit_page">Adatta alla pagina</string>
+    <string name="fit_width">Adatta alla larghezza</string>
     <string name="choose_again">Scegli di nuovo il file</string>
     <string name="try_again">Riprova</string>
     <string name="markup">Annota</string>
@@ -115,7 +115,7 @@
     <string name="rectangle">Rettangolo</string>
     <string name="arrow">Freccia</string>
     <string name="text_box">Casella di testo</string>
-    <string name="text_unsupported">Questo testo usa lettere che nessun carattere su questo dispositivo può mostrare.</string>
+    <string name="text_unsupported">Questo testo usa lettere che nessun font su questo dispositivo può mostrare.</string>
     <string name="colour">Colore</string>
     <string name="colour_yellow">Giallo</string>
     <string name="colour_green">Verde</string>
@@ -150,7 +150,7 @@
     <string name="signatures">Firme</string>
     <string name="sign_here">Firma qui</string>
     <string name="sign_need_drawing">Prima disegna la tua firma nel riquadro.</string>
-    <string name="sign_need_name">Prima scrivi il tuo nome.</string>
+    <string name="sign_need_name">Prima digita il tuo nome.</string>
     <string name="sign_need_image">Prima scegli un’immagine della tua firma.</string>
     <string name="clear">Cancella</string>
     <string name="form_certified">Questo documento è certificato: compilare il modulo può invalidare la certificazione</string>
@@ -159,7 +159,7 @@
     <string name="next_field">Campo successivo</string>
     <string name="signature_n">Firma %1$s</string>
     <string name="delete_signature">Elimina firma</string>
-    <string name="kept_on_device">Conservata solo su questo dispositivo.</string>
+    <string name="kept_on_device">Conservate solo su questo dispositivo.</string>
     <string name="new_signature">Nuova firma</string>
     <string name="signature_from">Origine firma</string>
     <string name="draw">Disegna</string>
@@ -245,7 +245,7 @@
     <string name="scan_size">%1$s · ricercabile</string>
     <string name="colour_mode_label">Modalità colore</string>
     <string name="tip_dark">Più luce aiuta</string>
-    <string name="tip_dark_action">Accendi la luce</string>
+    <string name="tip_dark_action">Accendi la torcia</string>
     <string name="tip_dark_no_torch">Cerca più luce</string>
     <string name="tip_moving">Tieni fermo il telefono</string>
     <string name="tip_contrast">Prova una superficie più scura</string>
@@ -280,5 +280,5 @@
         <item quantity="other">%2$s, pagine %3$s</item>
     </plurals>
     <string name="extracted">“%1$s” salvato</string>
-    <string name="keep_one_page">Un documento mantiene almeno una pagina</string>
+    <string name="keep_one_page">Un documento deve avere almeno una pagina</string>
 </resources>

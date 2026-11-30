@@ -181,11 +181,11 @@
     <string name="capture_page">Sayfayı çek</string>
     <string name="auto">Otomatik</string>
     <string name="auto_capture">Otomatik çekim</string>
-    <string name="line_up_page">Sayfayı hizala</string>
-    <string name="hold_steady">Sabit tut</string>
+    <string name="line_up_page">Sayfayı hizalayın</string>
+    <string name="hold_steady">Sabit tutun</string>
     <string name="page_found">Sayfa bulundu</string>
-    <string name="move_closer">Daha yaklaş</string>
-    <string name="too_dark">Çok karanlık — fenere dokun</string>
+    <string name="move_closer">Daha yaklaşın</string>
+    <string name="too_dark">Çok karanlık — fenere dokunun</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d sayfa çekildi</item>
         <item quantity="other">%1$d sayfa çekildi</item>
@@ -218,12 +218,12 @@
         <item quantity="other">%2$s için %1$d sayfa</item>
     </plurals>
     <string name="resume_scan">Taramayı sürdür</string>
-    <string name="camera_off">Kamera erişimi kapalı. Ayarlar’dan aç.</string>
+    <string name="camera_off">Kamera erişimi kapalı. Ayarlar’dan açın.</string>
     <string name="open_settings">Ayarları aç</string>
-    <string name="camera_failed">Kamera kullanılamadı. Tekrar dene.</string>
+    <string name="camera_failed">Kamera kullanılamadı. Yeniden deneyin.</string>
     <plurals name="scan_not_saved">
-        <item quantity="one">Kaydedilemedi. Sayfan korunuyor.</item>
-        <item quantity="other">Kaydedilemedi. %1$d sayfan korunuyor.</item>
+        <item quantity="one">Kaydedilemedi. Sayfanız korunuyor.</item>
+        <item quantity="other">Kaydedilemedi. %1$d sayfanız korunuyor.</item>
     </plurals>
     <string name="getting_ocr">Metin tanıma indiriliyor · %%%1$s</string>
     <string name="scan_untitled">Tarama %1$s %2$s</string>
@@ -262,7 +262,7 @@
         <item quantity="one">%1$d seçildi</item>
         <item quantity="other">%1$d seçildi</item>
     </plurals>
-    <string name="extract">Ayıkla</string>
+    <string name="extract">Çıkar</string>
     <plurals name="extracted_name">
         <item quantity="one">%2$s, sayfa %3$s</item>
         <item quantity="other">%2$s, sayfa %3$s</item>

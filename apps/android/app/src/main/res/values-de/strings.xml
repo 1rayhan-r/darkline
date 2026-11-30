@@ -147,9 +147,9 @@
     <string name="sign">Signieren</string>
     <string name="signatures">Signaturen</string>
     <string name="sign_here">Hier unterschreiben</string>
-    <string name="sign_need_drawing">Zuerst die Unterschrift im Feld zeichnen.</string>
+    <string name="sign_need_drawing">Zuerst die Signatur in das Feld zeichnen.</string>
     <string name="sign_need_name">Zuerst den Namen eingeben.</string>
-    <string name="sign_need_image">Zuerst ein Bild der Unterschrift auswählen.</string>
+    <string name="sign_need_image">Zuerst ein Bild der Signatur auswählen.</string>
     <string name="clear">Leeren</string>
     <string name="form_certified">Dieses Dokument ist zertifiziert: Das Ausfüllen des Formulars kann die Zertifizierung ungültig machen</string>
     <string name="form_certified_locked">Dieses Dokument ist gegen jede Änderung zertifiziert: Das Ausfüllen des Formulars macht die Zertifizierung ungültig</string>
@@ -227,13 +227,13 @@
     </plurals>
     <string name="getting_ocr">Texterkennung wird geladen · %1$s %%</string>
     <string name="scan_untitled">Scan %1$s %2$s</string>
-    <string name="page_not_kept">Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf.</string>
+    <string name="page_not_kept">Diese Seite konnte nicht gespeichert werden. Speicherplatz freigeben und die Seite erneut aufnehmen.</string>
     <string name="manual">Manuell</string>
     <string name="scan_page_added">Seite %1$d hinzugefügt</string>
     <string name="move_left">Nach links</string>
     <string name="move_right">Nach rechts</string>
     <string name="delete_page">Seite löschen</string>
-    <string name="straightening">Begradigen…</string>
+    <string name="straightening">Wird begradigt …</string>
     <string name="scan_size">%1$s · durchsuchbar</string>
     <string name="colour_mode_label">Farbmodus</string>
     <string name="tip_dark">Mehr Licht hilft</string>
