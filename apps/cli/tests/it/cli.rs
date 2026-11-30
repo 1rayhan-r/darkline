@@ -1003,6 +1003,28 @@ fn export_xlsx_types_a_tables_numbers() {
     assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
 }
 
+/// A soft hyphen drawn inside a heading is a hyphen there too (TeX's fonts map theirs to U+00AD):
+/// "2022 - AWS Community Builder", not the raw character.
+#[test]
+fn a_headings_drawn_soft_hyphen_is_a_hyphen() {
+    let d = tmp("heading-soft-hyphen");
+    let mut c = "BT /F2 16 Tf 72 720 Td (2022 \\255 AWS Community Builder) Tj ET\n".to_string();
+    for k in 0..20 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (The body runs on under the heading in its own type, line after line.) Tj ET\n", 690 - 14 * k));
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("# 2022 - AWS Community Builder") && !md.contains('\u{00AD}'), "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.

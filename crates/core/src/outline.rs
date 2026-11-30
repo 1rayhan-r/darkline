@@ -106,8 +106,8 @@ impl Line {
 fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
     // A line, its baseline, ink sum, letters, and its glyphs' texts each with its gap from the
-    // line before it and size: its words are told once the line's letter spacing is known.
-    type Cur = (Line, f32, f32, usize, Vec<(f32, f32, String)>);
+    // line before it, size and width: its words are told once the line's letter spacing is known.
+    type Cur = (Line, f32, f32, usize, Vec<(f32, f32, String, f32)>);
     let mut cur: Option<Cur> = None;
     let finish = |c: Option<Cur>, out: &mut Vec<Line>| {
         if let Some((mut l, _, ink, n, pieces)) = c {
@@ -116,9 +116,17 @@ fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
             let spaced = pieces.windows(3).any(|w| !blank(&w[0].2) && blank(&w[1].2) && !blank(&w[2].2));
             let gaps = pieces.windows(2).filter(|w| !blank(&w[0].2) && !blank(&w[1].2)).map(|w| w[1].0 / w[0].1.max(w[1].1)).collect();
             let track = crate::text::tracking(spaced, gaps);
-            for (k, (gap, size, t)) in pieces.iter().enumerate() {
+            for (k, (gap, size, t, width)) in pieces.iter().enumerate() {
                 if k > 0 && *gap > (crate::text::WORD_GAP + track) * size && !l.text.ends_with(' ') {
                     l.text.push(' ');
+                }
+                // A soft hyphen inside the line: drawn, a hyphen the reader sees (TeX's fonts map
+                // theirs to U+00AD: the CV's "2022 - AWS Community Builder"); undrawn, nothing.
+                if t == "\u{00AD}" && k + 1 < pieces.len() {
+                    if *width > 0.15 * size {
+                        l.text.push('-');
+                    }
+                    continue;
                 }
                 l.text.push_str(t);
             }
@@ -151,7 +159,7 @@ fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
             cur = Some((Line { page, size: g.size, top: tl.y, bottom: bl.y, left: tl.x, right: tl.x, weight: g.weight, ..Default::default() }, base, 0.0, 0, Vec::new()));
         }
         let (l, _, ink, n, pieces) = cur.as_mut().unwrap();
-        pieces.push((tl.x - l.right, g.size, g.text.clone()));
+        pieces.push((tl.x - l.right, g.size, g.text.clone(), tr.x - tl.x));
         let k = g.text.chars().count();
         l.size = (l.size * l.chars as f32 + g.size * k as f32) / (l.chars + k) as f32;
         l.chars += k;
