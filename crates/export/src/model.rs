@@ -62,6 +62,16 @@ pub struct Source {
     pub chars: std::ops::Range<usize>,
 }
 
+/// A table cell over several rows or columns: its top-left cell (its text there) and how many it
+/// covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellSpan {
+    pub row: usize,
+    pub col: usize,
+    pub rows: usize,
+    pub cols: usize,
+}
+
 /// A block of the document, in reading order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
@@ -73,7 +83,10 @@ pub enum Block {
     List { ordered: bool, items: Vec<(u8, Option<u32>, Inline)> },
     /// Lines of code, indentation kept.
     Code(Vec<String>),
-    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod },
+    /// Its cells by row (a cell under a span empty); its cells over several rows or columns (none
+    /// read: a plain grid), and each column's share of its width (measured between a ruled
+    /// table's rules; empty otherwise: where text starts doesn't tell a column's width).
+    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod, spans: Vec<CellSpan>, widths: Vec<f32> },
     /// An image (its file, relative to the output, when saved) and its caption's start.
     Figure { path: Option<String>, alt: String },
     Caption(Inline),

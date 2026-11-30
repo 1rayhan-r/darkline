@@ -3,7 +3,7 @@
 //! work), real lists (numbering.xml), tables, figures as their page region rendered, footnotes,
 //! links (to the web, and to the headings they point at) and right-to-left paragraphs.
 
-use crate::model::{Block, Link, Span};
+use crate::model::{Block, CellSpan, Link, Span};
 use crate::{Flow, Options};
 use reader_core::{CancelToken, DocInfo, Document, Error, ErrorKind, PixelRect, Rect, RenderRequest, Result};
 use std::collections::{HashMap, HashSet};
@@ -84,7 +84,7 @@ pub(crate) fn write(flow: &Flow, doc: &Document, opts: &Options, cancel: &Cancel
                 }
                 let _ = write!(body, "<w:p>{}{runs}</w:p>", ppr("Code", None, false, None));
             }
-            Block::Table { rows, header_rows, .. } => w.table(&mut body, rows, *header_rows),
+            Block::Table { rows, header_rows, spans, widths, .. } => w.table(&mut body, rows, *header_rows, spans, widths),
             Block::Figure { alt, .. } => {
                 let Some((page, rect)) = region else { continue };
                 if let Some(p) = w.figure(doc, *page, *rect, alt, cancel)? {
@@ -223,11 +223,16 @@ impl Writer {
         run(&s.text, &rpr, s.text.chars().any(is_rtl))
     }
 
-    fn table(&mut self, out: &mut String, rows: &[Vec<String>], header_rows: usize) {
+    fn table(&mut self, out: &mut String, rows: &[Vec<String>], header_rows: usize, spans: &[CellSpan], widths: &[f32]) {
         let n = rows.iter().map(|r| r.len()).max().unwrap_or(0).max(1);
-        // Columns share the text's width by their longest cell (3 to 40 characters' worth), so
-        // a column of words isn't squeezed to a letter a line beside a column of digits.
-        let want: Vec<f32> = (0..n).map(|c| rows.iter().filter_map(|r| r.get(c)).map(|t| t.trim().chars().count()).max().unwrap_or(0).clamp(3, 40) as f32).collect();
+        // Columns share the text's width as on the page when measured, else by their longest cell
+        // (3 to 40 characters' worth), so a column of words isn't squeezed to a letter a line
+        // beside a column of digits.
+        let want: Vec<f32> = if widths.len() == n {
+            widths.iter().map(|w| w.max(0.01)).collect()
+        } else {
+            (0..n).map(|c| rows.iter().filter_map(|r| r.get(c)).map(|t| t.trim().chars().count()).max().unwrap_or(0).clamp(3, 40) as f32).collect()
+        };
         let total: f32 = want.iter().sum();
         let cols: Vec<u32> = want.iter().map(|w| (self.width * TWIPS * w / total).floor() as u32).collect();
         let _ = write!(out, r#"<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="{}" w:type="dxa"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>"#, cols.iter().sum::<u32>());
@@ -241,12 +246,25 @@ impl Writer {
             if head {
                 out.push_str("<w:trPr><w:tblHeader/></w:trPr>");
             }
-            for (c, col) in cols.iter().enumerate() {
-                let text = r.get(c).map(|t| t.trim()).unwrap_or("");
+            let mut c = 0;
+            while c < n {
+                // A cell over several columns is one, over several rows its first and the rest
+                // continuing it (each as wide).
+                let span = spans.iter().find(|s| s.col == c && (s.row..s.row + s.rows).contains(&k));
+                let (cols_over, merge) = match span {
+                    Some(s) if s.rows > 1 => (s.cols, if s.row == k { r#"<w:vMerge w:val="restart"/>"# } else { "<w:vMerge/>" }),
+                    Some(s) => (s.cols, ""),
+                    None => (1, ""),
+                };
+                let cols_over = cols_over.clamp(1, n - c);
+                let width: u32 = cols[c..c + cols_over].iter().sum();
+                let grid = if cols_over > 1 { format!(r#"<w:gridSpan w:val="{cols_over}"/>"#) } else { String::new() };
+                let text = if span.is_some_and(|s| s.row != k) { "" } else { r.get(c).map(|t| t.trim()).unwrap_or("") };
                 self.chars += text.chars().count();
                 let rpr = if head { "<w:b/><w:bCs/>" } else { "" };
                 let runs = if text.is_empty() { String::new() } else { run(text, rpr, text.chars().any(is_rtl)) };
-                let _ = write!(out, r#"<w:tc><w:tcPr><w:tcW w:w="{col}" w:type="dxa"/></w:tcPr><w:p>{}{runs}</w:p></w:tc>"#, ppr("TableText", None, rtl(text), None));
+                let _ = write!(out, r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>{grid}{merge}</w:tcPr><w:p>{}{runs}</w:p></w:tc>"#, ppr("TableText", None, rtl(text), None));
+                c += cols_over;
             }
             out.push_str("</w:tr>");
         }

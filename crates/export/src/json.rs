@@ -118,11 +118,22 @@ impl Flow {
                     Block::Code(lines) => json!({"kind": "code", "lines": lines}),
                     Block::Footnote { n, mark, text, .. } => json!({"kind": "footnote", "n": n, "mark": mark, "spans": spans(text)}),
                     Block::Figure { alt, .. } => json!({"kind": "figure", "alt": alt}),
-                    Block::Table { rows, header_rows, method } => json!({"kind": "table", "rows": rows, "header_rows": header_rows, "method": match method {
-                        crate::TableMethod::Lattice => "lattice",
-                        crate::TableMethod::Hybrid => "hybrid",
-                        crate::TableMethod::Stream => "stream",
-                    }}),
+                    Block::Table { rows, header_rows, method, spans, widths } => {
+                        let mut t = json!({"kind": "table", "rows": rows, "header_rows": header_rows, "method": match method {
+                            crate::TableMethod::Lattice => "lattice",
+                            crate::TableMethod::Hybrid => "hybrid",
+                            crate::TableMethod::Stream => "stream",
+                        }});
+                        // Cells over several rows or columns, [row, col, rows, cols] ("spans" is
+                        // the text blocks' inline spans), and the columns' shares of the width.
+                        if !spans.is_empty() {
+                            t["merged"] = json!(spans.iter().map(|s| [s.row, s.col, s.rows, s.cols]).collect::<Vec<_>>());
+                        }
+                        if !widths.is_empty() {
+                            t["widths"] = json!(widths.iter().map(|&w| (f64::from(w) * 1000.0).round() / 1000.0).collect::<Vec<_>>());
+                        }
+                        t
+                    }
                 };
                 if let Some((p, r)) = fb.region {
                     o["region"] = json!({"page": p + 1, "rect": rect(&r)});

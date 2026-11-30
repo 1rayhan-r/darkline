@@ -292,7 +292,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let name = if alt.trim().is_empty() || alt == "Figure" { t::reading_figure_page(page).to_string() } else { format!("{}, {alt}", t::reading_figure_page(page)) };
             region(r, &key, rw, i).label(name).role("img").mb(em * 0.4)
         }
-        Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
+        Block::Table { rows, header_rows, method, .. } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
     // Every block sits in the same holder (its margins inside it, so the list measures them),

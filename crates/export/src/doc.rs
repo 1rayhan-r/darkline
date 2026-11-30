@@ -665,9 +665,9 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             }
             match it {
                 Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
-                Item::Table { rows, header_rows, method, bbox, lines } => {
+                Item::Table { rows, header_rows, method, spans, widths, bbox, lines } => {
                     let rows = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
-                    runs.push(Run::Float(Block::Table { rows, header_rows, method }, Src::region(page, bbox, lines)))
+                    runs.push(Run::Float(Block::Table { rows, header_rows, method, spans, widths }, Src::region(page, bbox, lines)))
                 }
                 Item::Figure { path, bbox, lines } => runs.push(Run::Float(Block::Figure { path, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Lines(lines) => {

@@ -33,7 +33,7 @@ pub(crate) enum Item {
     Lines(Vec<Line>),
     /// `bbox`: the region it covers (on the page); `lines`: the page's text in it (cells, labels),
     /// each line's characters and box.
-    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod, bbox: Rect, lines: Vec<(Range<usize>, Rect)> },
+    Table { rows: Vec<Vec<String>>, header_rows: usize, method: TableMethod, spans: Vec<crate::model::CellSpan>, widths: Vec<f32>, bbox: Rect, lines: Vec<(Range<usize>, Rect)> },
     Figure { path: Option<String>, bbox: Rect, lines: Vec<(Range<usize>, Rect)> },
 }
 
@@ -671,7 +671,7 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
                 let f = found[t].take().unwrap();
                 let lines = table_lines[t].iter().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)).collect();
                 let bbox = f.bbox.intersect(&Rect::new(0.0, 0.0, size.w, size.h));
-                items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method, bbox, lines });
+                items.push(Item::Table { rows: f.rows, header_rows: f.header_rows, method: f.method, spans: f.spans, widths: f.widths, bbox, lines });
             }
             Some(Raw::Figure(bbox, lines)) => {
                 let path = saved.iter().filter(|(r, _)| r.intersect(&bbox).area() > 0.5 * bbox.area().min(r.area())).max_by(|a, b| a.0.intersect(&bbox).area().total_cmp(&b.0.intersect(&bbox).area())).map(|(_, p)| p.clone());

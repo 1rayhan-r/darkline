@@ -1,7 +1,7 @@
 //! Tables: ruled (lattice) from the page's ruling lines, horizontal rules only (booktabs:
 //! hybrid), and borderless (stream) from text alignment.
 
-use crate::model::TableMethod;
+use crate::model::{CellSpan, TableMethod};
 use crate::Tables;
 use reader_core::{Rect, TextPage};
 
@@ -15,6 +15,9 @@ pub(crate) struct Found {
     pub order: Option<usize>,
     /// A ruled table's columns (between its vertical rules), when it may lead a body below.
     cols: Vec<(f32, f32)>,
+    /// Its cells over several rows or columns, and its columns' shares of its width.
+    pub spans: Vec<CellSpan>,
+    pub widths: Vec<f32>,
 }
 
 /// A word of the page: its box and text.
@@ -257,19 +260,39 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         if any < 2 {
             continue;
         }
-        let mut rows: Vec<Vec<String>> = cells.into_iter().map(|row| row.into_iter().map(|mut ws| cell_text(&mut ws)).collect()).collect();
+        let grid: Vec<Vec<String>> = cells.into_iter().map(|row| row.into_iter().map(|mut ws| cell_text(&mut ws)).collect()).collect();
         // Rows and columns with nothing in them were drawn for spacing.
-        rows.retain(|r| r.iter().any(|c| !c.is_empty()));
-        let keep: Vec<usize> = (0..nc).filter(|&c| rows.iter().any(|r| !r[c].is_empty())).collect();
-        let rows: Vec<Vec<String>> = rows.into_iter().map(|r| keep.iter().map(|&c| r[c].clone()).collect()).collect();
+        let kept: Vec<usize> = (0..nr).filter(|&r| grid[r].iter().any(|c| !c.is_empty())).collect();
+        let keep: Vec<usize> = (0..nc).filter(|&c| kept.iter().any(|&r| !grid[r][c].is_empty())).collect();
+        let rows: Vec<Vec<String>> = kept.iter().map(|&r| keep.iter().map(|&c| grid[r][c].clone()).collect()).collect();
         if rows.len() < 2 || keep.len() < 2 {
             continue;
         }
         for &i in &hi {
             h_used[i] = true;
         }
+        // A cell merged over others (the rules between them not drawn) spans the rows and columns
+        // kept of them: the rectangle from its text rightward along its row, then down as far as
+        // whole rows of it are merged into it (the rest of an L-shaped merge holds no text).
+        let mut spans = Vec::new();
+        for (r, &gr) in kept.iter().enumerate() {
+            for (c, &gc) in keep.iter().enumerate() {
+                if anchor[gr][gc] != (gr, gc) {
+                    continue;
+                }
+                let c1 = (gc..nc).take_while(|&x| anchor[gr][x] == (gr, gc)).last().unwrap_or(gc);
+                let r1 = (gr..nr).take_while(|&y| (gc..=c1).all(|x| anchor[y][x] == (gr, gc))).last().unwrap_or(gr);
+                let (rows_over, cols_over) = (kept.iter().filter(|&&y| y >= gr && y <= r1).count(), keep.iter().filter(|&&x| x >= gc && x <= c1).count());
+                if rows_over * cols_over > 1 {
+                    spans.push(CellSpan { row: r, col: c, rows: rows_over, cols: cols_over });
+                }
+            }
+        }
+        // Each column as wide as the grid up to the next kept one (an empty column it absorbed).
+        let ends: Vec<f32> = keep.iter().skip(1).map(|&c| xs[c]).chain([xs[nc]]).collect();
+        let widths = keep.iter().zip(&ends).map(|(&c, e)| (e - xs[c]) / (xs[nc] - xs[0]).max(1.0)).collect();
         let cols = keep.iter().map(|&c| (xs[c], xs[c + 1])).collect();
-        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols });
+        out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols, spans, widths });
     }
     h_used
 }
@@ -554,6 +577,7 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         // is the band's: its first row's, where its group starts.
         let mut grid_rows = grid_rows;
         let band = |r: &Vec<&Word>| run.iter().filter(|&&j| free[j].at < r[0].bbox.center().y).count();
+        let mut bands: Vec<(usize, usize)> = Vec::new();
         let mut i = header_rows;
         while i < rows.len() {
             let mut j = i;
@@ -567,6 +591,7 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
                 let label = rows[k].iter().filter(|w| col_of(&cols, w.bbox.center().x) == 0).map(|w| w.bbox.center().y).fold(0.0, |a, y| if a == 0.0 { y } else { a });
                 if (label - (top + bottom) / 2.0).abs() < 0.25 * (bottom - top) {
                     grid_rows[i][0] = std::mem::take(&mut grid_rows[k][0]);
+                    bands.push((i, j - i));
                 }
             }
             i = j;
@@ -577,7 +602,19 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         for k in mine {
             used[k] = true;
         }
-        out.push(Found { bbox: region, rows: one_header(grid_rows, header_rows), header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new() });
+        // Its header rows read as one; a header cell over the columns its text reaches, a band's
+        // label down the band's rows.
+        let flat = if header_rows > 1 && grid_rows.len() > header_rows { header_rows - 1 } else { 0 };
+        let mut extent: Vec<Option<(f32, f32)>> = vec![None; cols.len()];
+        for w in rows[..header_rows.min(rows.len())].iter().flatten() {
+            let k = col_of(&cols, w.bbox.center().x);
+            extent[k] = Some(extent[k].map_or((w.bbox.x0, w.bbox.x1), |(a, b)| (a.min(w.bbox.x0), b.max(w.bbox.x1))));
+        }
+        let starts: Vec<f32> = cols.iter().map(|c| c.0).collect();
+        let grid_rows = one_header(grid_rows, header_rows);
+        let mut spans = header_spans(&grid_rows[0], &extent, &starts, 0.5 * size);
+        spans.extend(bands.iter().map(|&(i, n)| CellSpan { row: i - flat, col: 0, rows: n, cols: 1 }));
+        out.push(Found { bbox: region, rows: grid_rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans, widths: Vec::new() });
     }
 }
 
@@ -605,7 +642,7 @@ fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine:
     for k in mine {
         used[k] = true;
     }
-    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new() }
+    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans: Vec::new(), widths: Vec::new() }
 }
 
 /// A body's rows as text, its words used.
@@ -824,6 +861,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     }
                     let e = ends.remove(k + 1);
                     ends[k].extend(e);
+                    anchors.remove(k + 1);
                 }
                 let figures = (0..anchors.len()).any(|c| {
                     let filled: Vec<&String> = table.iter().map(|r: &Vec<String>| &r[c]).filter(|s| !s.is_empty()).collect();
@@ -842,7 +880,14 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     }
                 }
                 let _ = tp;
-                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order, cols: Vec::new() });
+                // The header's cells' extents, each by the column nearest it.
+                let mut extent: Vec<Option<(f32, f32)>> = vec![None; anchors.len()];
+                for (x, x1, _) in &cells[keyed[0]] {
+                    let k = anchors.iter().enumerate().min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs())).map_or(0, |(k, _)| k);
+                    extent[k] = Some(extent[k].map_or((*x, *x1), |(a, b)| (a.min(*x), b.max(*x1))));
+                }
+                let spans = header_spans(&table[0], &extent, &anchors, 0.5 * gap);
+                out.push(Found { bbox, rows: table, header_rows: 1, method: TableMethod::Stream, order, cols: Vec::new(), spans, widths: Vec::new() });
             }
         }
         i = j;
@@ -892,16 +937,67 @@ fn ruled_heads(hs: &[Seg], words: &[Word], used: &mut [bool], out: &mut [Found])
         }
         head.extend(rows);
         t.rows = one_header(head, n);
+        // Its header rows are one now, each column headed: no cell spans them.
+        t.spans.clear();
         t.bbox.y1 = bottom;
     }
 }
 
 /// The page's tables; `code[line]` marks lines set in a fixed-pitch font (no stream tables).
+/// A header cell whose text reaches over the empty header cells right of it heads them too ("Percent
+/// change (2023 less 2022)" over its estimate and margin): one cell over them. `extent`: each
+/// header cell's words' extent; `starts`: where each column starts.
+fn header_spans(header: &[String], extent: &[Option<(f32, f32)>], starts: &[f32], slack: f32) -> Vec<CellSpan> {
+    let mut out = Vec::new();
+    let n = header.len().min(extent.len()).min(starts.len());
+    let mut c = 0;
+    while c < n {
+        let mut k = c + 1;
+        if let (false, Some((_, x1))) = (header[c].is_empty(), extent[c]) {
+            while k < n && header[k].is_empty() && x1 > starts[k] + slack {
+                k += 1;
+            }
+        }
+        if k > c + 1 {
+            out.push(CellSpan { row: 0, col: c, rows: 1, cols: k - c });
+        }
+        c = k;
+    }
+    out
+}
+
+/// A form's checkboxes, squares of four short rules (3 to 12 points a side): no table's grid (their
+/// sides made a W-4's 8-point columns and rows, its labels squeezed into one beside them). The
+/// rules' indices.
+fn checkboxes(rules: &[Rect]) -> std::collections::HashSet<usize> {
+    let short = |len: f32| (3.0..=12.0).contains(&len);
+    let hs: Vec<usize> = (0..rules.len()).filter(|&k| rules[k].width() >= rules[k].height() && short(rules[k].width())).collect();
+    let vs: Vec<usize> = (0..rules.len()).filter(|&k| rules[k].width() < rules[k].height() && short(rules[k].height())).collect();
+    let near = |a: f32, b: f32| (a - b).abs() <= 1.5;
+    let mut out = std::collections::HashSet::new();
+    for (n, &i) in hs.iter().enumerate() {
+        for &j in &hs[n + 1..] {
+            let (a, b) = (rules[i], rules[j]);
+            let (top, bottom) = (a.center().y.min(b.center().y), a.center().y.max(b.center().y));
+            if !near(a.x0, b.x0) || !near(a.x1, b.x1) || !short(bottom - top) {
+                continue;
+            }
+            let side = |x: f32| vs.iter().copied().find(|&v| near(rules[v].center().x, x) && rules[v].y0 <= top + 1.5 && rules[v].y1 >= bottom - 1.5);
+            if let (Some(l), Some(r)) = (side(a.x0), side(a.x1)) {
+                out.extend([i, j, l, r]);
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool]) -> Vec<Found> {
     let words = words(tp);
     let mut used = vec![false; words.len()];
     let mut out = Vec::new();
     if matches!(mode, Tables::Auto | Tables::Lattice) && !rules.is_empty() {
+        let boxes = checkboxes(rules);
+        let rules: Vec<Rect> = rules.iter().enumerate().filter(|(k, _)| !boxes.contains(k)).map(|(_, r)| *r).collect();
         let hs = merge(rules.iter().filter(|r| r.width() >= r.height()).map(|r| Seg { at: (r.y0 + r.y1) / 2.0, a: r.x0, b: r.x1 }).collect());
         let vs = merge(rules.iter().filter(|r| r.width() < r.height()).map(|r| Seg { at: (r.x0 + r.x1) / 2.0, a: r.y0, b: r.y1 }).collect());
         let h_used = lattice(&hs, &vs, &words, &mut used, &mut out);

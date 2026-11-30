@@ -1019,6 +1019,71 @@ fn word_gaps_follow_the_lines_letter_spacing() {
     assert!(md.contains("# Work Experience"), "{md}");
 }
 
+/// A ruled form's merged cells (the rules between them not drawn) span their rows and columns, and
+/// its columns are as wide as on the page: Word's gridSpan, vMerge and grid, Excel's merged
+/// ranges, the JSON's "merged" and "widths"; Markdown flat. A checkbox's square makes no column.
+#[test]
+fn a_forms_merged_cells_span_in_word_and_excel() {
+    let d = tmp("form-spans");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 660, 640] {
+        head.push_str(&format!("72 {y} m 472 {y} l S\n"));
+    }
+    // The second row's top rule stops at the right column, which spans the first two rows.
+    head.push_str("72 680 m 272 680 l S\n");
+    for x in [72, 272, 472] {
+        head.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    // The middle rule only in the bottom row: the first two rows' left cells span two columns.
+    head.push_str("172 640 m 172 660 l S\n76 643 8 8 re S\n");
+    for (x, y, t) in [(76, 686, "Name of the taxpayer as on the return"), (276, 686, "Office use only"), (76, 666, "Street address"), (90, 646, "City"), (176, 646, "State"), (276, 646, "ZIP code")] {
+        head.push_str(&format!("BT /F1 9 Tf {x} {y} Td ({t}) Tj ET\n"));
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| Name of the taxpayer as on the return |  | Office use only |") && md.contains("| City | State | ZIP code |"), "{md}");
+    let j: serde_json::Value = serde_json::from_str(&ok(&["export", "--to", "json", s(&f)])).unwrap();
+    let t = j["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == "table").unwrap();
+    assert_eq!(t["merged"], serde_json::json!([[0, 0, 1, 2], [0, 2, 2, 1], [1, 0, 1, 2]]), "{t}");
+    assert_eq!(t["widths"], serde_json::json!([0.25, 0.25, 0.5]), "{t}");
+    let out = d.join("form.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut doc = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+    let grid: Vec<u32> = doc.split("<w:gridCol w:w=\"").skip(1).map(|g| g.split('"').next().unwrap().parse().unwrap()).collect();
+    assert!(grid.len() == 3 && grid[2].abs_diff(2 * grid[0]) <= 2 && grid[0].abs_diff(grid[1]) <= 1, "{grid:?}");
+    assert!(doc.matches(r#"<w:gridSpan w:val="2"/>"#).count() == 2 && doc.contains(r#"<w:vMerge w:val="restart"/>"#) && doc.contains("<w:vMerge/>"), "{doc}");
+    let out = d.join("form.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
+    for range in ["A1:B1", "C1:C2", "A2:B2"] {
+        assert!(sheet.contains(&format!(r#"<mergeCell ref="{range}"/>"#)), "{range}: {sheet}");
+    }
+}
+
+/// A borderless table's header cell whose text reaches over the next column, empty in the header,
+/// spans it ("Price before and after tax" over both prices).
+#[test]
+fn a_header_over_two_columns_spans_them() {
+    let d = tmp("header-span");
+    let mut head = String::new();
+    for (y, row) in [(700, ["Fruit", "Price before and after tax", ""]), (684, ["Apples", "1.00", "1.19"]), (668, ["Pears", "2.00", "2.38"]), (652, ["Plums", "3.00", "3.57"])] {
+        for (x, cell) in [72, 300, 380].into_iter().zip(row) {
+            if !cell.is_empty() {
+                head.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({cell}) Tj ET\n"));
+            }
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let j: serde_json::Value = serde_json::from_str(&ok(&["export", "--to", "json", s(&f)])).unwrap();
+    let t = j["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == "table").unwrap();
+    assert_eq!(t["merged"], serde_json::json!([[0, 1, 1, 2]]), "{t}");
+    assert!(t.get("widths").is_none(), "{t}");
+}
+
 /// A header that rules close alone heads the unruled body under it (the PDF Reference's tables:
 /// their rows came out as paragraphs), a row from each key, its value's wrapped lines one cell.
 #[test]
