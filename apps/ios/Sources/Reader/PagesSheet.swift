@@ -3,11 +3,14 @@ import UIKit
 
 /// Every page as a thumbnail, the current one ringed, as a sheet (compact width); a tap goes there.
 /// With an outline, the outline is a tab beside them, as in the iPad's sidebar. Select picks pages
-/// for Rotate, Extract and Delete (the bar under them), and a long press drags one to reorder.
+/// for Rotate, Extract and Delete (the bar under them); a long press opens a page's menu, and
+/// dragging from it reorders. The header's + inserts after the last page picked (else the current).
 struct PagesSheet: View {
     @Bindable var session: ReaderSession
     @Environment(\.dismiss) private var dismiss
     @SceneStorage("sheet-outline") private var outlineShown = false
+    /// Insert ▸ Scan pages…: the scanner opens once this sheet is gone.
+    @State private var scanWhenClosed = false
 
     var body: some View {
         NavigationStack {
@@ -22,12 +25,15 @@ struct PagesSheet: View {
                         .padding(.vertical, 8)
                 }
                 if outlineShown, !session.outline.isEmpty, !session.selectingPages {
-                    OutlineList(session: session) {
+                    OutlineList(session: session, pick: {
                         session.go(to: $0)
                         dismiss()
-                    }
+                    }, select: { pages in
+                        outlineShown = false
+                        session.pick(section: pages)
+                    })
                 } else {
-                    ThumbnailGrid(session: session, current: session.currentPage, selecting: session.selectingPages) { page in
+                    ThumbnailGrid(session: session, current: session.currentPage, selecting: session.selectingPages, picked: session.selectedPages, line: session.insertLine) { page in
                         session.go(to: .page(page, nil))
                         dismiss()
                     }
@@ -39,18 +45,30 @@ struct PagesSheet: View {
                     if session.sharePagesShown { SharePagesBar(session: session).padding(.bottom, 8) } else { PageActions(session: session).padding(.bottom, 8) }
                 }
             }
-            .navigationTitle(!session.selectingPages ? Strings.pages : session.selectedPages.isEmpty ? Strings.selectPages : Strings.pagesSelected(session.selectedPages.count))
+            .navigationTitle(!session.selectingPages ? Strings.pages : session.selectedPages.isEmpty ? Strings.selectPages : Strings.pageCount(session.selectedPages.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(Strings.close, systemImage: "xmark") { dismiss() }
+                    if session.selectingPages {
+                        SelectAllButton(session: session)
+                    } else {
+                        Button(Strings.close, systemImage: "xmark") { dismiss() }
+                    }
                 }
                 // Share pages… is picking already.
                 if !session.sharePagesShown {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        InsertMenu(session: session) {
+                            scanWhenClosed = true
+                            dismiss()
+                        }
+                    }
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) { SelectButton(session: session) }
                 }
             }
             .modifier(ExtractedMover(session: session))
+            .modifier(InsertFileFlow(session: session))
             .sheet(item: $session.sharedPages, onDismiss: { session.pagesShared() }) { f in
                 ShareFile(url: f.url) { session.sharedPages = nil }
                     .presentationDetents([.medium, .large])
@@ -65,7 +83,118 @@ struct PagesSheet: View {
         .onDisappear {
             session.selectingPages = false
             session.sharePagesShown = false
+            if scanWhenClosed { session.onScan?() }
         }
+    }
+}
+
+/// Select all, while picking pages.
+struct SelectAllButton: View {
+    let session: ReaderSession
+
+    var body: some View {
+        Button(Strings.selectAll) { session.selectedPages = Set(0..<session.document.pageCount) }
+            .accessibilityIdentifier("select-all-pages")
+    }
+}
+
+/// The header's +: a blank page or scanned pages, after the last page picked (else the current
+/// one), never in their place. The menu's title names the gap, and the thumbnails draw it while
+/// the menu is open. `scan`: opens the scanner (the sheet first closing, where there's one).
+struct InsertMenu: UIViewRepresentable {
+    let session: ReaderSession
+    let scan: () -> Void
+
+    func makeUIView(context: Context) -> InsertButton { InsertButton(session: session, scan: scan) }
+
+    func updateUIView(_ b: InsertButton, context: Context) {
+        b.scan = scan
+        b.accessibilityLabel = Strings.insertAfterPage(session.insertAfter + 1)
+    }
+}
+
+/// UIKit's menu button: it says when its menu opens and closes (SwiftUI's Menu doesn't), for the
+/// gap's line, and makes the menu as it opens, for the gap as it is then.
+final class InsertButton: UIButton {
+    private let session: ReaderSession
+    var scan: () -> Void
+
+    init(session: ReaderSession, scan: @escaping () -> Void) {
+        self.session = session
+        self.scan = scan
+        super.init(frame: .zero)
+        var c = UIButton.Configuration.plain()
+        c.image = UIImage(systemName: "plus")
+        c.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .body, scale: .large)
+        configuration = c
+        showsMenuAsPrimaryAction = true
+        preferredMenuElementOrder = .fixed
+        menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.items() ?? []) }])
+        accessibilityIdentifier = "pages-insert"
+        setContentHuggingPriority(.required, for: .horizontal)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func items() -> [UIMenuElement] {
+        let s = session, after = s.insertAfter
+        var items: [UIMenuElement] = [
+            UIAction(title: Strings.blankPage, image: UIImage(systemName: "doc.badge.plus")) { _ in s.insertBlankPage() },
+            UIAction(title: Strings.insertFile, image: UIImage(systemName: "doc.badge.ellipsis")) { _ in
+                s.fileAfter = after
+                s.insertLine = after
+                s.choosingFile = true
+            },
+        ]
+        if s.onScan != nil {
+            items.append(UIAction(title: Strings.scanPages, image: UIImage(systemName: "doc.viewfinder")) { [weak self] _ in
+                s.scanAfter = after
+                self?.scan()
+            })
+        }
+        return [UIMenu(title: Strings.insertAfterPage(after + 1), options: .displayInline, children: items)]
+    }
+
+    override func contextMenuInteraction(_ i: UIContextMenuInteraction, willDisplayMenuFor c: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        super.contextMenuInteraction(i, willDisplayMenuFor: c, animator: animator)
+        session.insertLine = session.insertAfter
+    }
+
+    override func contextMenuInteraction(_ i: UIContextMenuInteraction, willEndFor c: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        super.contextMenuInteraction(i, willEndFor: c, animator: animator)
+        // A blank page is in by then; the scanner covers the pages. A file's line stays till it's in.
+        let s = session
+        let clear = { if !s.choosingFile, s.insertLocked == nil { s.insertLine = nil } }
+        if let animator { animator.addCompletion(clear) } else { clear() }
+    }
+}
+
+/// Insert ▸ From file…: the picker (PDFs), then an encrypted one's password.
+struct InsertFileFlow: ViewModifier {
+    @Bindable var session: ReaderSession
+    @State private var password = ""
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $session.choosingFile, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { r in
+                if case let .success(urls) = r, let url = urls.first { session.insertFile(url, after: session.fileAfter) } else { session.insertLine = nil }
+            } onCancellation: {
+                session.insertLine = nil
+            }
+            .alert(session.insertLocked.map { Strings.passwordTitle($0.url.lastPathComponent) } ?? "", isPresented: Binding(get: { session.insertLocked != nil }, set: { if !$0 { session.insertLocked = nil } }), presenting: session.insertLocked) { l in
+                SecureField(Strings.password, text: $password)
+                Button(Strings.cancel, role: .cancel) {
+                    password = ""
+                    session.insertLine = nil
+                }
+                Button(Strings.ok) {
+                    let p = password
+                    password = ""
+                    session.insertFile(l.url, after: l.after, password: p)
+                }
+            } message: { l in
+                Text(l.wrong ? Strings.passwordWrong : Strings.passwordBody)
+            }
     }
 }
 
@@ -85,9 +214,9 @@ struct SelectButton: View {
 }
 
 /// The selected pages' commands, under the thumbnails: Rotate (a quarter turn clockwise), Extract
-/// (a new PDF, put where the reader picks), Delete, in the danger colour (with every page picked it
-/// says a document keeps a page), and More: Rotate left, Duplicate pages and Insert blank page (after
-/// the last one picked). Each is one step to undo.
+/// (a new PDF, put where the reader picks), Delete, in the danger colour (not there with every page
+/// picked: a document keeps a page), and More: Rotate left and Duplicate pages. Each is one step to
+/// undo. Inserts are the header's +.
 struct PageActions: View {
     let session: ReaderSession
 
@@ -96,11 +225,12 @@ struct PageActions: View {
         HStack(spacing: 0) {
             BarButton(Strings.rotate, "rotate.right") { session.rotatePages(pages, by: 90) }
             BarButton(Strings.extract, "doc.badge.arrow.up") { session.extractPages(pages) }
-            Button { session.deletePages(pages) } label: { BarLabel(Strings.delete, "trash", danger: true) }
+            if pages.count < session.document.pageCount {
+                Button { session.deletePages(pages) } label: { BarLabel(Strings.delete, "trash", danger: true) }
+            }
             Menu {
                 Button(Strings.rotateLeft, systemImage: "rotate.left") { session.rotatePages(pages, by: -90) }
                 Button(Strings.duplicatePages, systemImage: "plus.square.on.square") { session.duplicatePages(pages) }
-                Button(Strings.insertBlankPage, systemImage: "doc.badge.plus") { session.insertBlankPage() }
             } label: {
                 BarLabel(Strings.more, "ellipsis.circle")
             }
@@ -125,16 +255,21 @@ struct ExtractedMover: ViewModifier {
 }
 
 /// The thumbnails; `current` (the page the reader is on) is ringed and kept in view. Selecting,
-/// a tap picks pages instead of going there.
+/// a tap picks pages instead of going there; `picked`, the pages picked; `line`, an insert's gap
+/// (after that page).
 struct ThumbnailGrid: UIViewControllerRepresentable {
     let session: ReaderSession
     let current: Int
     var selecting = false
+    var picked: Set<Int> = []
+    var line: Int?
     let pick: (Int) -> Void
     func makeUIViewController(context: Context) -> ThumbnailController { ThumbnailController(session: session, pick: pick) }
     func updateUIViewController(_ c: ThumbnailController, context: Context) {
         c.setCurrent(current)
         c.setSelecting(selecting)
+        c.setPicked(picked)
+        c.setLine(line)
     }
 }
 
@@ -145,6 +280,11 @@ final class ThumbnailController: UICollectionViewController {
     private let store = TileStore(budget: 24 << 20, workers: 2, name: "thumbnails")
     private var current: Int
     private static let width: CGFloat = 104
+    /// Select as asked (applied once the view is in, if asked before).
+    private var selectingWanted = false
+    /// An insert's gap, in the text colour, after page `lineAfter`.
+    private let line = UIView()
+    private var lineAfter: Int?
 
     init(session: ReaderSession, pick: @escaping (Int) -> Void) {
         self.session = session
@@ -168,6 +308,22 @@ final class ThumbnailController: UICollectionViewController {
         collectionView.allowsMultipleSelectionDuringEditing = true
         collectionView.allowsFocus = true
         collectionView.register(ThumbnailCell.self, forCellWithReuseIdentifier: "t")
+        // A long press opens a page's menu; moving from the lift drags (the picked pages, selecting).
+        installsStandardGestureForInteractiveMovement = false
+        collectionView.dragInteractionEnabled = true
+        collectionView.dragDelegate = self
+        collectionView.dropDelegate = self
+        line.backgroundColor = .label
+        line.layer.cornerRadius = 1.5
+        line.layer.zPosition = 1
+        line.isHidden = true
+        line.isUserInteractionEnabled = false
+        collectionView.addSubview(line)
+        let secondary = UITapGestureRecognizer()
+        secondary.buttonMaskRequired = .secondary
+        secondary.cancelsTouchesInView = false
+        secondary.delegate = self
+        collectionView.addGestureRecognizer(secondary)
         store.onReady = { [weak self] batch in
             guard let self else { return }
             for (key, image) in batch where key.rev == self.session.revision(of: key.page) {
@@ -210,12 +366,56 @@ final class ThumbnailController: UICollectionViewController {
     /// The thumbnails are being made again after pages moved (cells keep what they show till then).
     private var reloading = false
 
-    /// Select on or off: a tap picks pages (and a long press drags one to reorder).
+    /// Select on or off: a tap picks pages.
     func setSelecting(_ on: Bool) {
+        selectingWanted = on
         guard isViewLoaded, isEditing != on else { return }
         isEditing = on
         if !on { for ip in collectionView.indexPathsForSelectedItems ?? [] { collectionView.deselectItem(at: ip, animated: false) } }
         for case let cell as ThumbnailCell in collectionView.visibleCells { cell.setSelecting(on) }
+        if on { setPicked(session.selectedPages) }
+    }
+
+    /// The picks as the session has them (Select all, an outline section, a menu's Select); the
+    /// first in view when the picks start.
+    func setPicked(_ picked: Set<Int>) {
+        guard isViewLoaded, isEditing else { return }
+        let shown = Set((collectionView.indexPathsForSelectedItems ?? []).map(\.item))
+        guard shown != picked else { return }
+        let count = session.document.pageCount
+        for p in shown.subtracting(picked) { collectionView.deselectItem(at: IndexPath(item: p, section: 0), animated: false) }
+        for p in picked.subtracting(shown) where p < count { collectionView.selectItem(at: IndexPath(item: p, section: 0), animated: false, scrollPosition: []) }
+        if shown.isEmpty, let first = picked.min(), first < count, !collectionView.indexPathsForVisibleItems.contains(IndexPath(item: first, section: 0)) {
+            collectionView.scrollToItem(at: IndexPath(item: first, section: 0), at: .centeredVertically, animated: false)
+        }
+    }
+
+    /// Draws an insert's gap after page `after` (nil: none), brought into view.
+    func setLine(_ after: Int?) {
+        guard isViewLoaded, lineAfter != after else { return }
+        lineAfter = after
+        placeLine()
+        if let after, after < session.document.pageCount {
+            collectionView.scrollToItem(at: IndexPath(item: after, section: 0), at: [], animated: false)
+        }
+    }
+
+    /// The line between the page and the next on its row (at its trailing side when last on a row).
+    private func placeLine() {
+        let count = session.document.pageCount
+        guard let a = lineAfter, a < count, let f = collectionView.layoutAttributesForItem(at: IndexPath(item: a, section: 0))?.frame else {
+            line.isHidden = true
+            return
+        }
+        var x = f.maxX + 6
+        if a + 1 < count, let n = collectionView.layoutAttributesForItem(at: IndexPath(item: a + 1, section: 0))?.frame, abs(n.minY - f.minY) < 1 { x = (f.maxX + n.minX) / 2 }
+        line.frame = CGRect(x: x - 1.5, y: f.minY, width: 3, height: f.height - 24)
+        line.isHidden = false
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if lineAfter != nil { placeLine() }
     }
 
     /// Only the thumbnails on screen stay.
@@ -239,8 +439,10 @@ final class ThumbnailController: UICollectionViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if selectingWanted != isEditing { setSelecting(selectingWanted) }
         collectionView.layoutIfNeeded()
-        collectionView.scrollToItem(at: IndexPath(item: session.currentPage, section: 0), at: .centeredVertically, animated: false)
+        let first = isEditing ? session.selectedPages.min().map { min($0, session.document.pageCount - 1) } : nil
+        collectionView.scrollToItem(at: IndexPath(item: first ?? session.currentPage, section: 0), at: .centeredVertically, animated: false)
     }
 
     override func collectionView(_ cv: UICollectionView, numberOfItemsInSection section: Int) -> Int { session.document.pageCount }
@@ -291,13 +493,125 @@ final class ThumbnailController: UICollectionViewController {
         setSelecting(true)
     }
 
-    // Selecting, a long press lifts a thumbnail to drag it to its new place.
-    override func collectionView(_ cv: UICollectionView, canMoveItemAt ip: IndexPath) -> Bool { cv.isEditing }
+    // MARK: Page menu
 
-    override func collectionView(_ cv: UICollectionView, moveItemAt from: IndexPath, to: IndexPath) {
-        session.movePage(from: from.item, to: to.item)
+    /// A long press: the page's menu under its preview. Selecting, the menu is the picked pages',
+    /// the pressed page joining them first (touch adds to the picks; it never replaces them).
+    override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let page = ips.first?.item else { return nil }
+        return UIContextMenuConfiguration(identifier: page as NSNumber, previewProvider: nil) { [weak self] _ in self?.menu(page) }
     }
 
+    override func collectionView(_ cv: UICollectionView, contextMenuConfiguration c: UIContextMenuConfiguration, highlightPreviewForItemAt ip: IndexPath) -> UITargetedPreview? {
+        (cv.cellForItem(at: ip) as? ThumbnailCell).map { UITargetedPreview(view: $0.paperView) }
+    }
+
+    override func collectionView(_ cv: UICollectionView, contextMenuConfiguration c: UIContextMenuConfiguration, dismissalPreviewForItemAt ip: IndexPath) -> UITargetedPreview? {
+        (cv.cellForItem(at: ip) as? ThumbnailCell).map { UITargetedPreview(view: $0.paperView) }
+    }
+
+    /// Titled "Page 4" or "3 pages": Rotate right, Rotate left, Duplicate, Extract…, Select (not
+    /// selecting), then Delete in red (not there for every page). The bar's commands, all in one list.
+    /// The pointer's secondary click has the desktop's rule: on a page not picked, it becomes the
+    /// only one picked.
+    private func menu(_ page: Int) -> UIMenu {
+        let s = session
+        if secondaryClick, !(collectionView.isEditing && s.selectedPages.contains(page)) {
+            s.selectingPages = true
+            s.selectedPages = [page]
+            setSelecting(true)
+        }
+        let selecting = collectionView.isEditing
+        if selecting { join(page) }
+        let pages = selecting ? s.selectedPages.sorted() : [page]
+        var items: [UIMenuElement] = [
+            UIAction(title: Strings.rotateRight, image: UIImage(systemName: "rotate.right")) { _ in s.rotatePages(pages, by: 90) },
+            UIAction(title: Strings.rotateLeft, image: UIImage(systemName: "rotate.left")) { _ in s.rotatePages(pages, by: -90) },
+            UIAction(title: Strings.duplicatePages, image: UIImage(systemName: "plus.square.on.square")) { _ in s.duplicatePages(pages) },
+            UIAction(title: Strings.extractMore, image: UIImage(systemName: "doc.badge.arrow.up")) { _ in s.extractPages(pages) },
+        ]
+        if !selecting {
+            items.append(UIAction(title: Strings.select, image: UIImage(systemName: "checkmark.circle")) { _ in
+                s.selectingPages = true
+                s.selectedPages = [page]
+            })
+        }
+        if pages.count < s.document.pageCount {
+            items.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: Strings.delete, image: UIImage(systemName: "trash"), attributes: .destructive) { _ in s.deletePages(pages) },
+            ]))
+        }
+        return UIMenu(title: pages.count == 1 ? Strings.page(pages[0] + 1) : Strings.pageCount(pages.count), children: items)
+    }
+
+    /// The press under way is the pointer's secondary button (seen as it starts, before the menu's
+    /// asked for).
+    private var secondaryAt: TimeInterval = 0
+    private var secondaryClick: Bool { ProcessInfo.processInfo.systemUptime - secondaryAt < 0.6 }
+
+    /// Selecting, page `page` picked too.
+    private func join(_ page: Int) {
+        guard !session.selectedPages.contains(page) else { return }
+        session.selectedPages.insert(page)
+        collectionView.selectItem(at: IndexPath(item: page, section: 0), animated: false, scrollPosition: [])
+    }
+}
+
+extension ThumbnailController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive event: UIEvent) -> Bool {
+        if event.buttonMask.contains(.secondary) { secondaryAt = ProcessInfo.processInfo.systemUptime }
+        return true
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+// MARK: Dragging to reorder
+
+extension ThumbnailController: UICollectionViewDragDelegate, UICollectionViewDropDelegate {
+    /// Moving from the lift: the page, or selecting, every picked page (the pressed one joining).
+    func collectionView(_ cv: UICollectionView, itemsForBeginning drag: UIDragSession, at ip: IndexPath) -> [UIDragItem] {
+        let page = ip.item
+        if cv.isEditing { join(page) }
+        let pages = cv.isEditing ? session.selectedPages.sorted() : [page]
+        drag.localContext = pages
+        return pages.map { p in
+            let item = UIDragItem(itemProvider: NSItemProvider())
+            item.localObject = p
+            if p != page, let cell = cv.cellForItem(at: IndexPath(item: p, section: 0)) as? ThumbnailCell, let snap = cell.paperView.snapshotView(afterScreenUpdates: false) {
+                item.previewProvider = { UIDragPreview(view: snap) }
+            }
+            return item
+        }
+    }
+
+    func collectionView(_ cv: UICollectionView, dragPreviewParametersForItemAt ip: IndexPath) -> UIDragPreviewParameters? {
+        guard let cell = cv.cellForItem(at: ip) as? ThumbnailCell else { return nil }
+        let p = UIDragPreviewParameters()
+        p.visiblePath = UIBezierPath(rect: cell.paperView.frame)
+        return p
+    }
+
+    func collectionView(_ cv: UICollectionView, canHandle drop: UIDropSession) -> Bool { drop.localDragSession?.localContext is [Int] }
+
+    func collectionView(_ cv: UICollectionView, dropSessionDidUpdate drop: UIDropSession, withDestinationIndexPath ip: IndexPath?) -> UICollectionViewDropProposal {
+        guard drop.localDragSession?.localContext is [Int] else { return UICollectionViewDropProposal(operation: .forbidden) }
+        return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
+    }
+
+    /// The pages put where they're dropped, in their order: one step to undo. One page moves
+    /// in place at once (the cell where it lands); several as the edit lands.
+    func collectionView(_ cv: UICollectionView, performDropWith c: UICollectionViewDropCoordinator) {
+        guard let pages = c.session.localDragSession?.localContext as? [Int] else { return }
+        let count = session.document.pageCount
+        let to = c.destinationIndexPath.map { min($0.item, count - 1) } ?? count - pages.count
+        if pages.count == 1, let item = c.items.first, let from = item.sourceIndexPath, from.item != to {
+            let dest = IndexPath(item: to, section: 0)
+            cv.performBatchUpdates { cv.moveItem(at: from, to: dest) }
+            c.drop(item.dragItem, toItemAt: dest)
+        }
+        session.movePages(pages, to: to)
+    }
 }
 
 private final class ThumbnailCell: UICollectionViewCell {
@@ -309,6 +623,8 @@ private final class ThumbnailCell: UICollectionViewCell {
     private var page = -1
     private var selecting = false
     private var current = false
+    /// The page itself (the menu's preview, a drag's).
+    var paperView: UIView { paper }
 
     override var isSelected: Bool {
         didSet { if isSelected != oldValue { mark() } }

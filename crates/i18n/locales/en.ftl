@@ -2080,12 +2080,16 @@ mobile-pages-selected = { $count ->
 mobile-insert-after-page = Insert after page { $page }
 # Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it.
 mobile-blank-page = Blank page
+# Both apps, the Pages sheet's + menu: every page of a PDF the person picks goes into that gap.
+mobile-insert-file = From file…
 # Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page.
 mobile-select-page-range = Select pages { $from }–{ $to }
 # Both apps, the same, for a section that's one page.
 mobile-select-one-page = Select page { $page }
 # Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
 mobile-extract = Extract
+# Both apps, a page menu's item (iOS: long press on a thumbnail): Extract, which asks where the new PDF goes.
+mobile-extract-more = Extract…
 # Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
 mobile-extracted-name = { $count ->
     [one] { $name }, page { $pages }

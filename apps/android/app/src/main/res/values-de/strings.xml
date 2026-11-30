@@ -322,9 +322,11 @@
     </plurals>
     <string name="insert_after_page">Nach Seite %1$d einfügen</string>
     <string name="blank_page">Leere Seite</string>
+    <string name="insert_file">Aus Datei …</string>
     <string name="select_page_range">Seiten %1$d–%2$d auswählen</string>
     <string name="select_one_page">Seite %1$d auswählen</string>
     <string name="extract">Extrahieren</string>
+    <string name="extract_more">Extrahieren…</string>
     <plurals name="extracted_name">
         <item quantity="one">%2$s, Seite %3$s</item>
         <item quantity="other">%2$s, Seiten %3$s</item>

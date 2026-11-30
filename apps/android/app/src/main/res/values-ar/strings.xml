@@ -370,9 +370,11 @@
     </plurals>
     <string name="insert_after_page">إدراج بعد الصفحة ⁨%1$d⁩</string>
     <string name="blank_page">صفحة فارغة</string>
+    <string name="insert_file">من ملف…</string>
     <string name="select_page_range">تحديد الصفحات ⁨%1$d⁩–⁨%2$d⁩</string>
     <string name="select_one_page">تحديد الصفحة ⁨%1$d⁩</string>
     <string name="extract">استخراج</string>
+    <string name="extract_more">استخراج…</string>
     <plurals name="extracted_name">
         <item quantity="zero">⁨%2$s⁩، صفحات ⁨%3$s⁩</item>
         <item quantity="one">⁨%2$s⁩، صفحة ⁨%3$s⁩</item>

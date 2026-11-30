@@ -310,9 +310,11 @@
     </plurals>
     <string name="insert_after_page">ページ%1$dの後に挿入</string>
     <string name="blank_page">白紙ページ</string>
+    <string name="insert_file">ファイルから…</string>
     <string name="select_page_range">ページ%1$d–%2$dを選択</string>
     <string name="select_one_page">ページ%1$dを選択</string>
     <string name="extract">抽出</string>
+    <string name="extract_more">抽出…</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s、%3$sページ</item>
     </plurals>

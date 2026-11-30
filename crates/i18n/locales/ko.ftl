@@ -1241,9 +1241,11 @@ mobile-pages-selected = { $count ->
 }
 mobile-insert-after-page = { $page }페이지 뒤에 삽입
 mobile-blank-page = 빈 페이지
+mobile-insert-file = 파일에서…
 mobile-select-page-range = { $from }–{ $to }페이지 선택
 mobile-select-one-page = { $page }페이지 선택
 mobile-extract = 추출
+mobile-extract-more = 추출…
 mobile-extracted-name = { $count ->
    *[other] { $name }, { $pages }페이지
 }

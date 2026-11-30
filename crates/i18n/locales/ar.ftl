@@ -1511,9 +1511,11 @@ mobile-pages-selected = { $count ->
 }
 mobile-insert-after-page = إدراج بعد الصفحة { $page }
 mobile-blank-page = صفحة فارغة
+mobile-insert-file = من ملف…
 mobile-select-page-range = تحديد الصفحات { $from }–{ $to }
 mobile-select-one-page = تحديد الصفحة { $page }
 mobile-extract = استخراج
+mobile-extract-more = استخراج…
 mobile-extracted-name = { $count ->
     [zero] { $name }، صفحات { $pages }
     [one] { $name }، صفحة { $pages }

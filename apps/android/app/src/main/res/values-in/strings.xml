@@ -310,9 +310,11 @@
     </plurals>
     <string name="insert_after_page">Sisipkan setelah halaman %1$d</string>
     <string name="blank_page">Halaman kosong</string>
+    <string name="insert_file">Dari File…</string>
     <string name="select_page_range">Pilih halaman %1$d–%2$d</string>
     <string name="select_one_page">Pilih halaman %1$d</string>
     <string name="extract">Ekstrak</string>
+    <string name="extract_more">Ekstrak…</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s, halaman %3$s</item>
     </plurals>
