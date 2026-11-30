@@ -2,6 +2,7 @@ package reader.app
 
 import android.graphics.Matrix
 import android.text.format.Formatter
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,13 +79,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -221,7 +220,7 @@ private class Review(
         val c = LocalContext.current
         val sizes by model.sizes.collectAsStateWithLifecycle()
         val thumbs by model.thumbs.collectAsStateWithLifecycle()
-        val haptics = LocalHapticFeedback.current
+        val view = LocalView.current
         val density = LocalDensity.current
         val w = if (vertical) 64.dp else 54.dp
         val h = if (vertical) 83.dp else 70.dp
@@ -246,12 +245,13 @@ private class Review(
                             onDragStart = {
                                 dragging = i
                                 moved = 0f
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                Feedback.haptic(view, HapticFeedbackConstants.LONG_PRESS)
                             },
                             onDragEnd = {
                                 val to = (i + (moved / step).roundToInt()).coerceIn(0, pages.lastIndex)
                                 if (to != i) {
                                     model.move(i, to)
+                                    Feedback.dropped(view)
                                     if (selected == i) select(to)
                                 }
                                 dragging = -1

@@ -934,7 +934,10 @@ class PageView(context: Context) : View(context) {
         }
         if (pressed) {
             pressed = false
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            // Unless the app's Haptics switch is off (reader.app.Feedback's store and key).
+            if (context.getSharedPreferences("feedback", android.content.Context.MODE_PRIVATE).getBoolean("haptics", true)) {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            }
         }
         if (dragging == 0 && !fingerDown) {
             // Highlight's tool: what's selected is marked at once (the app lets the selection go), no menu.
