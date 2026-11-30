@@ -32,13 +32,37 @@ fn tiny(title: &str) -> Vec<u8> {
     out
 }
 
-/// The bytes with the trailer's /ID (fresh at every write) taken out.
+/// The bytes with the trailer's /ID (fresh at every write) taken out. Its strings are hex or,
+/// when mostly printable, literal, and a literal one can hold a `]` (a random ID did, about one
+/// run in 1,400): the array ends at the `]` after its strings, not the first one.
 fn without_id(mut b: Vec<u8>) -> Vec<u8> {
-    if let Some(i) = b.windows(4).rposition(|w| w == b"/ID[")
-        && let Some(j) = b[i..].iter().position(|c| *c == b']')
-    {
-        b.drain(i..i + j + 1);
+    let Some(i) = b.windows(4).rposition(|w| w == b"/ID[") else { return b };
+    let mut j = i + 4;
+    while j < b.len() && b[j] != b']' {
+        match b[j] {
+            b'<' => j += b[j..].iter().position(|c| *c == b'>').unwrap_or(b.len() - j),
+            b'(' => {
+                let mut depth = 0;
+                while j < b.len() {
+                    match b[j] {
+                        b'\\' => j += 1,
+                        b'(' => depth += 1,
+                        b')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    j += 1;
+                }
+            }
+            _ => {}
+        }
+        j += 1;
     }
+    b.drain(i..(j + 1).min(b.len()));
     b
 }
 
