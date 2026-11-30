@@ -271,4 +271,5 @@
     <string name="extracted">“%1$s” kaydedildi</string>
     <string name="keep_one_page">Bir belgede en az bir sayfa kalır</string>
     <string name="tool_options">%1$s seçenekleri</string>
+    <string name="restored_first">Geçen seferki değişiklikler geri yüklendi. Yeniden deneyin.</string>
 </resources>

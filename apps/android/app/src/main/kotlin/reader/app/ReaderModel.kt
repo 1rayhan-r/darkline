@@ -608,6 +608,14 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** The session's state: what undo and redo can do, whether edits are unsaved (null: no session). */
     val edits: StateFlow<EditState?> = _edits
 
+    private val _restoredFirst = MutableStateFlow(false)
+    /** A change brought last time's edits back instead of being made (see [change]): said until dismissed. */
+    val restoredFirst: StateFlow<Boolean> = _restoredFirst
+
+    fun dismissRestoredFirst() {
+        _restoredFirst.value = false
+    }
+
     private val _recoverable = MutableStateFlow(0)
     /** Edits a session that ended without saving them left in the journal: the recovery banner's. */
     val recoverable: StateFlow<Int> = _recoverable
@@ -674,10 +682,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      * Runs [f] on the session; a change that went through swaps in the document as edited (its new
      * tiles drawn over the old as they land). [done] hears how it went, on the main thread.
      *
-     * While the recovery banner is unanswered, a change restores the journaled edits first, in the
-     * same step: Discard would drop every unsaved edit, the new ones too, and the next journal would
-     * replace the old one; restored, nothing is lost (and each restored edit can be undone).
-     * Restore and Discard themselves are the [answer].
+     * While the recovery banner is unanswered, a change restores the journaled edits first: Discard
+     * would drop every unsaved edit, the new ones too, and the next journal would replace the old
+     * one; restored, nothing is lost (and each restored edit can be undone). The change itself
+     * isn't made then: it was asked of the pages as they showed before, and a restored edit may have
+     * added, removed or moved pages, so its page numbers can name others now (a duplicate asked of 2
+     * pages, applied to the 3 restored, dropped one); [restoredFirst] says so. Restore and Discard
+     * themselves are the [answer].
      */
     private fun change(f: (Edit) -> Change?, answer: Boolean = false, done: (Change?) -> Unit = {}) {
         val e = edit ?: return done(null)
@@ -685,7 +696,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (restoreFirst) _recoverable.value = 0
         viewModelScope.launch(editor) {
             val restored = if (restoreFirst) runCatching { e.recover() }.getOrNull()?.takeIf { it.changed } else null
-            val c = runCatching { f(e) }.getOrNull()
+            val c = if (restored != null) null else runCatching { f(e) }.getOrNull()
             // Pages added, removed or moved: where each came from, for the reading to stay on its page.
             val map = if (c?.changed == true && c.state.pagesMoved) runCatching { e.pageMap() }.getOrNull() else null
             // What to show: the change, after what was restored before it; a change that stopped
@@ -694,6 +705,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
             val edited = if (shown.isNotEmpty()) e.document() else null
             withContext(Dispatchers.Main) {
                 if (c == null || !c.ok) onEditFailed?.invoke()
+                if (restored != null) _restoredFirst.value = true
                 val p = pages
                 if (shown.isNotEmpty()) _edits.value = shown.last().state
                 if (edited != null && p != null) {

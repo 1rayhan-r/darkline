@@ -1413,3 +1413,4 @@ mobile-extracted-name = { $count ->
 mobile-extracted = تم حفظ “{ $name }”
 mobile-keep-one-page = يجب أن يحتفظ المستند بصفحة واحدة على الأقل
 mobile-tool-options = خيارات { $name }
+mobile-restored-first = تمت استعادة تغييرات المرة الماضية. أعد المحاولة.

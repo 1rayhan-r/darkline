@@ -265,6 +265,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val recoverable by model.recoverable.collectAsStateWithLifecycle()
     val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
+    val restoredFirst by model.restoredFirst.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
     // The tool on (ON_*), drawing's tool (PageView.TOOL_*) and the colour marks are made in (SWATCHES).
     var mode by rememberSaveable { mutableIntStateOf(ON_NONE) }
@@ -925,6 +926,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
+    if (restoredFirst) RestoredFirst(onDismiss = model::dismissRestoredFirst)
 
     // Leaving the reader puts the words typed in.
     SideEffect { model.onLeave = { commitFilling(false) } }

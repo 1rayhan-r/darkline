@@ -1156,3 +1156,4 @@ mobile-extracted-name = { $count ->
 mobile-extracted = “{ $name }” disimpan
 mobile-keep-one-page = Dokumen harus tetap memiliki setidaknya satu halaman
 mobile-tool-options = Opsi { $name }
+mobile-restored-first = Perubahan dari terakhir kali telah dipulihkan. Coba lagi.

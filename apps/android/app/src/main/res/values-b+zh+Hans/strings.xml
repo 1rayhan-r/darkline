@@ -259,4 +259,5 @@
     <string name="extracted">已存储“%1$s”</string>
     <string name="keep_one_page">文稿至少要保留一页</string>
     <string name="tool_options">%1$s选项</string>
+    <string name="restored_first">已恢复上次的更改。请再试一次。</string>
 </resources>

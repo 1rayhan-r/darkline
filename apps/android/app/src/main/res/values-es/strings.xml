@@ -283,4 +283,5 @@
     <string name="extracted">Se guardó “%1$s”</string>
     <string name="keep_one_page">Un documento necesita al menos una página</string>
     <string name="tool_options">Opciones de %1$s</string>
+    <string name="restored_first">Se han restaurado los cambios de la última vez. Vuelve a intentarlo.</string>
 </resources>

@@ -1156,3 +1156,4 @@ mobile-extracted-name = { $count ->
 mobile-extracted = 已存储“{ $name }”
 mobile-keep-one-page = 文稿至少要保留一页
 mobile-tool-options = { $name }选项
+mobile-restored-first = 已恢复上次的更改。请再试一次。

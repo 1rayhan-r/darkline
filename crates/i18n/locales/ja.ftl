@@ -1156,3 +1156,4 @@ mobile-extracted-name = { $count ->
 mobile-extracted = 「{ $name }」を保存しました
 mobile-keep-one-page = 書類には少なくとも1ページが必要です
 mobile-tool-options = { $name }のオプション
+mobile-restored-first = 前回の変更を復元しました。もう一度操作してください。

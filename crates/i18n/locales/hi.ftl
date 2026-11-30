@@ -1228,3 +1228,4 @@ mobile-extracted-name = { $count ->
 mobile-extracted = “{ $name }” सहेजा गया
 mobile-keep-one-page = दस्तावेज़ में कम से कम एक पृष्ठ रहता है
 mobile-tool-options = { $name } विकल्प
+mobile-restored-first = पिछली बार के बदलाव वापस आ गए हैं। फिर से कोशिश करें।
