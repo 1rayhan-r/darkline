@@ -1482,7 +1482,6 @@ reading-page-form = Эта страница — форма: заполните �
 reading-page-no-text = На этой странице нет текста
 reading-as-text = Текстом
 reading-as-on-page = Как на странице
-reading-table-on-page = Таблица · стр. { $page }
 reading-contents = Содержание
 reading-no-headings = Заголовки не найдены
 reading-finding-headings = Поиск заголовков

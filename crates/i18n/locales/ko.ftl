@@ -1302,7 +1302,6 @@ reading-page-form = 이 페이지는 양식입니다. 페이지에서 작성하�
 reading-page-no-text = 이 페이지에는 텍스트가 없습니다
 reading-as-text = 텍스트로 보기
 reading-as-on-page = 페이지대로 보기
-reading-table-on-page = 표 · { $page }페이지
 reading-contents = 목차
 reading-no-headings = 제목을 찾지 못했습니다
 reading-finding-headings = 제목을 찾는 중

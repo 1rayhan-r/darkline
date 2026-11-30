@@ -2312,8 +2312,6 @@ reading-page-no-text = No text on this page
 # Under a table: show its cells as text, or as the page draws it.
 reading-as-text = As text
 reading-as-on-page = As on the page
-# Under a table in the column; $page is the page it's on.
-reading-table-on-page = Table · page { $page }
 # The sidebar in reading mode: the document's contents.
 reading-contents = Contents
 # Contents when the document has no outline: none found, or still looking.

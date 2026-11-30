@@ -1382,7 +1382,6 @@ reading-page-form = Diese Seite ist ein Formular: auf der Seite ausfüllen
 reading-page-no-text = Kein Text auf dieser Seite
 reading-as-text = Als Text
 reading-as-on-page = Wie auf der Seite
-reading-table-on-page = Tabelle · Seite { $page }
 reading-contents = Inhalt
 reading-no-headings = Keine Überschriften gefunden
 reading-finding-headings = Überschriften werden gesucht

@@ -1431,7 +1431,6 @@ reading-page-form = Questa pagina è un modulo: compilalo nella pagina
 reading-page-no-text = Nessun testo in questa pagina
 reading-as-text = Come testo
 reading-as-on-page = Come nella pagina
-reading-table-on-page = Tabella · pagina { $page }
 reading-contents = Indice
 reading-no-headings = Nessun titolo trovato
 reading-finding-headings = Ricerca dei titoli

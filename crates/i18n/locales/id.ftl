@@ -1302,7 +1302,6 @@ reading-page-form = Halaman ini formulir: isi di halaman
 reading-page-no-text = Tidak ada teks di halaman ini
 reading-as-text = Sebagai teks
 reading-as-on-page = Seperti di halaman
-reading-table-on-page = Tabel · halaman { $page }
 reading-contents = Daftar isi
 reading-no-headings = Tidak ada judul yang ditemukan
 reading-finding-headings = Mencari judul

@@ -1382,7 +1382,6 @@ reading-page-form = Bu sayfa bir form: sayfada doldurun
 reading-page-no-text = Bu sayfada metin yok
 reading-as-text = Metin olarak
 reading-as-on-page = Sayfadaki gibi
-reading-table-on-page = Tablo · sayfa { $page }
 reading-contents = İçindekiler
 reading-no-headings = Başlık bulunamadı
 reading-finding-headings = Başlıklar aranıyor

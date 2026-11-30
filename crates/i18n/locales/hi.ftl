@@ -1382,7 +1382,6 @@ reading-page-form = यह पृष्ठ एक फ़ॉर्म है: इ
 reading-page-no-text = इस पृष्ठ पर कोई टेक्स्ट नहीं है
 reading-as-text = टेक्स्ट के रूप में
 reading-as-on-page = पृष्ठ जैसा
-reading-table-on-page = तालिका · पृष्ठ { $page }
 reading-contents = विषय-सूची
 reading-no-headings = कोई शीर्षक नहीं मिला
 reading-finding-headings = शीर्षक ढूँढे जा रहे हैं
