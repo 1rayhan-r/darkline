@@ -95,9 +95,29 @@ pub(crate) const BREAK: char = '\u{E000}';
 
 /// Words in reading order (rows by baseline, then left to right) as one string; a word broken
 /// by a hyphen at a line's end is joined (marked `BREAK` before a lower-case word; the hyphen
-/// kept before a capital or a digit: "Lempel-Ziv-Welch").
+/// kept before a capital or a digit: "Lempel-Ziv-Welch"). In a row with right-to-left words its
+/// lines go right to left, and a right-to-left line's words keep its characters' order (logical, as
+/// the line reads): "شارع المعز", not "المعز شارع"; "القاهرة 225 499", "499" a line of its own.
 fn cell_text(ws: &mut [&Word]) -> String {
-    let ws = crate::page::in_rows(ws.to_vec(), |w| w.bbox);
+    let rtl = |w: &&Word| w.text.chars().any(crate::page::is_rtl);
+    let mut ordered = Vec::with_capacity(ws.len());
+    for row in crate::page::rows(ws.to_vec(), |w| w.bbox) {
+        let mut runs: Vec<Vec<&Word>> = Vec::new();
+        for w in row {
+            match runs.last_mut() {
+                Some(run) if run[0].line == w.line => run.push(w),
+                _ => runs.push(vec![w]),
+            }
+        }
+        if runs.iter().flatten().any(rtl) {
+            runs.reverse();
+            for run in runs.iter_mut().filter(|run| run.iter().any(rtl)) {
+                run.sort_by_key(|w| w.chars.start);
+            }
+        }
+        ordered.extend(runs.into_iter().flatten());
+    }
+    let ws = ordered;
     let mut s = String::new();
     let mut prev: Option<&Word> = None;
     for w in ws {
