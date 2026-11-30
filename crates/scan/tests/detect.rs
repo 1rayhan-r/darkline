@@ -187,6 +187,29 @@ fn a_sheet_isnt_split_into_pages() {
 }
 
 #[test]
+fn a_dark_room_isnt_paper() {
+    // A shelf of grey book spines (white titles on them) in a dark room, a lamp's blurred glow at
+    // the frame's edge: the spines are the lighter of the frame's two lights, but no paper.
+    let mut f = vec![15u8; W * H];
+    for y in 0..H {
+        for x in 0..W {
+            let glow = 230.0 - ((x as f32).powi(2) + (y as f32 - 240.0).powi(2)).sqrt() * 0.7;
+            f[y * W + x] = glow.max(15.0) as u8;
+        }
+    }
+    for y in 120..420 {
+        for x in 220..520 {
+            let title = (x - 220) % 40 > 16 && (x - 220) % 40 < 24 && (y - 120) % 60 < 30;
+            f[y * W + x] = if title { 225 } else { 90 };
+        }
+    }
+    // Held a moment, as Auto would see it: never outlined.
+    let mut d = Detector::new();
+    let seen = run(&[&f], 10, &mut d, 0);
+    assert!(seen.iter().all(|s| s.quad.is_none()), "{seen:?}");
+}
+
+#[test]
 fn a_page_running_off_the_frame_is_not_outlined() {
     // The same page with no facing page and no spine: it runs on past the frame's left edge.
     let s = Detector::new().look(&frame(50, 204, (0, 470, 40, 440)), W, H, W, 0, 0.0).unwrap();

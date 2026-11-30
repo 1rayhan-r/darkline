@@ -665,6 +665,12 @@ impl Detector {
             }
         });
         let q = corners(fitted).filter(|q| (0..4).all(|i| cross(q[i], q[(i + 1) % 4], q[(i + 2) % 4]) > 0.0)).unwrap_or(rough);
+        // A page's paper is near the frame's bright end (the corpus's pages found: 0.81 and up; a
+        // row of book spines in a dark room taken by Auto, the Android agent's find: 0.71).
+        if self.bright(w, &q) < 0.76 {
+            self.halves = None;
+            return Err(Miss::Weak);
+        }
         Ok([q[0][0], q[0][1], q[1][0], q[1][1], q[2][0], q[2][1], q[3][0], q[3][1]])
     }
 
@@ -773,6 +779,36 @@ impl Detector {
             }
         }
         Some((g, crease))
+    }
+
+    /// How bright quad `q`'s inside is for the frame: the median light of a grid over it (in 12% from
+    /// its sides) over the frame's 90th percentile. A page's paper is near the frame's bright end;
+    /// "paper" being the lighter of the frame's two lights (`otsu`), a row of book spines in a dark
+    /// room passes for it.
+    fn bright(&self, w: usize, q: &[[f32; 2]; 4]) -> f32 {
+        let mut hist = [0u32; 256];
+        for &p in &self.blur {
+            hist[p as usize] += 1;
+        }
+        let (mut seen, top) = (0usize, self.blur.len() * 9 / 10);
+        let p90 = hist.iter().position(|&n| {
+            seen += n as usize;
+            seen > top
+        }).unwrap_or(255) as f32;
+        let n = 12;
+        let mut inside: Vec<u8> = (0..n * n)
+            .filter_map(|k| {
+                let (u, v) = (0.12 + 0.76 * ((k % n) as f32 + 0.5) / n as f32, 0.12 + 0.76 * ((k / n) as f32 + 0.5) / n as f32);
+                let x = (1.0 - u) * (1.0 - v) * q[0][0] + u * (1.0 - v) * q[1][0] + u * v * q[2][0] + (1.0 - u) * v * q[3][0];
+                let y = (1.0 - u) * (1.0 - v) * q[0][1] + u * (1.0 - v) * q[1][1] + u * v * q[2][1] + (1.0 - u) * v * q[3][1];
+                (x >= 0.0 && y >= 0.0).then(|| self.blur.get(y as usize * w + x as usize).copied()).flatten()
+            })
+            .collect();
+        if inside.is_empty() {
+            return 0.0;
+        }
+        let mid = inside.len() / 2;
+        *inside.select_nth_unstable(mid).1 as f32 / p90.max(1.0)
     }
 
     /// Side `g` (0 top, 1 right, 2 bottom, 3 left) as an open book's spine, the other three the
