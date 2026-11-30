@@ -46,9 +46,13 @@ struct ReaderCommands: Commands {
         }
         CommandGroup(before: .toolbar) {
             Section {
-                Button(Strings.zoomIn) { session?.surface?.zoom(.zoomIn) }
+                // Reading mode, the desktop's key: ⌥⌘R (Esc goes back to the page: ReaderController).
+                Toggle(Strings.readingMode, isOn: Binding(get: { session?.readingText ?? false }, set: { session?.setReadingText($0) }))
+                    .keyboardShortcut("r", modifiers: [.command, .option])
+                // While reading, the text's size (Aa's) a step; on the pages, the zoom.
+                Button(Strings.zoomIn) { if let s = session, s.readingText { s.nudgeReadingSize(1) } else { session?.surface?.zoom(.zoomIn) } }
                     .keyboardShortcut("+")
-                Button(Strings.zoomOut) { session?.surface?.zoom(.zoomOut) }
+                Button(Strings.zoomOut) { if let s = session, s.readingText { s.nudgeReadingSize(-1) } else { session?.surface?.zoom(.zoomOut) } }
                     .keyboardShortcut("-")
                 Button(Strings.fitWidth) { session?.surface?.zoom(.fit) }
                     .keyboardShortcut("0")

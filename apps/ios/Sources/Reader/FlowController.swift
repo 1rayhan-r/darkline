@@ -19,8 +19,14 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         let block: FlowBlock
         var text: NSAttributedString?
         var height: CGFloat = 0
-        /// A table shown as text (its cells), not as its page region.
+        /// A table shown as text (its cells), not as its page region: a ruled one to begin with
+        /// (the design's and the desktop's choice), an unruled one when the reader asks.
         var asText = false
+
+        init(block: FlowBlock) {
+            self.block = block
+            asText = block.kind == .table && block.ruled && !block.rows.isEmpty
+        }
     }
 
     /// Figures and tables drawn from their pages, the most recent kept.
@@ -325,7 +331,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             if case let .page(_, form) = b.kind {
                 r.height = MarkerCell.height(s.style, traits: traits, form: form, width: s.width)
             } else if let reg = b.region {
-                r.height = pad.top + regionSize(reg.rect, width: s.width).height + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
+                let shown = r.asText ? TableGrid.size(b, font: .systemFont(ofSize: (s.style.size(traits) * 0.8).rounded())).height : regionSize(reg.rect, width: s.width).height
+                r.height = pad.top + shown + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
             } else if let t = r.text {
                 r.height = pad.top + sizer.height(t, width: s.width) + pad.bottom
             }
@@ -1136,7 +1143,7 @@ final class RegionCell: UITableViewCell {
 /// A table's cells as text: a grid, one line a cell, scrolling sideways when it's wider than the
 /// text; header rows in bold.
 final class TableGrid: UIScrollView {
-    private static func widths(_ b: FlowBlock, font: UIFont) -> [CGFloat] {
+    nonisolated private static func widths(_ b: FlowBlock, font: UIFont) -> [CGFloat] {
         let cols = b.rows.map(\.count).max() ?? 0
         let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
         return (0..<cols).map { c in
@@ -1144,9 +1151,9 @@ final class TableGrid: UIScrollView {
         }
     }
 
-    static func rowHeight(_ font: UIFont) -> CGFloat { ceil(font.lineHeight) + 10 }
+    nonisolated static func rowHeight(_ font: UIFont) -> CGFloat { ceil(font.lineHeight) + 10 }
 
-    static func size(_ b: FlowBlock, font: UIFont) -> CGSize {
+    nonisolated static func size(_ b: FlowBlock, font: UIFont) -> CGSize {
         CGSize(width: widths(b, font: font).reduce(0) { $0 + $1 + 16 }, height: CGFloat(b.rows.count) * rowHeight(font))
     }
 

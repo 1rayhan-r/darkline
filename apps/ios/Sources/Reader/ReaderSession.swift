@@ -22,6 +22,11 @@ final class ReaderSession: Hashable, Identifiable {
     private(set) var editState = DocumentEdit.State()
     /// Edits a session that ended without saving left (a crash), offered back.
     private(set) var recoverable = 0
+    /// ⌘+ and ⌘− while reading: the text a step larger or smaller (Aa's size), for the screen to apply.
+    struct SizeNudge: Equatable { var id = 0; var by = 0 }
+    var readingSizeNudge = SizeNudge()
+    func nudgeReadingSize(_ by: Int) { readingSizeNudge = SizeNudge(id: readingSizeNudge.id + 1, by: by) }
+
     /// The file was damaged and repaired for viewing (the file on disk unchanged): the notice shows.
     var repaired = false
     /// The colour each tool's new marks take, its own (the last picked stays): to begin with,

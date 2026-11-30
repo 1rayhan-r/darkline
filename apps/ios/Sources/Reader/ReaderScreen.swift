@@ -175,6 +175,10 @@ struct ReaderScreen: View {
             Task { if let data = try? await item.loadTransferable(type: Data.self) { session.addImage(data) } }
         }
         .onChange(of: readingStyle) { _, s in s.save() }
+        .onChange(of: session.readingSizeNudge) { _, n in
+            readingStyle.step = min(max(readingStyle.step + n.by, ReadingStyle.steps.lowerBound), ReadingStyle.steps.upperBound)
+        }
+
         // A reading theme other than Auto: the bars over the flow take its light or dark, so their
         // words stay legible over its paper (Sepia under a dark system's white words otherwise).
         .toolbarColorScheme(session.readingText && readingStyle.theme != .auto ? (readingStyle.theme == .dark ? .dark : .light) : nil, for: .navigationBar)
@@ -426,7 +430,8 @@ private struct SearchBar: View {
         HStack(spacing: 4) {
             Group {
                 if let n = session.currentNumber {
-                    Text(verbatim: Strings.matchCount(n, session.hitCount))
+                    // The hit's page beside it (the design's search decision): "3 of 27 · Page 7".
+                    Text(verbatim: Strings.matchCount(n, session.hitCount) + (session.currentHitRects.map { " · " + Strings.page($0.0 + 1) } ?? ""))
                 } else if session.searching {
                     Text(verbatim: Strings.finding)
                 } else {

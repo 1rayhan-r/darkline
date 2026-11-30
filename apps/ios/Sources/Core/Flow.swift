@@ -48,6 +48,9 @@ struct FlowBlock: Sendable {
     var alt: String?
     var rows: [[String]] = []
     var headerRows = 0
+    /// A table found by its rules (lattice or hybrid), best read as text; an unruled one (stream)
+    /// is best shown as its region.
+    var ruled = false
 
     /// Which block it is, the same whichever window flowed it: its page and its first line's place.
     var key: String {
@@ -134,6 +137,7 @@ enum Flow {
         block.alt = b["alt"] as? String
         block.rows = (b["rows"] as? [[String]]) ?? []
         block.headerRows = b["header_rows"] as? Int ?? 0
+        block.ruled = ["lattice", "hybrid"].contains(b["method"] as? String ?? "")
         // A block of unknown kind with no words of its own (and no region to draw) shows nothing.
         if case .para = kind, block.spans.isEmpty, block.items.isEmpty, block.lines.isEmpty { return nil }
         return block

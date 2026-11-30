@@ -613,6 +613,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
             selection.clear()
         } else if session.searchShown {
             session.searchShown = false
+        } else if session.readingText {
+            // Reading mode: back to the page (the desktop's key).
+            session.setReadingText(false)
         }
     }
 
