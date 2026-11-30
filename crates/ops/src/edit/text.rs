@@ -22,7 +22,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub use super::faces::{Search, generation as fonts_generation, prepare as prepare_fonts, set_font_cache_dir};
+pub use super::faces::{Search, generation as fonts_generation, prepare as prepare_fonts, ready as fonts_ready, set_font_cache_dir};
 
 /// A run of text: one text showing operator.
 #[derive(Clone, Debug, PartialEq)]

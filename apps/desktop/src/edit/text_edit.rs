@@ -141,8 +141,11 @@ fn active(s: &App) -> bool {
 }
 
 /// The characters typed that neither the line's font nor another subset of its face in the
-/// document has (set in the substitute), and those no standard font has either (refused).
+/// document has (set in the substitute), and those no standard font has either (refused). Until
+/// the index of the document's fonts is ready, what it hasn't found yet is neither: nothing is
+/// said that it may yet take back.
 fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<char>, Vec<char>) {
+    let pending = doc.is_some_and(|d| !engine::fonts_ready(d, o.page));
     if let Some(g) = doc.map(engine::fonts_generation)
         && o.generation.replace(g) != g
     {
@@ -156,7 +159,7 @@ fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<ch
     let mut sub: Vec<char> = Vec::new();
     let mut none: Vec<char> = Vec::new();
     for c in t.chars() {
-        if o.cov.chars.contains(&c) || o.sibling.borrow().get(&c) == Some(&true) || sub.contains(&c) || none.contains(&c) {
+        if pending || o.cov.chars.contains(&c) || o.sibling.borrow().get(&c) == Some(&true) || sub.contains(&c) || none.contains(&c) {
             continue;
         }
         if reader_ops::edit::stamp_encodes(c) { sub.push(c) } else { none.push(c) }
@@ -180,7 +183,7 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     let Some(tab) = s.tab() else { return };
     let tab_id = tab.id;
     let Some(ed) = tab.edit.editor.as_ref() else { return };
-    prepare(&ed.doc, page);
+    prepare(&ed.doc, page, s.trace);
     let cov = match engine::coverage(&ed.doc, page, run.index) {
         Ok(c) => c,
         Err(e) => {
@@ -203,27 +206,38 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, sibling: RefCell::default(), generation: Cell::default() });
 }
 
+/// The document's font index has more than the open line was last worked out with (the worker
+/// is done): true, so the view works the note and the line out again.
+pub fn poll(s: &App) -> bool {
+    let Some(o) = &s.edit.te.open else { return false };
+    let Some(ed) = s.tab().filter(|t| t.id == o.tab).and_then(|t| t.edit.editor.as_ref()) else { return false };
+    engine::fonts_generation(&ed.doc) != o.generation.get()
+}
+
 /// Edit text started on the page in view: the document's font index built for it.
 pub fn started(s: &App) {
     let viewport = s.viewport;
     let Some(tab) = s.tab() else { return };
     let page = tab.view.current_page(viewport);
     if let Some(ed) = tab.edit.editor.as_ref() {
-        prepare(&ed.doc, page);
+        prepare(&ed.doc, page, s.trace);
     }
 }
 
 /// Build the document's index of its fonts for edits on `page` on a worker (nothing to do when
 /// it's done), and draw the open line again when it's ready.
-fn prepare(doc: &reader_ops::pdf::EditDoc, page: usize) {
+fn prepare(doc: &reader_ops::pdf::EditDoc, page: usize, trace: bool) {
     let doc = doc.clone();
     std::thread::Builder::new()
         .name("text-fonts".into())
         .spawn(move || {
             reader_core::memtag::set(reader_core::memtag::Tag::Edit);
-            let g = engine::fonts_generation(&doc);
+            let (g, t0) = (engine::fonts_generation(&doc), std::time::Instant::now());
             engine::prepare_fonts(&doc, page);
             if engine::fonts_generation(&doc) != g {
+                if trace {
+                    eprintln!("trace: text: the document's fonts ready for page {} in {:.1} ms", page + 1, t0.elapsed().as_secs_f32() * 1000.0);
+                }
                 crate::boot::wake();
             }
         })

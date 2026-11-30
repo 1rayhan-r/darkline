@@ -130,10 +130,10 @@ pub struct Edit {
     pub pages_focused: bool,
 }
 
-/// Work finished off the main thread (a compressed copy, a stamp's preview). True when the view
-/// changed.
+/// Work finished off the main thread (a compressed copy, a stamp's preview, the fonts a text edit
+/// can use). True when the view changed.
 pub fn poll(s: &mut App) -> bool {
-    document::poll(s) | stamps::poll(s) | bookmarks::poll(s)
+    document::poll(s) | stamps::poll(s) | bookmarks::poll(s) | text_edit::poll(s)
 }
 
 /// The document dialogs, over everything else.

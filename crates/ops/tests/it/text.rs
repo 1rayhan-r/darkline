@@ -99,19 +99,16 @@ fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
             std::fs::write(entry(), b"{\"format\":").unwrap();
         }
         let mut d = EditDoc::open(Arc::new(Source::open(bytes.clone(), None, 0).unwrap()));
-        match session {
-            0 => {
-                // Before it's built, an indexed look finds nothing; once built, B.
-                assert!(!indexed(&d));
-                let g = text::fonts_generation(&d);
-                text::prepare_fonts(&d, 0);
-                assert_ne!(text::fonts_generation(&d), g);
-                assert!(indexed(&d));
-            }
-            1 => assert!(indexed(&d), "read from disk"),
-            // What it names is opened first, and isn't of the face: the entry is dropped.
-            2 => assert!(!indexed(&d), "a wrong entry trusted"),
-            _ => {}
+        // An indexed look reads nothing, from the document or disk: it finds B once the index is
+        // built (or read from disk and checked) ahead.
+        assert!(!indexed(&d), "session {session}");
+        let g = text::fonts_generation(&d);
+        text::prepare_fonts(&d, 0);
+        assert_ne!(text::fonts_generation(&d), g, "session {session}");
+        assert!(indexed(&d), "session {session}");
+        if session == 2 {
+            // What it named was opened first, and isn't of the face: the entry was built again.
+            assert!(!std::fs::read_to_string(entry()).unwrap().contains("\\\"num\\\":9,"), "a wrong entry trusted");
         }
         assert!(text::coverage_for(&d, 0, 0, "abc", text::Search::Full).unwrap().chars.contains(&'c'), "session {session}");
         let s = text::edit(&mut d, 0, 0, "abc").unwrap();
