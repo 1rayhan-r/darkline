@@ -169,7 +169,7 @@ impl Gate {
 fn page(s: &App, k: &Kit) -> El {
     let p = s.sounds.prefs.unwrap_or_else(Prefs::read);
     let switch = |on: bool, label: &str, key: &'static str, pref: &'static str| {
-        Switch::new(on).label(label).hide_label().on_toggle(move |s: &mut App| s.sounds.set(pref, !on)).build(k).key(key)
+        Switch::new(on).label(label).hide_label().on_toggle(move |s: &mut App| s.sounds.set(pref, !on)).build(crate::chrome::switch_kit(k.dark)).key(key)
     };
     let mut rows = vec![setting(k, "sounds-play", t::sounds_play(), Some(t::sounds_play_about()), Some(switch(p.all, t::sounds_play(), "sounds-play-switch", PREF_SOUNDS)))];
     // Each sound's own switch, while sounds play at all.

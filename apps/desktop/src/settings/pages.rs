@@ -105,7 +105,8 @@ fn settings_file(s: &App, k: &Kit) -> El {
         .child(button(t::settings_file_export(), "settings-file-export", export));
     let mut about = rune::col().w_full().gap(4.0).child(text(t::settings_file_about()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     if let Some(p) = crate::config::path() {
-        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap_anywhere().selectable(true).w_full());
+        // A path reads left to right in every language (right to left its "~/" landed at the end).
+        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap_anywhere().selectable(true).w_full().dir(rune::Direction::Ltr));
     }
     for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::keymap::problems()) {
         about = about.child(text(p).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());
@@ -142,7 +143,7 @@ fn troubleshooting(_: &App, k: &Kit) -> El {
         .label(t::debug_logs())
         .hide_label()
         .on_toggle(|_: &mut App| crate::logs::set_debug(!reader_log::debug()))
-        .build(k)
+        .build(crate::chrome::switch_kit(k.dark))
         .key("debug-logs-switch");
     let file = reader_log::file();
     let show = Button::new(reveal_words())

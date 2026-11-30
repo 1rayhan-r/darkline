@@ -38,16 +38,21 @@ pub fn notice(s: &App, k: &Kit) -> Option<El> {
     let d = s.tab()?.damaged.as_ref().filter(|d| !d.dismissed)?;
     let c = &k.c;
     let words = d.error.clone().unwrap_or_else(|| t::repaired_notice(crate::brand::NAME));
+    // The words wrap and the pill shrinks to the window (a long language in a narrow one ran off
+    // both sides, its close button with it); its buttons keep their size.
     let p = row()
         .key("repair-notice")
-        .h(28.0)
+        .min_h(28.0)
+        .py(2.0)
         .pl(12.0)
         .pr(4.0)
         .gap(6.0)
         .radius(14.0)
         .center()
+        .shrink()
+        .min_w(0.0)
         .fill(c.bg_base)
-        .child(text(words).font(k.ty.small_medium).color(c.text_muted))
+        .child(text(words).font(k.ty.small_medium).color(c.text_muted).wrap().shrink().min_w(0.0))
         .child(Button::new(t::save_repaired_copy()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press_tx(save_copy_dialog).build(k).key("repair-save"))
         .child(
             IconButton::new(&ic::XMARK_SMALL)
@@ -61,7 +66,7 @@ pub fn notice(s: &App, k: &Kit) -> Option<El> {
                 .build(k)
                 .key("repair-close"),
         );
-    Some(row().justify_center().child(k.elevate(p, &k.elevation.floating)))
+    Some(row().w_full().px(12.0).justify_center().child(k.elevate(p, &k.elevation.floating)))
 }
 
 /// File ▸ Save Repaired Copy…: where to, then `save_copy`.

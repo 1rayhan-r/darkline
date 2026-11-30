@@ -553,7 +553,12 @@ pub fn layer(s: &App, window: Option<[f32; 2]>, insets: rune::ChromeInsets, redu
         .child(
             col().grow(1.0).shrink().min_w(0.0).gap(2.0)
                 .child(text(place).font(k.ty.small_medium).color(fg))
-                .children(words.map(|w| text(w).font(k.ty.small).color(dim).wrap().max_lines(2)))
+                // The caption in its own direction, as reading mode sets each paragraph's (an
+                // English caption in an Arabic window started with its full stop).
+                .children(words.map(|w| {
+                    let dir = super::view::direction(&w);
+                    text(w).font(k.ty.small).color(dim).wrap().max_lines(2).dir(dir)
+                }))
                 .children(said),
         )
         .child(Button::new(t::reading_show_on_page().to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press_tx(show_on_page).build(k))
