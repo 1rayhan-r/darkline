@@ -110,6 +110,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     layer.extend(agents::view::offer(s, k, cx.layout_with("root", |r| r[2])));
     // The toolbar's menus (and the palette, later, over them).
     tools::layers(s, k, &mut layer);
+    edit::pages::layers(s, k, &mut layer);
     edit::markup::layers(s, k, &mut layer);
     arrange::layers(s, k, &mut layer);
     scan::layers(s, k, &mut layer);

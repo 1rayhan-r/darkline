@@ -30,6 +30,11 @@ pub static STAMP: Icon = Icon { name: "stamp", view: 16.0, body: r#"<path d="M6.
 pub static NUMBER: Icon = Icon { name: "page-numbers", view: 16.0, body: r#"<path d="M2.5 6H13.5M2.5 10H13.5M6.5 2.5L5.5 13.5M10.5 2.5L9.5 13.5" fill="none" stroke="currentColor" stroke-linecap="square"/>"# };
 pub static EXTRACT: Icon = Icon { name: "extract-pages", view: 16.0, body: r#"<path d="M8 13.5H3.5V2.5H9L11.5 5V7.5M8.5 2.5V5.5H11.5M9.5 11H14M12 9L14 11L12 13" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static REDUCE: Icon = Icon { name: "reduce", view: 16.0, body: r#"<path d="M2.5 2.5L6 6M6 3V6H3M13.5 2.5L10 6M10 3V6H13M2.5 13.5L6 10M6 13V10H3M13.5 13.5L10 10M10 13V10H13" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+// The page menu's: a blank page (Insert's page without its plus), two runs of pages merging into
+// one for Interleave and one splitting into two for Deinterleave.
+pub static BLANK_PAGE: Icon = Icon { name: "blank-page", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static INTERLEAVE: Icon = Icon { name: "interleave", view: 16.0, body: r#"<path d="M3.5 2.5V6L8 9.5L12.5 6V2.5M8 9.5V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static DEINTERLEAVE: Icon = Icon { name: "deinterleave", view: 16.0, body: r#"<path d="M8 2.5V6.5M8 6.5L3.5 10V13.5M8 6.5L12.5 10V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static INSERT: Icon = Icon { name: "insert-pages", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5M8 8V12M6 10H10" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
 /// The group's tools in order: the user's list or the default, ids no entry has skipped.

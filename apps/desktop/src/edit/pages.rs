@@ -8,7 +8,7 @@ use reader_i18n::t;
 use crate::app::App;
 use crate::tiles::Shown;
 use reader_core::{Document, Size, TileJob, TileKey};
-use rune::{Color, Drag, El, GrowthSpec, Key, KeyEvent, Phase, Pixels, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, text};
+use rune::{Color, Drag, El, GrowthSpec, Key, KeyEvent, Phase, Pixels, PointerPress, ScrollSpec, Tx, col, el, text};
 use rune_kit::Kit;
 
 /// A thumbnail row's height, and the box a thumbnail fits in.
@@ -254,55 +254,78 @@ fn reveal(tx: &mut Tx, i: usize) {
     tx.focus_when_shown(key, true);
 }
 
+/// The page menu while it's open: the page it opened on, and where (a right-click's point in the
+/// window; none under the strip's ⋯).
+#[derive(Clone, Copy, Debug)]
+pub struct PageMenu {
+    pub page: usize,
+    pub at: Option<(f32, f32)>,
+}
+
 /// The thumbnails' right-click menu, for the selection (the page clicked joins it, or becomes
-/// it when it wasn't selected), and the page strip's ⋯.
-fn page_menu(s: &mut App, i: usize, at: impl Into<rune::PopupAnchor>, tx: &mut Tx) {
+/// it when it wasn't selected), and the page strip's ⋯: the app's own menu, as the toolbar's.
+fn page_menu(s: &mut App, i: usize, at: Option<(f32, f32)>) {
     let Some(tab) = s.tab_mut() else { return };
     if !tab.edit.selected.contains(&i) {
         tab.edit.selected = [i].into();
         tab.edit.anchor = Some(i);
     }
-    let all = tab.edit.selected.len() >= tab.view.layout.len();
-    let several = tab.edit.selected.len() >= 2;
-    let keys = |k: &str| k.parse().expect("a valid shortcut");
-    let menu = PopupMenu::new()
-        .item(PopupItem::new("left", t::rotate_left()).key_equivalent(keys("mod+l")))
-        .item(PopupItem::new("right", t::rotate_right()).key_equivalent(keys("mod+r")))
+    s.edit.page_menu = Some(PageMenu { page: i, at });
+    s.mark_dirty();
+}
+
+/// What a page menu item does.
+type Act = Box<dyn Fn(&mut App, &mut Tx)>;
+
+/// The page menu, open or (for the strip's ⋯ to anchor it) closed. What the strip shows (Rotate,
+/// Extract, Delete) isn't repeated, as the toolbar's ⋯ doesn't repeat the toolbar; Interleave and
+/// Deinterleave show for two pages or more, what they act on (DESIGN.md: no greyed items).
+pub fn menu(s: &App, trigger: Option<El>) -> rune_kit::Menu {
+    use rune_kit::{Menu, MenuItem, Placement};
+    use rune_theme_opencode::icons as ic;
+    let open = s.edit.page_menu;
+    let page = open.map_or(0, |m| m.page);
+    let several = s.tab().is_some_and(|t| t.edit.selected.len() >= 2);
+    let item = |key: &str, label: &str, icon: &'static rune::Icon, f: Act| {
+        MenuItem::new(label).key(format!("pages-menu-{key}")).icon(icon).on_select_tx(move |s: &mut App, tx: &mut Tx| {
+            s.edit.page_menu = None;
+            f(s, tx);
+        })
+    };
+    let mut m = Menu::new("pages-menu").label(t::more()).open(open.is_some()).placement(Placement::BottomStart).min_width(220.0).on_close(|s: &mut App| s.edit.page_menu = None);
+    if let Some(trigger) = trigger {
+        m = m.trigger(trigger);
+    }
+    if let Some((x, y)) = open.and_then(|o| o.at) {
+        m = m.at(x, y);
+    }
+    m = m
+        .item(item("left", t::rotate_left(), &crate::tools::ROTATE_LEFT, Box::new(|s, _| super::rotate(s, -90))).shortcut(crate::shortcuts::label("rotate-left")))
+        .item(item("right", t::rotate_right(), &ic::OUTLINE_ROTATE_CLOCKWISE, Box::new(|s, _| super::rotate(s, 90))).shortcut(crate::shortcuts::label("rotate-right")))
         .separator()
-        .item(PopupItem::new("duplicate", t::pages_duplicate()))
+        .item(item("duplicate", t::pages_duplicate(), &ic::OUTLINE_COPY, Box::new(|s, _| super::duplicate(s))))
         .separator()
-        .item(PopupItem::new("blank", t::insert_blank_page()))
-        .item(PopupItem::new("insert", t::insert_from_file()))
-        .item(PopupItem::new("scan", t::scan_insert()))
-        .item(PopupItem::new("rescan", t::pages_rescan()))
-        .item(PopupItem::new("extract", t::pages_extract()))
-        .separator()
-        .item(PopupItem::new("interleave", t::pages_interleave()).enabled(several))
-        .item(PopupItem::new("interleave-reversed", t::pages_interleave_reversed()).enabled(several))
-        .item(PopupItem::new("deinterleave", t::pages_deinterleave()).enabled(several))
-        .separator()
-        .item(PopupItem::new("stamp", t::stamp()))
-        .item(PopupItem::new("number", t::number_pages()))
-        // Destructive items last, after a separator (DESIGN.md).
-        .separator()
-        .item(PopupItem::new("delete", t::pages_delete()).enabled(!all));
-    tx.popup_menu(menu, at, move |s: &mut App, picked, tx: &mut Tx| match picked {
-        Some("left") => super::rotate(s, -90),
-        Some("right") => super::rotate(s, 90),
-        Some("duplicate") => super::duplicate(s),
-        Some("delete") => super::delete(s),
-        Some("blank") => super::insert_blank(s),
-        Some("insert") => super::insert_dialog(s, tx),
-        Some("scan") => crate::scan::insert(s, tx),
-        Some("rescan") => crate::scan::rescan(s, i, tx),
-        Some("interleave") => crate::scan::interleave(s, crate::scan::Order::Interleave),
-        Some("interleave-reversed") => crate::scan::interleave(s, crate::scan::Order::BacksReversed),
-        Some("deinterleave") => crate::scan::interleave(s, crate::scan::Order::Deinterleave),
-        Some("extract") => super::extract_dialog(s, tx),
-        Some("stamp") => super::stamps::open(s, super::stamps::Kind::Stamp),
-        Some("number") => super::stamps::open(s, super::stamps::Kind::Number),
-        _ => {}
-    });
+        .item(item("blank", t::insert_blank_page(), &crate::tools::BLANK_PAGE, Box::new(|s, _| super::insert_blank(s))))
+        .item(item("insert", t::insert_from_file(), &crate::tools::INSERT, Box::new(super::insert_dialog)))
+        .item(item("scan", t::scan_insert(), &crate::scan::SCANNER, Box::new(crate::scan::insert)))
+        .item(item("rescan", t::pages_rescan(), &ic::REFRESH, Box::new(move |s, tx| crate::scan::rescan(s, page, tx))));
+    if several {
+        m = m
+            .separator()
+            .item(item("interleave", t::pages_interleave(), &crate::tools::INTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::Interleave))))
+            .item(item("interleave-reversed", t::pages_interleave_reversed(), &crate::tools::INTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed))))
+            .item(item("deinterleave", t::pages_deinterleave(), &crate::tools::DEINTERLEAVE, Box::new(|s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave))));
+    }
+    m.separator()
+        .item(item("stamp", t::stamp(), &crate::tools::STAMP, Box::new(|s, _| super::stamps::open(s, super::stamps::Kind::Stamp))))
+        .item(item("number", t::number_pages(), &crate::tools::NUMBER, Box::new(|s, _| super::stamps::open(s, super::stamps::Kind::Number))))
+}
+
+/// The open page menu, in the window's layer.
+pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
+    if s.edit.page_menu.is_some() {
+        let _ = menu(s, None).build(k, layer);
+    }
 }
 
 /// The pages selected in the sidebar or the grid: their strip, at the top left of the pages
@@ -327,14 +350,21 @@ pub fn strip(s: &App, k: &Kit) -> Option<El> {
     .chain((!all).then(|| b(k, Some(&rune_theme_opencode::icons::TRASH), t::pages_delete(), true).on_press(super::delete).build(k).key("pages-delete").preserve_focus_on_press(true)))
     .chain([
         crate::edit::markup::strip_rule(k),
-        rune_kit::IconButton::new(&rune_theme_opencode::icons::OUTLINE_DOTS)
-            .variant(rune_kit::IconButtonVariant::GhostMuted)
-            .control_size(rune_kit::ControlSize::Large)
-            .help(t::more())
-            .on_press_tx(move |s: &mut App, tx: &mut Tx| page_menu(s, first, "pages-more", tx))
-            .build(k)
-            .key("pages-more")
-            .preserve_focus_on_press(true),
+        // The menu's anchor: its open surface is built in the window's layer (`layers`).
+        menu(
+            s,
+            Some(
+                rune_kit::IconButton::new(&rune_theme_opencode::icons::OUTLINE_DOTS)
+                    .variant(rune_kit::IconButtonVariant::GhostMuted)
+                    .control_size(rune_kit::ControlSize::Large)
+                    .help(t::more())
+                    .on_press(move |s: &mut App| if s.edit.page_menu.is_some() { s.edit.page_menu = None } else { page_menu(s, first, None) })
+                    .build(k)
+                    .key("pages-more")
+                    .preserve_focus_on_press(true),
+            ),
+        )
+        .build(k, &mut Vec::new()),
     ])
     .collect();
     Some(rune::row().key("pages-strip-at").pin(Some(crate::chrome::INSET), Some(crate::chrome::INSET), None, None).child(crate::edit::markup::strip("pages-strip", k, items)))
@@ -422,7 +452,7 @@ fn thumb(s: &App, i: usize, dark: bool) -> El {
         .child(el().grow(1.0))
         .child(line(mark == Some(i + 1)))
         .on_drag(move |s: &mut App, d: &mut Drag, tx: &mut Tx| on_drag(s, i, d, tx.mods()))
-        .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut Tx| page_menu(s, i, p, tx))
+        .on_secondary_press(move |s: &mut App, p: PointerPress, _tx: &mut Tx| page_menu(s, i, Some((p.x, p.y))))
         // A PDF dropped on a page goes after it; images go between pages, where they're dropped.
         .on_drop_files(move |s: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
             let at = gap(i, tx.drop_point().map(|p| p.y), Some(files));
