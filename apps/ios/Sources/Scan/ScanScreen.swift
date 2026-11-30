@@ -17,27 +17,27 @@ struct ScanScreen: View {
             if sizeClass == .regular {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        TopBar(model: model)
+                        TopBar(model: model).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         Spacer(minLength: 0)
                         CameraPreview(model: model)
                         Spacer(minLength: 0)
                     }
                     VStack(spacing: 40) {
-                        AutoControl(model: model)
+                        AutoControl(model: model).dynamicTypeSize(...DynamicTypeSize.xLarge)
                         Shutter(model: model)
-                        PageStack(model: model)
+                        PageStack(model: model).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                     }
                     .frame(width: 140)
                     .frame(maxHeight: .infinity)
                 }
             } else {
                 VStack(spacing: 0) {
-                    TopBar(model: model)
+                    TopBar(model: model).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     CameraPreview(model: model)
                     HStack(spacing: 14) {
-                        PageStack(model: model).frame(maxWidth: .infinity)
+                        PageStack(model: model).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(maxWidth: .infinity)
                         Shutter(model: model).frame(width: 84)
-                        AutoControl(model: model).frame(maxWidth: .infinity)
+                        AutoControl(model: model).dynamicTypeSize(...DynamicTypeSize.xLarge).frame(maxWidth: .infinity)
                     }
                     .frame(maxHeight: .infinity)
                 }
@@ -63,15 +63,19 @@ struct ScanScreen: View {
 /// Close (the scan kept), where the pages go, the torch.
 private struct TopBar: View {
     @Bindable var model: ScanModel
+    /// The design's sizes at the default text size, scaled with the reader's.
+    @ScaledMetric(relativeTo: .headline) private var title: CGFloat = 16
+    @ScaledMetric(relativeTo: .subheadline) private var smaller: CGFloat = 14
 
     var body: some View {
         ZStack {
             ViewThatFits(in: .horizontal) {
-                Text(model.destination).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                Text(model.destination).font(.system(size: 14, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
+                Text(model.destination).font(.system(size: title, weight: .semibold)).lineLimit(1)
+                Text(model.destination).font(.system(size: smaller, weight: .semibold)).lineLimit(2).multilineTextAlignment(.center)
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 60)
+            .accessibilityShowsLargeContentViewer { Text(model.destination) }
             HStack {
                 GlassIcon(symbol: "xmark", label: Strings.close) { model.close() }
                 Spacer()
@@ -95,7 +99,7 @@ private struct TopBar: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 48)
+        .frame(minHeight: 48)
     }
 }
 
@@ -148,7 +152,7 @@ private struct CameraPreview: View {
             .overlay(alignment: .bottom) {
                 if model.access == .allowed {
                     GeometryReader { g in
-                        GuidancePill(model: model, maxWidth: g.size.width - 32)
+                        GuidancePill(model: model, maxWidth: g.size.width - 32).dynamicTypeSize(...DynamicTypeSize.accessibility2)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                             .padding(.bottom, 18)
                     }
@@ -205,6 +209,7 @@ private struct Outline: View {
 private struct GuidancePill: View {
     let model: ScanModel
     let maxWidth: CGFloat
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 15
 
     var body: some View {
         let pill = model.pill
@@ -217,13 +222,13 @@ private struct GuidancePill: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+        Text(text).font(.system(size: size, weight: .semibold)).foregroundStyle(.white)
     }
 
     @ViewBuilder private func action(_ pill: ScanModel.Pill) -> some View {
         if let title = Self.title(pill.action) {
             Button { model.act(pill.action) } label: {
-                Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                Text(title).font(.system(size: size, weight: .bold)).foregroundStyle(.white)
                     .frame(minHeight: 36)
                     .contentShape(Rectangle().inset(by: -4))
             }
@@ -249,7 +254,7 @@ private struct GuidancePill: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 36)
+        .frame(minHeight: 36)
         .background(PillBackground(radius: 18))
     }
 
@@ -318,6 +323,7 @@ private struct ShutterStyle: ButtonStyle {
 /// Auto · Manual: both words always there, the chosen one filled white; a tap anywhere switches.
 private struct AutoControl: View {
     @Bindable var model: ScanModel
+    @ScaledMetric(relativeTo: .footnote) private var segment: CGFloat = 13
 
     var body: some View {
         Button { model.auto.toggle() } label: {
@@ -329,10 +335,11 @@ private struct AutoControl: View {
             .background(.ultraThinMaterial, in: .capsule)
             .background(.white.opacity(0.16), in: .capsule)
             .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
-            .frame(height: 36)
-            .fixedSize()
+            .frame(minHeight: 36)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.plain)
+        .accessibilityShowsLargeContentViewer { Text(Strings.autoCapture) }
         // For VoiceOver one switch, "Auto-capture", on or off.
         .accessibilityRepresentation {
             Toggle(Strings.autoCapture, isOn: $model.auto)
@@ -343,10 +350,12 @@ private struct AutoControl: View {
 
     private func segment(_ title: String, on: Bool) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: segment, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(on ? Color(white: 0.086) : .white.opacity(0.86))
             .padding(.horizontal, 12)
-            .frame(height: 30)
+            .frame(minHeight: 30)
             .background {
                 if on { RoundedRectangle(cornerRadius: 15).fill(.white).shadow(color: .black.opacity(0.25), radius: 1.5, y: 1) }
             }
@@ -356,6 +365,7 @@ private struct AutoControl: View {
 /// The last three pages, fanned, and how many; it opens the review.
 private struct PageStack: View {
     let model: ScanModel
+    @ScaledMetric(relativeTo: .caption) private var count: CGFloat = 12.5
 
     var body: some View {
         let pages = model.draft.pages
@@ -381,7 +391,9 @@ private struct PageStack: View {
                     }
                     .frame(width: 64, height: 72)
                     Text(Strings.pageCount(pages.count))
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: count, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.85))
                 }
