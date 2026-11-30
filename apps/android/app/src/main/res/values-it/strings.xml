@@ -131,6 +131,7 @@
     <string name="commands">Comandi</string>
     <string name="add_note">Aggiungi nota</string>
     <string name="add_text_box">Aggiungi casella di testo</string>
+    <string name="add_image">Aggiungi immagine…</string>
     <string name="go_to_page_number">Vai alla pagina %1$d</string>
     <string name="save">Salva</string>
     <string name="save_copy">Salva una copia…</string>

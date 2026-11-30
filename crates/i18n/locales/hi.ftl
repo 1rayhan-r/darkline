@@ -960,6 +960,7 @@ mobile-search-text-and-commands = टेक्स्ट और कमांड �
 mobile-commands = कमांड
 mobile-add-note = नोट जोड़ें
 mobile-add-text-box = टेक्स्ट बॉक्स जोड़ें
+mobile-add-image = छवि जोड़ें…
 mobile-go-to-page-number = पृष्ठ { $page } पर जाएँ
 mobile-save = सहेजें
 mobile-save-copy = प्रति सहेजें…

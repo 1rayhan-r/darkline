@@ -1096,6 +1096,7 @@ mobile-search-text-and-commands = ابحث في النص والأوامر
 mobile-commands = الأوامر
 mobile-add-note = إضافة ملاحظة
 mobile-add-text-box = إضافة مربع نص
+mobile-add-image = إضافة صورة…
 mobile-go-to-page-number = الانتقال إلى الصفحة { $page }
 mobile-save = حفظ
 mobile-save-copy = حفظ نسخة…

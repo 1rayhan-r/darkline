@@ -96,6 +96,39 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Asks which page to go to.
     var goToShown = false
+    /// Add ▸ Image: Photos' picker shows.
+    var imagePicking = false
+
+    /// A picture put on the page in view, in its middle, at most half the page's size, then picked
+    /// to move. Drawn again upright first, off the main thread: the core takes PNG and JPEG, and a
+    /// photo may be HEIC or turned by its metadata (PNG when it has transparency, else JPEG), its
+    /// longer side at most 2048 pixels.
+    func addImage(_ data: Data) {
+        let page = currentPage
+        guard sizes.indices.contains(page) else { return }
+        let pageSize = sizes[page]
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return }
+            let scale = min(1, 2048 / max(image.size.width, image.size.height))
+            let px = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let alpha = image.cgImage.map { ![.none, .noneSkipFirst, .noneSkipLast].contains($0.alphaInfo) } ?? false
+            format.opaque = !alpha
+            let upright = UIGraphicsImageRenderer(size: px, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: px)) }
+            guard let bytes = alpha ? upright.pngData() : upright.jpegData(compressionQuality: 0.9) else { return }
+            let fit = min(pageSize.width * 0.5 / px.width, pageSize.height * 0.5 / px.height)
+            let w = px.width * fit, h = px.height * fit
+            let rect = CGRect(x: (pageSize.width - w) / 2, y: (pageSize.height - h) / 2, width: w, height: h)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.edit({ try $0.addImage(page: page, in: rect, data: bytes) }) { r in
+                        if case .success = r { self.surface?.pickNewestImage(page: page) }
+                    }
+                }
+            }
+        }
+    }
 
     /// Back to reading: Draw, a placing and Highlight off.
     func endTools() {

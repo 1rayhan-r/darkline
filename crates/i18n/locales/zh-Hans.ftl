@@ -900,6 +900,7 @@ mobile-search-text-and-commands = 搜索文本和命令
 mobile-commands = 命令
 mobile-add-note = 添加备注
 mobile-add-text-box = 添加文本框
+mobile-add-image = 添加图像…
 mobile-go-to-page-number = 转到第 { $page } 页
 mobile-save = 存储
 mobile-save-copy = 存储副本…

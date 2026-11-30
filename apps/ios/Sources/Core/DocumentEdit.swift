@@ -332,6 +332,56 @@ final class DocumentEdit: @unchecked Sendable {
         return TextSetting(substitute: name, substituted: Int(s.substituted), refused: Int(s.refused))
     }
 
+    // MARK: Images
+
+    /// An image a page draws: its place in drawing order (what the calls take), its box and the
+    /// room it can move in without a clip cutting it off (page points), whether it can be moved and
+    /// resized (else only removed), and whether an editor added it.
+    struct PageImage: Sendable {
+        let index: Int
+        let rect: CGRect
+        let room: CGRect
+        let movable: Bool
+        let added: Bool
+    }
+
+    /// The images page `page` draws, in drawing order (the topmost last).
+    func images(page: Int) -> [PageImage] {
+        var out = [ReaderPageImage](repeating: ReaderPageImage(), count: reader_edit_page_images(handle, UInt32(page), nil, 0))
+        let n = min(reader_edit_page_images(handle, UInt32(page), &out, out.count), out.count)
+        return out.prefix(n).map { i in
+            PageImage(index: Int(i.index), rect: Self.rect(i.rect), room: Self.rect(i.room), movable: i.movable != 0, added: i.added != 0)
+        }
+    }
+
+    /// The topmost image page `page` draws under `p` (page points).
+    func image(page: Int, at p: CGPoint) -> PageImage? {
+        var index: Int32 = -1
+        guard reader_edit_image_at(handle, UInt32(page), Float(p.x), Float(p.y), &index) == READER_STATUS_OK, index >= 0 else { return nil }
+        return images(page: page).first { $0.index == Int(index) }
+    }
+
+    /// Image `index` of `page` moved or resized to fill `rect`: one step to undo.
+    func moveImage(page: Int, index: Int, to rect: CGRect) throws -> Change {
+        try change { s in reader_edit_move_image(handle, UInt32(page), UInt32(index), Self.ffi(rect), &s) }
+    }
+
+    func deleteImage(page: Int, index: Int) throws -> Change {
+        try change { s in reader_edit_delete_image(handle, UInt32(page), UInt32(index), &s) }
+    }
+
+    /// A picture (a PNG or JPEG file's bytes) put on `page`, filling `rect` (its shape the
+    /// caller's): one step to undo.
+    func addImage(page: Int, in rect: CGRect, data: Data) throws -> Change {
+        try change { s in
+            data.withUnsafeBytes { b in reader_edit_add_image(handle, UInt32(page), Self.ffi(rect), b.bindMemory(to: UInt8.self).baseAddress, b.count, &s) }
+        }
+    }
+
+    private static func rect(_ r: ReaderRect) -> CGRect {
+        CGRect(x: CGFloat(r.x0), y: CGFloat(r.y0), width: CGFloat(r.x1 - r.x0), height: CGFloat(r.y1 - r.y0))
+    }
+
     // MARK: Scans
 
     /// A scan's pages into the document at `at` (0: before the first page), each processed in its

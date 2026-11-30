@@ -127,6 +127,7 @@
     <string name="commands">Perintah</string>
     <string name="add_note">Tambahkan catatan</string>
     <string name="add_text_box">Tambahkan kotak teks</string>
+    <string name="add_image">Tambahkan gambar…</string>
     <string name="go_to_page_number">Pergi ke halaman %1$d</string>
     <string name="save">Simpan</string>
     <string name="save_copy">Simpan salinan…</string>

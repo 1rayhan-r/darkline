@@ -1028,6 +1028,7 @@ mobile-search-text-and-commands = Поиск текста и команд
 mobile-commands = Команды
 mobile-add-note = Добавить примечание
 mobile-add-text-box = Добавить текстовое поле
+mobile-add-image = Добавить изображение…
 mobile-go-to-page-number = Перейти к странице { $page }
 mobile-save = Сохранить
 mobile-save-copy = Сохранить копию…

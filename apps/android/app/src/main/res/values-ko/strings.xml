@@ -127,6 +127,7 @@
     <string name="commands">명령</string>
     <string name="add_note">메모 추가</string>
     <string name="add_text_box">텍스트 상자 추가</string>
+    <string name="add_image">이미지 추가…</string>
     <string name="go_to_page_number">%1$d페이지로 이동</string>
     <string name="save">저장</string>
     <string name="save_copy">복사본 저장…</string>

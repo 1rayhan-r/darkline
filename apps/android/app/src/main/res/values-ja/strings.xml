@@ -127,6 +127,7 @@
     <string name="commands">コマンド</string>
     <string name="add_note">ノートを追加</string>
     <string name="add_text_box">テキストボックスを追加</string>
+    <string name="add_image">画像を追加…</string>
     <string name="go_to_page_number">%1$d ページへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>

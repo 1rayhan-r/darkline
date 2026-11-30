@@ -133,6 +133,7 @@
     <string name="commands">Команды</string>
     <string name="add_note">Добавить примечание</string>
     <string name="add_text_box">Добавить текстовое поле</string>
+    <string name="add_image">Добавить изображение…</string>
     <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>

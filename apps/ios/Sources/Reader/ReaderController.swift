@@ -417,6 +417,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// The topmost annotation of `kind` on `page` (one just placed) picked.
     func pickNewest(page: Int, kind: DocumentEdit.Kind) { markup.pickNewest(page: page, kind: kind) }
 
+    /// The image just put on `page` picked, to move.
+    func pickNewestImage(page: Int) { markup.pickNewestImage(page: page) }
+
     /// Once the current level covers the visible part of page `i`, earlier levels' tiles go.
     private func settle(_ i: Int) {
         guard let v = views[i] else { return }

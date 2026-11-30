@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// A document's screen: the pages, with the bars and sheets around them. The top bar has Share,
@@ -18,6 +19,7 @@ struct ReaderScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
+    @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
 
@@ -129,6 +131,12 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
+        .photosPicker(isPresented: $session.imagePicking, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task { if let data = try? await item.loadTransferable(type: Data.self) { session.addImage(data) } }
+        }
         .focusedSceneValue(\.reader, session)
         .onDisappear { session.close() }
     }
@@ -191,7 +199,7 @@ struct ReaderScreen: View {
 }
 
 /// The iPad's tools in the top bar, labelled, the desktop's group by default (Highlight, Note,
-/// Draw, Text box, Sign), and Scan pages to add with the system's toolbar customisation. Not at
+/// Draw, Text box, Sign), and Image and Scan pages to add with the system's toolbar customisation. Not at
 /// compact width, where the bar under the pages has them.
 private struct ToolGroup: ViewModifier {
     let session: ReaderSession
@@ -216,6 +224,9 @@ private struct ToolGroup: ViewModifier {
                     }
                     ToolbarItem(id: "sign", placement: .secondaryAction) {
                         tool(Strings.sign, "signature") { session.sign() }
+                    }
+                    ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
+                        tool(Strings.image, "photo") { session.imagePicking = true }
                     }
                     ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }

@@ -1594,6 +1594,8 @@ mobile-commands = Commands
 mobile-add-note = Add note
 # Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box).
 mobile-add-text-box = Add text box
+# Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…).
+mobile-add-image = Add image…
 # Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.
@@ -1697,7 +1699,7 @@ mobile-signature-from = Signature from
 mobile-draw = Draw
 # Android, a new signature typed as a name (one word).
 mobile-type = Type
-# Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
+# Both apps, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
 mobile-image = Image
 # Android, the label of the field a typed signature's name goes in.
 mobile-sign-name = Name

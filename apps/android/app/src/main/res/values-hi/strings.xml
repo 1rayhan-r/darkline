@@ -129,6 +129,7 @@
     <string name="commands">कमांड</string>
     <string name="add_note">नोट जोड़ें</string>
     <string name="add_text_box">टेक्स्ट बॉक्स जोड़ें</string>
+    <string name="add_image">छवि जोड़ें…</string>
     <string name="go_to_page_number">पृष्ठ %1$d पर जाएँ</string>
     <string name="save">सहेजें</string>
     <string name="save_copy">प्रति सहेजें…</string>

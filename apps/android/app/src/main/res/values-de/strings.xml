@@ -129,6 +129,7 @@
     <string name="commands">Befehle</string>
     <string name="add_note">Notiz hinzufügen</string>
     <string name="add_text_box">Textfeld hinzufügen</string>
+    <string name="add_image">Bild hinzufügen …</string>
     <string name="go_to_page_number">Gehe zu Seite %1$d</string>
     <string name="save">Sichern</string>
     <string name="save_copy">Kopie sichern …</string>

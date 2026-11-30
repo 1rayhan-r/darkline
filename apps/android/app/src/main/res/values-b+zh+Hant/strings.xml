@@ -127,6 +127,7 @@
     <string name="commands">指令</string>
     <string name="add_note">加入註記</string>
     <string name="add_text_box">加入文字方塊</string>
+    <string name="add_image">加入影像…</string>
     <string name="go_to_page_number">前往第 %1$d 頁</string>
     <string name="save">儲存</string>
     <string name="save_copy">儲存副本…</string>

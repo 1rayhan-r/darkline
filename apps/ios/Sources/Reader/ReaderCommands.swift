@@ -74,6 +74,7 @@ extension ReaderSession {
         add("draw", Strings.draw, "pencil.tip.crop.circle") { self.draw(true) }
         add("text-box", Strings.addTextBox, "textformat") { self.place(.textBox) }
         add("sign", Strings.sign, "signature") { self.sign() }
+        add("image", Strings.addImage, "photo") { self.imagePicking = true }
         add("scan", Strings.scanPages, "doc.viewfinder") { self.onScan?() }
         add("go-to-page", Strings.goToPage, "arrow.turn.down.right") { self.goToShown = true }
         add("copy-page-text", Strings.copyPageText, "doc.on.doc") { self.copyPageText() }

@@ -960,6 +960,7 @@ mobile-search-text-and-commands = Metin ve komut ara
 mobile-commands = Komutlar
 mobile-add-note = Not ekle
 mobile-add-text-box = Metin kutusu ekle
+mobile-add-image = Görüntü ekle…
 mobile-go-to-page-number = { $page }. sayfaya git
 mobile-save = Kaydet
 mobile-save-copy = Kopyasını kaydet…

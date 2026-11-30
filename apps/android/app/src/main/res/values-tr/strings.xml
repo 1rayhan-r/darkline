@@ -129,6 +129,7 @@
     <string name="commands">Komutlar</string>
     <string name="add_note">Not ekle</string>
     <string name="add_text_box">Metin kutusu ekle</string>
+    <string name="add_image">Görüntü ekle…</string>
     <string name="go_to_page_number">%1$d. sayfaya git</string>
     <string name="save">Kaydet</string>
     <string name="save_copy">Kopyasını kaydet…</string>

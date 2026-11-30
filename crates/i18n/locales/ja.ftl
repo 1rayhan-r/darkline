@@ -900,6 +900,7 @@ mobile-search-text-and-commands = テキストとコマンドを検索
 mobile-commands = コマンド
 mobile-add-note = ノートを追加
 mobile-add-text-box = テキストボックスを追加
+mobile-add-image = 画像を追加…
 mobile-go-to-page-number = { $page } ページへ移動
 mobile-save = 保存
 mobile-save-copy = コピーを保存…

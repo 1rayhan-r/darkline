@@ -251,6 +251,8 @@
     <string name="add_note">Add note</string>
     <!-- Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box). -->
     <string name="add_text_box">Add text box</string>
+    <!-- Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…). -->
+    <string name="add_image">Add image…</string>
     <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->
@@ -307,7 +309,7 @@
     <string name="draw">Draw</string>
     <!-- Android, a new signature typed as a name (one word). -->
     <string name="type">Type</string>
-    <!-- Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page. -->
+    <!-- Both apps, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page. -->
     <string name="image">Image</string>
     <!-- Android, the label of the field a typed signature's name goes in. -->
     <string name="sign_name">Name</string>

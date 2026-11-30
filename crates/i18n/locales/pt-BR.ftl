@@ -977,6 +977,7 @@ mobile-search-text-and-commands = Buscar texto e comandos
 mobile-commands = Comandos
 mobile-add-note = Adicionar nota
 mobile-add-text-box = Adicionar caixa de texto
+mobile-add-image = Adicionar imagem…
 mobile-go-to-page-number = Ir para a página { $page }
 mobile-save = Salvar
 mobile-save-copy = Salvar uma cópia…

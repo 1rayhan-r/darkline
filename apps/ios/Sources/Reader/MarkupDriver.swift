@@ -4,9 +4,9 @@ import UIKit
 /// fingers scroll) draws live in the page as the input comes, every coalesced touch, the predicted
 /// ones at its tip, and is committed on lift; the live drawing stays until the page's new tiles
 /// cover it, so nothing blinks. While reading the Pencil draws with Draw's tool, fingers scroll.
-/// A tap picks the annotation under it, with no mode: a frame with handles to move and resize
-/// it, and a menu to recolour it, change its text, or delete it; Add's note or text box goes
-/// where the next tap is.
+/// A tap picks the annotation under it, else the image, with no mode: a frame with handles to
+/// move and resize it, and a menu to recolour an annotation, change its text, or delete it; Add's
+/// note or text box goes where the next tap is.
 @MainActor
 final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
     private unowned let host: ReaderController
@@ -20,8 +20,21 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     private var drawing: (page: Int, tool: MarkupTool, points: [(CGPoint, CGFloat)], layer: CAShapeLayer)?
     private var predicted: [(CGPoint, CGFloat)] = []
 
-    /// The annotation picked, and the rectangle it's being dragged to (page points).
-    private(set) var picked: (page: Int, annotation: DocumentEdit.Annotation)?
+    /// What a tap picked: an annotation, or an image the page draws.
+    enum Pick {
+        case annotation(DocumentEdit.Annotation)
+        case image(DocumentEdit.PageImage)
+
+        var rect: CGRect {
+            switch self {
+            case let .annotation(a): a.rect
+            case let .image(i): i.rect
+            }
+        }
+    }
+
+    /// What's picked, and the rectangle it's being dragged to (page points).
+    private(set) var picked: (page: Int, item: Pick)?
     private var dragRect: CGRect?
 
     init(host: ReaderController) {
@@ -166,17 +179,24 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
 
     // MARK: Tapping
 
-    /// A tap on the pages: the annotation under it picked; else `otherwise` (a link, the bars).
+    /// A tap on the pages: the annotation under it picked, else the image (not one that fills most
+    /// of the page: a scan's page or a background, where a tap shows and hides the bars); else
+    /// `otherwise` (a link, the bars).
     func tap(_ inView: CGPoint, otherwise: @escaping @MainActor () -> Void) {
         guard let (page, p) = host.pagePoint(nearest: inView), let editing = session.editing else { return otherwise() }
-        editing.run({ e -> DocumentEdit.Annotation? in
-            guard let id = e.hit(page: page, at: p) else { return nil }
-            return e.annotations(page: page).first { $0.id == id }
+        let area = pageBounds(page).width * pageBounds(page).height
+        editing.run({ e -> Pick? in
+            if let id = e.hit(page: page, at: p), let a = e.annotations(page: page).first(where: { $0.id == id }) { return .annotation(a) }
+            if let i = e.image(page: page, at: p), i.rect.width * i.rect.height < area * Self.backdrop { return .image(i) }
+            return nil
         }) { [weak self] r in
             guard let self else { return }
-            if case let .success(a?) = r { self.pick(page, a) } else { otherwise() }
+            if case let .success(item?) = r { self.pick(page, item) } else { otherwise() }
         }
     }
+
+    /// An image covering this much of its page or more is the page's backdrop (a scan): not picked by a tap.
+    nonisolated private static let backdrop: CGFloat = 0.8
 
     /// Add's note or text box where the tap is (a text box of a usual size, its top left there),
     /// its text typed next; the pages go back to reading.
@@ -197,7 +217,17 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         editing.run({ $0.annotations(page: page).last { $0.kind == kind } }) { [weak self] r in
             guard let self, case let .success(a?) = r else { return }
             self.host.reveal(a.rect, page: page)
-            self.pick(page, a)
+            self.pick(page, .annotation(a))
+        }
+    }
+
+    /// The topmost image an editor added to `page` picked (one just put there), to move.
+    func pickNewestImage(page: Int) {
+        guard let editing = session.editing else { return }
+        editing.run({ $0.images(page: page).last { $0.added } }) { [weak self] r in
+            guard let self, case let .success(i?) = r else { return }
+            self.host.reveal(i.rect, page: page)
+            self.pick(page, .image(i))
         }
     }
 
@@ -209,14 +239,20 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             guard let id = e.hit(page: page, at: p) else { return nil }
             return e.annotations(page: page).first { $0.id == id && $0.kind == .signature }
         }) { [weak self] r in
-            if case let .success(a?) = r { self?.pick(page, a) } else { otherwise() }
+            if case let .success(a?) = r { self?.pick(page, .annotation(a)) } else { otherwise() }
         }
     }
 
-    private func pick(_ page: Int, _ a: DocumentEdit.Annotation) {
-        picked = (page, a)
-        frame.resizable = a.resizable
-        frame.movable = a.movable
+    private func pick(_ page: Int, _ item: Pick) {
+        picked = (page, item)
+        switch item {
+        case let .annotation(a):
+            frame.resizable = a.resizable
+            frame.movable = a.movable
+        case let .image(i):
+            frame.resizable = i.movable
+            frame.movable = i.movable
+        }
         frame.isHidden = false
         place()
         showMenu()
@@ -229,27 +265,33 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         menu?.dismissMenu()
     }
 
-    /// The picked annotation as it is now (after a change), or let go if it's gone (an undo).
+    /// What's picked as it is now (after a change), or let go if it's gone (an undo).
     func refresh() {
-        guard let (page, a) = picked, let editing = session.editing else { return }
-        editing.run({ $0.annotations(page: page).first { $0.id == a.id } }) { [weak self] r in
+        guard let (page, item) = picked, let editing = session.editing else { return }
+        editing.run({ e -> Pick? in
+            switch item {
+            case let .annotation(a): e.annotations(page: page).first { $0.id == a.id }.map { .annotation($0) }
+            case let .image(i): e.images(page: page).first { $0.index == i.index }.map { .image($0) }
+            }
+        }) { [weak self] r in
             if case let .success(n?) = r { self?.picked = (page, n); self?.place() } else { self?.unpick() }
         }
     }
 
-    /// The frame over the picked annotation (or where it's being dragged), in the view.
+    /// The frame over what's picked (or where it's being dragged), in the view.
     func place() {
-        guard let (page, a) = picked else { return }
-        frame.place(host.rectInView(dragRect ?? a.rect, page: page).insetBy(dx: -6, dy: -6))
+        guard let (page, item) = picked else { return }
+        frame.place(host.rectInView(dragRect ?? item.rect, page: page).insetBy(dx: -6, dy: -6))
     }
 
     /// The frame dragged: moved (its middle) or resized (a corner); committed when let go.
     private func dragged(_ corner: AnnotationFrame.Grip, _ delta: CGPoint, _ ended: Bool) {
-        guard let (page, a) = picked, let v = host.pageView(page) else { return }
+        guard let (page, item) = picked, let v = host.pageView(page) else { return }
         menu.dismissMenu()
         let k = v.scale * host.scrollView.zoomScale
         let dx = delta.x / k, dy = delta.y / k
-        var r = a.rect
+        let start = item.rect
+        var r = start
         switch corner {
         case .middle: r = r.offsetBy(dx: dx, dy: dy)
         case .topLeft: r = CGRect(x: r.minX + dx, y: r.minY + dy, width: r.width - dx, height: r.height - dy)
@@ -257,14 +299,22 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .bottomLeft: r = CGRect(x: r.minX + dx, y: r.minY, width: r.width - dx, height: r.height + dy)
         case .bottomRight: r = CGRect(x: r.minX, y: r.minY, width: r.width + dx, height: r.height + dy)
         }
-        // Within its page: moved, the whole of it; resized, cut to the page.
-        let bounds = pageBounds(page)
-        if a.kind == .signature, corner != .middle {
-            // A signature keeps its shape: the corner across from the one held stays, the size
-            // following the drag's longer way, as far as the page has room.
-            let k = a.rect.width / max(a.rect.height, 1)
+        // Within its page (an image within the room its clip leaves it): moved, the whole of it;
+        // resized, cut to it.
+        var bounds = pageBounds(page)
+        let keepsShape: Bool
+        switch item {
+        case let .annotation(a): keepsShape = a.kind == .signature
+        case let .image(i):
+            keepsShape = true
+            bounds = bounds.intersection(i.room)
+        }
+        if keepsShape, corner != .middle {
+            // A signature or a picture keeps its shape: the corner across from the one held stays,
+            // the size following the drag's longer way, as far as there's room.
+            let k = start.width / max(start.height, 1)
             let left = corner == .topLeft || corner == .bottomLeft, top = corner == .topLeft || corner == .topRight
-            let anchor = CGPoint(x: left ? a.rect.maxX : a.rect.minX, y: top ? a.rect.maxY : a.rect.minY)
+            let anchor = CGPoint(x: left ? start.maxX : start.minX, y: top ? start.maxY : start.minY)
             let roomW = left ? anchor.x - bounds.minX : bounds.maxX - anchor.x
             let roomH = top ? anchor.y - bounds.minY : bounds.maxY - anchor.y
             let w = max(12, min(max(r.width, r.height * k), roomW, roomH * k)), h = w / k
@@ -274,15 +324,24 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         if corner == .middle {
             r.origin.x = min(max(r.minX, bounds.minX), bounds.maxX - r.width)
             r.origin.y = min(max(r.minY, bounds.minY), bounds.maxY - r.height)
-        } else if a.kind != .signature {
+        } else if !keepsShape {
             r = r.intersection(bounds)
         }
         guard !r.isNull, r.width >= 4, r.height >= 4 else { return }
         dragRect = r
         place()
         guard ended else { return }
-        let id = a.id, to = r
-        session.edit({ try $0.move(page: page, id: id, to: to) }) { [weak self] _ in
+        let to = r
+        let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
+        switch item {
+        case let .annotation(a):
+            let id = a.id
+            change = { try $0.move(page: page, id: id, to: to) }
+        case let .image(i):
+            let index = i.index
+            change = { try $0.moveImage(page: page, index: index, to: to) }
+        }
+        session.edit(change) { [weak self] _ in
             self?.dragRect = nil
             self?.refresh()
             self?.showMenu()
@@ -303,28 +362,37 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard let (page, a) = picked else { return nil }
+        guard let (page, item) = picked else { return nil }
         var items: [UIMenuElement] = []
-        if a.restylable {
-            let colours = Palette.Markup.allCases.map { c in
-                UIAction(title: c.name, image: Self.swatch(c.color)) { [weak self] _ in
-                    var st = c.style(a.kind == .other ? .ink : a.kind, width: a.style.width)
-                    st.opacity = a.style.opacity
-                    let style = st
-                    self?.session.edit({ try $0.restyle(page: page, id: a.id, style: style, text: nil) }) { _ in self?.refresh() }
+        let delete: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
+        switch item {
+        case let .image(i):
+            let index = i.index
+            delete = { try $0.deleteImage(page: page, index: index) }
+        case let .annotation(a):
+            if a.restylable {
+                let colours = Palette.Markup.allCases.map { c in
+                    UIAction(title: c.name, image: Self.swatch(c.color)) { [weak self] _ in
+                        var st = c.style(a.kind == .other ? .ink : a.kind, width: a.style.width)
+                        st.opacity = a.style.opacity
+                        let style = st
+                        self?.session.edit({ try $0.restyle(page: page, id: a.id, style: style, text: nil) }) { _ in self?.refresh() }
+                    }
                 }
+                items.append(UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: colours))
             }
-            items.append(UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: colours))
-        }
-        if a.kind == .note || a.kind == .textBox {
-            items.append(UIAction(title: Strings.editText, image: UIImage(systemName: "pencil")) { [weak self] _ in
-                self?.session.textEntry = TextEntry(.change(page: page, annotation: a), text: a.text)
-            })
+            if a.kind == .note || a.kind == .textBox {
+                items.append(UIAction(title: Strings.editText, image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    self?.session.textEntry = TextEntry(.change(page: page, annotation: a), text: a.text)
+                })
+            }
+            let id = a.id
+            delete = { try $0.delete(page: page, ids: [id]) }
         }
         // Destructive last, in red.
         items.append(UIMenu(options: .displayInline, children: [UIAction(title: Strings.delete, image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.unpick()
-            self?.session.edit { try $0.delete(page: page, ids: [a.id]) }
+            self?.session.edit(delete)
         }]))
         return UIMenu(children: items)
     }

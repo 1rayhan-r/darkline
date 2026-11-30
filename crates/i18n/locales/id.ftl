@@ -900,6 +900,7 @@ mobile-search-text-and-commands = Cari teks dan perintah
 mobile-commands = Perintah
 mobile-add-note = Tambahkan catatan
 mobile-add-text-box = Tambahkan kotak teks
+mobile-add-image = Tambahkan gambar…
 mobile-go-to-page-number = Pergi ke halaman { $page }
 mobile-save = Simpan
 mobile-save-copy = Simpan salinan…

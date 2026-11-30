@@ -350,6 +350,8 @@ enum Strings {
     static var addNote: String { NSLocalizedString("mobile-add-note", comment: "") }
     /// Both apps, a command in the reader's search: adds a box of typed text to the page (the desktop's Add text box).
     static var addTextBox: String { NSLocalizedString("mobile-add-text-box", comment: "") }
+    /// Both apps, a command in the reader's search: puts a picture from the photos on the page (the desktop's Add image…).
+    static var addImage: String { NSLocalizedString("mobile-add-image", comment: "") }
     /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)
@@ -458,7 +460,7 @@ enum Strings {
     static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
     /// Android, a new signature typed as a name (one word).
     static var type: String { NSLocalizedString("mobile-type", comment: "") }
-    /// Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
+    /// Both apps, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
     static var image: String { NSLocalizedString("mobile-image", comment: "") }
     /// Android, the label of the field a typed signature's name goes in.
     static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }
