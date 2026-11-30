@@ -4,8 +4,10 @@
 //! font's `ToUnicode`, encoding and glyph names). [`edit`] changes one run: the glyphs before and
 //! after the change stay exactly as they were (codes and kerning), the changed part is set in
 //! the run's own font where its embedded program has the glyphs (a subset often lacks some),
-//! and otherwise in the standard font that matches it best (Times, Helvetica or Courier, in its
-//! weight and slant), which the result says, so the app can say so.
+//! then in another subset of the same face the document embeds ([`super::faces`]: the Arm
+//! manual's LiberationSerif is eight subsets), and otherwise in the standard font that matches it
+//! best (Times, Helvetica or Courier, in its weight and slant), which the result says, so the app
+//! can say so.
 
 use super::content::{Operation, encode, parse};
 use super::redact::{FontInfo, font_info};
@@ -19,6 +21,8 @@ use reader_core::{Error, ErrorKind, Result};
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+pub use super::faces::{Search, generation as fonts_generation, prepare as prepare_fonts, ready as fonts_ready, set_font_cache_dir};
 
 /// A run of text: one text showing operator.
 #[derive(Clone, Debug, PartialEq)]
@@ -91,8 +95,13 @@ struct Show {
 }
 
 /// A run's font: its widths, its program (when it loads), and the map back from characters.
-struct Face<'a> {
+pub(super) struct Face<'a> {
     info: FontInfo,
+    /// Its face, as its sibling subsets share it ([`face_key`]), and its object.
+    key: String,
+    own: Option<Ref>,
+    /// The codes its ToUnicode map gives characters for (two-byte fonts).
+    mapped: Vec<u32>,
     font: Option<hayro_font::Font<'a>>,
     name: String,
     embedded: bool,
@@ -119,14 +128,94 @@ fn win_ansi_table() -> HashMap<u32, char> {
     (0x20u32..0x7f).chain(0xa0..=0xff).filter_map(char::from_u32).chain(extra.chars()).filter_map(|c| win_ansi(&c.to_string()).ok().filter(|b| b.len() == 1).map(|b| (b[0] as u32, c))).collect()
 }
 
+/// A font's name without a subset's tag (`ABCDEF+`).
+fn base_name(dict: &Dict) -> String {
+    let base = String::from_utf8_lossy(dict.name(b"BaseFont").unwrap_or(b"")).into_owned();
+    match base.split_once('+') {
+        Some((tag, rest)) if tag.len() == 6 && tag.chars().all(|c| c.is_ascii_uppercase()) => rest.to_string(),
+        _ => base,
+    }
+}
+
+/// The codes a ToUnicode map gives characters for: its `bfchar` and `bfrange` sources, at most
+/// 65,536 of them.
+fn cmap_codes(cmap: &[u8]) -> Vec<u32> {
+    const MAX: usize = 1 << 16;
+    let mut out = Vec::new();
+    // In a bfchar entry (source, target) or a bfrange one (low, high, target): the items read.
+    let (mut per, mut items, mut depth) = (0, Vec::<Option<u32>>::new(), 0usize);
+    let mut i = 0;
+    while i < cmap.len() && out.len() < MAX {
+        let b = cmap[i];
+        let item = match b {
+            b'<' => {
+                let end = cmap[i + 1..].iter().position(|x| *x == b'>').map_or(cmap.len(), |p| i + 1 + p);
+                let hex: String = cmap[i + 1..end].iter().filter(|x| !x.is_ascii_whitespace()).map(|x| *x as char).collect();
+                i = end + 1;
+                (depth == 0).then(|| u32::from_str_radix(&hex, 16).ok())
+            }
+            b'[' => {
+                depth += 1;
+                i += 1;
+                None
+            }
+            b']' => {
+                depth = depth.saturating_sub(1);
+                i += 1;
+                (depth == 0).then_some(None)
+            }
+            b'%' => {
+                i += cmap[i..].iter().position(|x| *x == b'\n').unwrap_or(cmap.len() - i);
+                None
+            }
+            b'/' | b'a'..=b'z' | b'A'..=b'Z' => {
+                let end = cmap[i + 1..].iter().position(|x| !x.is_ascii_alphanumeric()).map_or(cmap.len(), |p| i + 1 + p);
+                let word = &cmap[i..end];
+                i = end;
+                match word {
+                    b"beginbfchar" => (per, items) = (2, Vec::new()),
+                    b"beginbfrange" => (per, items) = (3, Vec::new()),
+                    b"endbfchar" | b"endbfrange" => per = 0,
+                    _ => {}
+                }
+                (word[0] == b'/' && depth == 0).then_some(None)
+            }
+            _ => {
+                i += 1;
+                None
+            }
+        };
+        let Some(item) = item.filter(|_| per > 0) else { continue };
+        items.push(item);
+        if items.len() < per {
+            continue;
+        }
+        match (per, items[0], items.get(1).copied().flatten()) {
+            (2, Some(c), _) => out.push(c),
+            (3, Some(lo), Some(hi)) if lo <= hi => out.extend((lo..=hi).take(MAX - out.len())),
+            _ => {}
+        }
+        items.clear();
+    }
+    out
+}
+
+/// What sibling subsets of a face share: its name, its subtype and whether its codes are two
+/// bytes (each subset's own codes and widths are its own).
+pub(super) fn face_key(dict: &Dict) -> String {
+    let subtype = String::from_utf8_lossy(dict.name(b"Subtype").unwrap_or(b"")).into_owned();
+    format!("{}\u{0}{subtype}", base_name(dict))
+}
+
 impl<'a> Face<'a> {
-    fn load(d: &'a EditDoc, cache: &FontCache<'a>, entry: &Obj) -> Face<'a> {
+    pub(super) fn load(d: &'a EditDoc, cache: &FontCache<'a>, entry: &Obj) -> Face<'a> {
         let dict = d.resolve(entry).as_dict().cloned().unwrap_or_default();
         let info = font_info(d, &dict);
-        let base = String::from_utf8_lossy(dict.name(b"BaseFont").unwrap_or(b"")).into_owned();
-        let name = match base.split_once('+') {
-            Some((tag, rest)) if tag.len() == 6 && tag.chars().all(|c| c.is_ascii_uppercase()) => rest.to_string(),
-            _ => base.clone(),
+        let name = base_name(&dict);
+        let key = face_key(&dict);
+        let mapped = match d.dget(&dict, b"ToUnicode") {
+            Some(Obj::Stream(s)) if info.two_byte => d.stream_decoded(&s).map(|b| cmap_codes(&b)).unwrap_or_default(),
+            _ => Vec::new(),
         };
         let fd = d
             .dget(&dict, b"FontDescriptor")
@@ -142,7 +231,7 @@ impl<'a> Face<'a> {
             .and_then(|r| d.source(r.src as usize).hayro_dict(r.num, r.gn))
             .and_then(|hd| cache.font(&hd, &resolver(), &cmaps()));
         let type3 = dict.name(b"Subtype") == Some(b"Type3");
-        Face { info, font, name, embedded, type3, flags, italic, inverse: OnceCell::new() }
+        Face { info, key, own: entry.as_ref(), mapped, font, name, embedded, type3, flags, italic, inverse: OnceCell::new() }
     }
 
     /// The text code `code` stands for.
@@ -186,9 +275,19 @@ impl<'a> Face<'a> {
     }
 
     /// Each character the font can set, and its code (the first code found for it).
-    fn inverse(&self) -> &HashMap<char, Vec<u8>> {
+    pub(super) fn inverse(&self) -> &HashMap<char, Vec<u8>> {
         self.inverse.get_or_init(|| {
-            let codes: Vec<u32> = if self.info.two_byte { self.info.widths.keys().copied().filter(|c| *c <= 0xffff).collect() } else { (0..=255).collect() };
+            // A two-byte font's codes: those with widths, and those its ToUnicode maps (a glyph
+            // of the default width isn't in the widths: the Arm manual's LiberationSerif sets
+            // its digits and half its lowercase at its default 500).
+            let codes: Vec<u32> = if self.info.two_byte {
+                let mut c: Vec<u32> = self.info.widths.keys().copied().chain(self.mapped.iter().copied()).filter(|c| *c <= 0xffff).collect();
+                c.sort_unstable();
+                c.dedup();
+                c
+            } else {
+                (0..=255).collect()
+            };
             let mut m = HashMap::new();
             for code in codes {
                 let Some(s) = self.decode(code) else { continue };
@@ -441,6 +540,13 @@ pub fn runs(d: &EditDoc, page: usize) -> Result<Vec<Run>> {
 
 /// What run `index` of page `page` can be set in.
 pub fn coverage(d: &EditDoc, page: usize, index: usize) -> Result<Coverage> {
+    coverage_for(d, page, index, "", Search::Indexed)
+}
+
+/// [`coverage`], with those characters of `text` the run's font lacks that another subset of its
+/// face in the document sets ([`super::faces`], looked for as far as `search` goes) counted in:
+/// what setting the run to `text` uses the standard font for is what's left out.
+pub fn coverage_for(d: &EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Coverage> {
     let cache = FontCache::new();
     let mut faces = HashMap::new();
     let w = walk(d, page, &cache, &mut faces)?;
@@ -449,6 +555,12 @@ pub fn coverage(d: &EditDoc, page: usize, index: usize) -> Result<Coverage> {
     let mut chars: HashSet<char> = f.inverse().keys().copied().collect();
     // Spaces are always possible: as the space glyph, or as a word space between glyphs.
     chars.insert(' ');
+    let mut lack: Vec<char> = text.chars().filter(|c| !chars.contains(c)).collect();
+    lack.sort_unstable();
+    lack.dedup();
+    if f.embedded && !lack.is_empty() {
+        chars.extend(super::faces::siblings(d, page, &f.key, f.own, &lack, search).into_keys());
+    }
     Ok(Coverage { font: f.name.clone(), chars, embedded: f.embedded, substitute: f.substitute() })
 }
 
@@ -490,11 +602,11 @@ fn standard<'a>(cache: &FontCache<'a>, name: &str) -> Option<hayro_font::Font<'a
 /// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted
 /// at their size there with the baseline on a whole pixel, as the renderer draws them (horizontal
 /// text from 4 to 128 pixels to the em), so the line looks the same while it's typed.
-pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64) -> Result<Preview> {
+pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, search: Search) -> Result<Preview> {
     let hinting = hayro_font::HintingCache::new();
     let before = runs(d, page)?.len();
     let mut copy = d.clone();
-    let setting = edit(&mut copy, page, index, text)?;
+    let setting = edit_with(&mut copy, page, index, text, search)?;
     let cache = FontCache::new();
     let mut faces = HashMap::new();
     let w = walk(&copy, page, &cache, &mut faces)?;
@@ -539,12 +651,28 @@ pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64) -
     Ok(p)
 }
 
-/// The placeholder a substitute font's name takes until it is registered in the page's resources.
+/// The placeholder a substitute font's name takes until it is registered in the page's resources;
+/// a sibling subset's is this followed by its number among the edit's siblings.
 const SUB: &[u8] = b"RdrTSub";
+const SIB: &str = "RdrTSib";
+
+/// What a segment of an edited run is set in.
+#[derive(Clone, Copy, PartialEq)]
+enum Set {
+    Own,
+    /// The edit's sibling subset with this number.
+    Sibling(usize),
+    Standard,
+}
 
 /// Set run `index` of page `page` to `text` (see the module's notes).
 pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Setting> {
-    let (mut ops, op, new_ops, sub, setting, pid, fonts) = {
+    edit_with(d, page, index, text, Search::Full)
+}
+
+/// [`edit`], looking for what the run's font lacks in its siblings as far as `search` goes.
+fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Setting> {
+    let (mut ops, op, new_ops, sub, siblings, setting, pid, fonts) = {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
@@ -567,24 +695,48 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
         let middle = &text[at..end];
         let gaps: Vec<f64> = s.pieces.iter().filter_map(|p| if let Kind::Gap(v) = p.kind { Some(v) } else { None }).collect();
         let gap = if gaps.is_empty() { -280.0 } else { gaps.iter().sum::<f64>() / gaps.len() as f64 };
-        // Segments: (in the substitute, pieces).
-        let mut segs: Vec<(bool, Vec<Piece>)> = vec![(false, s.pieces[..head].to_vec())];
+        // What the run's font lacks, from other subsets of its face where the document has them:
+        // their objects (registered on the page later) and their own codes for each character.
+        let mut lack: Vec<char> = middle.chars().filter(|c| *c != ' ' && !f.inverse().contains_key(c)).collect();
+        lack.sort_unstable();
+        lack.dedup();
+        let found = if f.embedded && !f.type3 { super::faces::siblings(d, page, &f.key, f.own, &lack, search) } else { HashMap::new() };
+        let mut siblings: Vec<Ref> = found.values().copied().collect();
+        siblings.sort_unstable();
+        siblings.dedup();
+        let sibling_faces: Vec<Face> = siblings.iter().map(|r| Face::load(d, &cache, &Obj::Ref(*r))).collect();
+        // Segments: (what they're set in, pieces).
+        let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
         let mut setting = Setting::default();
         let mut impossible = Vec::new();
         for ch in middle.chars() {
-            let in_sub = segs.last().is_some_and(|x| x.0);
-            let piece = if ch == ' ' && !in_sub {
+            let cur = segs.last().map_or(Set::Own, |x| x.0);
+            let sibling = |set: Set| match set {
+                Set::Sibling(k) => sibling_faces[k].inverse().get(&ch).cloned(),
+                _ => None,
+            };
+            let piece = if let (' ', Some(b)) = (ch, sibling(cur)) {
+                (cur, Kind::Code(b))
+            } else if ch == ' ' && cur != Set::Standard {
                 match f.inverse().get(&' ') {
-                    Some(b) => (false, Kind::Code(b.clone())),
-                    None => (false, Kind::Gap(gap)),
+                    Some(b) => (Set::Own, Kind::Code(b.clone())),
+                    None => (Set::Own, Kind::Gap(gap)),
                 }
-            } else if let Some(b) = f.inverse().get(&ch).filter(|_| !(ch == ' ' && in_sub)) {
-                (false, Kind::Code(b.clone()))
+            } else if let Some(b) = f.inverse().get(&ch).filter(|_| ch != ' ') {
+                (Set::Own, Kind::Code(b.clone()))
+            } else if let Some(k) = found.get(&ch).and_then(|r| siblings.iter().position(|x| x == r)) {
+                match sibling(Set::Sibling(k)) {
+                    Some(b) => (Set::Sibling(k), Kind::Code(b)),
+                    None => {
+                        impossible.push(ch);
+                        continue;
+                    }
+                }
             } else if let Ok(b) = win_ansi(&ch.to_string()) {
                 if ch != ' ' {
                     setting.missing.push(ch);
                 }
-                (true, Kind::Code(b))
+                (Set::Standard, Kind::Code(b))
             } else {
                 impossible.push(ch);
                 continue;
@@ -601,10 +753,10 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
         }
         let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
         match segs.last_mut() {
-            Some((false, v)) => v.extend(suffix),
-            _ => segs.push((false, suffix)),
+            Some((Set::Own, v)) => v.extend(suffix),
+            _ => segs.push((Set::Own, suffix)),
         }
-        if segs.iter().any(|x| x.0) {
+        if segs.iter().any(|x| x.0 == Set::Standard) {
             setting.substitute = Some(f.substitute());
         }
         setting.missing.dedup();
@@ -621,7 +773,7 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
             _ => {}
         }
         let last = segs.len() - 1;
-        for (k, (in_sub, pieces)) in segs.iter().enumerate() {
+        for (k, (set, pieces)) in segs.iter().enumerate() {
             let mut items: Vec<Obj> = Vec::new();
             let num = |items: &mut Vec<Obj>, v: f64| {
                 if v == 0.0 {
@@ -648,15 +800,20 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
             if items.is_empty() {
                 continue;
             }
-            if *in_sub {
-                new_ops.push(Operation::new("Tf", vec![Obj::Name(SUB.to_vec()), Obj::from(s.size)]));
+            let name = match set {
+                Set::Own => None,
+                Set::Standard => Some(SUB.to_vec()),
+                Set::Sibling(n) => Some(format!("{SIB}{n}").into_bytes()),
+            };
+            if let Some(n) = &name {
+                new_ops.push(Operation::new("Tf", vec![Obj::Name(n.clone()), Obj::from(s.size)]));
             }
             new_ops.push(Operation::new("TJ", vec![Obj::Array(items)]));
-            if *in_sub {
+            if name.is_some() {
                 new_ops.push(Operation::new("Tf", vec![Obj::Name(s.font.clone()), Obj::from(s.size)]));
             }
         }
-        (w.ops, s.op, new_ops, setting.substitute, setting, w.pid, w.fonts)
+        (w.ops, s.op, new_ops, setting.substitute, siblings, setting, w.pid, w.fonts)
     };
     // The substitute: one already on the page from an earlier edit, or a new standard font.
     let mut pd = d.get_dict(pid).ok_or_else(|| invalid("page object missing"))?;
@@ -678,11 +835,19 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
             })
         }
     };
+    // The sibling subsets, each under its name on the page (the one it has, if it's there already).
+    let sibling_names: Vec<Vec<u8>> = siblings.iter().map(|r| add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes()).collect();
     let new_ops: Vec<Operation> = new_ops
         .into_iter()
         .map(|mut o| {
-            if o.operator == "Tf" && o.operands.first().and_then(|x| x.as_name()) == Some(SUB) {
-                o.operands[0] = Obj::Name(sub_name.clone().unwrap_or_default());
+            let placeholder = (o.operator == "Tf").then(|| o.operands.first().and_then(|x| x.as_name()).map(<[u8]>::to_vec)).flatten();
+            match placeholder {
+                Some(n) if n == SUB => o.operands[0] = Obj::Name(sub_name.clone().unwrap_or_default()),
+                Some(n) if n.starts_with(SIB.as_bytes()) => {
+                    let k: usize = std::str::from_utf8(&n[SIB.len()..]).ok().and_then(|x| x.parse().ok()).unwrap_or(0);
+                    o.operands[0] = Obj::Name(sibling_names.get(k).cloned().unwrap_or_default());
+                }
+                _ => {}
             }
             o
         })

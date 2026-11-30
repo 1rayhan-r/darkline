@@ -199,6 +199,9 @@ pub fn init() -> App {
         .expect("spawn text prefetch");
     let headless = rune::is_headless();
     reader_core::set_display_list_budget(DISPLAY_LIST_BUDGET);
+    // Text edits look for characters in the document's other subsets of a font: what was found
+    // is kept with the OCR cache, by file.
+    reader_ops::edit::text::set_font_cache_dir(app_dirs().map(|d| d.cache().join("fonts")));
     let mut app = App {
         tabs: Vec::new(),
         active: 0,

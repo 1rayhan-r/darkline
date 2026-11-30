@@ -269,25 +269,21 @@ pub enum OcrCacheRef {}
 #[cfg(feature = "ocr")]
 mod cache {
     use super::OcrPage;
+    use crate::store::Store;
     use std::path::{Path, PathBuf};
-    use std::time::SystemTime;
 
     const FORMAT: &str = "reader-ocr-cache/1";
 
-    /// Recognised pages on disk, so a reopened scan isn't recognised again.
+    /// Recognised pages on disk, so a reopened scan isn't recognised again ([`crate::store`]:
+    /// its entries' checks, private writes and size bound).
     ///
     /// One small file per page result, named by its key: a BLAKE3 hash of the file's bytes,
     /// the page, the render settings and the recogniser's [`super::Recognizer::cache_id`]
-    /// (engine, model, OS and crate versions, options). Any change to the file, the engine or
-    /// a version gives a new key, so a stale entry is never read; it ages out. Each entry
-    /// carries its key and a checksum of its content: one that doesn't match, doesn't parse
-    /// or can't be read is deleted and the page recognised again. Writes go to a temporary
-    /// file renamed into place, and after each write the oldest entries (by last use) are
-    /// removed until the folder is under its size bound. Call it from a worker thread.
+    /// (engine, model, OS and crate versions, options). An entry that doesn't parse is deleted
+    /// and the page recognised again. Call it from a worker thread.
     #[derive(Clone, Debug)]
     pub struct OcrCache {
-        dir: PathBuf,
-        max_bytes: u64,
+        store: Store,
     }
 
     impl OcrCache {
@@ -295,31 +291,17 @@ mod cache {
         pub const DEFAULT_MAX_BYTES: u64 = 128 << 20;
 
         pub fn new(dir: impl Into<PathBuf>, max_bytes: u64) -> Self {
-            Self { dir: dir.into(), max_bytes }
+            Self { store: Store::new(dir, FORMAT, max_bytes, None) }
         }
 
         pub fn dir(&self) -> &Path {
-            &self.dir
+            self.store.dir()
         }
 
-        /// The cache folder an app with this id uses, as `rune::dirs::AppDirs::cache` places
-        /// it (so a CLI without Rune finds the app's cache): `~/Library/Caches/<id>` on macOS,
-        /// `%LOCALAPPDATA%\<id>\Cache` on Windows, `$XDG_CACHE_HOME/<id>` (`~/.cache`)
-        /// elsewhere, `<RUNE_DIRS_ROOT>/cache/<id>` when that is set; then `ocr` inside.
+        /// The cache folder an app with this id uses ([`crate::store::app_cache_dir`]), then
+        /// `ocr` inside.
         pub fn default_dir(app_id: &str) -> Option<PathBuf> {
-            let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-            if let Some(root) = var("RUNE_DIRS_ROOT") {
-                return Some(root.join("cache").join(app_id).join("ocr"));
-            }
-            let home = var("HOME").or_else(|| var("USERPROFILE"));
-            let base = if cfg!(target_os = "macos") || cfg!(target_os = "ios") {
-                home?.join("Library/Caches").join(app_id)
-            } else if cfg!(windows) {
-                var("LOCALAPPDATA").or_else(|| home.map(|h| h.join("AppData").join("Local")))?.join(app_id).join("Cache")
-            } else {
-                var("XDG_CACHE_HOME").filter(|p| p.is_absolute()).or_else(|| home.map(|h| h.join(".cache")))?.join(app_id)
-            };
-            Some(base.join("ocr"))
+            crate::store::app_cache_dir(app_id).map(|d| d.join("ocr"))
         }
 
         /// The key of one page's result.
@@ -334,77 +316,19 @@ mod cache {
             h.finalize().to_hex().to_string()
         }
 
-        fn path(&self, key: &str) -> PathBuf {
-            self.dir.join(format!("{key}.json"))
-        }
-
         /// The stored result for `key`, if there is a sound one.
         pub fn get(&self, key: &str) -> Option<OcrPage> {
-            let path = self.path(key);
-            let bytes = std::fs::read(&path).ok()?;
-            match Self::decode(key, &bytes) {
-                Some(page) => {
-                    // Last use, for eviction.
-                    if let Ok(f) = std::fs::File::options().append(true).open(&path) {
-                        let _ = f.set_modified(SystemTime::now());
-                    }
-                    Some(page)
-                }
-                None => {
-                    let _ = std::fs::remove_file(&path);
-                    None
-                }
+            let page = serde_json::from_str(&self.store.get(key)?).ok();
+            if page.is_none() {
+                self.store.remove(key);
             }
-        }
-
-        fn decode(key: &str, bytes: &[u8]) -> Option<OcrPage> {
-            let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
-            if v["format"] != FORMAT || v["key"] != key {
-                return None;
-            }
-            let page = v["page"].as_str()?;
-            if v["sum"] != blake3::hash(page.as_bytes()).to_hex().as_str() {
-                return None;
-            }
-            serde_json::from_str(page).ok()
+            page
         }
 
         /// Store a result. Failures are ignored: the cache only ever saves work.
         pub fn put(&self, key: &str, page: &OcrPage) {
-            let Ok(json) = serde_json::to_string(page) else { return };
-            let entry = serde_json::json!({ "format": FORMAT, "key": key, "sum": blake3::hash(json.as_bytes()).to_hex().as_str(), "page": json });
-            // A folder of this user's own, and each entry a new 0600 file under a random name, renamed
-            // into place: recognised text is nobody else's to read.
-            if crate::private::dir(&self.dir).is_err() || crate::private::write(&self.path(key), entry.to_string().as_bytes()).is_err() {
-                return;
-            }
-            self.evict();
-        }
-
-        /// Remove the least recently used entries until the folder is under 80% of the bound,
-        /// once it is over the bound.
-        fn evict(&self) {
-            let Ok(rd) = std::fs::read_dir(&self.dir) else { return };
-            let mut files: Vec<(SystemTime, u64, PathBuf)> = rd
-                .flatten()
-                .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-                .filter_map(|e| {
-                    let m = e.metadata().ok()?;
-                    Some((m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len(), e.path()))
-                })
-                .collect();
-            let mut total: u64 = files.iter().map(|f| f.1).sum();
-            if total <= self.max_bytes {
-                return;
-            }
-            files.sort();
-            for (_, len, p) in files {
-                if total <= self.max_bytes / 5 * 4 {
-                    break;
-                }
-                if std::fs::remove_file(&p).is_ok() {
-                    total -= len;
-                }
+            if let Ok(json) = serde_json::to_string(page) {
+                self.store.put(key, &json);
             }
         }
     }

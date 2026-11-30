@@ -12,7 +12,7 @@ doctest = false
 
 [dependencies]
 # The system's fonts: text the standard fonts can't set (edit/scripts.rs).
-reader-core = { path = "../core", features = ["system-fonts"] }
+reader-core = { path = "../core", features = ["system-fonts", "store"] }
 # Inspection reads through the same lazy parser and interpreter as reader-core (versions match
 # reader-core's; hayro-syntax is the patched copy in vendor/).
 hayro-interpret = "0.9"

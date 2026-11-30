@@ -11,3 +11,4 @@ mod print;
 mod redact;
 mod redact_leaks;
 mod repair;
+mod text;

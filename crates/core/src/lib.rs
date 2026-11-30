@@ -24,6 +24,8 @@ pub mod pages;
 pub mod private;
 pub mod render;
 pub mod search;
+#[cfg(feature = "store")]
+pub mod store;
 pub mod selection;
 pub mod text;
 pub mod text_index;

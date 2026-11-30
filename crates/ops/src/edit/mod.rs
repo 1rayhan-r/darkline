@@ -17,6 +17,7 @@ pub mod assemble;
 pub mod compress;
 pub mod content;
 pub mod crop;
+pub(crate) mod faces;
 pub mod forms;
 pub(crate) mod images;
 pub mod journal;

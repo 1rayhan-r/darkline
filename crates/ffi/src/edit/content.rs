@@ -143,7 +143,7 @@ pub unsafe extern "C" fn reader_runs_free(runs: *mut ReaderRuns) {
 
 /// How run `index` of page `p` would be set to `t`.
 fn check(s: &Session, p: usize, index: u32, t: &str) -> Result<ReaderTextSetting, Fail> {
-    let cov = text::coverage(&s.doc, p, index as usize)?;
+    let cov = text::coverage_for(&s.doc, p, index as usize, t, text::Search::Full)?;
     let (mut sub, mut none) = (Vec::new(), Vec::new());
     for c in t.chars() {
         if cov.chars.contains(&c) || sub.contains(&c) || none.contains(&c) {
