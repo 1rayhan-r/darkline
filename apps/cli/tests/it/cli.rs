@@ -1690,3 +1690,41 @@ fn headings_are_the_same_each_run() {
     let runs: Vec<String> = (0..8).map(|_| json(&["export", "--to", "json", s(&f)])["blocks"].as_array().unwrap().iter().map(|b| format!("{}{}", b["kind"], b["level"])).collect::<Vec<_>>().join(" ")).collect();
     assert!(runs.iter().all(|r| r == &runs[0]), "{runs:?}");
 }
+
+/// A page turned a quarter or a half (\`/Rotate\` 90, 180, 270), or upright text turned by its matrix
+/// (a table set sideways), reads as the upright page does: its lines ran vertically and were all left
+/// out as margin text (attention.pdf's pages 4-6 turned: 1,562 words in Word, 0 after), or upside
+/// down in reverse order. Its sources are on the page as it's shown: a turned line's box is tall.
+#[test]
+fn turned_pages_read_as_upright_ones() {
+    let d = tmp("turned");
+    let mut c = String::from("BT /F2 18 Tf 72 740 Td (A Turned Page) Tj ET\n");
+    for k in 0..12 {
+        c.push_str(&format!("BT /F1 11 Tf 72 {} Td (Line {} of the page: the quick brown fox jumps over the lazy dog.) Tj ET\n", 700 - 14 * k, k + 1));
+    }
+    let page = |name: &str, content: &str, rotate: &str| {
+        let objs = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]{rotate} /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>"),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_string(),
+        ];
+        let dir = d.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_pdf(&dir, &objs)
+    };
+    let md = |f: &Path| ok(&["export", "--to", "md", s(f), "-o", "-"]);
+    let upright = md(&page("upright", &c, ""));
+    assert!(upright.contains("Line 12 of the page") && upright.contains("# A Turned Page"), "{upright}");
+    for (name, content, rotate) in [("r90", c.clone(), " /Rotate 90"), ("r180", c.clone(), " /Rotate 180"), ("r270", c.clone(), " /Rotate 270"), ("cm", format!("q 0 1 -1 0 792 0 cm\n{c}Q\n"), "")] {
+        let f = page(name, &content, rotate);
+        assert_eq!(md(&f), upright, "{name}");
+        if name == "r90" {
+            let flow = json(&["export", "--to", "json", s(&f)]);
+            let r: Vec<f64> = flow["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == "para").unwrap()["source"][0]["rects"][0].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+            assert!(r[3] - r[1] > 4.0 * (r[2] - r[0]) && r[0] >= 0.0 && r[2] <= 792.0 && r[3] <= 612.0, "{r:?}");
+        }
+    }
+}
