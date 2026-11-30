@@ -1,4 +1,4 @@
-//! Export: a PDF as Markdown, plain text or Word (`reader-export`), with a report.
+//! Export: a PDF as Markdown, plain text, Word or Excel (`reader-export`), with a report.
 
 use crate::Global;
 use crate::input::{Common, Input};
@@ -6,7 +6,7 @@ use crate::out::{Fail, emit, line, print_json, schema};
 use crate::write::{check_not_input, write_file};
 use clap::{Args, ValueEnum};
 use reader_core::CancelToken;
-use reader_export::{Format, Options, Report, Tables, TextMode};
+use reader_export::{Format, Options, Report, Sheets, Tables, TextMode};
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::path::Path;
@@ -21,6 +21,9 @@ pub enum To {
     /// Word (.docx): flowing text with Word's own heading styles, lists, tables, footnotes and
     /// links; figures drawn from the page.
     Docx,
+    /// Excel (.xlsx): the tables as worksheets (see --sheets), numbers as numbers, codes and dates
+    /// kept as text; with no tables, the paragraphs, one a row.
+    Xlsx,
     /// The blocks for reading, each with where it is on the pages, figures and tables as regions
     /// (`reader.flow/1`, what the apps' reader_flow returns). Pages are a run (`--pages 5-9`).
     Json,
@@ -52,6 +55,16 @@ pub enum PageBreaks {
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
+pub enum SheetsArg {
+    /// A sheet per table; a table running on over the next page is one.
+    Table,
+    /// A sheet per page, its tables one under another.
+    Page,
+    /// One sheet, every table one under another.
+    Document,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum, PartialEq)]
 pub enum TablesArg {
     /// Ruled, between horizontal rules, and aligned text.
     Auto,
@@ -69,8 +82,8 @@ pub struct ExportArgs {
     /// What to write.
     #[arg(long, value_enum)]
     pub to: To,
-    /// Output file (stdout without it); with several inputs, a folder for `NAME.md`, `NAME.txt` or
-    /// `NAME.docx`.
+    /// Output file (stdout without it); with several inputs, a folder for `NAME.md`, `NAME.txt`,
+    /// `NAME.docx` or `NAME.xlsx`.
     #[arg(short, long, value_name = "PATH")]
     pub output: Option<String>,
     /// Figures' images (Markdown): `dir` by default when writing a file, `none` to stdout.
@@ -97,6 +110,9 @@ pub struct ExportArgs {
     /// Which tables to look for.
     #[arg(long, value_enum, default_value_t = TablesArg::Auto)]
     pub tables: TablesArg,
+    /// Which tables an Excel sheet holds.
+    #[arg(long, value_enum, default_value_t = SheetsArg::Table)]
+    pub sheets: SheetsArg,
     /// Recognise text in scanned pages and images first: `off`, `auto` or `force`.
     #[arg(long, value_enum, default_value_t = crate::cmd::ocr::OcrMode::Off)]
     pub ocr: crate::cmd::ocr::OcrMode,
@@ -128,6 +144,7 @@ pub fn options(a: &ExportArgs) -> Options {
         format: match a.to {
             To::Md => Format::Markdown,
             To::Docx => Format::Docx,
+            To::Xlsx => Format::Xlsx,
             To::Txt | To::Json => Format::Text,
         },
         text_mode: match a.text_mode {
@@ -144,6 +161,11 @@ pub fn options(a: &ExportArgs) -> Options {
             TablesArg::Lattice => Tables::Lattice,
             TablesArg::Stream => Tables::Stream,
             TablesArg::None => Tables::None,
+        },
+        sheets: match a.sheets {
+            SheetsArg::Table => Sheets::Table,
+            SheetsArg::Page => Sheets::Page,
+            SheetsArg::Document => Sheets::Document,
         },
         threads: 0,
     }
@@ -171,10 +193,11 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
         To::Md => "md",
         To::Txt => "txt",
         To::Docx => "docx",
+        To::Xlsx => "xlsx",
         To::Json => "json",
     };
-    if a.to == To::Docx && g.json && a.output.is_none() {
-        return Err(Fail::usage("--to docx with --json writes a file").hint("add -o NAME.docx"));
+    if matches!(a.to, To::Docx | To::Xlsx) && g.json && a.output.is_none() {
+        return Err(Fail::usage(format!("--to {ext} with --json writes a file")).hint(format!("add -o NAME.{ext}")));
     }
     let mut first = true;
     a.common.each(g.json, |input| {
@@ -211,7 +234,10 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
         let files = insp.map(|i| reader_export::files::ImageFiles::new(i, &dir, &href));
         let mut bytes: Vec<u8> = Vec::new();
         let report = reader_export::export(doc, &pages, &opts, files.as_ref().map(|f| f as &dyn reader_export::ImageWriter), &CancelToken::new(), &mut bytes).map_err(Fail::from)?;
-        let warnings = files.map(|f| f.errors()).unwrap_or_default();
+        let mut warnings = files.map(|f| f.errors()).unwrap_or_default();
+        if a.to == To::Xlsx && report.tables.is_empty() {
+            warnings.push("no tables found: the sheet holds the paragraphs, one a row".into());
+        }
         match &out_path {
             Some(p) => write_file(p, &bytes)?,
             None if !g.json => {
@@ -227,6 +253,9 @@ pub fn run(a: &ExportArgs, g: &Global) -> Result<(), Fail> {
             let content = out_path.is_none().then(|| String::from_utf8_lossy(&bytes).into_owned());
             print_json(&ExportDoc { schema: schema("export"), file: input.name.clone(), to: a.to, output: out_path.clone(), content, report, warnings })?;
         } else if let Some(p) = &out_path {
+            for w in &warnings {
+                eprintln!("{}: {w}", input.name);
+            }
             eprintln!("{}: {} pages, {} headings, {} tables, {} images -> {p} ({:.0} ms)", input.name, report.pages.len(), report.blocks.headings, report.blocks.tables, report.images.len(), report.ms);
         }
         Ok(())

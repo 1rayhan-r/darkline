@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "PDF to plain text, Markdown and Word (later Excel): a deterministic pipeline from the text layer to headings, paragraphs, lists, code, tables, figures and footnotes."
+description = "PDF to plain text, Markdown, Word and Excel: a deterministic pipeline from the text layer to headings, paragraphs, lists, code, tables, figures and footnotes."
 
 [lib]
 # No unit tests or doctests (rustdoc costs a second a crate in cargo test).
@@ -21,6 +21,8 @@ serde = ["dep:serde", "dep:schemars"]
 json = ["dep:serde_json"]
 # Word (.docx): WordprocessingML in a zip, figures drawn as PNG.
 docx = ["dep:zip", "dep:png"]
+# Excel (.xlsx): the tables as worksheets, through rust_xlsxwriter.
+xlsx = ["dep:rust_xlsxwriter"]
 
 [dependencies]
 reader-core = { path = "../core" }
@@ -31,3 +33,4 @@ serde = { version = "1", features = ["derive"], optional = true }
 schemars = { version = "1", optional = true }
 serde_json = { version = "1", optional = true }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"], optional = true }
+rust_xlsxwriter = { version = "0.105", default-features = false, optional = true }

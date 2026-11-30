@@ -12,8 +12,8 @@
 //!    headings, paragraphs, lists, code, captions; paragraphs joined across blocks and pages;
 //!    a word broken at a line's end joined, keeping its hyphen when the document spells it so.
 //! 3. **Writers**: Markdown (CommonMark plus GFM tables and footnotes, `markdown.rs`), plain
-//!    text (`text.rs`; paragraphs, lines as on the page, or the page's layout) and Word
-//!    (`docx.rs`, flowing text with Word's own styles).
+//!    text (`text.rs`; paragraphs, lines as on the page, or the page's layout), Word (`docx.rs`,
+//!    flowing text with Word's own styles) and Excel (`xlsx.rs`, the tables as worksheets).
 //!
 //! No models: everything is geometry and the fonts' own information.
 
@@ -28,6 +28,8 @@ mod model;
 mod page;
 mod tables;
 mod text;
+#[cfg(feature = "xlsx")]
+mod xlsx;
 
 pub use doc::HeadingSource;
 pub use layout::layout;
@@ -46,6 +48,21 @@ pub enum Format {
     /// Word (.docx): binary, figures drawn from their page regions.
     #[cfg(feature = "docx")]
     Docx,
+    /// Excel (.xlsx): binary, the tables as worksheets.
+    #[cfg(feature = "xlsx")]
+    Xlsx,
+}
+
+/// Which tables an Excel export puts on a sheet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sheets {
+    /// A sheet per table (a table running on over the next page is one).
+    #[default]
+    Table,
+    /// A sheet per page, its tables one under another.
+    Page,
+    /// One sheet, every table one under another.
+    Document,
 }
 
 /// How plain text is laid out.
@@ -86,13 +103,15 @@ pub struct Options {
     /// Keep running heads, feet and page numbers.
     pub keep_furniture: bool,
     pub tables: Tables,
+    /// Which tables an Excel sheet holds.
+    pub sheets: Sheets,
     /// Pages read at once (0: one per core, up to 16).
     pub threads: usize,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { format: Format::Markdown, text_mode: TextMode::Paragraphs, page_breaks: false, page_markers: false, front_matter: false, keep_furniture: false, tables: Tables::Auto, threads: 0 }
+        Self { format: Format::Markdown, text_mode: TextMode::Paragraphs, page_breaks: false, page_markers: false, front_matter: false, keep_furniture: false, tables: Tables::Auto, sheets: Sheets::Table, threads: 0 }
     }
 }
 
@@ -267,6 +286,19 @@ fn count(blocks: &[Block], c: &mut BlockCounts) {
     }
 }
 
+/// A flow's report: its pages, blocks and tables (the binary formats write the flow).
+#[cfg(any(feature = "docx", feature = "xlsx"))]
+fn flow_report(f: &Flow) -> Report {
+    let mut report = Report { pages: f.pages.iter().map(|p| p + 1).collect(), ..Default::default() };
+    for b in &f.blocks {
+        if let (Block::Table { rows, method, .. }, Some((page, _))) = (&b.block, b.region) {
+            report.tables.push(TableInfo { page: page + 1, rows: rows.len(), columns: rows.first().map_or(0, |r| r.len()), method: *method });
+        }
+    }
+    count(&f.blocks.iter().map(|b| b.block.clone()).collect::<Vec<_>>(), &mut report.blocks);
+    report
+}
+
 /// Export `pages` (0-based, in order) of `doc` as `opts` says, into `out`.
 pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&dyn ImageWriter>, cancel: &CancelToken, out: &mut dyn std::io::Write) -> Result<Report> {
     let t0 = Instant::now();
@@ -293,15 +325,15 @@ pub fn export(doc: &Document, pages: &[usize], opts: &Options, images: Option<&d
             let f = flow(doc, pages, &Pass::sample(doc, cancel)?, cancel)?;
             let (bytes, media, chars) = docx::write(&f, doc, opts, cancel)?;
             out.write_all(&bytes)?;
-            let mut report = Report { pages: pages.iter().map(|p| p + 1).collect(), images: media, chars, ..Default::default() };
-            for b in &f.blocks {
-                if let (Block::Table { rows, method, .. }, Some((page, _))) = (&b.block, b.region) {
-                    report.tables.push(TableInfo { page: page + 1, rows: rows.len(), columns: rows.first().map_or(0, |r| r.len()), method: *method });
-                }
-            }
-            count(&f.blocks.iter().map(|b| b.block.clone()).collect::<Vec<_>>(), &mut report.blocks);
-            report.ms = t0.elapsed().as_secs_f64() * 1000.0;
-            return Ok(report);
+            return Ok(Report { images: media, chars, ms: t0.elapsed().as_secs_f64() * 1000.0, ..flow_report(&f) });
+        }
+        #[cfg(feature = "xlsx")]
+        (Format::Xlsx, _) => {
+            // The flow reading mode shows, so both read a document alike.
+            let f = flow(doc, pages, &Pass::sample(doc, cancel)?, cancel)?;
+            let (bytes, _, chars) = xlsx::write(&f, opts)?;
+            out.write_all(&bytes)?;
+            return Ok(Report { chars, ms: t0.elapsed().as_secs_f64() * 1000.0, ..flow_report(&f) });
         }
         _ => {
             let (blocks, report) = convert(doc, pages, opts, images, cancel)?;

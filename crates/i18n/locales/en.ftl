@@ -281,12 +281,16 @@ export-text = Text…
 export-markdown = Markdown…
 # File ▸ Export item: saves the text as a Word document (headings, lists, tables, figures).
 export-word = Word…
+# File ▸ Export item: saves the document's tables as an Excel workbook.
+export-excel = Excel…
 # The Text… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
 export-as-text = Export as text
 # The Markdown… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
 export-as-markdown = Export as Markdown
 # The Word… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
 export-as-word = Export as Word
+# The Excel… item's full name, in Settings ▸ Keyboard Shortcuts, and the title of its dialog.
+export-as-excel = Export as Excel
 # Export dialog: which pages to export.
 export-pages = Pages
 # Export dialog, Pages: every page.
@@ -319,6 +323,14 @@ export-layout-lines = Lines as on the page
 export-layout-keep = Keep layout
 # Export dialog, Text: a page-break character between pages.
 export-form-feeds = Separate pages with form feeds
+# Excel export dialog: which tables go on a sheet.
+export-sheets = Sheets
+# Excel export dialog, Sheets: a sheet for each table.
+export-sheets-table = Per table
+# Excel export dialog, Sheets: a sheet for each page, its tables one under another.
+export-sheets-page = Per page
+# Excel export dialog, Sheets: every table on one sheet.
+export-sheets-document = One sheet
 # Export dialog: run text recognition on scanned pages first.
 export-ocr = Recognise text in scanned pages
 # Export dialog: the button that asks where to save, then exports.

@@ -1,4 +1,4 @@
-//! File ▸ Export ▸ Text…, Markdown… and Word…: a small sheet (pages and a few options), the save
+//! File ▸ Export ▸ Text…, Markdown…, Word… and Excel…: a small sheet (pages and a few options), the save
 //! panel, then `reader-export` on a worker; and Edit ▸ Copy as Markdown for the selection. The
 //! options are kept for the session, per format.
 
@@ -16,6 +16,8 @@ pub enum Kind {
     Markdown,
     /// Figures are drawn from the page into the file, so there's no images option.
     Word,
+    /// The tables as worksheets.
+    Excel,
 }
 
 /// The sheet and what it remembers.
@@ -30,6 +32,8 @@ pub struct State {
     /// Paragraphs, lines as on the page, the layout kept.
     pub layout: usize,
     pub form_feeds: bool,
+    /// Excel: a sheet per table, per page, or one.
+    pub sheets: usize,
     pub ocr: bool,
     pub error: Option<String>,
     /// Export was pressed with no usable pages: the range says why until it's fixed.
@@ -39,7 +43,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self { open: None, pages: 0, range: TextEdit::new(""), images: true, page_marks: false, front_matter: false, layout: 0, form_feeds: false, ocr: true, error: None, pressed: false, running: None }
+        Self { open: None, pages: 0, range: TextEdit::new(""), images: true, page_marks: false, front_matter: false, layout: 0, form_feeds: false, sheets: 0, ocr: true, error: None, pressed: false, running: None }
     }
 }
 
@@ -100,6 +104,7 @@ fn choose(s: &mut App, tx: &mut Tx) {
         Kind::Markdown => ("md", "Markdown"),
         Kind::Text => ("txt", "Text"),
         Kind::Word => ("docx", "Word"),
+        Kind::Excel => ("xlsx", "Excel"),
     };
     let stem = tab.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| tab.title.clone());
     let directory = if tab.edit.untitled { None } else { tab.path.parent().map(Path::to_path_buf) };
@@ -107,6 +112,7 @@ fn choose(s: &mut App, tx: &mut Tx) {
         Kind::Markdown => t::export_as_markdown(),
         Kind::Text => t::export_as_text(),
         Kind::Word => t::export_as_word(),
+        Kind::Excel => t::export_as_excel(),
     };
     let options = FileDialogOptions { title: title.into(), file_name: Some(format!("{stem}.{ext}")), directory, ..Default::default() }.filter(filter, &[ext]);
     tx.save_file(options, |s: &mut App, result, _tx| {
@@ -128,7 +134,9 @@ fn start(s: &mut App, path: PathBuf) {
             Kind::Markdown => reader_export::Format::Markdown,
             Kind::Text => reader_export::Format::Text,
             Kind::Word => reader_export::Format::Docx,
+            Kind::Excel => reader_export::Format::Xlsx,
         },
+        sheets: [reader_export::Sheets::Table, reader_export::Sheets::Page, reader_export::Sheets::Document][st.sheets.min(2)],
         text_mode: [reader_export::TextMode::Paragraphs, reader_export::TextMode::Lines, reader_export::TextMode::Layout][st.layout.min(2)],
         page_breaks: st.form_feeds,
         page_markers: st.page_marks,
@@ -229,6 +237,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
         Kind::Markdown => t::export_as_markdown(),
         Kind::Text => t::export_as_text(),
         Kind::Word => t::export_as_word(),
+        Kind::Excel => t::export_as_excel(),
     };
     let busy = st.running.is_some();
     let labels = [t::export_pages_all(), t::export_pages_current(), t::export_pages_range()];
@@ -262,6 +271,11 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 .child(Checkbox::new(st.form_feeds).label(t::export_form_feeds()).on_toggle(|s: &mut App| s.export.form_feeds = !s.export.form_feeds).build(k).key("export-ff"));
         }
         Kind::Word => {}
+        Kind::Excel => {
+            let choices = [t::export_sheets_table(), t::export_sheets_page(), t::export_sheets_document()];
+            let sheets = SegmentedControl::new(&choices, Some(st.sheets)).width(Some(392.0)).label(t::export_sheets()).on_pick(|s: &mut App, i, _tx: &mut Tx| s.export.sheets = i);
+            body = body.child(Field::new().label(t::export_sheets()).control(sheets.build(k).key("export-sheets")).build(k));
+        }
     }
     // Scanned pages among those analysed: offer to recognise them.
     let scanned = s.tab().and_then(|t| t.doc.as_ref()).is_some_and(|d| pages(s).unwrap_or_default().iter().any(|&p| d.cached_analysis(p).is_some_and(|a| a.kind == PageKind::ImageOnly)));

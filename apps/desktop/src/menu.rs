@@ -211,6 +211,7 @@ fn table() -> Vec<Entry> {
         plain("File", msg::EXPORT_MARKDOWN, |s, _| crate::export::open(s, crate::export::Kind::Markdown)).sub(msg::EXPORT, msg::EXPORT_AS_MARKDOWN).when(has_document),
         plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document),
         plain("File", msg::EXPORT_WORD, |s, _| crate::export::open(s, crate::export::Kind::Word)).sub(msg::EXPORT, msg::EXPORT_AS_WORD).when(has_document),
+        plain("File", msg::EXPORT_EXCEL, |s, _| crate::export::open(s, crate::export::Kind::Excel)).sub(msg::EXPORT, msg::EXPORT_AS_EXCEL).when(has_document),
         item("File", msg::PRINT, all("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
         separator("File").popup_only(),
         // Titled "About Derringer" (`about::title`); its words here give it the id `about`.

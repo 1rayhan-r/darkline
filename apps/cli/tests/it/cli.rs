@@ -609,3 +609,42 @@ fn export_docx_holds_the_text_export() {
     assert!(paras.iter().any(|p| text(p) == "Page two" && p.contains(&format!("w:name=\"{mark}\""))), "{doc}");
     assert!(core.contains("<dc:title>Fixture</dc:title>"), "{core}");
 }
+
+/// Excel's round trip: a ruled table exported as .xlsx is its own sheet, its numbers stored as
+/// numbers (thousands separators, a currency sign and parentheses read), a code with leading
+/// zeros kept as text, and its header row frozen.
+#[test]
+fn export_xlsx_types_a_tables_numbers() {
+    let d = tmp("export-xlsx");
+    let mut head = String::from("0.5 w\n");
+    for y in [700, 680, 660, 640] {
+        head.push_str(&format!("72 {y} m 400 {y} l S\n"));
+    }
+    for x in [72, 200, 300, 400] {
+        head.push_str(&format!("{x} 640 m {x} 700 l S\n"));
+    }
+    for (y, row) in [(686, ["Item", "Count", "Price"]), (666, ["Apples", "1,200", "$3.50"]), (646, ["Pears", "007", "(2.25)"])] {
+        for (x, cell) in [76, 204, 304].into_iter().zip(row) {
+            head.push_str(&format!("BT /F1 10 Tf {x} {y} Td ({cell}) Tj ET\n"));
+        }
+    }
+    let f = heading_page(&d, &head, "", "", &[]);
+    let out = d.join("table.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (book, sheet, strings) = (part("xl/workbook.xml"), part("xl/worksheets/sheet1.xml"), part("xl/sharedStrings.xml"));
+    assert!(book.contains("name=\"p1-t1\""), "{book}");
+    let cell = |r: &str| sheet.split(&format!("<c r=\"{r}\"")).nth(1).and_then(|c| c.split("</c>").next()).unwrap_or_default().to_string();
+    let value = |r: &str| cell(r).split("<v>").nth(1).and_then(|v| v.split("</v>").next()).unwrap_or_default().to_string();
+    for (r, v) in [("B2", "1200"), ("C2", "3.5"), ("C3", "-2.25")] {
+        assert!(!cell(r).contains("t=\"s\"") && value(r) == v, "{r}: {}", cell(r));
+    }
+    let string = |r: &str| value(r).parse::<usize>().ok().and_then(|i| strings.split("<si>").nth(i + 1)).unwrap_or_default().to_string();
+    assert!(cell("B3").contains("t=\"s\"") && string("B3").contains(">007<"), "B3: {}", cell("B3"));
+    assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
+}
