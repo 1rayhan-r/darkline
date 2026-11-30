@@ -85,7 +85,12 @@ struct ReaderScreen: View {
             // Aa while reading: size, font, theme.
             if session.readingText {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(Strings.textOptions, systemImage: "textformat.size") { readingPanelShown = true }
+                    // Aa a size smaller: on a 390-point phone the title has no room to spare beside
+                    // the bar's four buttons, and the bar drops it rather than shorten it further.
+                    Button { readingPanelShown = true } label: {
+                        Image(systemName: "textformat").font(.system(size: 16)).frame(width: 26)
+                    }
+                        .accessibilityLabel(Strings.textOptions)
                         .accessibilityIdentifier("reading-options")
                         .popover(isPresented: $readingPanelShown) {
                             ReadingPanel(style: $readingStyle)

@@ -182,8 +182,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
 
     /// A region's size on screen: the text's width, at most 1.6 times its size on the page (a small
     /// picture isn't blown up), its shape kept.
-    private func regionSize(_ r: CGRect) -> CGSize {
-        let w = min(textWidth, r.width * 1.6)
+    private func regionSize(_ r: CGRect) -> CGSize { Self.regionSize(r, width: textWidth) }
+
+    nonisolated private static func regionSize(_ r: CGRect, width: CGFloat) -> CGSize {
+        let w = min(width, r.width * 1.6)
         return CGSize(width: w.rounded(), height: (w * r.height / max(r.width, 1)).rounded())
     }
 
@@ -240,6 +242,37 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.layoutIfNeeded()
     }
 
+    /// What a window's rows are set for: off the main thread they're made for these, and made
+    /// again on it if they've changed meanwhile (a turn, Aa, light or dark, the text size).
+    private struct Setting: Sendable, Equatable {
+        let style: ReadingStyle
+        let width: CGFloat
+        let dark: Bool
+        let size: UIContentSizeCategory
+    }
+
+    private var setting: Setting {
+        Setting(style: style, width: textWidth, dark: traitCollection.userInterfaceStyle == .dark, size: traitCollection.preferredContentSizeCategory)
+    }
+
+    /// A window's rows, set and measured on the thread that flowed it.
+    nonisolated private static func rows(_ blocks: [FlowBlock], _ s: Setting, colors: ReadingStyle.Colors, traits: UITraitCollection) -> [Row] {
+        let sizer = Sizer()
+        return blocks.map { b in
+            var r = Row(block: b)
+            let pad = s.style.padding(b.kind, traits: traits)
+            r.text = s.style.attributed(b, colors: colors, traits: traits)
+            if case .page = b.kind {
+                r.height = MarkerCell.height(s.style, traits: traits)
+            } else if let reg = b.region {
+                r.height = pad.top + regionSize(reg.rect, width: s.width).height + (b.kind == .table ? RegionCell.controls : 0) + pad.bottom
+            } else if let t = r.text {
+                r.height = pad.top + sizer.height(t, width: s.width) + pad.bottom
+            }
+            return r
+        }
+    }
+
     private func make(_ blocks: [FlowBlock]) -> [Row] {
         var out = blocks.map { Row(block: $0) }
         for i in out.indices {
@@ -262,6 +295,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         above = nil
         below = nil
         startedAt = CACurrentMediaTime()
+        let setting = self.setting, colors = self.colors, traits = traitCollection
         // From the page before, so there's text above the place to put at the view's top.
         let from = max(0, page - 1)
         let gen = generation, count = min(Self.firstWindow + page - from, n - from)
@@ -279,11 +313,12 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let t0 = CACurrentMediaTime()
             let blocks = Flow.blocks(doc, first: from, count: count, cancel: cancel)
             let ms = (CACurrentMediaTime() - t0) * 1000
+            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard self.generation == gen, let blocks else { return }
+                    guard self.generation == gen, let blocks, let made else { return }
                     self.below = nil
-                    self.rows = self.make(blocks)
+                    self.rows = setting == self.setting ? made : self.make(blocks)
                     self.lo = from
                     self.hi = from + count
                     self.measuredWidth = self.textWidth
@@ -325,12 +360,15 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     private func load(from first: Int, count: Int, above isAbove: Bool) {
         guard count > 0, let doc = session.pagesDocument as? FfiDocument else { return }
         let cancel = Cancel(), gen = generation
+        let setting = self.setting, colors = self.colors, traits = traitCollection
         if isAbove { above = cancel } else { below = cancel }
         DispatchQueue.global(qos: .userInitiated).async {
             let blocks = Flow.blocks(doc, first: first, count: count, cancel: cancel)
+            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard self.generation == gen, !cancel.isCancelled, let blocks else { return }
+                    guard self.generation == gen, !cancel.isCancelled, let blocks, let made else { return }
+                    let rows = setting == self.setting ? made : self.make(blocks)
                     let t0 = CACurrentMediaTime()
                     defer {
                         let main = CACurrentMediaTime() - t0
@@ -341,13 +379,13 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                     if isAbove {
                         guard first + count == self.lo else { return }
                         self.above = nil
-                        self.insertAbove(self.make(blocks))
+                        self.insertAbove(rows)
                         self.lo = first
                     } else {
                         guard first == self.hi else { return }
                         self.below = nil
                         let start = self.rows.count
-                        self.rows += self.make(blocks)
+                        self.rows += rows
                         UIView.performWithoutAnimation {
                             self.table.insertRows(at: (start..<self.rows.count).map { IndexPath(row: $0, section: 0) }, with: .none)
                         }
@@ -740,8 +778,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 }
 
-/// Measures text as the cells' text views lay it out (TextKit 1, no padding, no insets).
-@MainActor
+/// Measures text as the cells' text views lay it out (TextKit 1, no padding, no insets); one a
+/// thread (a window's rows are measured off the main thread with their own).
 private final class Sizer {
     private let storage = NSTextStorage()
     private let layout = NSLayoutManager()
@@ -794,11 +832,11 @@ final class MarkerCell: UITableViewCell {
     private let label = UILabel()
     private let left = UIView(), right = UIView()
 
-    static func font(_ traits: UITraitCollection) -> UIFont {
+    nonisolated static func font(_ traits: UITraitCollection) -> UIFont {
         UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .regular), compatibleWith: traits)
     }
 
-    static func height(_ style: ReadingStyle, traits: UITraitCollection) -> CGFloat { ceil(font(traits).lineHeight) + 28 }
+    nonisolated static func height(_ style: ReadingStyle, traits: UITraitCollection) -> CGFloat { ceil(font(traits).lineHeight) + 28 }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -844,7 +882,7 @@ final class RegionImage {
 /// A figure or a table: its page region drawn at screen size (a tap opens the page there), or a
 /// table's cells as text; a table's `As text` (or `As on the page`) and `Show on page` under it.
 final class RegionCell: UITableViewCell {
-    static let controls: CGFloat = 44
+    nonisolated static let controls: CGFloat = 44
     private let picture = UIView()
     private var grid: TableGrid?
     private let asTextButton = UIButton(type: .system), pageButton = UIButton(type: .system)
