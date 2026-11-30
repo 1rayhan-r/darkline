@@ -261,6 +261,8 @@
     <string name="extract_pages">Extract pages…</string>
     <!-- Both apps, a command in the reader's search: removes the selected pages (the desktop's Delete pages). -->
     <string name="delete_pages">Delete pages</string>
+    <!-- Both apps, the picked pages' More menu and the reader's search: puts a copy of each right after it (the desktop's Duplicate pages). -->
+    <string name="duplicate_pages">Duplicate pages</string>
     <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->

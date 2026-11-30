@@ -132,6 +132,7 @@
     <string name="rotate_right">右に回転</string>
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
+    <string name="duplicate_pages">ページを複製</string>
     <string name="go_to_page_number">%1$d ページへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>

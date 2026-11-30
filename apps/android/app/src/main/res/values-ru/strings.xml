@@ -138,6 +138,7 @@
     <string name="rotate_right">Повернуть вправо</string>
     <string name="extract_pages">Извлечь страницы…</string>
     <string name="delete_pages">Удалить страницы</string>
+    <string name="duplicate_pages">Дублировать страницы</string>
     <string name="go_to_page_number">Перейти к странице %1$d</string>
     <string name="save">Сохранить</string>
     <string name="save_copy">Сохранить копию…</string>

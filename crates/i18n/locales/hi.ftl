@@ -965,6 +965,7 @@ mobile-rotate-left = बाएँ घुमाएँ
 mobile-rotate-right = दाएँ घुमाएँ
 mobile-extract-pages = पृष्ठ निकालें…
 mobile-delete-pages = पृष्ठ हटाएँ
+mobile-duplicate-pages = पृष्ठ डुप्लिकेट करें
 mobile-go-to-page-number = पृष्ठ { $page } पर जाएँ
 mobile-save = सहेजें
 mobile-save-copy = प्रति सहेजें…

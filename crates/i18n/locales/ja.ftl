@@ -905,6 +905,7 @@ mobile-rotate-left = 左に回転
 mobile-rotate-right = 右に回転
 mobile-extract-pages = ページを抽出…
 mobile-delete-pages = ページを削除
+mobile-duplicate-pages = ページを複製
 mobile-go-to-page-number = { $page } ページへ移動
 mobile-save = 保存
 mobile-save-copy = コピーを保存…

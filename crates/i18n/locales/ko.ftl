@@ -905,6 +905,7 @@ mobile-rotate-left = 왼쪽으로 회전
 mobile-rotate-right = 오른쪽으로 회전
 mobile-extract-pages = 페이지 추출…
 mobile-delete-pages = 페이지 삭제
+mobile-duplicate-pages = 페이지 복제
 mobile-go-to-page-number = { $page }페이지로 이동
 mobile-save = 저장
 mobile-save-copy = 복사본 저장…

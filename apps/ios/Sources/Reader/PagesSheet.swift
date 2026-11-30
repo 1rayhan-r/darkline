@@ -70,8 +70,8 @@ struct SelectButton: View {
 }
 
 /// The selected pages' commands, under the thumbnails: Rotate (a quarter turn clockwise), Extract
-/// (a new PDF, put where the reader picks) and Delete, last, in the danger colour (with every page
-/// picked it says a document keeps a page). Each is one step to undo.
+/// (a new PDF, put where the reader picks), Delete, in the danger colour (with every page picked it
+/// says a document keeps a page), and More: Rotate left and Duplicate pages. Each is one step to undo.
 struct PageActions: View {
     let session: ReaderSession
 
@@ -81,6 +81,14 @@ struct PageActions: View {
             BarButton(Strings.rotate, "rotate.right") { session.rotatePages(pages, by: 90) }
             BarButton(Strings.extract, "doc.badge.arrow.up") { session.extractPages(pages) }
             Button { session.deletePages(pages) } label: { BarLabel(Strings.delete, "trash", danger: true) }
+            Menu {
+                Button(Strings.rotateLeft, systemImage: "rotate.left") { session.rotatePages(pages, by: -90) }
+                Button(Strings.duplicatePages, systemImage: "plus.square.on.square") { session.duplicatePages(pages) }
+            } label: {
+                BarLabel(Strings.more, "ellipsis.circle")
+            }
+            .menuOrder(.fixed)
+            .accessibilityIdentifier("pages-more")
         }
         .padding(.horizontal, 6)
         .frame(height: ToolBar.height)

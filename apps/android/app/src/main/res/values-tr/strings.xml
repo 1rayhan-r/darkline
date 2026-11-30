@@ -134,6 +134,7 @@
     <string name="rotate_right">Sağa döndür</string>
     <string name="extract_pages">Sayfaları çıkar…</string>
     <string name="delete_pages">Sayfaları sil</string>
+    <string name="duplicate_pages">Sayfaları çoğalt</string>
     <string name="go_to_page_number">%1$d. sayfaya git</string>
     <string name="save">Kaydet</string>
     <string name="save_copy">Kopyasını kaydet…</string>

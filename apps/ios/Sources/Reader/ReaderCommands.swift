@@ -94,6 +94,7 @@ extension ReaderSession {
         add("rotate-right", Strings.rotateRight, "rotate.right") { self.rotatePages(self.targetPages, by: 90) }
         add("extract", Strings.extractPages, "doc.badge.arrow.up") { self.extractPages(self.targetPages) }
         if !selectedPages.isEmpty {
+            add("duplicate-pages", Strings.duplicatePages, "plus.square.on.square") { self.duplicatePages(self.targetPages) }
             add("delete-pages", Strings.deletePages, "trash") { self.deletePages(self.targetPages) }
         }
         add("go-to-page", Strings.goToPage, "arrow.turn.down.right") { self.goToShown = true }

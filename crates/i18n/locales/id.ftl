@@ -905,6 +905,7 @@ mobile-rotate-left = Putar kiri
 mobile-rotate-right = Putar kanan
 mobile-extract-pages = Ekstrak halaman…
 mobile-delete-pages = Hapus halaman
+mobile-duplicate-pages = Duplikat halaman
 mobile-go-to-page-number = Pergi ke halaman { $page }
 mobile-save = Simpan
 mobile-save-copy = Simpan salinan…
