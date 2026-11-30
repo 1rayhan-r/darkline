@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 12
+    const val ABI = 13
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -104,9 +104,10 @@ object Native {
     /**
      * The whole document as [format] (EXPORT_MARKDOWN, EXPORT_TEXT, EXPORT_DOCX, EXPORT_XLSX) into
      * [fd], open for writing on a new file to share; the caller closes its own. A status. Off the
-     * main thread.
+     * main thread. report (9 longs): pages, tables (0: no tables found), headings, paragraphs,
+     * lists, figures, footnotes, images, chars.
      */
-    external fun export(doc: Long, format: Int, fd: Int, cancel: Long): Int
+    external fun export(doc: Long, format: Int, fd: Int, cancel: Long, report: LongArray?): Int
 
     // Editing (crates/ffi/src/edit.rs): a session per document. A change returns its status; then
     // editState fills [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled], and

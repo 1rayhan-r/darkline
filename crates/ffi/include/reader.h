@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 12
+#define READER_ABI_VERSION 13
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -517,6 +517,22 @@ typedef struct ReaderSelectionRange {
   uint32_t end_page;
   uint32_t end_index;
 } ReaderSelectionRange;
+
+/**
+ * What an export wrote: the pages exported, the tables found (none: an Excel file holds the
+ * paragraphs, so say "No tables found"), blocks by kind, images written and characters written.
+ */
+typedef struct ReaderExportReport {
+  uint32_t pages;
+  uint32_t tables;
+  uint32_t headings;
+  uint32_t paragraphs;
+  uint32_t lists;
+  uint32_t figures;
+  uint32_t footnotes;
+  uint32_t images;
+  uint64_t chars;
+} ReaderExportReport;
 
 /**
  * A session's state after a change.
@@ -1191,14 +1207,16 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
 
 /**
  * Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
- * on a new, empty file (one to share; the caller closes its own). Word and Excel read the
- * document as reader_flow does. Off the main thread: a long document takes a second or so.
- * READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+ * on a new, empty file (one to share; the caller closes its own), and what it wrote into `report`
+ * (may be null). Word and Excel read the document as reader_flow does. Off the main thread: a
+ * long document takes a second or so. READER_STATUS_UNSUPPORTED where there are no file
+ * descriptors (Windows).
  */
 enum ReaderStatus reader_export(const struct ReaderDocument *document,
                                 uint32_t format,
                                 int fd,
-                                const struct ReaderCancel *cancel);
+                                const struct ReaderCancel *cancel,
+                                struct ReaderExportReport *report);
 
 /**
  * A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.

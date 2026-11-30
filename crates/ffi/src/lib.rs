@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 12;
+pub const READER_ABI_VERSION: u32 = 13;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1306,12 +1306,29 @@ pub const READER_EXPORT_TEXT: u32 = 1;
 pub const READER_EXPORT_DOCX: u32 = 2;
 pub const READER_EXPORT_XLSX: u32 = 3;
 
+/// What an export wrote: the pages exported, the tables found (none: an Excel file holds the
+/// paragraphs, so say "No tables found"), blocks by kind, images written and characters written.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderExportReport {
+    pub pages: u32,
+    pub tables: u32,
+    pub headings: u32,
+    pub paragraphs: u32,
+    pub lists: u32,
+    pub figures: u32,
+    pub footnotes: u32,
+    pub images: u32,
+    pub chars: u64,
+}
+
 /// Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
-/// on a new, empty file (one to share; the caller closes its own). Word and Excel read the
-/// document as reader_flow does. Off the main thread: a long document takes a second or so.
-/// READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+/// on a new, empty file (one to share; the caller closes its own), and what it wrote into `report`
+/// (may be null). Word and Excel read the document as reader_flow does. Off the main thread: a
+/// long document takes a second or so. READER_STATUS_UNSUPPORTED where there are no file
+/// descriptors (Windows).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: u32, fd: c_int, cancel: *const ReaderCancel) -> ReaderStatus {
+pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: u32, fd: c_int, cancel: *const ReaderCancel, report: *mut ReaderExportReport) -> ReaderStatus {
     call(|| unsafe {
         let d = document.as_ref().ok_or_else(|| bad("no document"))?;
         let format = match format {
@@ -1324,8 +1341,14 @@ pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: 
         let mut f = edit::dup(fd)?;
         let pages: Vec<usize> = (0..d.doc.page_count()).collect();
         let mut out = Vec::new();
-        reader_export::export(&d.doc, &pages, &reader_export::Options { format, ..Default::default() }, None, &token(cancel), &mut out)?;
-        std::io::Write::write_all(&mut f, &out).map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))
+        let r = reader_export::export(&d.doc, &pages, &reader_export::Options { format, ..Default::default() }, None, &token(cancel), &mut out)?;
+        std::io::Write::write_all(&mut f, &out).map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
+        if let Some(o) = report.as_mut() {
+            let n = |v: usize| v.min(u32::MAX as usize) as u32;
+            let b = &r.blocks;
+            *o = ReaderExportReport { pages: n(r.pages.len()), tables: n(r.tables.len()), headings: n(b.headings), paragraphs: n(b.paragraphs), lists: n(b.lists), figures: n(b.figures), footnotes: n(b.footnotes), images: n(r.images.len()), chars: r.chars as u64 };
+        }
+        Ok(())
     })
 }
 
