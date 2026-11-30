@@ -1206,6 +1206,41 @@ fn table_cells_keep_their_superscripts() {
     assert!(!sheet.contains("<v>12341</v>"), "{sheet}");
 }
 
+/// A letterhead's logo, a small image beside the running head on every page, is in Word's header
+/// with it (the header's own relationship to its picture), not in the body.
+#[test]
+fn word_puts_a_letterheads_logo_in_its_header() {
+    let d = tmp("word-logo");
+    let n = 3;
+    let kids: Vec<String> = (0..n).map(|p| format!("{} 0 R", 3 + 2 * p)).collect();
+    let (font, logo) = (3 + 2 * n, 4 + 2 * n);
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
+    for p in 0..n {
+        let mut c = String::from("q 30 0 0 30 40 740 cm /Logo Do Q\nBT /F1 14 Tf 80 752 Td (Acme Savings Bank) Tj ET\n");
+        for k in 0..20 {
+            c.push_str(&format!("BT /F1 11 Tf 72 {} Td (Statement page {} goes on with its entries, line {k} of twenty.) Tj ET\n", 690 - 16 * k, p + 1));
+        }
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 {font} 0 R >> /XObject << /Logo {logo} 0 R >> >> >>", 4 + 2 * p));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string());
+    let hex: String = (0..16 * 16).map(|i| format!("{:02x}", (i * 7 % 256) as u8)).collect::<String>() + ">";
+    objs.push(format!("<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}\nendstream", hex.len()));
+    let f = write_pdf(&d, &objs);
+    let out = d.join("logo.docx");
+    ok(&["export", "--to", "docx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut part = |name: &str| {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let (doc, header, rels) = (part("word/document.xml"), part("word/header1.xml"), part("word/_rels/header1.xml.rels"));
+    let id = header.split("r:embed=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or_default().to_string();
+    assert!(header.contains("<w:drawing>") && header.contains(">Acme Savings Bank<") && rels.contains(&format!(r#"Id="{id}""#)), "{header}\n{rels}");
+    assert!(!doc.contains("<w:drawing>") && !doc.contains("Acme Savings"), "{doc}");
+}
+
 /// Running heads and feet, left out of the text, are Word's own header and footer: the head every
 /// page repeats, and its page number a PAGE field and the count a NUMPAGES one, not "Page 1 of 3".
 #[test]
