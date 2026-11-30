@@ -27,19 +27,23 @@ import reader.engine.Detector
  * What the page detector saw in a frame: the page's [quad] (TL, TR, BR, BL, x then y, normalised
  * to the upright frame) or null, whether it's [steady] enough to take (still and sharp), too
  * [small] in the frame (move closer), whether the frame is too [dark] to see it, and with no page
- * the core's [tip] (Detector.TIP_*). Equal by value: a frame that sees what the last one did
- * changes nothing on screen (the state flow drops it).
+ * the core's [tip] (Detector.TIP_*), and the [progress] (0 to 1) towards steady as it's held
+ * still (Auto's ring). Equal by value: a frame that sees what the last one did changes nothing on
+ * screen (the state flow drops it).
  */
-class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean, val tip: Int = 0) {
+class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val dark: Boolean, val tip: Int = 0, val progress: Float = 0f) {
     override fun equals(other: Any?) =
-        other is Seen && steady == other.steady && small == other.small && dark == other.dark && tip == other.tip && quad.contentEquals(other.quad)
+        other is Seen && steady == other.steady && small == other.small && dark == other.dark && tip == other.tip && progress == other.progress && quad.contentEquals(other.quad)
 
-    override fun hashCode() = ((quad.contentHashCode() * 31 + steady.hashCode()) * 31 + small.hashCode()) * 31 + dark.hashCode() * 7 + tip
+    override fun hashCode() = (((quad.contentHashCode() * 31 + steady.hashCode()) * 31 + small.hashCode()) * 31 + dark.hashCode() * 7 + tip) * 31 + progress.hashCode()
 }
 
 /** Looks for a page in a frame's luma plane ([rotation]: degrees the frame is turned from upright), on the analysis thread. */
 interface PageDetector : Closeable {
     fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen
+
+    /** A page was just taken: it isn't steady again until a page turns or the camera moves. */
+    fun taken() {}
 
     override fun close() {}
 }
@@ -71,7 +75,9 @@ class CoreDetector : PageDetector {
     private val d = Detector()
 
     override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen =
-        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+
+    override fun taken() = d.taken()
 
     override fun close() = d.close()
 }
@@ -179,8 +185,9 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
         camera?.cameraControl?.enableTorch(on)
     }
 
-    /** A still: its JPEG bytes, as the camera encoded them, and the degrees it's turned from upright; on the main thread. */
+    /** A still: its JPEG bytes, as the camera encoded them, and the degrees it's turned from upright; on the main thread. The detector hears a page was taken. */
     override fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit) {
+        analysisThread.execute { detector().taken() }
         val c = capture ?: return failed()
         c.takePicture(ContextCompat.getMainExecutor(app), object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
