@@ -107,6 +107,25 @@ fn has_document(s: &App) -> bool {
     s.tab().is_some_and(|t| t.doc.is_some())
 }
 
+fn reading(s: &App) -> bool {
+    s.tab().is_some_and(|t| t.reading.shows())
+}
+
+/// Copy takes the pages' selection, out of sight while reading: there the key reaches the
+/// column's own selection (Rune copies it).
+fn copies_pages(s: &App) -> bool {
+    crate::export::has_selection(s) && !reading(s)
+}
+
+/// While reading, all of the column's text (reading/view.rs's one selection), not the pages'.
+fn select_all(s: &mut App, tx: &mut Tx) {
+    if reading(s) {
+        tx.select_all_text("reading-rows");
+    } else {
+        s.select_all();
+    }
+}
+
 impl Command {
     /// A tool for the toolbar: it acts on the open document, so it waits for one.
     fn tool(self, id: &'static str, icon: &'static Icon) -> Self {
@@ -463,9 +482,9 @@ fn table() -> Vec<Command> {
         item("Edit", msg::UNDO, same("mod+z"), |s, _| crate::edit::undo(s)).popup_only_().when(crate::edit::can_undo),
         item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only_().when(crate::edit::can_redo),
         separator("Edit").popup_only_(),
-        item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_().when(crate::export::has_selection),
-        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after_("copy:").when(crate::export::has_selection).doc(),
-        item("Edit", msg::SELECT_ALL, same("mod+a"), |s, _| s.select_all()).popup_only_().when(has_document),
+        item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_().when(copies_pages),
+        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after_("copy:").when(copies_pages).doc(),
+        item("Edit", msg::SELECT_ALL, same("mod+a"), select_all).popup_only_().when(has_document),
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),

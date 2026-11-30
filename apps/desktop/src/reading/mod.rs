@@ -11,6 +11,7 @@
 //! Switching keeps the place: the paragraph at the top of the column is the one the page view
 //! opens on, and back; a mark in its margin shows it for `MARK`.
 
+mod copy;
 mod grid;
 pub mod images;
 pub mod view;

@@ -103,8 +103,13 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
         // Read longer than the page view stays up: a loader where the column will be.
         return pane.center().child(rune_kit::Loader::new().size(16.0).color(i.faint).build(k));
     }
+    // One selection through the column's text in reading order, as a web page's: a drag from a
+    // paragraph through a table into the next, Shift-click, Cmd+A (commands.rs routes it here) and
+    // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs).
     let list = col()
         .key("reading-rows")
+        .selection_group(true)
+        .selection_copy(super::copy::join)
         .w_full()
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -245,7 +250,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .mb(em * 0.6)
                 .child(el().w(2.0).h_full().fill(i.line).a11y_hidden())
                 .child(text(mark.clone()).font(sans(em * 0.78, 650.0)).color(i.accent))
-                .child(para(t_, f, i.muted).grow(1.0).shrink().min_w(0.0))
+                .child(para(t_, f, i.muted).key(super::copy::note_key(&format!("{mark} "))).grow(1.0).shrink().min_w(0.0))
                 .key(format!("fn{n}"))
         }
         Block::List { ordered, items } => {
@@ -268,8 +273,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                             .gap(em * 0.6)
                             .cursor(rune::Cursor::Pointer)
                             .on_press(go)
-                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().grow(1.0).shrink().min_w(0.0))
-                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted))
+                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::ENTRY).grow(1.0).shrink().min_w(0.0))
+                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted).selectable(true).key(super::copy::ENTRY_PAGE))
                             .role("listitem")
                             .key(format!("li{n}")),
                     );
@@ -279,7 +284,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     (true, Some(m)) => format!("{m}."),
                     _ => "•".to_string(),
                 };
-                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().grow(1.0).shrink().min_w(0.0);
+                // Its marker isn't selectable: a copy that takes the item whole puts it back.
+                let prefix = if marker == "•" { "- ".to_string() } else { format!("{marker} ") };
+                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::item_key(&prefix)).grow(1.0).shrink().min_w(0.0);
                 c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
             }
             c
@@ -541,7 +548,7 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
             if c.row < header {
                 cf.weight = 650.0;
             }
-            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0);
+            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().selectable(true).key(super::copy::cell_key(key, c.row, c.at)).min_w(0.0);
             // A label over several rows sits in their middle, as the page sets it (attention.pdf's
             // Table 3: "(A)" beside its four rows, not atop them with blank rows under it).
             let cell = if c.rows > 1 { col().justify_center().child(words) } else { words }.min_w(0.0).pr(10.0).py(3.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
