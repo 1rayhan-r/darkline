@@ -36,9 +36,12 @@ const LEAK: f32 = 0.5;
 const WINDOW: f64 = 0.5;
 const STILL: f32 = 0.02;
 const JUMP: f32 = 0.08;
-/// How far a page followed may move from one frame to the next for its signature's pieces, sampled
-/// a frame at a time, to be of one page held (`same::Build`).
+/// How far a page followed may move from one frame to the next for a piece of its signature to be
+/// sampled from the frame (the farthest corner: not with one side found elsewhere).
 const FOLLOW: f32 = 0.03;
+/// A frame's time a second piece of a page's signature may take it up to: the look's 5 ms on a
+/// phone, half a millisecond left for the rest of it.
+const ROOM: std::time::Duration = std::time::Duration::from_micros(4500);
 const GONE: f32 = 0.35;
 /// The frame's change from the last (mean absolute difference of its light, 60 x 80 means):
 /// above `TURN`, the page turning or the camera moving (a steady page is under 5, a turn 10 to
@@ -197,6 +200,7 @@ impl Detector {
         if w < 16 || h < 16 || stride < w || luma.len() < stride.checked_mul(h - 1)?.checked_add(w)? || w > 1 << 14 || h > 1 << 14 {
             return None;
         }
+        let started = std::time::Instant::now();
         // The time since the last frame; after a gap longer than a page is held (looking paused),
         // a fresh start.
         let gap = self.at.map_or(FRAME as f64, |t| at - t);
@@ -233,8 +237,10 @@ impl Detector {
             (self.taken, self.progress, self.steady, self.median) = (false, 0.0, false, None);
             self.window.clear();
         }
-        // A turn or the camera moving off: what's followed next is another page, it may be.
-        if self.change >= TURN {
+        // A page turning or the camera moving off, as a page taken is re-armed by (the last half
+        // second's changes adding up to `TURNED`, one of them `TURN` or more): what's followed
+        // next is another page, it may be. One frame's jolt isn't.
+        if self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN) {
             self.build = None;
         }
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
@@ -262,6 +268,8 @@ impl Detector {
                 if self.lost_for > GONE {
                     self.progress = 0.0;
                     self.window.clear();
+                    // Lost a while, it may come back another page: its signature afresh.
+                    self.build = None;
                 }
                 self.steady = false;
                 let tip = self.settle(Tip::Found, dt);
@@ -270,16 +278,22 @@ impl Detector {
             (None, _) => {
                 self.progress = 0.0;
                 self.window.clear();
+                self.build = None;
                 None
             }
         };
         (self.lost, self.lost_for) = (0, 0.0);
+        let mut consistent = false;
         // The page followed: its signature (built or being built) stays while it's the same page,
-        // no turn and no jump from where it was last found (lost a moment, it comes back there).
+        // no turn and no jump from where it was last found (lost a moment, it comes back there), by
+        // two corners agreeing as steadiness has it (one side found elsewhere moves two).
         if let Some(q) = quad.filter(|_| raw.is_some()) {
-            if self.build.as_ref().is_some_and(|(_, at)| moved(at, &q) > FOLLOW) {
+            if self.build.as_ref().is_some_and(|(_, at)| agreed(at, &q) > JUMP) {
                 self.build = None;
             }
+            // Where it was a frame ago: a piece is only sampled from a frame whose page is where
+            // that one's was (not with one side found elsewhere).
+            consistent = self.build.as_ref().is_none_or(|(_, at)| moved(at, &q) <= FOLLOW);
             if let Some((_, at)) = &mut self.build {
                 *at = q;
             }
@@ -305,8 +319,15 @@ impl Detector {
             self.pending = None;
             // While a page is followed, its signature a piece this frame, sampled where the page is
             // now.
-            if let Some(q) = quad.filter(|_| raw.is_some() && sharp && !self.taken) {
-                self.build.get_or_insert_with(|| (Build::new(rotation), q)).0.step(luma, w, h, stride, &q);
+            if let Some(q) = quad.filter(|_| raw.is_some() && sharp && consistent && !self.taken) {
+                let b = &mut self.build.get_or_insert_with(|| (Build::new(rotation), q)).0;
+                let t = std::time::Instant::now();
+                b.step(luma, w, h, stride, &q);
+                // A second piece when this frame has room for it, by what it has taken so far and
+                // what the first piece did (a page found late is steady a few frames on).
+                if !b.ready() && started.elapsed() + t.elapsed() <= ROOM {
+                    b.step(luma, w, h, stride, &q);
+                }
             }
         } else if self.pending.is_none()
             && let Some(q) = quad
