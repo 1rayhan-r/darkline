@@ -1727,6 +1727,10 @@ mobile-capture-page = Capture page
 mobile-auto = Auto
 # Android, that switch as a screen reader names it.
 mobile-auto-capture = Auto-capture
+# iOS, a switch's state as VoiceOver says it (the camera's Auto-capture).
+mobile-on = On
+# iOS, the same, off.
+mobile-off = Off
 # Android, the camera's guidance when no page is in view.
 mobile-line-up-page = Line up the page
 # Android, the camera's guidance when a page is found but still moving.

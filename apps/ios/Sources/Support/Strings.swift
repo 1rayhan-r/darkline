@@ -488,6 +488,10 @@ enum Strings {
     static var auto: String { NSLocalizedString("mobile-auto", comment: "") }
     /// Android, that switch as a screen reader names it.
     static var autoCapture: String { NSLocalizedString("mobile-auto-capture", comment: "") }
+    /// iOS, a switch's state as VoiceOver says it (the camera's Auto-capture).
+    static var on: String { NSLocalizedString("mobile-on", comment: "") }
+    /// iOS, the same, off.
+    static var off: String { NSLocalizedString("mobile-off", comment: "") }
     /// Android, the camera's guidance when no page is in view.
     static var lineUpPage: String { NSLocalizedString("mobile-line-up-page", comment: "") }
     /// Android, the camera's guidance when a page is found but still moving.
