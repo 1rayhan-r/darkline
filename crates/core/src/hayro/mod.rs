@@ -73,11 +73,13 @@ fn settings() -> InterpreterSettings {
 impl HayroBackend {
     pub(crate) fn open(bytes: Bytes, password: Option<&str>) -> Result<Self> {
         let data: PdfData = Arc::new(bytes).into();
+        let cut = cut_with_objects(data.as_ref());
         let pdf = Pdf::new_with_password(data, password.unwrap_or("")).map_err(|e| match e {
             LoadPdfError::Decryption(DecryptionError::PasswordProtected) => {
                 Error::new(ErrorKind::Encrypted, "the document is password-protected")
             }
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
+            LoadPdfError::Invalid if cut => Error::new(ErrorKind::Truncated, CUT),
             LoadPdfError::Invalid => Error::new(ErrorKind::InvalidPdf, "not a PDF the engine can read"),
         })?;
         Self::from_pdf(pdf, false)
@@ -87,6 +89,9 @@ impl HayroBackend {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let pages = pdf.pages();
         if pages.is_empty() || pages.get(0).is_none() {
+            if cut_with_objects(pdf.data().as_ref()) {
+                return Err(Error::new(ErrorKind::Truncated, CUT));
+            }
             return Err(Error::new(ErrorKind::InvalidPdf, "the document has no pages the engine can read"));
         }
         // A tree whose counts lie (a node listing itself as a kid) is walked in full by the first
@@ -117,6 +122,22 @@ impl HayroBackend {
 
 /// Whether the trailer names an encryption dictionary (the engine keeps the trailer private, so
 /// look at the file's tail, where trailers and xref streams live).
+/// Whether `data` is a PDF cut short: its header near the start, no `%%EOF` near the end.
+fn cut_short(data: &[u8]) -> bool {
+    let (head, tail) = (&data[..data.len().min(1024)], &data[data.len().saturating_sub(1024)..]);
+    head.windows(5).any(|w| w == b"%PDF-") && !tail.windows(5).any(|w| w == b"%%EOF")
+}
+
+/// Whether `data` is a PDF cut short that held objects (one at least, ended): a header and a line
+/// of text, say, isn't.
+fn cut_with_objects(data: &[u8]) -> bool {
+    cut_short(data) && data.windows(6).any(|w| w == b"endobj")
+}
+
+/// Opening a PDF cut short before any of its pages (the Attention paper's first 300 KB holds
+/// only page contents: pdfTeX writes the pages, their tree and the catalog last).
+const CUT: &str = "the file is cut short: none of its pages are in the part that's there";
+
 fn has_encrypt_key(data: &[u8]) -> bool {
     let tail = &data[data.len().saturating_sub(64 * 1024)..];
     tail.windows(8).any(|w| w == b"/Encrypt")
@@ -193,7 +214,13 @@ impl Backend for HayroBackend {
     }
 
     fn repairs(&self) -> Vec<crate::backend::Repair> {
-        crate::backend::Repair::from_engine(&self.pdf.repairs())
+        use crate::backend::Repair;
+        let mut out = Repair::from_engine(&self.pdf.repairs());
+        // Read by scanning a file that's cut short: said as such too (the engine says only how).
+        if out.iter().any(|r| matches!(r, Repair::XrefRebuilt { .. })) && !out.contains(&Repair::Truncated) && cut_short(self.pdf.data().as_ref()) {
+            out.insert(1, Repair::Truncated);
+        }
+        out
     }
 
     fn info(&self) -> DocInfo {

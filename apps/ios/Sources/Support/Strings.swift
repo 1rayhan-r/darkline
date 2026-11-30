@@ -328,6 +328,8 @@ enum Strings {
     static var noAccess: String { NSLocalizedString("mobile-no-access", comment: "") }
     /// iOS, why a document can't be opened: it's damaged or isn't a PDF.
     static var damaged: String { NSLocalizedString("mobile-damaged", comment: "") }
+    /// Both apps, why a document can't be opened: it's a PDF cut short before any of its pages.
+    static var truncated: String { NSLocalizedString("mobile-truncated", comment: "") }
     /// Both apps, the reader's button that shows the markup tools (and hides them again).
     static var markup: String { NSLocalizedString("mobile-markup", comment: "") }
     /// Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.

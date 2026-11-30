@@ -116,6 +116,7 @@
     <string name="export_to_word">Word’e aktar</string>
     <string name="share_pages">Sayfaları paylaş…</string>
     <string name="export_to_excel">Excel’e aktar</string>
+    <string name="truncated">Yarıda kesilmiş: mevcut kısımda sayfalarının hiçbiri yok.</string>
     <string name="markup">İşaretleme</string>
     <string name="highlight">Vurgula</string>
     <string name="underline">Altını Çiz</string>

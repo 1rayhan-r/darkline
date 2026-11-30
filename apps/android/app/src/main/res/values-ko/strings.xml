@@ -114,6 +114,7 @@
     <string name="export_to_word">Word로 내보내기</string>
     <string name="share_pages">페이지 공유…</string>
     <string name="export_to_excel">Excel로 내보내기</string>
+    <string name="truncated">파일이 중간에 잘려 있어 남은 부분에 페이지가 없습니다.</string>
     <string name="markup">마크업</string>
     <string name="highlight">하이라이트</string>
     <string name="underline">밑줄</string>

@@ -116,6 +116,7 @@
     <string name="export_to_word">Nach Word exportieren</string>
     <string name="share_pages">Seiten teilen …</string>
     <string name="export_to_excel">Nach Excel exportieren</string>
+    <string name="truncated">Die Datei ist unvollständig: Im vorhandenen Teil ist keine ihrer Seiten enthalten.</string>
     <string name="markup">Markup</string>
     <string name="highlight">Hervorheben</string>
     <string name="underline">Unterstreichen</string>

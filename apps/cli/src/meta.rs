@@ -147,7 +147,7 @@ struct ErrorSchema {
 #[derive(Serialize, JsonSchema)]
 #[allow(dead_code)]
 struct ErrorBody {
-    /// Stable code: `invalid_argument`, `page_out_of_range`, `io`, `invalid_pdf`, `encrypted`, `render_failed`, `unsupported`, `cancelled`, `would_overwrite_input`, `write_failed`; from `mcp`, `outside_root`, `output_too_large`, `busy`, `internal`.
+    /// Stable code: `invalid_argument`, `page_out_of_range`, `io`, `invalid_pdf`, `truncated`, `encrypted`, `render_failed`, `unsupported`, `cancelled`, `would_overwrite_input`, `write_failed`; from `mcp`, `outside_root`, `output_too_large`, `busy`, `internal`.
     code: String,
     message: String,
     /// What to do instead, when there is something to say.
@@ -269,7 +269,7 @@ pub fn commands_doc() -> CommandsDoc {
             ExitDoc { exit: 1, codes: vec!["no_match", "different"], meaning: "grep found nothing; diff and textdiff found differences" },
             ExitDoc { exit: 2, codes: vec!["invalid_argument", "page_out_of_range", "would_overwrite_input", "outside_root"], meaning: "bad arguments" },
             ExitDoc { exit: 3, codes: vec!["io"], meaning: "reading or writing a file failed" },
-            ExitDoc { exit: 4, codes: vec!["invalid_pdf"], meaning: "not a PDF the engine can read" },
+            ExitDoc { exit: 4, codes: vec!["invalid_pdf", "truncated"], meaning: "not a PDF the engine can read, or one cut short before any of its pages" },
             ExitDoc { exit: 5, codes: vec!["encrypted"], meaning: "password missing or wrong" },
             ExitDoc { exit: 6, codes: vec!["render_failed", "unsupported", "cancelled", "write_failed", "output_too_large", "busy", "internal"], meaning: "the operation failed" },
             ExitDoc { exit: 7, codes: vec!["scanner_not_found", "scanner_busy", "scanner_offline", "no_paper", "paper_jam", "double_feed", "cover_open", "scanner_error", "no_pages"], meaning: "the scanner isn't there, is in use, or needs the person at it" },

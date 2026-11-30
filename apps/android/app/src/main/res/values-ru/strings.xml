@@ -120,6 +120,7 @@
     <string name="export_to_word">Экспорт в Word</string>
     <string name="share_pages">Поделиться страницами…</string>
     <string name="export_to_excel">Экспорт в Excel</string>
+    <string name="truncated">Файл обрезан: в сохранившейся части нет ни одной его страницы.</string>
     <string name="markup">Разметка</string>
     <string name="highlight">Выделение</string>
     <string name="underline">Подчёркивание</string>

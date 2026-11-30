@@ -114,6 +114,7 @@
     <string name="export_to_word">Word に書き出す</string>
     <string name="share_pages">ページを共有…</string>
     <string name="export_to_excel">Excel に書き出す</string>
+    <string name="truncated">途中で切れています。残っている部分にページはありません。</string>
     <string name="markup">マークアップ</string>
     <string name="highlight">ハイライト</string>
     <string name="underline">下線</string>

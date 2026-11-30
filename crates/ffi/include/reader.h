@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 14
+#define READER_ABI_VERSION 15
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -361,6 +361,10 @@ typedef enum ReaderStatus {
    * The password given doesn't open the document.
    */
   READER_STATUS_PASSWORD_WRONG = 11,
+  /**
+   * The file is a PDF cut short, and none of its pages are in the part that's there.
+   */
+  READER_STATUS_TRUNCATED = 12,
 } ReaderStatus;
 
 /**

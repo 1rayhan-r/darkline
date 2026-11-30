@@ -8,6 +8,8 @@ pub enum ErrorKind {
     Io,
     /// The bytes are not a PDF the engine can parse.
     InvalidPdf,
+    /// The file is a PDF cut short, and none of its pages are in the part that's there.
+    Truncated,
     /// The document is encrypted and the password is missing or wrong.
     Encrypted,
     /// A page index past the end.
@@ -27,6 +29,7 @@ impl ErrorKind {
         match self {
             ErrorKind::Io => "io",
             ErrorKind::InvalidPdf => "invalid_pdf",
+            ErrorKind::Truncated => "truncated",
             ErrorKind::Encrypted => "encrypted",
             ErrorKind::PageOutOfRange => "page_out_of_range",
             ErrorKind::InvalidArgument => "invalid_argument",

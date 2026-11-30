@@ -68,7 +68,7 @@ import reader.pages.Pages
  */
 class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** Why a document didn't open, which decides what its screen offers. */
-    enum class Failure { Gone, Damaged, Unreadable, Other }
+    enum class Failure { Gone, Damaged, Truncated, Unreadable, Other }
 
     sealed interface State {
         data object Opening : State
@@ -190,6 +190,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val failure = when {
                     e is SecurityException || e is java.io.FileNotFoundException -> Failure.Gone
                     e is EngineException && e.status == STATUS_INVALID -> Failure.Damaged
+                    e is EngineException && e.status == STATUS_TRUNCATED -> Failure.Truncated
                     e is EngineException && e.status == STATUS_IO || e is java.io.IOException -> Failure.Unreadable
                     else -> Failure.Other
                 }
@@ -1379,6 +1380,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** An export's outcome that isn't the core's: Excel found no tables (its file not kept). */
         const val NO_TABLES = -1
         const val STATUS_INVALID = 3 // READER_STATUS_INVALID_PDF
+        const val STATUS_TRUNCATED = 12 // READER_STATUS_TRUNCATED
         const val FIT_PAGE = "fit_page"
         const val STORAGE = "com.android.externalstorage.documents"
 

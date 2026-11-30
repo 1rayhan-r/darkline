@@ -256,6 +256,7 @@ private fun Failed(s: ReaderModel.State.Failed, onBack: () -> Unit, onOpenAnothe
             val body = when (s.failure) {
                 ReaderModel.Failure.Gone -> stringResource(R.string.cant_open_body, stringResource(R.string.gone).trimEnd('.'))
                 ReaderModel.Failure.Damaged -> stringResource(R.string.error_invalid)
+                ReaderModel.Failure.Truncated -> stringResource(R.string.truncated)
                 ReaderModel.Failure.Unreadable -> stringResource(R.string.error_io)
                 ReaderModel.Failure.Other -> stringResource(R.string.error_other, s.detail.trimEnd('.'))
             }

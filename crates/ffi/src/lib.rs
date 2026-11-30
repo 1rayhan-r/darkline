@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 14;
+pub const READER_ABI_VERSION: u32 = 15;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -94,6 +94,8 @@ pub enum ReaderStatus {
     PasswordNeeded = 10,
     /// The password given doesn't open the document.
     PasswordWrong = 11,
+    /// The file is a PDF cut short, and none of its pages are in the part that's there.
+    Truncated = 12,
 }
 
 /// Selection granularities: a caret between characters, a word, a line.
@@ -350,6 +352,7 @@ impl From<reader_core::Error> for Fail {
         let s = match e.kind {
             ErrorKind::Io => ReaderStatus::Io,
             ErrorKind::InvalidPdf => ReaderStatus::InvalidPdf,
+            ErrorKind::Truncated => ReaderStatus::Truncated,
             ErrorKind::Encrypted => ReaderStatus::Encrypted,
             ErrorKind::PageOutOfRange => ReaderStatus::PageOutOfRange,
             ErrorKind::InvalidArgument => ReaderStatus::InvalidArgument,
