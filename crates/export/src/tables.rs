@@ -685,6 +685,14 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
         }
         let mut j = end;
         let mut keyed: Vec<usize> = (i..j).filter(|&r| tabular(&cells[r])).collect();
+        // A long first cell after a row's wrapped lines ends the rows: a statement's totals under
+        // its transactions.
+        if j - i > keyed.len()
+            && let Some(&r) = keyed.iter().find(|&&r| r > i && !keyed.contains(&(r - 1)) && cells[r][0].2.split_whitespace().count() > 3)
+        {
+            j = r;
+            keyed.retain(|&k| k < r);
+        }
         // Rows keyed by a short first cell (a date, a number, a name) that have three cells or
         // more, or a label and its value ("Anschrift:"), wrap: not a chart's axis figures beside
         // the lines of the next column, nor columns of running text.

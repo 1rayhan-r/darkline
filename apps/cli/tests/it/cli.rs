@@ -822,8 +822,9 @@ fn a_drawn_soft_hyphen_is_a_hyphen() {
 
 /// A statement's transactions: each a row, its details wrapped over the lines under it in their
 /// column; a deposit in the header's Deposit column though only one row has one; amounts set
-/// right-aligned in one column whatever their widths; after the heading above, with the
-/// watermark across the rows (at an angle, it chained them into one) left out of the table, once.
+/// right-aligned in one column whatever their widths; the totals under them not in the rows; after
+/// the heading above, with the watermark across the rows (at an angle, it chained them into one)
+/// left out of the table, once.
 #[test]
 fn a_statements_wrapped_rows_are_one_row_each() {
     let d = tmp("statement-rows");
@@ -855,6 +856,13 @@ fn a_statements_wrapped_rows_are_one_row_each() {
         }
         y -= 37;
     }
+    // The totals under them, keyed by long labels: not the last transaction's.
+    for (x, t) in [(40, "Total No. of Deposits:"), (169, "1"), (298, "Total No. of Withdrawals:"), (426, "6")] {
+        c.push_str(&format!("BT /F1 9 Tf {x} {y} Td ({t}) Tj ET\n"));
+    }
+    for (x, t) in [(40, "Total Deposit Amount:"), (169, "298.25"), (298, "Total Withdrawal Amount:"), (426, "56,126.74")] {
+        c.push_str(&format!("BT /F1 9 Tf {x} {} Td ({t}) Tj ET\n", y - 14));
+    }
     let f = pages_pdf(&d, &[c]);
     let md = ok(&["export", "--to", "md", s(&f)]);
     for row in [
@@ -866,7 +874,7 @@ fn a_statements_wrapped_rows_are_one_row_each() {
     ] {
         assert!(md.contains(row), "{row}\n{md}");
     }
-    assert!(md.find("Account Activities") < md.find("| Date |"), "{md}");
+    assert!(md.find("Account Activities") < md.find("| Date |") && md.contains("Total No. of Deposits") && md.lines().all(|l| !(l.starts_with('|') && l.contains("Total"))), "{md}");
     assert!(md.matches("SAMPLE STATEMENT").count() == 1 && md.lines().all(|l| !(l.starts_with('|') && l.contains("SAMPLE"))), "{md}");
 }
 
