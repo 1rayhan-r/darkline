@@ -222,10 +222,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         params(true, s, sz)
         params(false, s, sz)
         flowing.execute {
-            val made = blocks.map { make(it, s, c, sz, w) }
+            // Each table as it was shown (its cells or its region), measured that way.
+            val made = blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }
             main.post {
                 if (gen != generation) return@post
-                rows = ArrayList(made.mapIndexed { i, r -> r.also { it.asText = asText[i] } })
+                rows = ArrayList(made)
                 setWidth = w
                 adapter.notifyItemRangeChanged(0, rows.size)
                 place?.let { scroll(it.first, it.second) }
@@ -295,10 +296,15 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return pre to l.height
     }
 
-    /** A block's row: its text set and measured (on the flow's thread), its height at width [w]. */
-    private fun make(b: FlowBlock, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int): Row {
+    /** A block's row: its text set and measured (on the flow's thread), its height at width [w]. A
+     *  table shows its cells when [asText], by default when ruled (as on the desktop: a ruled table's
+     *  cells read well, an unruled one's are a guess), else its page region. */
+    private fun make(b: FlowBlock, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int, asText: Boolean = b.ruled): Row {
         val (top, bottom) = s.padding(b.kind, sz)
-        b.region?.let { r -> return Row(b, null, top + regionHeight(r, w) + (if (b.kind == FlowBlock.Kind.TABLE) controls else 0) + bottom) }
+        b.region?.let { r ->
+            if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w) + bottom)
+            return Row(b, null, top + (if (asText) cellsHeight(b, sz) else regionHeight(r, w)) + controls + bottom, asText)
+        }
         if (b.kind == FlowBlock.Kind.PAGE) return Row(b, null, markerHeight + if (!b.reflows) bannerHeight else 0)
         val t = s.text(b, c, sz, links) ?: return Row(b, null, 0)
         val (pre, h) = precompute(t, b, w, s, sz)
@@ -1024,8 +1030,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         }
     }
 
-    private fun cellsHeight(b: FlowBlock): Int {
-        val rowH = (size * 0.8f * 1.25f + 10 * dp).roundToInt()
+    private fun cellsHeight(b: FlowBlock, sz: Float = size): Int {
+        val rowH = (sz * 0.8f * 1.25f + 10 * dp).roundToInt()
         return b.rows.size * (rowH + max(1, (dp / 2).roundToInt()))
     }
 

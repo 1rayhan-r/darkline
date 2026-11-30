@@ -23,6 +23,8 @@ class FlowBlock(
     val alt: String? = null,
     val rows: List<List<String>> = emptyList(),
     val headerRows: Int = 0,
+    /** A table found by its rules (lattice, hybrid): its cells read well as text. */
+    val ruled: Boolean = false,
     /** A heading's level (1-6). */
     val level: Int = 0,
     /** A list's numbering. */
@@ -75,6 +77,8 @@ fun Document.flow(first: Int, count: Int, cancel: Cancel): List<FlowBlock>? = wi
 }?.let { json -> runCatching { Flow.parse(json) }.getOrNull() }
 
 object Flow {
+    private val RULED = setOf("lattice", "hybrid")
+
     fun parse(json: String): List<FlowBlock> {
         val blocks = JSONObject(json).optJSONArray("blocks") ?: return emptyList()
         return (0 until blocks.length()).mapNotNull { block(blocks.getJSONObject(it)) }
@@ -138,7 +142,7 @@ object Flow {
         return FlowBlock(
             kind, page, source, spans, items, lines, region,
             alt = if (b.has("alt") && !b.isNull("alt")) b.getString("alt") else null,
-            rows = rows, headerRows = b.optInt("header_rows"),
+            rows = rows, headerRows = b.optInt("header_rows"), ruled = b.optString("method") in RULED,
             level = b.optInt("level", 2).coerceIn(1, 6), ordered = b.optBoolean("ordered"),
             empty = b.optBoolean("empty"), reflows = b.optBoolean("reflows", true),
             note = n, mark = if (b.has("mark")) b.getString("mark") else n.toString(),

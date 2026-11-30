@@ -343,6 +343,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // Reading mode (remembered per document), its Aa panel and its Contents.
     val reading = remember(model.uri) { Reading(context, model.uri?.toString()) }
     var readingContents by remember { mutableStateOf(false) }
+    // Back to the pages at the line the flow shows, its place marked: before a page tool too (as on
+    // iOS and the desktop, it doesn't work out of sight).
+    val toPages: () -> Unit = {
+        if (reading.on) {
+            val flow = reading.flow
+            flow?.pagePlace()?.let { (p, y) -> view?.goTo(p, y) }
+            flow?.pageMark()?.let { (p, r) -> view?.markPlace(p, r) }
+            reading.set(false)
+        }
+    }
     val headings = remember(model.uri) { Headings() }
     var goTo by rememberSaveable { mutableStateOf(false) }
     var matches by rememberSaveable { mutableStateOf(false) }
@@ -441,23 +451,40 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (u != null) model.extractPages(list, u) { ok -> onPagesNote(resources.getString(if (ok) R.string.extracted else R.string.save_failed, file)) }
     }
     val reorder: (List<Int>) -> Unit = model::setPages
+    // Each one that changes pages goes back to them first (the pane shows beside the flow too).
     val pageActions = if (edits == null) null else PageActions(
-        rotate = model::rotatePages,
+        rotate = { list, turn ->
+            toPages()
+            model.rotatePages(list, turn)
+        },
         extract = { list ->
             val file = resources.getQuantityString(R.plurals.extracted_name, list.size, list.size, name.removeSuffix(".pdf").removeSuffix(".PDF"), pageRuns(list)) + ".pdf"
             extracting = list to file
             extractTo.launch(file)
         },
-        delete = { list -> reorder((0 until count).filter { it !in list }) },
+        delete = { list ->
+            toPages()
+            reorder((0 until count).filter { it !in list })
+        },
         // Each picked page with its copy right after it (as on iOS and the desktop).
-        duplicate = { list -> reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) }) },
-        insertBlank = model::insertBlankPage,
+        duplicate = { list ->
+            toPages()
+            reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) })
+        },
+        insertBlank = { after ->
+            toPages()
+            model.insertBlankPage(after)
+        },
         // The Stamp sheet in the Pages sheet's place (a phone's: two sheets don't stack).
         stamp = { list ->
+            toPages()
             contents = false
             stampFor = StampFor(list)
         },
-        move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
+        move = { from, to ->
+            toPages()
+            reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) })
+        },
     )
 
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
@@ -520,7 +547,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         runCatching { context.startActivity(Intent.createChooser(send, null)) }
     }
 
-    // A keyboard: the activity hands every key here first.
     // The model asks the page view where reading is when it saves it; not past the view's life.
     DisposableEffect(Unit) {
         onDispose {
@@ -531,33 +557,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.onPagesMoved = null
             model.onLeave = null
         }
-    }
-
-    DisposableEffect(keys) {
-        keys.handler = handler@{ e ->
-            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
-            val ctrl = e.isCtrlPressed
-            when {
-                ctrl && e.keyCode == KeyEvent.KEYCODE_F -> searching = true
-                ctrl && e.keyCode == KeyEvent.KEYCODE_G -> model.step(if (e.isShiftPressed) -1 else 1)
-                ctrl && e.keyCode in ZOOM_IN -> view?.zoomBy(1.25f)
-                ctrl && e.keyCode in ZOOM_OUT -> view?.zoomBy(0.8f)
-                ctrl && e.keyCode == KeyEvent.KEYCODE_0 -> view?.zoomReset()
-                e.keyCode == KeyEvent.KEYCODE_ESCAPE && searching -> {
-                    searching = false
-                    model.closeSearch()
-                }
-                // The search field and a form's text field type (and undo their own typing); everything else reads.
-                searching || filling != null -> return@handler false
-                ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
-                ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
-                annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
-                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || mode != ON_NONE) -> if (annot != null) model.deselect() else mode = ON_NONE
-                else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
-            }
-            true
-        }
-        onDispose { keys.handler = null }
     }
 
     val onGo: (Int, Float) -> Unit = { p, y -> if (reading.on) reading.flow?.show(p, y) else view?.goTo(p, y) }
@@ -571,14 +570,50 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.deselect()
             if (o > h - 4 && p + 1 < count) reading.set(true, p + 1, 0f) else reading.set(true, p, o)
         } else {
-            val flow = reading.flow
-            flow?.pagePlace()?.let { (p, y) -> view?.goTo(p, y) }
-            flow?.pageMark()?.let { (p, r) -> view?.markPlace(p, r) }
-            reading.set(false)
+            toPages()
         }
+    }
+    // Reading mode's text a step bigger or smaller (Ctrl+= and Ctrl+−, as Aa's slider steps).
+    val stepText: (Int) -> Unit = { d ->
+        val s = reading.style
+        val step = (s.step + d).coerceIn(ReadingStyle.STEPS)
+        if (step != s.step) reading.restyle(s.copy(step = step))
     }
     // Where reading is, saved with the document: the flow's place while reading.
     SideEffect { model.where = if (reading.on) ({ reading.flow?.pagePlace() ?: (model.page to 0f) }) else view?.let { v -> v::position } }
+
+    // A keyboard: the activity hands every key here first. Reading mode as on the desktop: Ctrl+Alt+R
+    // toggles it, Esc goes back to the page, Ctrl+= and Ctrl+− step its text.
+    DisposableEffect(keys) {
+        keys.handler = handler@{ e ->
+            if (e.action != KeyEvent.ACTION_DOWN) return@handler false
+            val ctrl = e.isCtrlPressed
+            when {
+                ctrl && e.isAltPressed && e.keyCode == KeyEvent.KEYCODE_R -> toggleReading()
+                ctrl && e.keyCode == KeyEvent.KEYCODE_F -> searching = true
+                ctrl && e.keyCode == KeyEvent.KEYCODE_G -> model.step(if (e.isShiftPressed) -1 else 1)
+                ctrl && e.keyCode in ZOOM_IN -> if (reading.on) stepText(1) else view?.zoomBy(1.25f)
+                ctrl && e.keyCode in ZOOM_OUT -> if (reading.on) stepText(-1) else view?.zoomBy(0.8f)
+                ctrl && e.keyCode == KeyEvent.KEYCODE_0 -> if (!reading.on) view?.zoomReset()
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && searching -> {
+                    searching = false
+                    model.closeSearch()
+                }
+                // The search field and a form's text field type (and undo their own typing); everything else reads.
+                searching || filling != null -> return@handler false
+                ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
+                ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
+                annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || mode != ON_NONE) -> if (annot != null) model.deselect() else mode = ON_NONE
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && reading.on -> toPages()
+                // While reading, the flow scrolls itself (not the pages out of sight).
+                reading.on -> return@handler false
+                else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
+            }
+            true
+        }
+        onDispose { keys.handler = null }
+    }
 
     Row(Modifier.fillMaxSize()) {
         if (showPane) {
@@ -817,9 +852,19 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 // A wide window has no dock: what its Add has (Note and Text box are in the row).
                                 if (toolRow) {
                                     MenuDivider()
-                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
-                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(null) })
-                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
+                                    // Page tools: back to the pages first while reading.
+                                    MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act {
+                                        toPages()
+                                        pickImage()
+                                    })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act {
+                                        toPages()
+                                        stampFor = StampFor(null)
+                                    })
+                                    MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act {
+                                        toPages()
+                                        scanIn()
+                                    })
                                 }
                                 MenuDivider()
                                 if (edits?.unsaved == true) MenuRow(R.drawable.ic_m_save, stringResource(R.string.save), onClick = act { model.save() })
@@ -1182,7 +1227,9 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
         )
         val status = when {
             search.query.isBlank() -> null
-            search.hits.isNotEmpty() -> stringResource(R.string.match_count, search.current + 1, search.hits.size)
+            // The current match's page beside the count (the mockup: a page number by each hit).
+            search.hits.isNotEmpty() -> stringResource(R.string.match_count, search.current + 1, search.hits.size) +
+                (search.hits.getOrNull(search.current)?.let { " · " + stringResource(R.string.page, it.page + 1) } ?: "")
             search.done -> stringResource(R.string.no_matches)
             else -> stringResource(R.string.searching)
         }
