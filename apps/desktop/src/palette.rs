@@ -63,7 +63,9 @@ fn listed(s: &App) -> Vec<&'static Entry> {
     if q.is_empty() {
         return all.collect();
     }
-    let mut hits: Vec<(i32, &'static Entry)> = all.filter_map(|e| score(&q, &e.name().to_lowercase()).map(|n| (n, e))).collect();
+    // Its name, or its title as the menu has it ("Toggle split view" for Split view).
+    let best = |e: &Entry| [e.name(), e.title().trim_end_matches('…')].iter().filter_map(|n| score(&q, &n.to_lowercase())).max();
+    let mut hits: Vec<(i32, &'static Entry)> = all.filter_map(|e| best(e).map(|n| (n, e))).collect();
     hits.sort_by_key(|h| -h.0);
     hits.into_iter().map(|h| h.1).collect()
 }
@@ -101,13 +103,20 @@ fn key(s: &mut App, e: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The palette over the window, while it's open: the query, then the commands.
-pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
+/// The palette over the window, while it's open: the query, then the commands. `window`: the
+/// window's size, once laid out; a small window gets a narrower, shorter palette.
+pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     if !s.palette.open {
         return;
     }
     let c = &k.c;
     let list = listed(s);
+    // The shortcuts in one column, as wide as the longest listed (so the places line up too).
+    let keys_w = list.iter().map(|e| crate::shortcuts::label(e.id()).chars().count()).max().map_or(40.0, |n| (n as f32 * 6.5).clamp(40.0, 120.0));
+    let [_, win_h] = window.unwrap_or([0.0, 0.0]);
+    let top = if win_h > 0.0 && win_h < 520.0 { 16.0 } else { 64.0 };
+    // The list as tall as fits under the field, up to its 352.
+    let list_h = if win_h > 0.0 { (win_h - top - 16.0 - 48.0).clamp(96.0, 352.0) } else { 352.0 };
     let at = s.palette.at.min(list.len().saturating_sub(1));
     // An input's 13 on a 16 line, as tall as its line: the row centres it, the glyph, the
     // placeholder, the text and the caret on one line (a taller box drew its line at the top).
@@ -139,8 +148,8 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .radius(k.radius.md)
             .child(glyph)
             .child(text(e.name().to_string()).font(k.ty.ui).color(c.text_base).truncate().grow(1.0).shrink().min_w(0.0))
-            .child(text(e.place().to_string()).font(k.ty.small).color(c.text_faint))
-            .child(text(keys).font(k.ty.small.features(crate::chrome::TNUM)).color(c.text_muted).min_w(40.0).align(rune::Align::End))
+            .child(text(e.group().to_string()).font(k.ty.small).color(c.text_faint))
+            .child(text(keys).font(k.ty.small.features(crate::chrome::TNUM)).color(c.text_muted).w(keys_w).align(rune::Align::End))
             .on_press_tx(move |s: &mut App, tx: &mut Tx| run(s, e, tx));
         let r = if i == at { r.fill(c.pressed) } else { r };
         k.interactive(r)
@@ -148,13 +157,14 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let body = if list.is_empty() {
         col().child(text(t::no_commands()).font(k.ty.ui).color(c.text_faint).py(20.0).w_full().align(rune::Align::Center))
     } else {
-        col().key("palette-list").role("listbox").w_full().max_h(352.0).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+        col().key("palette-list").role("listbox").w_full().max_h(list_h).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows)
     };
     let card = col()
         .key("palette")
         .role("dialog")
         .label(t::all_commands().trim_end_matches('…').to_string())
-        .w(600.0)
+        .w_full()
+        .max_w(600.0)
         .radius(12.0)
         .fill(c.bg_base)
         .border(1.0, c.border_base)
@@ -167,6 +177,6 @@ pub fn layer(s: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(rune::hairline(c.border_muted).w_full().mt(6.0).mb(2.0))
         .child(body);
     // A press outside closes it.
-    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(64.0).hit().on_press(close).child(k.elevate(card, &k.elevation.floating));
+    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(top).px(16.0).hit().on_press(close).child(k.elevate(card, &k.elevation.floating));
     layer.push(backdrop);
 }

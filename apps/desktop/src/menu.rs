@@ -116,6 +116,14 @@ impl Entry {
             None => menu_name(self.menu),
         }
     }
+    /// Where it is, beside its name: its submenu, or its menu when the submenu's name is its own
+    /// (Split view ▸ Toggle split view reads "Split view", in View).
+    pub fn group(&self) -> &'static str {
+        match self.place() {
+            p if p == self.name() => menu_name(self.menu),
+            p => p,
+        }
+    }
     pub fn is_popup_only(&self) -> bool {
         self.popup_only
     }
