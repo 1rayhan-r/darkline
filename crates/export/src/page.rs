@@ -339,7 +339,8 @@ fn drawn_figures(tp: &TextPage, in_table: &dyn Fn(&Rect) -> Option<usize>, image
 }
 
 /// Lines into blocks: a line joins the block whose last line is just above it, overlapping it
-/// or aligned with it, in the same size and kind (code, bold).
+/// or aligned with it, in the same size and kind (code, bold); of two as near, the one it starts
+/// under (a CV's bullets under the job title, not the dates at the right on its line).
 fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
     let mut order: Vec<usize> = (0..lines.len()).collect();
     order.sort_by(|&a, &b| lines[a].bbox.y0.total_cmp(&lines[b].bbox.y0).then(lines[a].bbox.x0.total_cmp(&lines[b].bbox.x0)));
@@ -347,6 +348,7 @@ fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
     for &i in &order {
         let li = &lines[i];
         let mut best: Option<(usize, f32)> = None;
+        let mut under: Option<(usize, f32)> = None;
         for (g, members) in groups.iter().enumerate() {
             let lj = &lines[*members.last().unwrap()];
             if li.mono != lj.mono || li.size.max(lj.size) / li.size.min(lj.size).max(0.1) > 1.2 {
@@ -379,6 +381,14 @@ fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
             if best.is_none_or(|(_, g0)| gap < g0) {
                 best = Some((g, gap));
             }
+            if aligned && !li.mono && under.is_none_or(|(_, g0)| gap < g0) {
+                under = Some((g, gap));
+            }
+        }
+        if let (Some((_, g0)), Some((u, gu))) = (best, under)
+            && gu - g0 < 0.25 * li.bbox.height().max(1.0)
+        {
+            best = Some((u, gu));
         }
         match best {
             Some((g, _)) => groups[g].push(i),
@@ -615,19 +625,29 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         k = k2;
     }
     // Lines on a figure: its labels, unless it holds running text (a background). The region
-    // keeps their characters.
+    // keeps their characters, and takes them in whole: a cover's title set large over its picture
+    // (the Arabic UDHR's) was cropped to the picture's box.
     let mut drop = vec![false; lines.len()];
     let mut labels: Vec<Vec<(Range<usize>, Rect)>> = Vec::new();
     let mut at = 0usize;
-    figures.retain(|f| {
+    let page_box = Rect::new(0.0, 0.0, size.w, size.h);
+    figures.retain_mut(|f| {
         let ours = at.checked_sub(images).map(|k| &drawn[k].1);
         at += 1;
-        let on: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && f.contains(lines[i].bbox.center())).collect();
+        let mut on: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && f.contains(lines[i].bbox.center())).collect();
         let prose = on.iter().filter(|&&i| lines[i].text.split_whitespace().count() > 8).count();
         if prose >= 3 {
             // Not a figure after all: a drawn one's words are left out, as before.
             left.extend(ours.into_iter().flatten().map(|&li| tp.lines[li].chars.clone()));
             return false;
+        }
+        // Its labels whole, and the short lines that box then covers as labels too; not over running
+        // text (then the figure's own box).
+        let grown = on.iter().fold(*f, |r, &i| r.union(&lines[i].bbox)).intersect(&page_box);
+        let more: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && !on.contains(&i) && grown.contains(lines[i].bbox.center())).collect();
+        if !more.iter().any(|&i| lines[i].text.split_whitespace().count() > 8) {
+            *f = more.iter().fold(grown, |r, &i| r.union(&lines[i].bbox)).intersect(&page_box);
+            on.extend(more);
         }
         let mut l: Vec<(Range<usize>, Rect)> = on.iter().flat_map(|&i| lines[i].chars.iter().map(|r| (r.clone(), lines[i].bbox)).collect::<Vec<_>>()).collect();
         l.extend(ours.into_iter().flatten().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)));

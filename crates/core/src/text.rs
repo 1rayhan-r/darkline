@@ -108,6 +108,28 @@ pub(crate) fn tracking(spaced: bool, mut gaps: Vec<f32>) -> f32 {
     if even * 3 < gaps.len() * 2 || m < 0.05 { 0.0 } else { m.min(0.3) }
 }
 
+/// A justified line drawn without spaces (TeX's, set tight: the CV's "infrastructureoperations,and"):
+/// three or more of its gaps one width, over 0.08 em but under the word gap's `threshold`, the
+/// line's letters set closer than a third of that. A word break just under that width, else none.
+pub(crate) fn even_word_gap(gaps: &[f32], threshold: f32) -> Option<f32> {
+    let mut wide: Vec<f32> = gaps.iter().copied().filter(|g| *g >= 0.08 && *g <= threshold).collect();
+    if wide.len() < 3 {
+        return None;
+    }
+    wide.sort_by(f32::total_cmp);
+    // The most of them within 0.012 em of one another.
+    let (n, low) = (0..wide.len()).map(|i| (wide[i..].iter().take_while(|g| **g - wide[i] <= 0.012).count(), wide[i])).max_by_key(|(n, _)| *n)?;
+    let mut all = gaps.to_vec();
+    all.sort_by(f32::total_cmp);
+    (n >= 3 && all[all.len() / 2] < low / 3.0).then_some(low - 0.015)
+}
+
+/// A glyph's text that is its name, not words: a single glyph mapped to a run of capitals, digits
+/// and hyphens (an icon font's `ToUnicode`: the CV's "HOUSE-CHIMNEY", "GITHUB-SQUARE", "LINKEDIN").
+pub(crate) fn glyph_name(text: &str) -> bool {
+    text.chars().count() >= 4 && text.chars().filter(char::is_ascii_uppercase).count() >= 3 && text.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+}
+
 pub(crate) fn is_cjk(c: char) -> bool {
     let u = c as u32;
     matches!(u, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
@@ -326,6 +348,9 @@ impl TextPage {
         // A sub- or superscript, by its size against the line's (TeX's are 0.5 to 0.7 of it).
         let script = |size: f32, b: &G| size >= 0.45 * b.size && size < 0.85 * b.size;
         for g in glyphs {
+            if glyph_name(&g.text) {
+                continue;
+            }
             let chars = normalize(&g.text);
             if chars.is_empty() {
                 continue;
@@ -443,6 +468,13 @@ impl TextPage {
             (last, apart) = (Some(g), false);
         }
         let track = tracking(spaced, gaps);
+        // A line without spaces, justified tight: its word gaps one width, under the usual one.
+        let even = if spaced || drawn {
+            None
+        } else {
+            let all: Vec<f32> = visual.windows(2).filter(|w| !w[0].c.is_whitespace() && !w[1].c.is_whitespace() && !is_cjk(w[0].c) && !is_cjk(w[1].c)).map(|w| (w[1].along - w[0].end) / w[0].size.max(w[1].size)).collect();
+            even_word_gap(&all, WORD_GAP + track)
+        };
         // Insert word gaps as spaces (visual order), drop original whitespace (re-added).
         let mut cells: Vec<(char, Quad, f32, bool, u16)> = Vec::with_capacity(visual.len() + 8);
         let mut prev: Option<G> = None;
@@ -458,7 +490,7 @@ impl TextPage {
                 // between CJK characters (set without spaces). Hangul isn't CJK here: Korean spaces
                 // its words (treated as CJK, it lost its spaces and scored 0.764 against the
                 // generated ground truth).
-                let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { WORD_GAP + track };
+                let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { even.unwrap_or(WORD_GAP + track) };
                 // In an OCR layer's drawn order, a step back is the next word.
                 let next_word = drawn && gap < -0.3 * p.size.max(g.size);
                 if pending_space || gap > threshold * p.size.max(g.size) || next_word {
