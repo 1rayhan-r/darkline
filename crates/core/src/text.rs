@@ -91,6 +91,23 @@ fn is_rtl(c: char) -> bool {
 
 /// Scripts written without spaces between words (Chinese, Japanese). Korean is written with
 /// spaces, so Hangul is not one of them.
+/// A word break is a gap this many em wider than the line's letter spacing.
+pub(crate) const WORD_GAP: f32 = 0.18;
+
+/// A line's letter spacing in em, from the gaps between its letters that no space separates: their
+/// median when most are even with it, in a line that draws spaces (a title set wide, "DEPARTMENT"
+/// tracked by 0.16 em), else none: TeX draws no spaces, and gaps alone can't tell its 0.2 em word
+/// spaces from tracking; uneven gaps are a formula's spacing, and under 0.05 em a font's own fit.
+pub(crate) fn tracking(spaced: bool, mut gaps: Vec<f32>) -> f32 {
+    if !spaced || gaps.len() < 4 {
+        return 0.0;
+    }
+    gaps.sort_by(f32::total_cmp);
+    let m = gaps[gaps.len() / 2];
+    let even = gaps.iter().filter(|g| (*g - m).abs() <= 0.03).count();
+    if even * 3 < gaps.len() * 2 || m < 0.05 { 0.0 } else { m.min(0.3) }
+}
+
 pub(crate) fn is_cjk(c: char) -> bool {
     let u = c as u32;
     matches!(u, 0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF)
@@ -308,6 +325,23 @@ impl TextPage {
     }
 
     fn push_line(&mut self, visual: Vec<G>) {
+        // The gaps between letters (or digits) no space separates, and whether the line draws spaces.
+        let (mut gaps, mut spaced, mut apart, mut last) = (Vec::new(), false, false, None::<&G>);
+        for g in &visual {
+            if g.c.is_whitespace() {
+                apart = last.is_some();
+                continue;
+            }
+            if let Some(p) = last {
+                if apart {
+                    spaced = true;
+                } else if p.c.is_alphanumeric() && g.c.is_alphanumeric() && !is_cjk(p.c) && !is_cjk(g.c) {
+                    gaps.push((g.along - p.end) / p.size.max(g.size));
+                }
+            }
+            (last, apart) = (Some(g), false);
+        }
+        let track = tracking(spaced, gaps);
         // Insert word gaps as spaces (visual order), drop original whitespace (re-added).
         let mut cells: Vec<(char, Quad, f32, bool, u16)> = Vec::with_capacity(visual.len() + 8);
         let mut prev: Option<G> = None;
@@ -319,10 +353,11 @@ impl TextPage {
             }
             if let Some(p) = prev {
                 let gap = g.along - p.end;
-                // A word break: a gap over 0.18 em, or 0.8 em between CJK characters (set without
-                // spaces). Hangul isn't CJK here: Korean spaces its words (treated as CJK, it lost
-                // its spaces and scored 0.764 against the generated ground truth).
-                let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { 0.18 };
+                // A word break: a gap over 0.18 em more than the line's letter spacing, or 0.8 em
+                // between CJK characters (set without spaces). Hangul isn't CJK here: Korean spaces
+                // its words (treated as CJK, it lost its spaces and scored 0.764 against the
+                // generated ground truth).
+                let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { WORD_GAP + track };
                 if pending_space || gap > threshold * p.size.max(g.size) {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;

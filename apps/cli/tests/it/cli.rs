@@ -872,6 +872,22 @@ fn export_xlsx_types_a_tables_numbers() {
     assert!(sheet.contains("ySplit=\"1\"") && sheet.contains("state=\"frozen\""), "{sheet}");
 }
 
+/// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
+/// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
+/// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
+#[test]
+fn word_gaps_follow_the_lines_letter_spacing() {
+    let d = tmp("word-gaps");
+    let head = "BT /F1 12 Tf 2.4 Tc 72 740 Td (U.S. DEPARTMENT OF THE TREASURY) Tj ET\nBT /F2 16 Tf 0 Tc 72 700 Td [(Work) -200 (Experience)] TJ ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("U.S. DEPARTMENT OF THE TREASURY") && text.contains("Work Experience"), "{text}");
+    let hits = json(&["search", s(&f), "DEPARTMENT"]);
+    assert_eq!(hits["hit_count"], 1, "{hits}");
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("# Work Experience"), "{md}");
+}
+
 /// A header that rules close alone heads the unruled body under it (the PDF Reference's tables:
 /// their rows came out as paragraphs), a row from each key, its value's wrapped lines one cell.
 #[test]
