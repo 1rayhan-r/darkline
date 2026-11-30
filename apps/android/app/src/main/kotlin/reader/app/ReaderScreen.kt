@@ -422,6 +422,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             extractTo.launch(file)
         },
         delete = { list -> reorder((0 until count).filter { it !in list }) },
+        // Each picked page with its copy right after it (as on iOS and the desktop).
+        duplicate = { list -> reorder((0 until count).flatMap { if (it in list) listOf(it, it) else listOf(it) }) },
         move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
     )
 
@@ -1203,7 +1205,11 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                             if (from != null) {
                                 val c = Offset(from.offset.x + from.size.width / 2f, from.offset.y + from.size.height / 2f) + moved
                                 val to = items.firstOrNull { c.x >= it.offset.x && c.x < it.offset.x + it.size.width + 12.dp.toPx() && c.y >= it.offset.y && c.y < it.offset.y + it.size.height + 16.dp.toPx() }?.index
-                                if (to != null && to != i) actions.move(i, to)
+                                if (to != null && to != i) {
+                                    // The picks were of the pages' places before the move (iOS lets them go too).
+                                    chosen = emptySet()
+                                    actions.move(i, to)
+                                }
                             }
                             dragging = -1
                             moved = Offset.Zero
@@ -1254,7 +1260,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
         if (a != null && selecting && chosen.isNotEmpty()) {
             val list = chosen.sorted()
             PageBar(
-                onRotate = { a.rotate(list) },
+                onRotate = { a.rotate(list, 90) },
                 onExtract = { a.extract(list) },
                 onDelete = {
                     if (list.size >= count) {
@@ -1263,6 +1269,12 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                         a.delete(list)
                         chosen = emptySet()
                     }
+                },
+                onRotateLeft = { a.rotate(list, -90) },
+                onDuplicate = {
+                    // The picks were of the pages before the copies went in.
+                    chosen = emptySet()
+                    a.duplicate(list)
                 },
             )
         }

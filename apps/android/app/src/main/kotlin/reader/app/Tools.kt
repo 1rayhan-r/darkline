@@ -233,19 +233,42 @@ private fun ColumnScope.Colours(current: Int, onColour: (Int) -> Unit) {
     }
 }
 
-/** What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it writes a new file). */
-internal class PageActions(val rotate: (List<Int>) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit)
+/**
+ * What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it
+ * writes a new file): [rotate] by degrees clockwise (90, or -90 for Rotate left), [duplicate] each
+ * page a copy right after it.
+ */
+internal class PageActions(
+    val rotate: (List<Int>, Int) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit,
+    val duplicate: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit,
+)
 
-/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, and Delete in red. */
+/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, Delete in red, and More (Rotate left, Duplicate pages). */
 @Composable
-internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit) {
+internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit) {
     val t = LocalTokens.current
+    var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
         HorizontalDivider(color = t.border, thickness = 1.dp)
         Row(Modifier.fillMaxWidth().height(DOCK).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Place(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), false, Role.Button, onClick = onRotate)
             Place(R.drawable.ic_r_extract, stringResource(R.string.extract), false, Role.Button, onClick = onExtract)
             Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
+            Box(Modifier.weight(1f)) {
+                Row { Place(R.drawable.ic_r_more_horiz, stringResource(R.string.more), more, Role.Button) { more = true } }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    Menu(more, onDismissRequest = { more = false }) {
+                        val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) }, onClick = {
+                                more = false
+                                f()
+                            })
+                        }
+                        item(R.drawable.ic_r_rotate_left, R.string.rotate_left, onRotateLeft)
+                        item(R.drawable.ic_r_duplicate, R.string.duplicate_pages, onDuplicate)
+                    }
+                }
+            }
         }
     }
 }

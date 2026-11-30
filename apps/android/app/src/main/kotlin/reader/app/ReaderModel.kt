@@ -734,8 +734,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun addTextBox(page: Int, rect: FloatArray, text: String, style: Style, done: (Int) -> Unit) =
         change({ it.addTextBox(page, rect[0], rect[1], rect[2], rect[3], text, style) }) { c -> done(c?.status ?: -1) }
 
-    /** Turns [pages] a quarter turn clockwise, one step to undo. */
-    fun rotatePages(pages: List<Int>) = change({ it.rotatePages(pages.toIntArray(), 90) })
+    /** Turns [pages] by [degrees] clockwise (90, or -90: a quarter turn back), one step to undo. */
+    fun rotatePages(pages: List<Int>, degrees: Int) = change({ it.rotatePages(pages.toIntArray(), degrees) })
 
     /** The pages in [order] (today's indices; one left out is removed), one step to undo (the reading follows its page: [onPagesMoved]). */
     fun setPages(order: List<Int>) = change({ it.setPages(order.toIntArray()) })
