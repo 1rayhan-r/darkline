@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=@NAME@
-GenericName=PDF Reader
-Comment=Read PDF documents
+GenericName=@GENERIC@
+Comment=@COMMENT@
 Exec=@EXEC@ %F
 Icon=@ID@
 Terminal=false

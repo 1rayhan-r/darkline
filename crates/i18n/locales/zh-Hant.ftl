@@ -1146,6 +1146,7 @@ agents-stop-menu = 停止代理程式
 agents-resume-menu = 繼續代理程式
 setup-title = { $name } 安裝程式
 setup-tagline = 快速的 PDF 閱讀器
+desktop-generic-name = PDF 閱讀器
 setup-install = 安裝
 setup-uninstall = 解除安裝
 setup-try-again = 再試一次

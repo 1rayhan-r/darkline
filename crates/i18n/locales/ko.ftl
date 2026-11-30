@@ -1146,6 +1146,7 @@ agents-stop-menu = 에이전트 중단
 agents-resume-menu = 에이전트 재개
 setup-title = { $name } 설치 프로그램
 setup-tagline = 빠른 PDF 리더
+desktop-generic-name = PDF 리더
 setup-install = 설치
 setup-uninstall = 제거
 setup-try-again = 다시 시도

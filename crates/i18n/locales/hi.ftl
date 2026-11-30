@@ -1215,6 +1215,7 @@ agents-stop-menu = एजेंट को रोकें
 agents-resume-menu = एजेंट को फिर से शुरू करें
 setup-title = { $name } सेटअप
 setup-tagline = एक तेज़ PDF रीडर
+desktop-generic-name = PDF रीडर
 setup-install = इंस्टॉल करें
 setup-uninstall = अनइंस्टॉल करें
 setup-try-again = फिर से कोशिश करें

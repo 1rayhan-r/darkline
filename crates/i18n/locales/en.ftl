@@ -2075,6 +2075,8 @@ mobile-restored-first = Changes from last time are back. Try that again.
 setup-title = { $name } setup
 # Under the app's name: what it is, in a few words.
 setup-tagline = A fast PDF reader
+# Linux: the desktop entry's GenericName, what kind of app it is in launchers (its Comment is setup-tagline).
+desktop-generic-name = PDF Reader
 setup-install = Install
 setup-uninstall = Uninstall
 setup-try-again = Try again

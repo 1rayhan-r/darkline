@@ -1146,6 +1146,7 @@ agents-stop-menu = Hentikan agen
 agents-resume-menu = Lanjutkan agen
 setup-title = Penyiapan { $name }
 setup-tagline = Pembaca PDF yang cepat
+desktop-generic-name = Pembaca PDF
 setup-install = Instal
 setup-uninstall = Copot Instalan
 setup-try-again = Coba Lagi

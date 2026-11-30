@@ -1215,6 +1215,7 @@ agents-stop-menu = Aracıyı Durdur
 agents-resume-menu = Aracıyı Sürdür
 setup-title = { $name } Kurulumu
 setup-tagline = Hızlı bir PDF okuyucu
+desktop-generic-name = PDF Okuyucu
 setup-install = Yükle
 setup-uninstall = Kaldır
 setup-try-again = Yeniden Dene

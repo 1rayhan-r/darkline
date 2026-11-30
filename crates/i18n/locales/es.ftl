@@ -1240,6 +1240,7 @@ agents-stop-menu = Detener el agente
 agents-resume-menu = Reanudar el agente
 setup-title = Instalación de { $name }
 setup-tagline = Un lector de PDF rápido
+desktop-generic-name = Lector de PDF
 setup-install = Instalar
 setup-uninstall = Desinstalar
 setup-try-again = Volver a intentarlo
