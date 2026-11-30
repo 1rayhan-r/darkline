@@ -640,6 +640,26 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     /// The page and point the top of the view shows (page points), from the top row's lines.
+    /// The page of the line at the middle of the view; at the end of the document, its last page
+    /// (one shorter than half a screen never reaches the middle).
+    private func middlePage() -> Int? {
+        guard !rows.isEmpty else { return nil }
+        let inset = table.adjustedContentInset
+        let maxY = table.contentSize.height - table.bounds.height + inset.bottom
+        if hi >= session.document.pageCount, table.contentOffset.y >= maxY - 2, let last = rows.last { return last.block.source.last?.page ?? last.block.page }
+        let mid = table.contentOffset.y + inset.top + (table.bounds.height - inset.top - inset.bottom) / 2
+        var y: CGFloat = 0
+        for r in rows {
+            defer { y += r.height }
+            guard y + r.height > mid else { continue }
+            let lines = r.block.source.flatMap { s in s.rects.map { _ in s.page } }
+            guard !lines.isEmpty else { return r.block.page }
+            let f = r.height > 0 ? min(max((mid - y) / r.height, 0), 1) : 0
+            return lines[min(Int(f * CGFloat(lines.count)), lines.count - 1)]
+        }
+        return rows.last?.block.page
+    }
+
     func pagePlace() -> (page: Int, point: CGPoint)? {
         guard let (i, f) = topPlace() else { return nil }
         let b = rows[i].block
@@ -848,8 +868,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         if marked != nil { layoutMarker() }
         // A figure or table on screen still waiting for its pixels.
         if table.visibleCells.contains(where: { ($0 as? RegionCell)?.waiting ?? false }) { Perf.blankFrames += 1 }
-        // The page of the line at the top (a paragraph begun on the page before shows this one's).
-        if let p = pagePlace()?.page, p != session.currentPage { session.currentPage = p }
+        // The title's page: the page at the middle of the view, as the pages' title has it (the
+        // place kept is still the top line's).
+        if let p = middlePage(), p != session.currentPage { session.currentPage = p }
         loadMore()
     }
 
