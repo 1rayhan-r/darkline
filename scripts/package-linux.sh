@@ -47,7 +47,7 @@ desktop_entry() { # Exec command
 
 # icons DIR: the app's hicolor icons (apps/desktop/assets/icon) under DIR, named BUNDLE_ID.
 icons() {
-  for size in 16 32 64 128 256 512; do
+  for size in 16 24 32 36 48 64 128 256 512; do
     install -Dm644 "apps/desktop/assets/icon/png/icon-$size.png" "$1/hicolor/${size}x${size}/apps/$ID.png"
   done
   install -Dm644 apps/desktop/assets/icon/icon.svg "$1/hicolor/scalable/apps/$ID.svg"

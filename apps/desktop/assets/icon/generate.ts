@@ -9,7 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 const dir = import.meta.dirname
-const SIZES = [16, 32, 64, 128, 256, 512, 1024]
+const SIZES = [16, 20, 24, 32, 36, 48, 64, 128, 256, 512, 1024]
 
 /** The SVG drawn for size px: icon-<size>.svg where there is one, else the master, icon.svg. */
 const source = (size: number) => {
@@ -36,8 +36,10 @@ const iconutil = Bun.spawnSync(["/usr/bin/iconutil", "-c", "icns", set, "-o", jo
 rmSync(scratch, { recursive: true })
 if (iconutil.exitCode !== 0) throw new Error(`iconutil (macOS) could not make icon.icns: ${iconutil.stderr}`)
 
-// Windows: 16 to 256 px, each a PNG, which Windows Vista and later read in an .ico.
-const sizes = [16, 32, 64, 128, 256]
+// Windows: 16 to 256 px, each a PNG, which Windows Vista and later read in an .ico. 20, 24 and 36
+// are small icons and the taskbar at 125, 100 and 150 %, 48 the taskbar at 200 %: drawn for
+// those sizes, Windows doesn't shrink the 32 or 64 (soft, for pixel art).
+const sizes = [16, 20, 24, 32, 36, 48, 64, 128, 256]
 const header = new DataView(new ArrayBuffer(6 + 16 * sizes.length))
 header.setUint16(2, 1, true)
 header.setUint16(4, sizes.length, true)
