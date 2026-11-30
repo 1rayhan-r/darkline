@@ -471,18 +471,20 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             }
             r.want = None;
             match key {
-                // A column not yet shown opens on the paragraph: the rows above it held aside, so
-                // it starts at its top, then put back above it (the list keeps the reader's row).
+                // A column not yet shown opens on the paragraph at its top: the rows above it held
+                // aside (unmeasured, they'd misplace it), put back once it's in view.
                 Some(key) if r.entering => {
                     let at = r.rows.iter().position(|x| x.key == key).unwrap_or(0);
                     r.held = r.rows.drain(..at).collect();
+                    // To the top from wherever the viewport was the column's last time.
+                    tx.scroll_key_to(key.clone(), 0.0);
                     r.entering = false;
                     r.landed = Some((key, Instant::now()));
                     tx.wake_after(MARK);
                 }
                 // A column in view: there, then checked (`settling`).
                 Some(key) => {
-                    tx.scroll_key_to(key.clone(), 16.0);
+                    tx.scroll_key_to(key.clone(), 0.0);
                     r.settling = Some((key, 0));
                     tx.wake_after(SETTLE_STEP);
                 }
@@ -506,17 +508,19 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                 r.landed = Some((key, Instant::now()));
                 tx.wake_after(MARK);
             } else {
-                tx.scroll_key_to(key.clone(), 16.0);
+                tx.scroll_key_to(key.clone(), 0.0);
                 r.settling = Some((key, n + 1));
                 tx.wake_after(SETTLE_STEP);
             }
             changed = true;
         }
-        // The next window as the column nears the loaded ones' ends.
+        // The next window as the column nears the loaded ones' ends, once it has landed and says
+        // what's in view (a window read above while a switch lands would move its paragraph).
+        let landed = !r.entering && r.held.is_empty() && r.settling.is_none() && !r.visible.is_empty();
         if r.on && r.loading.is_none() && !r.rows.is_empty() {
-            if r.visible.end + NEAR >= r.rows.len() && r.hi < windows(&doc) {
+            if landed && r.visible.end + NEAR >= r.rows.len() && r.hi < windows(&doc) {
                 request(r, &doc, r.hi);
-            } else if r.visible.start < NEAR && r.lo > 0 {
+            } else if landed && r.visible.start < NEAR && r.lo > 0 {
                 request(r, &doc, r.lo - 1);
             } else if let Some(spot) = r.want
                 && !(r.lo..r.hi).contains(&window_of(spot.page))

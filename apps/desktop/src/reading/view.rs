@@ -84,7 +84,9 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     let i = ink(&st, dark);
     let Some(tab) = app.tab() else { return el() };
     let r = &tab.reading;
-    let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).fill(i.bg).role("document").label(t::reading_mode().to_string());
+    // The column's top margin is outside its scroll viewport: a paragraph above the top one
+    // isn't half in view there (nor counted in view), and the list starts where its content does.
+    let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).pt(16.0).fill(i.bg).role("document").label(t::reading_mode().to_string());
     if r.rows.is_empty() || r.entering {
         // Read longer than the page view stays up: a loader where the column will be.
         return pane.center().child(rune_kit::Loader::new().size(16.0).color(i.faint).build(k));
@@ -107,9 +109,11 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
         )
         .virtual_rows_version((r.lo, r.hi, r.doc, st.size.to_bits(), st.sans, r.regions.len(), r.flipped.len(), tab.search.query.clone(), r.landed.as_ref().map(|l| l.0.clone()), tab.search.current))
         .on_visible_rows(|s: &mut App, v| {
+            let before = super::current_page(s);
             let Some(tab) = s.tab_mut() else { return false };
             tab.reading.visible = v;
-            false
+            // The toolbar's page number follows the top paragraph.
+            super::current_page(s) != before
         });
     let colw = measure(&st);
     pane.child(
@@ -120,7 +124,7 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .scroll_anchor()
-            .child(row().w_full().justify_center().child(col().w(colw).max_w(colw).shrink().min_w(0.0).px(18.0).pt(16.0).pb(72.0).child(list))),
+            .child(row().w_full().justify_center().child(col().w(colw).max_w(colw).shrink().min_w(0.0).px(18.0).pb(72.0).child(list))),
     )
 }
 
@@ -137,7 +141,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
         Block::Page { page, .. } => {
             let rule = || el().h(1.0).grow(1.0).fill(i.line);
             let p = *page;
-            return row()
+            row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
@@ -151,7 +155,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .on_press({
                     let key = key.clone();
                     move |s: &mut App| super::show_on_page(s, &key)
-                });
+                })
         }
         Block::Title(t_) => para(t_, sans(em * 1.55, 650.0), i.text).mt(em * 0.2).mb(em * 0.5).role("heading"),
         Block::Heading { level, text: t_ } => {
@@ -201,7 +205,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
         Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
-    // Every block sits in the same holder, so the mark coming and going moves nothing.
+    // Every block sits in the same holder (its margins inside it, so the list measures them),
+    // so the mark coming and going moves nothing.
     let mark = landed.then(|| el().key("landed").absolute(-12.0, 2.0).w(3.0).h(em * 1.2).radius(1.5).fill(i.accent).a11y_hidden());
     col().w_full().child(e.w_full()).children(mark)
 }
