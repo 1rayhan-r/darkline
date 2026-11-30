@@ -11,6 +11,10 @@
 //! empty feeder may show as a jam or not at all, so the feeder's state is read before a job and a
 //! job that ends with no page is an empty feeder.
 
+#[cfg(target_os = "macos")]
+mod dnssd_macos;
+#[cfg(windows)]
+mod dnssd_windows;
 mod http;
 mod mdns;
 mod xml;

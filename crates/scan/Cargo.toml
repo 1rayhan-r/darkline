@@ -20,10 +20,8 @@ pdf = ["process", "dep:reader-ops"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
-# eSCL: capabilities and status XML; DNS-SD discovery (no async runtime; runs only while
-# discovering).
+# eSCL: capabilities and status XML.
 quick-xml = "0.41"
-mdns-sd = { version = "0.22", default-features = false }
 zune-jpeg = { version = "0.5", optional = true }
 png = { version = "0.18", optional = true }
 jpeg-encoder = { version = "0.6", optional = true }
@@ -36,6 +34,15 @@ jbig2enc-rust = { version = "=0.6.2", default-features = false, features = ["enc
 # The OCR blank-page check's marks (contrast against the local paper, sizes in mm).
 reader-ocr = { path = "../ocr", default-features = false, optional = true }
 reader-ops = { path = "../ops", optional = true }
+
+# eSCL's DNS-SD discovery, our own responder (no async runtime; runs only while discovering).
+# Windows and macOS browse through the system instead (src/escl/dnssd_*.rs): a responder of our
+# own listens on UDP 5353, and their firewalls ask the person whether to let it.
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+mdns-sd = { version = "0.22", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_Dns"] }
 
 [target.'cfg(unix)'.dependencies]
 # The private folder's owner check (lock::private_dir).
