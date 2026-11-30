@@ -6,8 +6,7 @@ import SwiftUI
 /// pages and Fit are the same values as its menu's).
 struct SettingsView: View {
     enum Pane: Hashable, CaseIterable, Identifiable {
-        // Sounds and haptics goes after Reading (with haptics-mobile).
-        case general, reading, signatures, troubleshooting, about
+        case general, reading, sounds, signatures, troubleshooting, about
 
         var id: Self { self }
 
@@ -15,6 +14,7 @@ struct SettingsView: View {
             switch self {
             case .general: Strings.general
             case .reading: Strings.reading
+            case .sounds: Strings.sounds
             case .signatures: Strings.signatures
             case .troubleshooting: Strings.troubleshooting
             case .about: Strings.about
@@ -25,6 +25,7 @@ struct SettingsView: View {
             switch self {
             case .general: "gearshape"
             case .reading: "book"
+            case .sounds: "speaker.wave.2"
             case .signatures: "signature"
             case .troubleshooting: "stethoscope"
             case .about: "info.circle"
@@ -74,6 +75,10 @@ private struct PaneSection: View {
     @AppStorage("dim-pages") private var dim = false
     @AppStorage("fit-page") private var fitPage = false
     @AppStorage(ScreenOn.key) private var screenOn = false
+    // Missing means on (Feedback's).
+    @AppStorage(Feedback.soundsKey) private var sounds = true
+    @AppStorage(Feedback.pageAddedSoundKey) private var pageAddedSound = true
+    @AppStorage(Feedback.hapticsKey) private var haptics = true
     @AppStorage(DebugLog.key) private var debugLogs = false
     @State private var nothingLogged = false
     private let signatures = SignatureLibrary.shared
@@ -113,6 +118,25 @@ private struct PaneSection: View {
                 Toggle(Strings.keepScreenOn, isOn: $screenOn)
                     .onChange(of: screenOn) { ScreenOn.update() }
             }
+        case .sounds:
+            Section(pane.title) {
+                Toggle(isOn: $sounds) {
+                    Text(Strings.playSounds)
+                    Text(Strings.playSoundsAbout)
+                }
+                // Only while sounds play; there at once, as the switch flips.
+                if sounds {
+                    Toggle(isOn: $pageAddedSound) {
+                        Text(Strings.soundPageAdded)
+                        Text(Strings.soundPageAddedAbout)
+                    }
+                }
+                Toggle(isOn: $haptics) {
+                    Text(Strings.haptics)
+                    Text(Strings.hapticsAbout)
+                }
+            }
+            .transaction { $0.animation = nil }
         case .signatures:
             Section(pane.title) {
                 NavigationLink {
