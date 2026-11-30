@@ -208,7 +208,11 @@ impl Detector {
             self.stir.pop_front();
         }
         if self.taken && self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN) {
-            self.taken = false;
+            // A page turned: steady is judged afresh from here. Progress and the window went on
+            // through the page taken and the turn itself (progress hidden, not stopped), so kept,
+            // the turn's own frame, a page moving, came out steady and was taken.
+            (self.taken, self.progress, self.steady, self.median) = (false, 0.0, false, None);
+            self.window.clear();
         }
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;

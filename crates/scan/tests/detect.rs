@@ -244,6 +244,24 @@ fn a_page_taken_isnt_taken_again_until_another_is_there() {
 }
 
 #[test]
+fn the_frame_a_page_turns_on_isnt_steady() {
+    // A book's page lies where the last one did: the turn's own frames find a page, sharp and in
+    // the same place (here the room behind lit differently: the whole frame changes as in a
+    // turn), while the page taken was held a second, its progress counting on unseen. Steady comes
+    // only once the new page has been still a while, not on the turn.
+    let (page, next, lit) = (words(70, 1), words(70, 2), words(150, 2));
+    let mut d = Detector::new();
+    assert!(run(&[&page], 15, &mut d, 0).iter().any(|s| s.steady));
+    d.taken();
+    assert!(run(&[&page], 30, &mut d, 15).iter().all(|s| !s.steady));
+    let turn = run(&[&lit, &next], 2, &mut d, 45);
+    let after = run(&[&next], 30, &mut d, 47);
+    assert!(turn.iter().all(|s| s.quad.is_some() && !s.steady), "steady on the turn: {turn:?}");
+    let first = after.iter().position(|s| s.steady).expect("never steady after the turn");
+    assert!(first >= 6, "steady {first} frames after the turn");
+}
+
+#[test]
 fn the_same_page_after_a_jolt_isnt_taken_again() {
     // A hand's jolt is as large a change as a turn; the page after it is the one taken.
     let (page, turning) = (words(70, 1), frame(150, 160, (0, 640, 0, 480)));
