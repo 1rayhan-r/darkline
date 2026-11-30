@@ -142,6 +142,7 @@ fun ReadingSurface(
     onShowPage: (Int, Float) -> Unit,
     onUri: (String) -> Unit,
     onSettled: () -> Unit,
+    onOpenImage: (FlowView.Opened) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
@@ -155,6 +156,7 @@ fun ReadingSurface(
             asOnPage = resources.getString(R.string.as_on_page),
             showOnPage = resources.getString(R.string.show_on_page),
             pageForm = resources.getString(R.string.page_form),
+            openImage = resources.getString(R.string.open_image),
         )
     }
     AndroidView(
@@ -171,6 +173,7 @@ fun ReadingSurface(
                 override fun onShowPage(page: Int, y: Float) = onShowPage(page, y)
                 override fun onUri(uri: String) = onUri(uri)
                 override fun onSettled() = onSettled()
+                override fun onOpenImage(o: FlowView.Opened) = onOpenImage(o)
                 override val pageLabel: (Int) -> String = { resources.getString(R.string.page, it + 1) }
                 override val strings = strings
             }).apply {

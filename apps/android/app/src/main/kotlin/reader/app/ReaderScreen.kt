@@ -848,19 +848,29 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     },
                 )
                 if (reading.on) {
+                    // Reading mode's image viewer, over everything: a figure or a tile tapped.
+                    var viewing by remember { mutableStateOf<FlowView.Opened?>(null) }
+                    val showPage: (Int, Float) -> Unit = { p, y ->
+                        reading.set(false)
+                        view?.goTo(p, y)
+                    }
                     ReadingSurface(
                         reading, pages.doc, padTop = top, padBottom = bottom,
                         onPage = {
                             model.page = it
                             pageState.intValue = it
                         },
-                        onShowPage = { p, y ->
-                            reading.set(false)
-                            view?.goTo(p, y)
-                        },
+                        onShowPage = showPage,
                         onUri = onUri,
                         onSettled = model::savePosition,
+                        onOpenImage = { viewing = it },
                     )
+                    viewing?.let { o ->
+                        ImageViewer(pages.doc, o, name, onShowPage = { p, y ->
+                            viewing = null
+                            showPage(p, y)
+                        }) { viewing = null }
+                    }
                 }
                 // While reading, the bars in the reading theme.
                 if (chrome || searching || recoverable > 0 || repaired) ReadingChrome(reading, window) {
@@ -1240,7 +1250,7 @@ private val ZOOM_IN = setOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyE
 private val ZOOM_OUT = setOf(KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT)
 
 @Composable
-private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
+internal fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick) { Icon(painterResource(icon), label, Modifier.size(22.dp), tint = LocalTokens.current.icon) }
 }
 

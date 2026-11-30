@@ -75,18 +75,50 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         fun onUri(uri: String)
         /** A scroll ended (where reading is is saved). */
         fun onSettled()
+        /** A figure or a tile tapped: the image viewer, at it. */
+        fun onOpenImage(o: Opened)
         val pageLabel: (Int) -> String
         val strings: Strings
     }
 
     /** The words the flow shows itself (the app's language). */
-    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String)
+    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String, val openImage: String)
+
+    /**
+     * A figure opened in the image viewer: its page (0-based) and region, and whether the document reads right to left there.
+     * (TalkBack's focus goes back to its tile as the viewer's window closes: it was the last focused in this one.)
+     */
+    class Opened(val page: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float, val rtl: Boolean)
+
+    /** Figure [b] opened in the image viewer. */
+    private fun open(b: FlowBlock, rtl: Boolean) {
+        val r = b.region ?: return
+        host.onOpenImage(Opened(r.page, r.x0, r.y0, r.x1, r.y1, rtl))
+    }
+
+    /** A figure's TalkBack action: Open image. */
+    private fun opens(v: View, label: String) {
+        v.accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, label))
+            }
+        }
+    }
 
     /** A block as shown: its text in the reading style (measured: [height] at the width it was set for), a table shown as its cells. */
     private class Row(val block: FlowBlock, var text: CharSequence?, var height: Int, var asText: Boolean = false) {
         /** Set close to the next row: both short paragraphs (see [tighten]). */
         var tight = false
+        /** A run of figures shown as rows of tiles (see [group]): [block] is its first figure. */
+        var tiles: Tiles? = null
     }
+
+    /** A figure in a row of tiles: its box in the run (pixels from its top left) and its own caption under it, set and measured. */
+    private class Tile(val block: FlowBlock, val x: Int, val y: Int, val w: Int, val h: Int, val caption: CharSequence?, val captionBlock: FlowBlock?, val captionH: Int)
+
+    /** A run's tiles, a caption under them all, and the run's height; [blocks] its figures and captions in order (set again from them). */
+    private class Tiles(val tiles: List<Tile>, val shared: CharSequence?, val sharedBlock: FlowBlock?, val sharedY: Int, val sharedH: Int, val height: Int, val blocks: List<FlowBlock>, val rtl: Boolean)
 
     private val list = RecyclerView(context)
     private val layoutManager = object : LinearLayoutManager(context) {
@@ -223,8 +255,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     /** Every row set and measured again off the main thread (a new size or face), then put back at [place]. */
     private fun remake(place: Pair<Int, Float>?) {
         val gen = ++generation
-        val blocks = rows.map { it.block }
-        val asText = rows.map { it.asText }
+        // A run of tiles as its figures and captions, grouped again at the new size.
+        val blocks = rows.flatMap { r -> r.tiles?.blocks ?: listOf(r.block) }
+        val asText = rows.flatMap { r -> r.tiles?.blocks?.map { false } ?: listOf(r.asText) }
         val w = width
         val s = style
         val c = colors
@@ -233,7 +266,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         params(false, s, sz)
         flowing.execute {
             // Each table as it was shown (its cells or its region), measured that way.
-            val made = blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }.also { tighten(it, s, sz) }
+            val made = group(blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }.also { tighten(it, s, sz) }, s, c, sz, w)
             main.post {
                 if (gen != generation) return@post
                 rows = ArrayList(made)
@@ -316,8 +349,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private fun make(b: FlowBlock, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int, asText: Boolean = b.ruled): Row {
         val (top, bottom) = s.padding(b.kind, sz)
         b.region?.let { r ->
-            if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w) + bottom)
-            return Row(b, null, top + (if (asText) cells(b, sz, textWidth(w)).height else regionHeight(r, w)) + controls + bottom, asText)
+            if (b.kind != FlowBlock.Kind.TABLE) return Row(b, null, top + regionHeight(r, w, sz) + bottom)
+            return Row(b, null, top + (if (asText) cells(b, sz, textWidth(w)).height else regionHeight(r, w, sz)) + controls + bottom, asText)
         }
         if (b.kind == FlowBlock.Kind.PAGE) return Row(b, null, markerHeight + if (!b.reflows) bannerHeight else 0)
         val t = s.text(b, c, sz, links) ?: return Row(b, null, 0)
@@ -349,6 +382,150 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     private fun closeGap(sz: Float) = (0.2f * sz).roundToInt()
 
+    /**
+     * Runs of figures with no words between them (each with its caption, or one caption under them all) as one row of tiles,
+     * as the desktop's: a page's marker inside a run comes after it. Within a window, as [tighten] (a run across two windows
+     * is two). On the flow's thread.
+     */
+    private fun group(made: List<Row>, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int): List<Row> {
+        fun at(k: Int) = made.getOrNull(k)?.block
+        fun figure(k: Int) = at(k)?.let { it.kind == FlowBlock.Kind.FIGURE && it.region != null } == true
+        fun caption(k: Int) = at(k)?.kind == FlowBlock.Kind.CAPTION
+        fun page(k: Int) = at(k)?.kind == FlowBlock.Kind.PAGE
+        val out = ArrayList<Row>(made.size)
+        var i = 0
+        while (i < made.size) {
+            if (!figure(i)) {
+                out += made[i++]
+                continue
+            }
+            // The desktop's images::run_from: a caption between two figures is the first's; one after the last is the
+            // last's when another had its own, else theirs together.
+            val figures = ArrayList<Pair<Int, Int?>>()
+            val markers = ArrayList<Int>()
+            var j = i
+            while (true) {
+                if (figures.isNotEmpty() && page(j) && figure(j + 1)) markers += j++
+                if (!figure(j)) break
+                val f = j++
+                if (caption(j) && figure(j + 1)) figures += f to j++ else figures += f to null
+            }
+            var shared: Int? = null
+            if (caption(j)) {
+                if (figures.any { it.second != null }) figures[figures.size - 1] = figures.last().first to j else shared = j
+                j++
+            }
+            if (figures.size < 2) {
+                out.addAll(made.subList(i, j))
+            } else {
+                out += tiles(figures.map { (f, own) -> made[f].block to own?.let { made[it].block } }, shared?.let { made[it].block }, rtl(made, i), s, c, sz, w)
+                markers.forEach { out += made[it] }
+            }
+            i = j
+        }
+        return out
+    }
+
+    /** Whether the document reads right to left around row [i]: the words after it, else before (a figure's own text is its alt). */
+    private fun rtl(made: List<Row>, i: Int): Boolean {
+        fun words(r: Row) = r.block.kind != FlowBlock.Kind.FIGURE && r.block.kind != FlowBlock.Kind.PAGE && r.block.text.isNotBlank()
+        val near = made.drop(i).firstOrNull(::words) ?: made.take(i).lastOrNull(::words) ?: return false
+        for (ch in near.block.text) when (Character.getDirectionality(ch)) {
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+        }
+        return false
+    }
+
+    /**
+     * A run's row of tiles at width [w]: rows about nine lines tall across the text's width ([justify]), 6 dp apart, each
+     * tile its figure's shape; a last row that doesn't fill as tall as its tallest figure would be alone, at least the
+     * row's height, never wider than the column. Right to left when the document reads so. Captions set and measured.
+     */
+    private fun tiles(figures: List<Pair<FlowBlock, FlowBlock?>>, shared: FlowBlock?, rtl: Boolean, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int): Row {
+        val width = textWidth(w)
+        val target = 9f * sz
+        val gap = (6 * dp).roundToInt()
+        val under = (4 * dp).roundToInt()
+        val aspects = figures.map { (b, _) -> b.region!!.let { r -> max(r.width, 1f) / max(r.height, 1f) } }
+        fun caption(b: FlowBlock?, at: Int): Pair<CharSequence?, Int> {
+            val t = b?.let { s.text(it, c, sz, links) } ?: return null to 0
+            return measureAt(t, b, at, s, sz)
+        }
+        val placed = ArrayList<Tile>()
+        var y = 0
+        for ((range, fills) in justify(aspects, width.toFloat(), target, gap.toFloat())) {
+            val room = width - gap * (range.count() - 1)
+            val sum = range.sumOf { aspects[it].toDouble() }.toFloat()
+            val most = room / max(sum, 1e-3f)
+            val tall = if (fills) most else min(most, range.map { regionSize(figures[it].first.region!!, w, sz).second.toFloat() }.fold(target, ::max))
+            val h = tall.roundToInt()
+            var x = 0
+            var rowH = h
+            for ((n, k) in range.withIndex()) {
+                val tw = if (fills && n == range.count() - 1) room - range.take(n).sumOf { (aspects[it] * tall).roundToInt() } else (aspects[k] * tall).roundToInt()
+                val (own, ownH) = caption(figures[k].second, tw)
+                placed += Tile(figures[k].first, if (rtl) width - x - tw else x, y, tw, h, own, figures[k].second, ownH)
+                if (own != null) rowH = max(rowH, h + under + ownH)
+                x += tw + gap
+            }
+            y += rowH + gap
+        }
+        y -= gap
+        val (sharedText, sharedH) = caption(shared, width)
+        val sharedY = if (sharedText != null) y + under else y
+        val height = sharedY + sharedH
+        val (top, figureBottom) = s.padding(FlowBlock.Kind.FIGURE, sz)
+        val bottom = if (shared != null || figures.last().second != null) s.padding(FlowBlock.Kind.CAPTION, sz).second else figureBottom
+        val blocks = figures.flatMap { (f, own) -> listOfNotNull(f, own) } + listOfNotNull(shared)
+        return Row(figures[0].first, null, top + height + bottom).also { it.tiles = Tiles(placed, sharedText, shared, sharedY, sharedH, height, blocks, rtl) }
+    }
+
+    /** [text] measured (off the main thread) at a width of [tw] pixels: its height. */
+    private fun measureAt(text: CharSequence, b: FlowBlock, tw: Int, s: ReadingStyle, sz: Float): Pair<CharSequence, Int> {
+        val p = synchronized(templates) { templates["${s.hyphenated(b)}:${s.sans}:$sz"] } ?: return text to 0
+        val pre = runCatching { PrecomputedText.create(text, p) }.getOrNull() ?: return text to 0
+        val l = StaticLayout.Builder.obtain(pre, 0, pre.length, p.textPaint, max(1, tw))
+            .setBreakStrategy(p.breakStrategy).setHyphenationFrequency(p.hyphenationFrequency).setIncludePad(false).setTextDirection(p.textDirection).build()
+        return pre to l.height
+    }
+
+    /**
+     * The desktop's images::justify: rows of tiles for these shapes (width over height), each filling [width] (less [gap]
+     * between tiles) near [height], broken where its height comes closest; the last fills too unless that takes it past
+     * half again [height]. Each row's figures, and whether it fills.
+     */
+    private fun justify(aspects: List<Float>, width: Float, height: Float, gap: Float): List<Pair<IntRange, Boolean>> {
+        fun tall(sum: Float, n: Int) = (width - gap * max(0, n - 1)) / max(sum, 1e-3f)
+        val out = ArrayList<Pair<IntRange, Boolean>>()
+        var start = 0
+        var sum = 0f
+        for ((k, a) in aspects.withIndex()) {
+            val n = k + 1 - start
+            if ((sum + a) * height + gap * (n - 1) < width) {
+                sum += a
+                continue
+            }
+            // Full with it: the row ends with it, or before it when that comes nearer the height.
+            if (n > 1 && tall(sum, n - 1) / height < height / tall(sum + a, n)) {
+                out += (start until k) to true
+                start = k
+                sum = a
+                if (a * height >= width) {
+                    out += (k..k) to true
+                    start = k + 1
+                    sum = 0f
+                }
+            } else {
+                out += (start..k) to true
+                start = k + 1
+                sum = 0f
+            }
+        }
+        if (start < aspects.size) out += (start until aspects.size) to (tall(sum, aspects.size - start) <= height * 1.5f)
+        return out
+    }
+
     /** A caption beside row [i]'s figure or table (a figure's under it, a table's usually over it),
      *  past the run of figures it's one of (attention's Figure 2 is two pictures, one caption). */
     private fun captioned(i: Int): Boolean {
@@ -371,23 +548,27 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private val bannerHeight get() = (72 * dp).roundToInt()
     private val controls get() = (48 * dp).roundToInt()
 
-    /** A region's size on screen: the text's width, at most 1.6 times its size on the page (a small picture isn't blown up), its shape kept. */
-    private fun regionSize(r: FlowBlock.Region, w: Int = width): Pair<Int, Int> {
-        val rw = min(textWidth(w).toFloat(), r.width * 1.6f * dp)
+    /**
+     * A region's size on screen, its shape kept, at most the text's width: at the scale the reading text has to the page's
+     * body text (as the desktop's), so a logo or a small photo is its size beside the words, not the column's width. A
+     * document with no text: at most 1.6 times its size on the page.
+     */
+    private fun regionSize(r: FlowBlock.Region, w: Int = width, sz: Float = size): Pair<Int, Int> {
+        val scaled = if (r.bodySize > 1f) r.width * sz / r.bodySize else r.width * 1.6f * dp
+        val rw = max(1f, min(textWidth(w).toFloat(), scaled))
         return rw.roundToInt() to (rw * r.height / max(r.width, 1f)).roundToInt()
     }
 
-    private fun regionHeight(r: FlowBlock.Region, w: Int) = regionSize(r, w).second
+    private fun regionHeight(r: FlowBlock.Region, w: Int, sz: Float = size) = regionSize(r, w, sz).second
 
-    private fun regionKey(b: FlowBlock): String? = b.region?.let { r -> "${r.page}:${r.x0.toInt()}:${r.y0.toInt()}:${r.width.toInt()}:${regionSize(r).first}" }
+    private fun regionKey(b: FlowBlock, w: Int? = null): String? = b.region?.let { r -> "${r.page}:${r.x0.toInt()}:${r.y0.toInt()}:${r.width.toInt()}:${w ?: regionSize(r).first}" }
 
-    /** The region drawn from its page at the screen's pixels, off the main thread. */
-    private fun render(b: FlowBlock) {
+    /** The region drawn from its page at the screen's pixels ([w] wide: a tile's, else its own), off the main thread. */
+    private fun render(b: FlowBlock, w: Int = b.region?.let { regionSize(it).first } ?: 0) {
         val r = b.region ?: return
-        val key = regionKey(b) ?: return
+        val key = regionKey(b, w) ?: return
         val doc = host.document ?: return
         if (regions.get(key) != null || rendering.containsKey(key)) return
-        val (w, _) = regionSize(r)
         // At most 2,048 pixels tall: a tall region is drawn a little softer, not a huge image.
         val scale = min(w / max(r.width, 1f), 2048f / max(r.height, 1f))
         val x = (r.x0 * scale).toInt()
@@ -404,7 +585,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 cancel.close()
                 if (!ok || bmp == null) return@post
                 regions.put(key, bmp)
-                for (i in 0 until list.childCount) (list.getChildAt(i) as? RegionRow)?.takeIf { it.key == key }?.set(bmp)
+                for (i in 0 until list.childCount) when (val v = list.getChildAt(i)) {
+                    is RegionRow -> if (v.key == key) v.set(bmp)
+                    is TilesRow -> v.set(key, bmp)
+                }
             }
         }
     }
@@ -443,7 +627,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             val t0 = SystemClock.uptimeMillis()
             val blocks = doc.flow(from, count, cancel)
             val ms = SystemClock.uptimeMillis() - t0
-            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }
+            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }?.let { group(it, s, c, sz, w) }
             main.post {
                 cancel.close()
                 if (gen != generation || made == null) return@post
@@ -518,7 +702,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         flowing.execute {
             if (gen != generation) return@execute
             val blocks = doc.flow(first, count, cancel)
-            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }
+            val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }?.let { group(it, s, c, sz, w) }
             main.post {
                 cancel.close()
                 if (gen != generation || made == null || (if (isAbove) above else below) !== cancel) return@post
@@ -860,6 +1044,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
         override fun getItemViewType(i: Int) = when {
             rows[i].block.kind == FlowBlock.Kind.PAGE -> PAGE
+            rows[i].tiles != null -> TILES
             rows[i].block.region != null -> REGION
             else -> TEXT
         }
@@ -868,6 +1053,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             when (type) {
                 PAGE -> MarkerRow(context)
                 REGION -> RegionRow(context)
+                TILES -> TilesRow(context)
                 // Selectable only while attached (see onViewAttachedToWindow).
                 else -> TextView(context).apply {
                     movementMethod = TapLinks
@@ -884,6 +1070,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             val right = width - left - textWidth()
             when (val v = h.itemView) {
                 is MarkerRow -> v.show(b, colors)
+                is TilesRow -> {
+                    v.setPadding(left, top, right, bottom)
+                    r.tiles?.let { v.show(it, colors) }
+                }
                 is RegionRow -> {
                     v.setPadding(left, top, right, bottom)
                     v.show(b, r.asText, colors, captioned(i))
@@ -909,6 +1099,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         // A row laid out ahead (kept in the list's cache, not bound again) takes its region drawn meanwhile as it comes on.
         override fun onViewAttachedToWindow(h: RecyclerView.ViewHolder) {
             (h.itemView as? RegionRow)?.let { v -> if (v.waiting) v.key?.let { regions.get(it) }?.let(v::set) }
+            (h.itemView as? TilesRow)?.waiting()
             (h.itemView as? TextView)?.let { v -> selectable(v, true) }
         }
 
@@ -996,38 +1187,88 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         }
     }
 
+    /** A region's pixels, its placeholder until they come; a tap, not a swipe across it. */
+    private class Picture(context: Context) : View(context) {
+        var bitmap: Bitmap? = null
+        var key: String? = null
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        var placeholder = 0
+        private val to = android.graphics.Rect()
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var swiped = false
+
+        override fun onDraw(c: Canvas) {
+            val b = bitmap
+            to.set(0, 0, width, height)
+            if (b == null) c.drawColor(placeholder) else c.drawBitmap(b, null, to, paint)
+        }
+
+        // A tap, not a swipe across it: the list takes only up and down, so a sideways swipe that stays
+        // on the picture would otherwise end as a click and open the page.
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiped = false }
+                MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) swiped = true
+                MotionEvent.ACTION_UP -> if (!swiped) performClick()
+            }
+            return true
+        }
+
+        override fun performClick() = super.performClick()
+    }
+
+    /**
+     * A run of figures as rows of tiles: each its region at its tile's size (a tap opens the image viewer), named "Figure,
+     * page 3" (its alt text only with no caption), its own caption under it, a shared caption under them all.
+     */
+    private inner class TilesRow(context: Context) : FrameLayout(context) {
+        private val pictures = ArrayList<Picture>()
+
+        fun show(t: Tiles, c: ReadingStyle.Colors) {
+            removeAllViews()
+            pictures.clear()
+            for (tile in t.tiles) {
+                val r = tile.block.region ?: continue
+                val p = Picture(context)
+                p.placeholder = c.line
+                p.key = regionKey(tile.block, tile.w)
+                val alt = tile.block.alt?.takeIf { it.isNotBlank() && it != "Figure" && tile.caption == null && t.shared == null }
+                p.contentDescription = host.strings.figurePage(r.page + 1) + (alt?.let { ", $it" } ?: "")
+                p.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+                opens(p, host.strings.openImage)
+                p.setOnClickListener { open(tile.block, t.rtl) }
+                addView(p, LayoutParams(tile.w, tile.h).apply { leftMargin = tile.x; topMargin = tile.y })
+                pictures += p
+                p.key?.let { regions.get(it) }?.let { p.bitmap = it } ?: render(tile.block, tile.w)
+                tile.caption?.let { addView(caption(it, tile.captionBlock!!, c), LayoutParams(tile.w, tile.captionH).apply { leftMargin = tile.x; topMargin = tile.y + tile.h + (4 * dp).roundToInt() }) }
+            }
+            t.shared?.let { addView(caption(it, t.sharedBlock!!, c), LayoutParams(LayoutParams.MATCH_PARENT, t.sharedH).apply { topMargin = t.sharedY }) }
+            minimumHeight = t.height
+        }
+
+        private fun caption(text: CharSequence, b: FlowBlock, c: ReadingStyle.Colors) = TextView(context).apply {
+            configure(this, style.hyphenated(b))
+            setTextColor(c.ink)
+            setLinkTextColor(c.ink)
+            runCatching { this.text = text }.onFailure { this.text = SpannableString(text.toString()) }
+        }
+
+        /** Each picture still without its pixels takes them once drawn. */
+        fun waiting() {
+            for (p in pictures) if (p.bitmap == null) p.key?.let { regions.get(it) }?.let { p.bitmap = it; p.invalidate() }
+        }
+
+        fun set(key: String, b: Bitmap) {
+            for (p in pictures) if (p.key == key) { p.bitmap = b; p.invalidate() }
+        }
+    }
+
     /** A figure or table: its page region drawn at screen size (a tap opens the page there), or a table's cells as text; a table's As text (or As on the page) and Show on page under it. */
     private inner class RegionRow(context: Context) : LinearLayout(context) {
         var key: String? = null
-        private val picture = object : View(context) {
-            var bitmap: Bitmap? = null
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-            var placeholder = 0
-            private val to = android.graphics.Rect()
-            private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
-            private var downX = 0f
-            private var downY = 0f
-            private var swiped = false
-
-            override fun onDraw(c: Canvas) {
-                val b = bitmap
-                to.set(0, 0, width, height)
-                if (b == null) c.drawColor(placeholder) else c.drawBitmap(b, null, to, paint)
-            }
-
-            // A tap, not a swipe across it: the list takes only up and down, so a sideways swipe that stays
-            // on the picture would otherwise end as a click and open the page.
-            override fun onTouchEvent(e: MotionEvent): Boolean {
-                when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; swiped = false }
-                    MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) swiped = true
-                    MotionEvent.ACTION_UP -> if (!swiped) performClick()
-                }
-                return true
-            }
-
-            override fun performClick() = super.performClick()
-        }
+        private val picture = Picture(context)
         private val grid = HorizontalScrollView(context)
         private val buttons = LinearLayout(context)
         private val asText = TextView(context)
@@ -1052,7 +1293,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
             addView(buttons)
             picture.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-            picture.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
+            picture.setOnClickListener {
+                val b = block ?: return@setOnClickListener
+                val r = b.region ?: return@setOnClickListener
+                if (b.kind == FlowBlock.Kind.TABLE) host.onShowPage(r.page, r.y0) else open(b, rtl(rows, max(0, rows.indexOfFirst { it.block === b })))
+            }
             asText.setOnClickListener { block?.let(::toggleAsText) }
             onPage.setOnClickListener { block?.region?.let { r -> host.onShowPage(r.page, r.y0) } }
         }
@@ -1066,18 +1311,15 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             picture.bitmap = null
             picture.placeholder = c.line
             picture.visibility = if (asGrid) GONE else VISIBLE
-            picture.layoutParams = LayoutParams(w, h).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            // A figure centred; a table's region at the column's start, over its buttons (as the desktop's).
+            picture.layoutParams = LayoutParams(w, h).apply { gravity = if (table) Gravity.START else Gravity.CENTER_HORIZONTAL }
             val page = r.page + 1
             // Named "Figure, page 3" (or "Table, page 6"); its alt text only when no caption shows, so
             // TalkBack doesn't read the caption twice.
             val alt = b.alt?.takeIf { it.isNotBlank() && it != "Figure" && !captioned }
             picture.contentDescription = (if (table) host.strings.tablePage(page) else host.strings.figurePage(page)) + (alt?.let { ", $it" } ?: "")
-            picture.accessibilityDelegate = object : AccessibilityDelegate() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, this@FlowView.host.strings.showOnPage))
-                }
-            }
+            // A figure opens the image viewer; a table's region its page (Show on page).
+            opens(picture, if (table) host.strings.showOnPage else host.strings.openImage)
             grid.removeAllViews()
             grid.visibility = if (asGrid) VISIBLE else GONE
             if (asGrid) grid.addView(cellsView(cells(b, size, textWidth()), c))
@@ -1236,6 +1478,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         private const val PAGE = 0
         private const val REGION = 1
         private const val TEXT = 2
+        private const val TILES = 3
         /** Pages a window flows: a small first one (to show soon), then larger ones. */
         private const val FIRST_WINDOW = 3
         private const val WINDOW = 6

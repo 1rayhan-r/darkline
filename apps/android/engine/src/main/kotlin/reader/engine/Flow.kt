@@ -50,7 +50,8 @@ class FlowBlock(
         val lineCount get() = rects.size / 4
     }
 
-    class Region(val page: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float) {
+    /** [bodySize]: the document's body text size in points (0: it has no text), to draw it at its page's scale to the text. */
+    class Region(val page: Int, val x0: Float, val y0: Float, val x1: Float, val y1: Float, val bodySize: Float = 0f) {
         val width get() = x1 - x0
         val height get() = y1 - y0
     }
@@ -82,8 +83,10 @@ object Flow {
     private val RULED = setOf("lattice", "hybrid")
 
     fun parse(json: String): List<FlowBlock> {
-        val blocks = JSONObject(json).optJSONArray("blocks") ?: return emptyList()
-        return (0 until blocks.length()).mapNotNull { block(blocks.getJSONObject(it)) }
+        val flow = JSONObject(json)
+        val blocks = flow.optJSONArray("blocks") ?: return emptyList()
+        val body = flow.optDouble("body_size", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f
+        return (0 until blocks.length()).mapNotNull { block(blocks.getJSONObject(it), body) }
     }
 
     private fun rect(a: JSONArray?): FloatArray? =
@@ -101,7 +104,7 @@ object Flow {
         )
     }
 
-    private fun block(b: JSONObject): FlowBlock? {
+    private fun block(b: JSONObject, body: Float): FlowBlock? {
         val source = b.optJSONArray("source")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val s = a.getJSONObject(i)
@@ -113,7 +116,7 @@ object Flow {
         } ?: emptyList()
         val region = b.optJSONObject("region")?.let { r ->
             val rr = rect(r.optJSONArray("rect")) ?: return@let null
-            if (!r.has("page")) null else FlowBlock.Region(r.getInt("page") - 1, rr[0], rr[1], rr[2], rr[3])
+            if (!r.has("page")) null else FlowBlock.Region(r.getInt("page") - 1, rr[0], rr[1], rr[2], rr[3], body)
         }
         val page = if (b.has("page")) b.getInt("page") - 1 else source.firstOrNull()?.page ?: region?.page ?: 0
         val kind = when (b.optString("kind")) {
