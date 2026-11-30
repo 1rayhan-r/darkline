@@ -279,34 +279,34 @@ private struct PillBackground: View {
     }
 }
 
-/// The shutter, 84 points: a white ring and disc (pressed, light grey). With Auto and a steady page
-/// the ring's track dims and a white arc fills it from 12 o'clock over 0.8 s; the page moving
-/// sends it back to nothing at once.
+/// The shutter, 84 points: a white ring and disc (pressed, light grey). With Auto and a page held
+/// still the ring's track dims and a white arc fills it from 12 o'clock as the detector's progress
+/// towards steady; the page is taken when it's full.
 private struct Shutter: View {
     let model: ScanModel
 
     var body: some View {
         Button { model.capture() } label: { EmptyView() }
-            .buttonStyle(ShutterStyle(armedAt: model.armedAt))
+            .buttonStyle(ShutterStyle(progress: model.progress))
             .accessibilityLabel(Strings.capturePage)
             .accessibilityIdentifier("scan-shutter")
     }
 }
 
 private struct ShutterStyle: ButtonStyle {
-    let armedAt: Date?
+    let progress: Double
 
     func makeBody(configuration: Configuration) -> some View {
         ZStack {
-            Circle().stroke(.white.opacity(armedAt == nil ? 1 : 0.3), lineWidth: 4).frame(width: 78, height: 78)
-            if let armedAt {
-                TimelineView(.animation) { t in
-                    Circle()
-                        .trim(from: 0, to: min(1, t.date.timeIntervalSince(armedAt) / 0.8))
-                        .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .frame(width: 78, height: 78)
-                }
+            Circle().stroke(.white.opacity(progress > 0 ? 0.3 : 1), lineWidth: 4).frame(width: 78, height: 78)
+            if progress > 0 {
+                Circle()
+                    .trim(from: 0, to: min(1, progress))
+                    .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 78, height: 78)
+                    // From one frame's progress to the next (about 15 a second), smoothly.
+                    .animation(.linear(duration: 1.0 / 15), value: progress)
             }
             Circle().fill(configuration.isPressed ? Color(white: 0.86) : .white).frame(width: 66, height: 66)
         }

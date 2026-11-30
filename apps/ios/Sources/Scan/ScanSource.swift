@@ -5,10 +5,12 @@ import Synchronization
 import UIKit
 
 /// What the detector saw in a frame (the core's ReaderSeen): the page's corners, whether it has
-/// been held steady long enough to take, and why there's none (READER_TIP_*).
+/// been held steady long enough to take, how far towards that it is (0 to 1, for Auto's ring), and
+/// why there's none (READER_TIP_*).
 struct Detection: Equatable, Sendable {
     var quad: Quad?
     var steady = false
+    var progress: Float = 0
     var tip = UInt32(READER_TIP_NO_PAGE)
 }
 
@@ -25,7 +27,7 @@ protocol ScanSource: AnyObject {
     /// Starts the frames (each frame's detection to `frame`); `failed` if it can't.
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void)
     func stop()
-    /// A page taken: the detector starts over for the next.
+    /// A page taken: the detector waits for the next (a page turned, or the camera moved).
     func taken()
     /// A photo (JPEG, its orientation in it, near 12 MP); nil if it failed.
     func capture(_ done: @escaping @MainActor (Data?) -> Void)
@@ -60,13 +62,14 @@ final class PageDetector: @unchecked Sendable {
 
     deinit { reader_detector_free(ptr) }
 
-    func reset() { reader_detector_reset(ptr) }
+    /// A page was just taken: not steady again until a page turns or the camera moves.
+    func taken() { reader_detector_taken(ptr) }
 
     /// A frame's luma, turned `rotation` degrees from upright.
     func look(_ luma: UnsafePointer<UInt8>, len: Int, width: Int, height: Int, stride: Int, rotation: Int) -> Detection {
         var seen = ReaderSeen()
         guard reader_detector_look(ptr, luma, len, UInt32(width), UInt32(height), UInt32(stride), UInt32(rotation), &seen) == READER_STATUS_OK else { return Detection() }
-        return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, steady: seen.steady != 0, tip: seen.tip)
+        return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, steady: seen.steady != 0, progress: seen.progress, tip: seen.tip)
     }
 
     /// A picture, upright: drawn grey at most 640 long first.
@@ -104,7 +107,7 @@ final class CameraSource: NSObject, ScanSource {
         didSet { analyser.looking.store(looking, ordering: .relaxed) }
     }
 
-    func taken() { analyser.reset() }
+    func taken() { analyser.taken() }
 
     func setTorch(_ on: Bool) {
         guard hasTorch else { return }
@@ -247,7 +250,7 @@ private final class FrameAnalyser: NSObject, AVCaptureVideoDataOutputSampleBuffe
     private var sent: Detection?
     private let detector = PageDetector()
 
-    func reset() { detector?.reset() }
+    func taken() { detector?.taken() }
 
     /// About 15 frames a second whatever the camera's rate: one is due once 1/15 s less half a frame
     /// has passed since the last looked at (at 30 fps every other frame; a plain 1/15 s gate lets
@@ -290,8 +293,8 @@ private final class PhotoTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchec
 /// Debug builds only, never shipped: still photos standing in for the camera (the simulator has
 /// none), with -ScanStills: the JPEGs in Documents/ScanStills, one at a time, fed to the core's
 /// detector about 15 times a second as the camera's frames are, and as the photo a capture takes;
-/// each capture moves to the next, with no page in view for half a second between, as a person
-/// swapping pages has.
+/// each capture moves to the next, with no page in view for half a second (and six frames at
+/// least) between, as a person swapping pages has.
 @MainActor
 final class StillSource: ScanSource {
     static var enabled: Bool { ProcessInfo.processInfo.arguments.contains("-ScanStills") }
@@ -314,6 +317,9 @@ final class StillSource: ScanSource {
     private let detector = PageDetector()
     private let queue = DispatchQueue(label: "scan-still-frames", qos: .userInitiated)
     private var swapUntil: CFTimeInterval = 0
+    /// Blank frames still to look at in a swap (however slow the frames are, the detector sees the
+    /// page go).
+    private var swapFrames = 0
     private var busy = false
     private var sent: Detection?
 
@@ -331,7 +337,7 @@ final class StillSource: ScanSource {
     }
 
     func setTorch(_ on: Bool) {}
-    func taken() { detector?.reset() }
+    func taken() { detector?.taken() }
 
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void) {
         guard !stills.isEmpty, detector != nil else { return failed() }
@@ -347,7 +353,8 @@ final class StillSource: ScanSource {
             MainActor.assumeIsolated {
                 guard let self, self.looking, !self.busy, let detector = self.detector else { return }
                 self.busy = true
-                let swapping = CACurrentMediaTime() < self.swapUntil, i = self.index % self.stills.count, url = self.stills[i], lumas = self.lumas
+                if self.swapFrames > 0 { self.swapFrames -= 1 }
+                let swapping = CACurrentMediaTime() < self.swapUntil || self.swapFrames > 0, i = self.index % self.stills.count, url = self.stills[i], lumas = self.lumas
                 self.queue.async {
                     if lumas.made[i] == nil, let data = try? Data(contentsOf: url), let img = ScanDetect.grey(data) { lumas.made[i] = PageDetector.luma(img) }
                     let l = swapping ? lumas.blank : (lumas.made[i] ?? lumas.blank)
@@ -374,6 +381,7 @@ final class StillSource: ScanSource {
         let data = try? Data(contentsOf: stills[index % stills.count])
         index += 1
         swapUntil = CACurrentMediaTime() + 0.5
+        swapFrames = 6
         show()
         done(data)
     }

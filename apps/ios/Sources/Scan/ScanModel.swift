@@ -51,7 +51,8 @@ enum ScanImages {
 }
 
 /// The camera scanner: the core's detections to the outline, the pill (guidance, tips, the page
-/// just added) and Auto (a page held steady is taken once the ring has filled, 0.8 s); captures
+/// just added) and Auto (the ring fills as the core's detector sees the page held still, and the
+/// page is taken when it says steady); captures
 /// kept in the draft; the review's and the corner editor's state. Frames are looked at only while
 /// the camera is in view, and the torch is off whenever it isn't.
 @MainActor
@@ -71,8 +72,8 @@ final class ScanModel: Identifiable {
     private(set) var access = Access.asking
     /// The page found, as drawn (no fade: it follows the frames).
     private(set) var quad: Quad?
-    /// Auto has a steady page: the ring fills from this moment, and the page is taken when it's full.
-    private(set) var armedAt: Date?
+    /// Auto's ring (0 to 1): the detector's progress towards steady while a page is held still.
+    private(set) var progress: Double = 0
     private(set) var pill = Pill(text: Strings.lineUpPage)
     var auto = UserDefaults.standard.object(forKey: "scanAuto") as? Bool ?? true {
         didSet {
@@ -119,7 +120,6 @@ final class ScanModel: Identifiable {
     @ObservationIgnored private let reading = DispatchQueue(label: "scan-words", qos: .utility)
     @ObservationIgnored private(set) var source: ScanSource?
     @ObservationIgnored private var detection = Detection()
-    @ObservationIgnored private var fire: DispatchWorkItem?
     @ObservationIgnored private var active = true
     @ObservationIgnored private var ticker: Timer?
     // The tips' timing (the spec's): when the page was last seen, each reason as it came, the tip
@@ -223,25 +223,17 @@ final class ScanModel: Identifiable {
         evaluate()
     }
 
-    /// Auto with a steady page: the ring starts, and the page is taken 0.8 s on unless it moves
-    /// (the ring then starts again from nothing).
+    /// Auto with a page: the ring follows the detector's progress, and the page is taken when the
+    /// detector says it's steady.
     private func arm() {
-        let ready = auto && detection.steady && detection.quad != nil && !capturing && !reviewing && cropping == nil
-        guard ready != (armedAt != nil) else { return }
-        guard ready else { return disarm() }
-        armedAt = .now
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.armedAt != nil else { return }
-            self.capture()
-        }
-        fire = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+        let live = auto && detection.quad != nil && !capturing && !reviewing && cropping == nil
+        let p = live ? Double(detection.progress) : 0
+        if progress != p { progress = p }
+        if live && detection.steady { capture() }
     }
 
     private func disarm() {
-        fire?.cancel()
-        fire = nil
-        if armedAt != nil { armedAt = nil }
+        if progress != 0 { progress = 0 }
     }
 
     // MARK: The pill
@@ -348,7 +340,10 @@ final class ScanModel: Identifiable {
         capturing = true
         disarm()
         let shown = detection.quad
+        // Not steady again till the detector says so (a page turned, the camera moved).
         source.taken()
+        detection.steady = false
+        detection.progress = 0
         source.capture { [weak self] data in
             guard let self else { return }
             guard let data else { return self.failed() }
