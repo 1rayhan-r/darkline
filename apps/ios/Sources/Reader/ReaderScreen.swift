@@ -419,7 +419,9 @@ private struct SearchPanel: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 2)
-            .barGlass(in: .capsule)
+            // The system's glass: it and what's in it take their colours from what's under it (a white page
+            // in dark mode included), as the system's own search does.
+            .glassEffect(.regular.interactive(), in: .capsule)
             let found = focused ? session.commands(matching: session.query) : []
             if !found.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -443,7 +445,7 @@ private struct SearchPanel: View {
                     }
                 }
                 .padding(.vertical, 6)
-                .barGlass(in: .rect(cornerRadius: 22))
+                .glassEffect(.regular, in: .rect(cornerRadius: 22))
             }
         }
         .onAppear { focused = true }
