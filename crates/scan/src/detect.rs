@@ -146,6 +146,8 @@ impl Detector {
     /// a book held still on one page isn't taken twice while a turned one is.
     pub fn taken(&mut self) {
         (self.taken, self.progress, self.steady) = (true, 0.0, false);
+        // Only what happens after: the frames that brought the page in aren't its turn.
+        self.stir.clear();
         self.window.clear();
     }
 
