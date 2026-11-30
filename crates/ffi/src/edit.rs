@@ -515,7 +515,15 @@ pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, pass
             Origin::Memory => return Err(Fail(ReaderStatus::Unsupported, "a document opened from bytes has no file to edit: open it from a path or a file descriptor".into())),
         };
         let pw = unsafe { password_arg(password, password_len) }?.map(|p| Zeroizing::new(p.to_string()));
-        let doc = open_edit(&home, pw.as_deref().map(String::as_str))?;
+        // The file the document shows, as read for it: not read again.
+        let doc = match rd.doc.engine_file() {
+            Some(pdf) => ops::open_engine(pdf, pw.as_deref().map(String::as_str), match &home {
+                Home::Path(p) => Some(p.as_path()),
+                Home::File(_) => None,
+            })
+            .map_err(|e| open_error(e, pw.as_deref().map(String::as_str)))?,
+            None => open_edit(&home, pw.as_deref().map(String::as_str))?,
+        };
         let key = unsafe { text(key) }?.or_else(|| match &home {
             Home::Path(p) => Some(p.display().to_string()),
             Home::File(_) => None,

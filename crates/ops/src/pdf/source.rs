@@ -28,7 +28,7 @@ pub struct Trailer {
 }
 
 pub struct Source {
-    pub(crate) pdf: Pdf,
+    pub(crate) pdf: Arc<Pdf>,
     pub bytes: Arc<Bytes>,
     pub index: u16,
     pub trailer: Trailer,
@@ -51,6 +51,18 @@ impl Source {
             LoadPdfError::Decryption(e) => Error::new(ErrorKind::Encrypted, format!("cannot decrypt the document: {e:?}")),
             LoadPdfError::Invalid => bad_pdf("not a PDF the engine can read"),
         })?;
+        Self::read(Arc::new(pdf), bytes, password, index)
+    }
+
+    /// The file reader-core has open (`reader_core::Document::engine_file`): its bytes, and what
+    /// it has parsed and decrypted, shared, so editing doesn't read the file again (17–49 ms for
+    /// a 756- to 1,310-page file, up to 1.75 s cold). `password` is the one it was opened with.
+    pub fn from_engine(pdf: Arc<Pdf>, password: Option<&str>, index: u16) -> Result<Source> {
+        let bytes = Arc::new(Bytes::Shared(pdf.data().clone()));
+        Self::read(pdf, bytes, password, index)
+    }
+
+    fn read(pdf: Arc<Pdf>, bytes: Arc<Bytes>, password: Option<&str>, index: u16) -> Result<Source> {
         // The pages as a viewer shows them (as reader-core counts: the lazy lookup, its last page
         // read so a tree whose counts lie is found out), before the walk below, which reads a page
         // listed twice once.

@@ -268,7 +268,13 @@ pub(crate) fn editor_at(s: &mut App, i: usize) -> Option<&mut Editor> {
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
         let t0 = std::time::Instant::now();
-        let doc = match open_bytes(&tab.path).and_then(|b| edit::open(b, document::password(&tab.path).as_deref(), Some(&tab.path))) {
+        // The file the tab shows, as read for it: not read again.
+        let password = document::password(&tab.path);
+        let doc = match base.engine_file() {
+            Some(pdf) => edit::open_engine(pdf, password.as_deref(), Some(&tab.path)),
+            None => open_bytes(&tab.path).and_then(|b| edit::open(b, password.as_deref(), Some(&tab.path))),
+        };
+        let doc = match doc {
             Ok(d) => d,
             Err(e) => {
                 s.edit.error = Some(t::cant_edit(&tab.title, e));

@@ -294,6 +294,21 @@ fn annotations_are_found_where_shown() {
     assert!(shown.annot_at(0, [100.0, 300.0]).is_none());
 }
 
+/// The editor opened on the file reader-core has open (its parse and bytes shared, not read
+/// again) saves as one opened from the file: an incremental update after the file's own bytes.
+#[test]
+fn editing_the_open_file_saves_it() {
+    let bytes = doc();
+    let shown = Document::from_bytes(bytes.clone(), None).unwrap();
+    let mut d = edit::open_engine(shown.engine_file().expect("the file as read"), None, None).unwrap();
+    let m = Markup { shape: Shape::FreeText { rect: [20.0, 100.0, 200.0, 130.0], size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some("Saved".into()) };
+    d.apply(Op::AddMarkup { page: 0, markup: m, id: "reader-0".into(), date: "D:20261201".into() }).unwrap();
+    let saved = d.to_bytes(&SaveOptions { mode: edit::SaveMode::Incremental, ..Default::default() }).unwrap();
+    assert!(saved.starts_with(&bytes) && saved.len() > bytes.len(), "not an update after the file");
+    let back = Document::from_bytes(saved, None).unwrap();
+    assert_eq!(back.annots(0).iter().map(|a| a.subtype.as_str()).collect::<Vec<_>>(), ["FreeText"]);
+}
+
 /// Typed signatures draw letters their font lacks in a font that has them (two missing glyphs
 /// drew alike: 山田 and 田山 were the same).
 fn typed_signatures_take_other_scripts() {
