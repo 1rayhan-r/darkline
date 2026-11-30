@@ -24,6 +24,8 @@ const FIGURE_MAX_PX: f32 = 2400.0;
 
 const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
 const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/// A drawing's namespaces (a figure in the body, a logo in the header).
+const DRAWING: &str = r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture""#;
 
 /// A .docx of a flow (figures drawn from their regions). Returns the file, the media it holds
 /// and the characters of text written.
@@ -107,7 +109,21 @@ pub(crate) fn write(flow: &Flow, doc: &Document, opts: &Options, cancel: &Cancel
             }
         }
     }
-    [w.header, w.footer] = furniture(doc, flow, w.width);
+    let ([header, footer], logos) = furniture(doc, flow, w.width);
+    (w.header, w.footer) = (header, footer);
+    // Each band's logos above its lines, drawn from their place on the page.
+    for (b, band_logos) in logos.iter().enumerate() {
+        let mut pics = String::new();
+        for &(page, rect, jc) in band_logos {
+            if let Some(p) = w.figure(doc, page, rect, "", cancel)? {
+                let _ = write!(pics, r#"<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="{jc}"/></w:pPr>{p}</w:p>"#);
+            }
+        }
+        let band = if b == 0 { &mut w.header } else { &mut w.footer };
+        if let Some(x) = band.as_mut() {
+            x.insert_str(0, &pics);
+        }
+    }
     let _ = write!(
         body,
         r#"<w:sectPr>{}{}<w:pgSz w:w="{}" w:h="{}"{}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#,
@@ -394,11 +410,14 @@ fn w3c(pdf: &str) -> Option<String> {
     Some(format!("{y}-{mo}-{da}T{}:{}:{}{zone}", part(8, 10, "00"), part(10, 12, "00"), part(12, 14, "00")))
 }
 
+/// A logo in the header or footer: the page it's drawn from, its place there, its alignment.
+type Logo = (usize, Rect, &'static str);
+
 /// The running heads and feet the flow leaves out, as Word's header and footer: the lines most
 /// pages repeat (digits aside), as the first page with them sets them, top and bottom. A row is a
 /// paragraph, its parts at the left, centre or right as on the page; a number rising with the page
 /// is a PAGE field, the page count beside it NUMPAGES. None for a band nothing repeats in.
-fn furniture(doc: &Document, flow: &Flow, width: f32) -> [Option<String>; 2] {
+fn furniture(doc: &Document, flow: &Flow, width: f32) -> ([Option<String>; 2], [Vec<Logo>; 2]) {
     // The lines left out: page, box, text, size (vertical text, boxless, is in no band).
     let mut lines: Vec<(usize, Rect, String, f32)> = Vec::new();
     for s in flow.left_out.iter().filter(|s| s.rect.width() > 0.0) {
@@ -425,6 +444,7 @@ fn furniture(doc: &Document, flow: &Flow, width: f32) -> [Option<String>; 2] {
         v
     };
     let mut bands = [None, None];
+    let mut logos: [Vec<Logo>; 2] = Default::default();
     for (b, band) in bands.iter_mut().enumerate() {
         let bottom = |l: &(usize, Rect, String, f32)| doc.page_size(l.0).is_ok_and(|p| l.1.center().y > p.h / 2.0);
         let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
@@ -439,6 +459,26 @@ fn furniture(doc: &Document, flow: &Flow, width: f32) -> [Option<String>; 2] {
         groups.retain(|g| g.1.len() >= need);
         if groups.is_empty() {
             continue;
+        }
+        // The header's logos: small images (no figure takes them) beside its lines on the first page
+        // they're on, at one place on as many of the pages (up to twelve looked at) as its lines
+        // are: a statement's letterhead. (A footer's are a magazine's page icons, drawn over the
+        // cover's dark band its first page has.)
+        let p0 = lines[groups[0].1[0]].0;
+        let (top, foot) = groups.iter().map(|g| &lines[g.1[0]]).filter(|l| l.0 == p0).fold((f32::MAX, f32::MIN), |(a, z), l| (a.min(l.1.y0), z.max(l.1.y1)));
+        let pictures = |p: usize| doc.styled_page(p).map(|(_, c)| c.images.iter().map(|q| q.bbox()).collect::<Vec<Rect>>()).unwrap_or_default();
+        let small: Vec<Rect> = pictures(p0).into_iter().filter(|r| (r.width() < 54.0 || r.height() < 54.0) && r.y1 > top - 0.5 * r.height() && r.y0 < foot + 0.5 * r.height()).collect();
+        if b == 0 && !small.is_empty() {
+            let looked: Vec<Vec<Rect>> = flow.pages.iter().take(12).map(|&p| pictures(p)).collect();
+            let want = if looked.len() == 1 { 1 } else { looked.len().div_ceil(2).max(2) };
+            let page_w = width + 2.0 * MARGIN;
+            for r in small {
+                let here = |o: &Rect| (o.x0 - r.x0).abs() <= 2.0 && (o.y0 - r.y0).abs() <= 2.0 && (o.x1 - r.x1).abs() <= 2.0 && (o.y1 - r.y1).abs() <= 2.0;
+                if looked.iter().filter(|rs| rs.iter().any(here)).count() >= want {
+                    let jc = if r.center().x < 0.4 * page_w { "left" } else if r.center().x > 0.6 * page_w { "right" } else { "center" };
+                    logos[b].push((p0, r, jc));
+                }
+            }
         }
         // Each kept line's runs: its first occurrence's text, a number every occurrence has as
         // its page's own a PAGE field, one that is the page count there NUMPAGES.
@@ -499,7 +539,7 @@ fn furniture(doc: &Document, flow: &Flow, width: f32) -> [Option<String>; 2] {
         }
         *band = Some(xml);
     }
-    bands
+    (bands, logos)
 }
 
 fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<u8>> {
@@ -530,7 +570,7 @@ fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<
     }
     rels.push_str("</Relationships>");
 
-    let document = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>{body}</w:body></w:document>"#);
+    let document = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS} {DRAWING}><w:body>{body}</w:body></w:document>"#);
     let settings = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings {NS}>{}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#, if footnotes { r#"<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>"# } else { "" });
     let title = info.title.clone().filter(|t| !t.trim().is_empty()).or_else(|| blocks.iter().find_map(|b| if let Block::Title(t) = b { Some(crate::model::plain(t)) } else { None }));
     let mut core = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">"#);
@@ -558,11 +598,19 @@ fn zip(w: &Writer, body: &str, info: &DocInfo, blocks: &[&Block]) -> Result<Vec<
     if numbering {
         parts.push(("word/numbering.xml", numbering_xml(&w.nums).into_bytes()));
     }
-    if let Some(h) = &w.header {
-        parts.push(("word/header1.xml", format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr {NS}>{h}</w:hdr>"#).into_bytes()));
+    // The header's and footer's own relationships: the media (their logos are among it).
+    let mut media_rels = String::from(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+    for (k, (name, _)) in w.media.iter().enumerate() {
+        let _ = write!(media_rels, r#"<Relationship Id="rIdM{}" Type="{REL}/image" Target="media/{name}"/>"#, k + 1);
     }
-    if let Some(f) = &w.footer {
-        parts.push(("word/footer1.xml", format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr {NS}>{f}</w:ftr>"#).into_bytes()));
+    media_rels.push_str("</Relationships>");
+    for (part, rels, tag, x) in [("word/header1.xml", "word/_rels/header1.xml.rels", "hdr", &w.header), ("word/footer1.xml", "word/_rels/footer1.xml.rels", "ftr", &w.footer)] {
+        if let Some(x) = x {
+            parts.push((part, format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{tag} {NS} {DRAWING}>{x}</w:{tag}>"#).into_bytes()));
+            if x.contains("r:embed=") {
+                parts.push((rels, media_rels.clone().into_bytes()));
+            }
+        }
     }
     if footnotes {
         let mut f = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes {NS}><w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"#);
