@@ -139,7 +139,7 @@ fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
         }
     };
     for g in glyphs {
-        if g.invisible || g.text.is_empty() || g.size < 1.0 {
+        if g.invisible || g.text.is_empty() || g.size < 1.0 || crate::text::glyph_name(&g.text) {
             continue;
         }
         let [tl, tr, _, bl] = g.quad.points;
@@ -255,12 +255,13 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     if all.is_empty() {
         return (Vec::new(), None);
     }
-    // The body: the size most characters are set in, and its ink.
+    // The body: the size most characters are set in (of two as many, the smaller: a map's order
+    // isn't the same each run), and its ink.
     let mut by_size: std::collections::HashMap<i32, usize> = std::collections::HashMap::new();
     for l in &all {
         *by_size.entry((l.size * 2.0).round() as i32).or_default() += l.chars;
     }
-    let body_size = by_size.iter().max_by_key(|(_, n)| **n).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
+    let body_size = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
     let body_ink = median(all.iter().filter(|l| (l.size - body_size).abs() < 0.6 && l.ink > 0.0 && l.weight < 600).map(|l| l.ink).collect());
     let body_bold = all.iter().filter(|l| (l.size - body_size).abs() < 0.6).filter(|l| l.bold(body_ink)).map(|l| l.chars).sum::<usize>() * 2
         > all.iter().filter(|l| (l.size - body_size).abs() < 0.6).map(|l| l.chars).sum::<usize>();
@@ -326,7 +327,19 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
             // Alone on its line: no line just before or after it in the same size within a line.
             let alone = |j: Option<&Line>| j.is_none_or(|o| (o.size - l.size).abs() > 0.5 || (o.top - l.top).abs() > 1.8 * l.size);
             let isolated = alone(i.checked_sub(1).and_then(|j| ls.get(j))) || alone(ls.get(i + 1));
-            let heading = ratio >= 1.15 || (bold && ratio >= 0.9 && (number.is_some() || (isolated && words <= 12)));
+            // Set a little larger and nothing else (not bold, not numbered), in a stack of three lines or
+            // more of its size, one under another: an address or a callout ("Sessamestreet 32", an
+            // invoice's "ATTN: …" over its street and town), not a heading.
+            let stacked = || {
+                let near = |a: &Line, b: &Line| (a.size - b.size).abs() < 0.5 && a.right.min(b.right) > a.left.max(b.left) && (b.top - a.bottom).abs() < 0.9 * a.size;
+                let above = ls.iter().filter(|o| near(o, l) && o.top < l.top).count();
+                let below = ls.iter().filter(|o| near(l, o) && o.top > l.top).count();
+                let further = |dir: bool| {
+                    ls.iter().filter(|o| if dir { near(o, l) && o.top < l.top } else { near(l, o) && o.top > l.top }).any(|o| ls.iter().any(|p| if dir { near(p, o) && p.top < o.top } else { near(o, p) && p.top > o.top }))
+                };
+                above + below >= 2 || (above == 1 && further(true)) || (below == 1 && further(false))
+            };
+            let heading = (ratio >= 1.15 && (bold || number.is_some() || ratio >= 1.5 || !stacked())) || (bold && ratio >= 0.9 && (number.is_some() || (isolated && words <= 12)));
             if heading {
                 cands.push(Cand { page: l.page, text: t.to_string(), top: l.top, size: l.size, bold, number, bottom: l.bottom, ratio });
             }
@@ -335,12 +348,18 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     // A contents page: many lines ending in a page number.
     let mut numbered_end: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
     let ends_in_number = |t: &str| t.rsplit_once(' ').is_some_and(|(_, n)| !n.is_empty() && n.len() <= 4 && n.chars().all(|c| c.is_ascii_digit() || "ivxlc".contains(c)));
+    // Not a word and its number, the word the same on each ("Art 3", "Art 4" … in a law, "Section 5"):
+    // numbered headings, not entries.
+    let label = |t: &str| t.rsplit_once(' ').filter(|(w, _)| !w.contains(' ')).map(|(w, _)| w.to_string());
+    let mut labels: std::collections::HashMap<usize, std::collections::HashSet<Option<String>>> = std::collections::HashMap::new();
     for c in &cands {
         if ends_in_number(&c.text) {
             *numbered_end.entry(c.page).or_default() += 1;
+            labels.entry(c.page).or_default().insert(label(&c.text));
         }
     }
-    cands.retain(|c| !(ends_in_number(&c.text) && numbered_end[&c.page] >= 4));
+    let numbered_headings = |p: usize| labels.get(&p).is_some_and(|s| s.len() == 1 && s.iter().all(Option::is_some));
+    cands.retain(|c| !(ends_in_number(&c.text) && numbered_end[&c.page] >= 4 && !numbered_headings(c.page)));
     // The same words twice on one page: labels in a figure, not headings.
     let mut seen: std::collections::HashMap<(usize, String), usize> = std::collections::HashMap::new();
     for c in &cands {
@@ -391,12 +410,30 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
         e.1.insert(c.page);
     }
     let n_pages = pages.len().max(1);
-    styles.retain(|_, (n, ps)| !(*n > 3 * n_pages || (ps.len() * 10 > n_pages * 8 && n_pages > 4 && *n > 2 * n_pages)));
+    // Not a law's articles: most of the style's lines one word and a number, the word the same
+    // ("Art 3", "Art 12a"), each its own.
+    let articles = |k: &(i32, bool)| {
+        let mut words: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        let mut n = 0;
+        for c in merged.iter().filter(|c| key(c) == *k) {
+            n += 1;
+            if let Some((w, num)) = c.text.rsplit_once(' ')
+                && !w.contains(' ')
+                && num.starts_with(|ch: char| ch.is_ascii_digit())
+                && num.len() <= 5
+            {
+                *words.entry(w).or_default() += 1;
+            }
+        }
+        words.values().max().is_some_and(|m| m * 2 > n)
+    };
+    styles.retain(|k, (n, ps)| articles(k) || !(*n > 3 * n_pages || (ps.len() * 10 > n_pages * 8 && n_pages > 4 && *n > 2 * n_pages)));
     merged.retain(|c| styles.contains_key(&key(c)));
     // A document title: the largest style, used once, on the first page it appears on. It
-    // stands over everything rather than beside the first chapter, so it is left out.
+    // stands over everything rather than beside the first chapter, so it is left out. Of a bold
+    // style and a plain one that size, the bold one, each run.
     let mut title = None;
-    if let Some((&top_style, _)) = styles.iter().max_by(|a, b| a.0.0.cmp(&b.0.0)) {
+    if let Some((&top_style, _)) = styles.iter().max_by_key(|(k, _)| **k) {
         let uses: Vec<usize> = merged.iter().enumerate().filter(|(_, c)| key(c) == top_style).map(|(i, _)| i).collect();
         if uses.len() == 1 && merged.len() > 3 && merged[uses[0]].page <= 1 {
             let c = merged.remove(uses[0]);
@@ -482,7 +519,7 @@ pub fn heading_near(doc: &crate::Document, page: usize, top: f32, height: f32) -
     for l in &lines {
         *by_size.entry((l.size * 2.0).round() as i32).or_default() += l.chars;
     }
-    let body = by_size.iter().max_by_key(|(_, n)| **n).map(|(s, _)| *s as f32 / 2.0)?;
+    let body = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0)?;
     let body_ink = median(lines.iter().filter(|l| (l.size - body).abs() < 0.6 && l.ink > 0.0 && l.weight < 600).map(|l| l.ink).collect());
     lines
         .iter()

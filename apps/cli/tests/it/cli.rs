@@ -1450,3 +1450,177 @@ fn dot_placeholders_dont_make_thousands_decimals() {
         assert!(cell.contains(&format!("<v>{v}</v>")), "{r}: {cell}");
     }
 }
+
+/// The flow's blocks as (kind, text) pairs.
+fn flow_texts(f: &Path) -> Vec<(String, String)> {
+    let flow = json(&["export", "--to", "json", s(f)]);
+    let text = |b: &serde_json::Value| -> String {
+        if let Some(sp) = b["spans"].as_array() {
+            return sp.iter().map(|s| s["text"].as_str().unwrap_or("")).collect();
+        }
+        b["items"].as_array().map(|it| it.iter().map(|i| i["spans"].as_array().map(|sp| sp.iter().map(|s| s["text"].as_str().unwrap_or("")).collect::<String>()).unwrap_or_default()).collect::<Vec<_>>().join(" | ")).unwrap_or_default()
+    };
+    flow["blocks"].as_array().unwrap().iter().map(|b| (b["kind"].as_str().unwrap_or("").to_string(), text(b))).collect()
+}
+
+/// A law's articles, "Artikel 3" in bold over its paragraphs, four or five to a page: headings on every
+/// page. Read as a contents page's entries (lines ending in a number) or as emphasis (one style on
+/// every page), the Grundgesetz's "Art 1" and "Art 2" were headings and "Art 3" to "Art 12" text.
+#[test]
+fn a_laws_articles_are_headings_on_every_page() {
+    let d = tmp("articles");
+    let mut pages = Vec::new();
+    for p in 0..3 {
+        let mut c = String::new();
+        for k in 0..5 {
+            let y = 680 - 125 * k;
+            c.push_str(&format!("BT /F2 10 Tf 72 {y} Td (Artikel {}) Tj ET\n", 1 + 5 * p + k));
+            for j in 0..3 {
+                c.push_str(&format!("BT /F1 10 Tf 72 {} Td (\\({}\\) Every article has paragraphs of its own, numbered, set in the body's size.) Tj ET\n", y - 24 - 14 * j, j + 1));
+            }
+        }
+        pages.push(c);
+    }
+    let f = pages_pdf(&d, &pages);
+    let texts = flow_texts(&f);
+    let arts: Vec<&(String, String)> = texts.iter().filter(|(_, t)| t.starts_with("Artikel ")).collect();
+    assert_eq!(arts.len(), 15, "{texts:?}");
+    assert!(arts.iter().all(|(k, _)| k == "heading"), "{texts:?}");
+}
+
+/// An address set a little larger than the body, its lines one under another, is text, not a
+/// heading (the Coolblue invoice's "Sessamestreet 32", the AWS invoice's "ATTN: …" over its street
+/// and town); a line in that size on its own still is.
+#[test]
+fn an_address_set_a_little_larger_is_not_a_heading() {
+    let d = tmp("address");
+    let head = "BT /F1 12 Tf 72 720 Td (Pino Bluebird) Tj ET\nBT /F1 12 Tf 72 706 Td (Sessamestreet 32) Tj ET\nBT /F1 12 Tf 72 692 Td (1025 RX Amsterdam) Tj ET\nBT /F1 12 Tf 72 640 Td (Payment terms) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let texts = flow_texts(&f);
+    assert!(!texts.iter().any(|(k, t)| k == "heading" && (t.contains("Sessamestreet") || t.contains("Bluebird") || t.contains("Amsterdam"))), "{texts:?}");
+    assert!(texts.iter().any(|(k, t)| (k == "heading" || k == "title") && t == "Payment terms"), "{texts:?}");
+}
+
+/// A job's bullets go under its title, not under the dates at the right of the title's line though
+/// those are as near: the CV's "DevOps Engineer" came after its own bullet points.
+#[test]
+fn bullets_go_under_the_title_they_start_under() {
+    let d = tmp("cv-order");
+    let mut c = String::new();
+    c.push_str("BT /F2 11 Tf 72 700 Td (Dunamu Inc.) Tj ET\nBT /F1 10 Tf 470 700 Td (Seoul, S.Korea) Tj ET\n");
+    c.push_str("BT /F1 9 Tf 72 686 Td (DevOps Engineer) Tj ET\nBT /F1 9.4 Tf 452 685.6 Td (Sep. 2023 - Mar. 2024) Tj ET\n");
+    c.push_str("BT /F1 10 Tf 72 672 Td (\\267 Led service mesh technology research and implementation across enterprise cross-cluster environments.) Tj ET\n");
+    c.push_str("BT /F1 10 Tf 72 660 Td (\\267 Designed Terraform modules to efficiently manage and scale infrastructure across dozens of accounts.) Tj ET\n");
+    let f = pages_pdf(&d, &[c]);
+    let texts = flow_texts(&f);
+    let title = texts.iter().position(|(_, t)| t.contains("DevOps Engineer")).expect("the title");
+    let list = texts.iter().position(|(k, t)| k == "list" && t.contains("Led service mesh")).expect("the bullets");
+    assert!(title < list, "{texts:?}");
+}
+
+/// A justified line drawn without spaces (TeX's) and set tight keeps its words: its word gaps, all
+/// one width, were under the usual word gap, and the CV read "infrastructureoperations,and".
+#[test]
+fn a_tight_justified_line_keeps_its_words() {
+    let d = tmp("tight");
+    let c = "BT /F1 10 Tf 72 700 Td [(infrastructure) -150 (operations,) -150 (and) -150 (security) -150 (engineering) -150 (proven) -150 (in) -150 (scaling)] TJ ET\n";
+    let f = pages_pdf(&d, &[c.to_string()]);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("infrastructure operations, and security engineering proven in scaling"), "{text}");
+}
+
+/// An icon font whose ToUnicode maps a glyph to its name ("HOUSE-CHIMNEY") puts no words in the
+/// text: the CV's contact line read "HOUSE-CHIMNEYwww.posquit0.com".
+#[test]
+fn an_icon_fonts_glyph_names_are_not_text() {
+    let d = tmp("icon-names");
+    let name: String = "HOUSE-CHIMNEY".chars().map(|c| format!("{:04X}", c as u32)).collect();
+    let cmap = format!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <{name}> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end");
+    let content = "BT /F9 10 Tf 72 700 Td <0001> Tj ET\nBT /F1 10 Tf 86 700 Td (www.posquit0.com) Tj ET\n";
+    let objs = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F9 6 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        "<< /Type /Font /Subtype /Type0 /BaseFont /FontAwesome7Free-Solid /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 9 0 R >>".to_string(),
+        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /FontAwesome7Free-Solid /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 8 0 R /DW 1000 >>".to_string(),
+        "<< /Type /FontDescriptor /FontName /FontAwesome7Free-Solid /Flags 4 /FontBBox [0 -210 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -210 /CapHeight 700 /StemV 80 >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{cmap}\nendstream", cmap.len()),
+    ];
+    let f = write_pdf(&d, &objs);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("www.posquit0.com") && !text.contains("HOUSE") && !text.contains("CHIMNEY"), "{text}");
+}
+
+/// A list item wrapped under its bullet rather than past it continues when the line before didn't
+/// end and it starts in lower case (after a bracket too): the W-9's "funds)." and "proceeds)."
+/// were paragraphs of their own.
+#[test]
+fn a_list_item_wrapped_under_its_bullet_continues() {
+    let d = tmp("wrapped-item");
+    let mut c = String::new();
+    for (k, l) in ["\\267 Form 1099-DIV \\(dividends, including those from stocks or mutual", "funds\\).", "\\267 Form 1099-MISC \\(various types of income, prizes, awards, or gross", "\\(that is: proceeds\\).", "\\267 Form 1099-NEC \\(nonemployee compensation\\)."].iter().enumerate() {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td ({l}) Tj ET\n", 700 - 12 * k));
+    }
+    c.push_str("BT /F1 10 Tf 72 620 Td (Caution: a paragraph after the list starts in capitals and stays a paragraph.) Tj ET\n");
+    let f = pages_pdf(&d, &[c]);
+    let texts = flow_texts(&f);
+    let list = texts.iter().find(|(k, _)| k == "list").map(|(_, t)| t.as_str()).unwrap_or("");
+    assert!(list.contains("mutual funds).") && list.contains("gross (that is: proceeds).") && list.contains("Form 1099-NEC"), "{texts:?}");
+    assert!(!texts.iter().any(|(k, t)| k == "para" && (t.starts_with("funds") || t.starts_with("(that"))), "{texts:?}");
+}
+
+/// A drop cap joins the rest of its word: the magazine's articles began "O nce again", "D arktable".
+#[test]
+fn a_drop_cap_joins_its_word() {
+    let d = tmp("drop-cap-para");
+    let mut c = String::from("BT /F1 40 Tf 72 662 Td (O) Tj ET\n");
+    for (k, l) in ["nce again we bring you some Latex, Inkscape and the second part", "of our new series on hosting your own wiki, and an interesting", "piece on blocking and delaying system shutdown as well."].iter().enumerate() {
+        c.push_str(&format!("BT /F1 10 Tf 104 {} Td ({l}) Tj ET\n", 690 - 12 * k));
+    }
+    let f = pages_pdf(&d, &[c]);
+    let texts = flow_texts(&f);
+    assert!(texts.iter().any(|(_, t)| t.starts_with("Once again we bring you")), "{texts:?}");
+}
+
+/// A figure's region takes in its labels whole: a cover's title set large over its picture, wider
+/// than it (the Arabic UDHR's), was cropped to the picture's box in reading mode. A short line the
+/// grown region then covers is a label too, so it doesn't show twice.
+#[test]
+fn a_figures_region_takes_in_its_labels_whole() {
+    let d = tmp("figure-labels");
+    let c = "BT /F1 12 Tf 72 740 Td (The declaration, its cover, and the text that follows it on the next pages.) Tj ET\nq 160 0 0 180 200 300 cm /Im1 Do Q\nBT /F1 40 Tf 60 400 Td (HUMAN RIGHTS FOR ALL) Tj ET\nBT /F1 8 Tf 70 310 Td (United Nations) Tj ET\n";
+    let hex: String = (0..64 * 64).map(|i| format!("{:02x}", (i % 64 * 4) as u8)).collect::<String>() + ">";
+    let objs = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        format!("<< /Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}\nendstream", hex.len()),
+    ];
+    let f = write_pdf(&d, &objs);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let blocks = flow["blocks"].as_array().unwrap();
+    let figure = blocks.iter().find(|b| b["kind"] == "figure").expect("the figure");
+    let r: Vec<f64> = figure["region"]["rect"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+    // The title runs from x 60 to about 500; the picture from 200 to 360. "United Nations" (x 70,
+    // y 474-482 down the page) is inside the grown box.
+    assert!(r[0] <= 60.5 && r[2] >= 480.0, "{r:?}");
+    assert!(!blocks.iter().any(|b| b["kind"] == "para" && b.to_string().contains("United Nations")), "{blocks:?}");
+    assert!(blocks.iter().any(|b| b["kind"] == "para" && b.to_string().contains("The declaration")), "{blocks:?}");
+}
+
+/// Headings and their levels are the same each run: of two sizes set in as many characters, the
+/// body was whichever a hash map gave first (seeded per process), and the other line a heading or
+/// not (pdf.js's issue6413; issue19800's and issue11871's levels likewise). Eight runs, so a
+/// coin's toss can't pass.
+#[test]
+fn headings_are_the_same_each_run() {
+    let d = tmp("same-each-run");
+    let c = "BT /F1 24 Tf 72 700 Td (Quarterly Results) Tj ET\nBT /F1 10 Tf 72 660 Td (Quarterly Numbers) Tj ET\n".to_string();
+    let f = pages_pdf(&d, &[c]);
+    let runs: Vec<String> = (0..8).map(|_| json(&["export", "--to", "json", s(&f)])["blocks"].as_array().unwrap().iter().map(|b| format!("{}{}", b["kind"], b["level"])).collect::<Vec<_>>().join(" ")).collect();
+    assert!(runs.iter().all(|r| r == &runs[0]), "{runs:?}");
+}

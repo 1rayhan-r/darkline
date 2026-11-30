@@ -876,6 +876,15 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                     && let Block::Para(prev) = &mut blocks[i]
                 {
                     let pt = tail(prev, 80);
+                    // A drop cap: one capital set well over the lines beside it, the rest of its word
+                    // there ("O" "nce again"), joined without a space.
+                    let tall = |s: &Src| s.lines.first().map_or(0.0, |l| l.rect.height());
+                    if pt.chars().count() == 1 && pt.chars().all(char::is_uppercase) && starts_lower(&t) && tall(&sources[i]) > 1.8 * tall(&src) {
+                        prev.extend(text);
+                        sources[i].add(src);
+                        open = (!terminated(&tail(prev, 80))).then_some(i);
+                        continue;
+                    }
                     if !terminated(&pt) && (starts_lower(&t) || hyphen_end(&pt)) {
                         join(prev, text, &vocab);
                         sources[i].add(src);
@@ -1035,8 +1044,10 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
             continue;
         }
         if let Some(last) = items.last_mut() {
-            // A wrapped item: indented past its marker.
-            if l.bbox.x0 > last.0 + 0.3 * size {
+            // A wrapped item: indented past its marker, or under it in lower case (after a bracket or
+            // quote too) after a line that didn't end (the W-9's "• Form 1099-DIV (dividends, … or
+            // mutual" over "funds).").
+            if l.bbox.x0 > last.0 + 0.3 * size || starts_lower(l.text.trim_start().trim_start_matches(['(', '[', '“', '"', '‘'])) && prev.is_some_and(|p| !terminated(&p.text)) {
                 join(&mut last.4, l.spans.clone(), vocab);
                 last.5.add(src);
                 continue;
