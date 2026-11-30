@@ -1271,6 +1271,57 @@ fn a_header_over_one_row_is_a_table_and_blocks_side_by_side_are_not() {
     assert!(!rows.iter().any(|l| l.contains("Points") || l.contains("95.33")), "{md}");
 }
 
+/// A ruled table's merged cells as attention's Table 3 has them: a band's label centred over its
+/// two rows spans them (its "(B)" didn't, as its "(A)" over four did), and a phrase across columns,
+/// its words a word space apart, is one cell over the columns it's centred on ("(E) positional
+/// embedding instead of sinusoids" was four cells).
+#[test]
+fn a_band_label_and_a_phrase_across_columns_span_their_cells() {
+    let d = tmp("table-spans-bands");
+    let mut c = String::from("0.5 w\n");
+    for y in [700, 680, 662, 630, 612, 595] {
+        c.push_str(&format!("72 {y} m 340 {y} l S\n"));
+    }
+    let at = |c: &mut String, x: f32, y: f32, t: &str| c.push_str(&format!("BT /F1 8 Tf {x} {y} Td ({t}) Tj ET\n"));
+    for (x, t) in [(120.0, "N"), (170.0, "d"), (220.0, "h"), (300.0, "PPL")] {
+        at(&mut c, x, 686.0, t);
+    }
+    for (x, t) in [(76.0, "base"), (120.0, "6"), (170.0, "512"), (220.0, "8"), (300.0, "4.92")] {
+        at(&mut c, x, 668.0, t);
+    }
+    at(&mut c, 76.0, 643.5, "(B)");
+    for (y, h, ppl) in [(648.0, "16", "5.16"), (639.0, "32", "5.01")] {
+        at(&mut c, 220.0, y, h);
+        at(&mut c, 300.0, y, ppl);
+    }
+    at(&mut c, 76.0, 617.0, "(E)");
+    at(&mut c, 112.0, 617.0, "positional embedding instead of sinusoids");
+    at(&mut c, 300.0, 617.0, "4.92");
+    for (x, t) in [(76.0, "big"), (120.0, "6"), (170.0, "1024"), (220.0, "16"), (300.0, "4.33")] {
+        at(&mut c, x, 600.0, t);
+    }
+    for k in 0..12 {
+        at(&mut c, 72.0, 560.0 - 14.0 * k as f32, "Body text of the paper runs on below its table, line after line, as papers do.");
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let table = flow["blocks"].as_array().unwrap().iter().find(|b| b["kind"] == "table").unwrap_or_else(|| panic!("{flow}"));
+    let rows: Vec<Vec<String>> = table["rows"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect()).collect();
+    let merged: Vec<Vec<u64>> = table["merged"].as_array().map(|m| m.iter().map(|s| s.as_array().unwrap().iter().map(|v| v.as_u64().unwrap()).collect()).collect()).unwrap_or_default();
+    let row = |label: &str| rows.iter().position(|r| r[0] == label).unwrap_or_else(|| panic!("{rows:?}")) as u64;
+    assert!(merged.contains(&vec![row("(B)"), 0, 2, 1]), "{merged:?} {rows:?}");
+    let e = row("(E)");
+    assert_eq!(rows[e as usize][1], "positional embedding instead of sinusoids", "{rows:?}");
+    assert!(merged.contains(&vec![e, 1, 1, 3]), "{merged:?} {rows:?}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
