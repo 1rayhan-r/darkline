@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 9
+#define READER_ABI_VERSION 10
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1139,6 +1139,38 @@ enum ReaderStatus reader_selection_rects(const struct ReaderSelection *selection
  */
 enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
                                         struct ReaderString **text);
+
+/**
+ * Pages `first_page..first_page + page_count` (0-based) flowed for reading: their blocks in reading
+ * order as JSON (`reader.flow/1`, what `derringer export --to json` writes), in `json` (free it
+ * with reader_string_free). Running heads, feet and page numbers are left out, words broken at a
+ * line's end joined. The document's own measures (body size, running heads, heading sizes) come
+ * from a sample of its pages, taken on the first call and kept with the document, so any window of
+ * pages converts on its own. Off the main thread; `cancel` may be null.
+ *
+ * `{"schema": "reader.flow/1", "first_page": 1, "page_count": 3, "blocks": [...]}`, pages in the JSON
+ * 1-based (as every `reader.*` schema). Each block has `kind` and `source`, where it is on the
+ * pages: `[{"page", "chars": [start, end], "rects": [[x0, y0, x1, y1], ...]}]`, one entry per page
+ * it covers (a paragraph continued on the next page has two), `chars` the span of its characters
+ * in that page's text (reader_text_chars' indices), `rects` its lines, in points from the page's
+ * top-left. By kind:
+ * - `page` (`page`, `empty`): before each page's first block;
+ * - `title`, `heading` (`level` 1-6), `para`, `caption`: `spans`;
+ * - `list`: `ordered`, `items`: `[{"depth", "number"?, "spans"}]`;
+ * - `code`: `lines`;
+ * - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`);
+ * - `figure` (`alt`) and `table` (`rows`, `header_rows`, `method`: lattice, hybrid or
+ *   stream): `region`, `{"page", "rect"}`, to render at screen size; a stream (unruled) table
+ *   is best shown as its region.
+ *
+ * A span is `{"text"}` with, when set, `bold`, `italic`, `code`, `sup`, `note`, and `link`:
+ * `{"uri"}` or `{"page", "top"?}`.
+ */
+enum ReaderStatus reader_flow(const struct ReaderDocument *document,
+                              uint32_t first_page,
+                              uint32_t page_count,
+                              const struct ReaderCancel *cancel,
+                              struct ReaderString **json);
 
 /**
  * A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.
