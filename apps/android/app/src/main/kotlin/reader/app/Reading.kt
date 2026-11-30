@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -334,8 +335,9 @@ private fun ThemeButton(theme: ReadingStyle.Theme, on: Boolean, modifier: Modifi
             .selectable(on, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val label = Modifier.then(if (theme == ReadingStyle.Theme.AUTO) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(light.background)).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier)
-        Text(name, label, color = ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Clear of its edges, smaller before it's cut (a long word at a large font size: "Dunkel").
+        val label = Modifier.padding(horizontal = 6.dp).then(if (theme == ReadingStyle.Theme.AUTO) Modifier.clip(RoundedCornerShape(4.dp)).background(Color(light.background)).padding(horizontal = 6.dp, vertical = 2.dp) else Modifier)
+        Text(name, label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp))
     }
 }
 

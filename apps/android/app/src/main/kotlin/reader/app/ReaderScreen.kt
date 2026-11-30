@@ -144,6 +144,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -210,7 +211,8 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit, onSharp: () -> Unit, on
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onOpen) }
     CompositionLocalProvider(LocalBar provides barHeight(), LocalBarRow provides barRow()) {
         // The pages draw their own surround (each pixel once); the other states sit on it.
-        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(t.surround)) {
+        // Behind the password prompt the theme's surface (the grey around pages is for pages).
+        Box(if (state is ReaderModel.State.Ready) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(if (state is ReaderModel.State.Password) t.bgBase else t.surround)) {
             when (val s = state) {
                 ReaderModel.State.Opening -> Opening()
                 is ReaderModel.State.Password -> PasswordPrompt(s, onCancel = onBack, onOpen = model::unlock)
@@ -1677,9 +1679,15 @@ private fun PasswordPrompt(s: ReaderModel.State.Password, onCancel: () -> Unit, 
     }
     AlertDialog(
         onDismissRequest = onCancel,
+        // On the theme's surface, nothing dimmed: a card with its border, not a box on grey.
+        modifier = Modifier.border(1.dp, t.border, MaterialTheme.shapes.large),
         containerColor = t.bgBase,
         shape = MaterialTheme.shapes.large,
-        title = { Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium) },
+        title = {
+            val view = LocalView.current
+            SideEffect { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+            Text(stringResource(R.string.password_title, s.name), style = MaterialTheme.typography.titleMedium)
+        },
         text = {
             Column {
                 Text(stringResource(R.string.password_body), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
