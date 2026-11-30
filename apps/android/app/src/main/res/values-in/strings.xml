@@ -36,7 +36,7 @@
     </plurals>
     <string name="no_signatures">Belum ada. Tanda tangan yang Anda simpan saat menandatangani akan muncul di sini.</string>
     <string name="storage">Penyimpanan</string>
-    <string name="page_images">Gambar halaman dan thumbnail</string>
+    <string name="page_images">Gambar halaman dan miniatur</string>
     <string name="troubleshooting">Pemecahan masalah</string>
     <string name="debug_logs">Log debug</string>
     <string name="debug_logs_about">Lebih detail di log untuk membantu menemukan masalah</string>
@@ -98,8 +98,8 @@
     <string name="print">Cetak</string>
     <string name="next_page">Halaman berikutnya</string>
     <string name="previous_page">Halaman sebelumnya</string>
-    <string name="fit_page">Pas halaman</string>
-    <string name="fit_width">Pas lebar</string>
+    <string name="fit_page">Sesuaikan halaman</string>
+    <string name="fit_width">Sesuaikan lebar</string>
     <string name="choose_again">Pilih file lagi</string>
     <string name="try_again">Coba lagi</string>
     <string name="markup">Markup</string>
@@ -256,5 +256,5 @@
         <item quantity="other">%2$s, halaman %3$s</item>
     </plurals>
     <string name="extracted">“%1$s” disimpan</string>
-    <string name="keep_one_page">Dokumen harus tetap punya setidaknya satu halaman</string>
+    <string name="keep_one_page">Dokumen harus tetap memiliki setidaknya satu halaman</string>
 </resources>

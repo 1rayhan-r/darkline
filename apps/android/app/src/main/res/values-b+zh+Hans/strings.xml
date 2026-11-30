@@ -3,11 +3,11 @@
 <resources>
     <string name="open_file">打开文件</string>
     <string name="empty_title">尚无文稿</string>
-    <string name="empty_body">打开 PDF 即可开始阅读。你打开的文件会显示在这里。</string>
+    <string name="empty_body">打开 PDF 即可开始阅读。您打开的文件会显示在这里。</string>
     <string name="open_a_pdf">打开 PDF</string>
     <string name="nothing_to_read">尚无可读内容</string>
-    <string name="nothing_to_read_body">打开 PDF 即可开始。你打开的文件会保留在这里，并停在你上次阅读的页面。</string>
-    <string name="nothing_to_read_body_scan">打开 PDF 或扫描纸质文稿。你打开的文件会保留在这里，并停在你上次阅读的页面。</string>
+    <string name="nothing_to_read_body">打开 PDF 即可开始。您打开的文件会保留在这里，并停在您上次阅读的页面。</string>
+    <string name="nothing_to_read_body_scan">打开 PDF 或扫描纸质文稿。您打开的文件会保留在这里，并停在您上次阅读的页面。</string>
     <string name="try_sample">试用示例</string>
     <string name="default_offer">使用 %1$s 打开其他应用中的 PDF</string>
     <string name="set_up">设置</string>
@@ -34,7 +34,7 @@
     <plurals name="signatures_kept">
         <item quantity="other">此设备上保存了 %1$d 个</item>
     </plurals>
-    <string name="no_signatures">尚无签名。你在签名时保存的签名会显示在这里。</string>
+    <string name="no_signatures">尚无签名。您在签名时保存的签名会显示在这里。</string>
     <string name="storage">存储空间</string>
     <string name="page_images">页面图像和缩略图</string>
     <string name="troubleshooting">故障排除</string>
@@ -55,7 +55,7 @@
     <string name="more">更多</string>
     <string name="back">返回</string>
     <string name="search">搜索</string>
-    <string name="search_hint">在文档中搜索</string>
+    <string name="search_hint">在文稿中搜索</string>
     <string name="close_search">关闭搜索</string>
     <string name="previous_match">上一个匹配项</string>
     <string name="next_match">下一个匹配项</string>
@@ -79,7 +79,7 @@
     <string name="cant_open_body">%1$s。请从其存储位置重新打开，或打开其他文件。</string>
     <string name="open_another">打开其他文件</string>
     <string name="gone">文件可能已被移动或删除，或其来源应用已不再允许读取</string>
-    <string name="document">文档</string>
+    <string name="document">文稿</string>
     <string name="error_io">无法读取该文件。</string>
     <string name="error_invalid">这不是此应用可读取的 PDF。</string>
     <string name="error_other">读取时出错（%1$s）。</string>
@@ -145,12 +145,12 @@
     <string name="sign">签名</string>
     <string name="signatures">签名</string>
     <string name="sign_here">在此签名</string>
-    <string name="sign_need_drawing">请先在框中画出你的签名。</string>
-    <string name="sign_need_name">请先输入你的名字。</string>
-    <string name="sign_need_image">请先选择一张你的签名图片。</string>
+    <string name="sign_need_drawing">请先在框中手写您的签名。</string>
+    <string name="sign_need_name">请先输入您的姓名。</string>
+    <string name="sign_need_image">请先选取您的签名图片。</string>
     <string name="clear">清除</string>
-    <string name="form_certified">此文档已认证：填写表单可能使认证失效</string>
-    <string name="form_certified_locked">此文档已认证，不允许任何更改：填写表单会使认证失效</string>
+    <string name="form_certified">此文稿已认证：填写表单可能使认证失效</string>
+    <string name="form_certified_locked">此文稿已认证，不允许任何更改：填写表单会使认证失效</string>
     <string name="previous_field">上一个字段</string>
     <string name="next_field">下一个字段</string>
     <string name="signature_n">签名 %1$s</string>
@@ -170,7 +170,7 @@
     <string name="choose_image">选取图像…</string>
     <string name="save_signature">存储签名</string>
     <string name="not_a_picture">无法读取该图片。请换一张试试。</string>
-    <string name="scan_document">扫描文档</string>
+    <string name="scan_document">扫描文稿</string>
     <string name="scan_pages">扫描页面</string>
     <string name="scan_new_pdf">“扫描”中的新 PDF</string>
     <string name="scan_after_page">第 %1$d 页之后 · %2$s</string>
@@ -215,9 +215,9 @@
     <string name="open_settings">打开设置</string>
     <string name="camera_failed">无法使用相机。请重试。</string>
     <plurals name="scan_not_saved">
-        <item quantity="other">无法存储。已保留你的 %1$d 页。</item>
+        <item quantity="other">无法存储。已保留您的 %1$d 页。</item>
     </plurals>
-    <string name="getting_ocr">正在下载文字识别 · %1$s%%</string>
+    <string name="getting_ocr">正在下载文本识别 · %1$s%%</string>
     <string name="scan_untitled">扫描 %1$s %2$s</string>
     <string name="page_not_kept">无法保留该页面。请释放一些空间，然后重新拍摄。</string>
     <string name="manual">手动</string>

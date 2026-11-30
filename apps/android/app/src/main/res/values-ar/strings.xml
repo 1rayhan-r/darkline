@@ -33,8 +33,8 @@
     <string name="saved_signatures">التوقيعات المحفوظة</string>
     <plurals name="signatures_kept">
         <item quantity="zero">⁨%1$d⁩ توقيع محفوظ على هذا الجهاز</item>
-        <item quantity="one">⁨%1$d⁩ توقيع محفوظ على هذا الجهاز</item>
-        <item quantity="two">⁨%1$d⁩ توقيعان محفوظان على هذا الجهاز</item>
+        <item quantity="one">توقيع واحد محفوظ على هذا الجهاز</item>
+        <item quantity="two">توقيعان محفوظان على هذا الجهاز</item>
         <item quantity="few">⁨%1$d⁩ توقيعات محفوظة على هذا الجهاز</item>
         <item quantity="many">⁨%1$d⁩ توقيعًا محفوظًا على هذا الجهاز</item>
         <item quantity="other">⁨%1$d⁩ توقيع محفوظ على هذا الجهاز</item>
@@ -110,8 +110,8 @@
     <string name="previous_page">الصفحة السابقة</string>
     <string name="fit_page">ملاءمة الصفحة</string>
     <string name="fit_width">ملاءمة العرض</string>
-    <string name="choose_again">اختر الملف مرة أخرى</string>
-    <string name="try_again">حاول مرة أخرى</string>
+    <string name="choose_again">اختيار الملف مرة أخرى</string>
+    <string name="try_again">إعادة المحاولة</string>
     <string name="markup">تعليم</string>
     <string name="highlight">تظليل</string>
     <string name="underline">تسطير</string>
@@ -165,7 +165,7 @@
     <string name="next_field">الحقل التالي</string>
     <string name="signature_n">التوقيع ⁨%1$s⁩</string>
     <string name="delete_signature">حذف التوقيع</string>
-    <string name="kept_on_device">يُحتفظ به على هذا الجهاز فقط.</string>
+    <string name="kept_on_device">يُحتفظ بها على هذا الجهاز فقط.</string>
     <string name="new_signature">توقيع جديد</string>
     <string name="signature_from">مصدر التوقيع</string>
     <string name="draw">رسم</string>
@@ -216,7 +216,7 @@
         <item quantity="many">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
         <item quantity="other">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
     </plurals>
-    <string name="save_as_pdf">حفظ بتنسيق PDF</string>
+    <string name="save_as_pdf">حفظ بصيغة PDF</string>
     <plurals name="scan_summary">
         <item quantity="zero">لا صفحات · ⁨%2$s⁩ · قابلة للبحث</item>
         <item quantity="one">صفحة واحدة · ⁨%2$s⁩ · قابلة للبحث</item>
@@ -257,7 +257,7 @@
         <item quantity="many">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
         <item quantity="other">تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ ⁨%1$d⁩.</item>
     </plurals>
-    <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩٪</string>
+    <string name="getting_ocr">جارٍ تنزيل التعرّف على النص · ⁨%1$s⁩%%</string>
     <string name="scan_untitled">مسح ⁨%1$s⁩ ⁨%2$s⁩</string>
     <string name="page_not_kept">تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.</string>
     <string name="manual">يدوي</string>
@@ -275,7 +275,7 @@
     <string name="tip_contrast">جرّب سطحًا أغمق</string>
     <string name="tip_partial">ابتعد قليلًا</string>
     <string name="pen">قلم</string>
-    <string name="highlight_hint">اسحب فوق النص لتمييزه</string>
+    <string name="highlight_hint">اسحب فوق النص لتظليله</string>
     <string name="note_hint">انقر حيث تريد وضع الملاحظة</string>
     <string name="text_box_hint">انقر حيث تريد وضع النص</string>
     <string name="nothing_to_undo">لا يوجد ما يمكن التراجع عنه</string>
@@ -301,7 +301,7 @@
     <plurals name="pages_selected">
         <item quantity="zero">⁨%1$d⁩ محددة</item>
         <item quantity="one">صفحة واحدة محددة</item>
-        <item quantity="two">⁨%1$d⁩ محددة</item>
+        <item quantity="two">صفحتان محددتان</item>
         <item quantity="few">⁨%1$d⁩ محددة</item>
         <item quantity="many">⁨%1$d⁩ محددة</item>
         <item quantity="other">⁨%1$d⁩ محددة</item>

@@ -23,7 +23,7 @@ tab-attention = يتطلب انتباهًا
 tabs = علامات التبويب
 menu = القائمة
 close-other-tabs = إغلاق علامات التبويب الأخرى
-close-tabs-right = إغلاق علامات التبويب إلى اليمين
+close-tabs-right = إغلاق علامات التبويب التالية
 sidebar = الشريط الجانبي
 goto-of = من { $count }
 go-to-page-help = الانتقال إلى الصفحة
@@ -140,7 +140,7 @@ changes-count = { $count ->
 no-differences = لا توجد اختلافات
 comparing = جارٍ المقارنة…
 comparing-percent = جارٍ المقارنة… { $percent }%
-little-in-common = لا يوجد بين هذين المستندين سوى القليل
+little-in-common = لا يشترك هذان المستندان إلا في القليل
 changes = التغييرات
 changes-kinds = أُضيف: { $added } · حُذف: { $deleted } · تغيّر: { $changed } · نُقل: { $moved }
 old-side = القديم
@@ -424,7 +424,7 @@ reduce-lossless = بلا فقد
 reduce-balanced = متوازن
 reduce-smallest = الأصغر
 reduce-compression = الضغط
-reduce-lossless-about = تُحزم التدفقات وتُعاد ضغطها؛ وتبقى الصفحات كما هي تمامًا.
+reduce-lossless-about = تُحزم التدفقات ويُعاد ضغطها؛ وتبقى الصفحات كما هي تمامًا.
 reduce-balanced-about = أيضًا: تُصغَّر الصور التي تتجاوز دقتها 150 dpi وتُحفظ بصيغة JPEG، وهي مناسبة للقراءة والطباعة.
 reduce-smallest-about = أيضًا: تُصغَّر الصور التي تتجاوز دقتها 72 dpi وتُحفظ بصيغة JPEG بجودة أقل، للعرض على الشاشة.
 reduce-working = جارٍ حساب الحجم…
@@ -606,7 +606,7 @@ redact-left = { $count ->
     [many] لم يُطبَّق: تعذرت إزالة { $count } حرفًا تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
    *[other] لم يُطبَّق: تعذرت إزالة { $count } حرف تحت العلامات («{ $sample }»). قد يكون النص مرسومًا بطريقة لا تستطيع أداة الحجب إعادة كتابتها بعد.
 }
-text-cant-set = تعذر ضبط { $chars }: غير متوفر في { $font } ولا في الخطوط القياسية
+text-cant-set = تعذرت كتابة { $chars }: غير متوفرة في { $font } ولا في الخطوط القياسية
 text-substituted = لا يتوفر { $chars } في { $font } المضمَّن: تم استخدام { $other } بدلًا منه
 text-embedded = { $font } (مضمَّن)
 text-not-embedded = { $font } (غير مضمَّن: يرسم القارئ خطه الخاص)
@@ -669,13 +669,13 @@ key-ctrl = Ctrl
 key-alt = Alt
 print-preparing = جارٍ التحضير للطباعة…
 print-refused = هذا المستند لا يسمح بالطباعة
-print-unavailable = الطباعة غير متاحة على هذا النظام بعد؛ استخدم «حفظ باسم PDF»
-print-no-dialog = لا يوجد مربع حوار طباعة على سطح المكتب هذا: احفظ باسم PDF ثم اطبع الملف
+print-unavailable = الطباعة غير متاحة على هذا النظام بعد؛ استخدم «حفظ بصيغة PDF»
+print-no-dialog = لا يوجد مربع حوار طباعة على سطح المكتب هذا: احفظ بصيغة PDF ثم اطبع الملف
 print-no-portal = لا يوجد مربع حوار طباعة (بوابة سطح المكتب)
 print-failed = فشلت الطباعة
 cant-print = لا يمكن طباعة { $name }
 print-document = مستند
-print-save-title = حفظ باسم PDF
+print-save-title = حفظ بصيغة PDF
 print-file-name = { $name } (طباعة).pdf
 print-same-file = اختر اسمًا آخر: هذا هو المستند نفسه
 print-cant-save = لا يمكن حفظ { $name } بصيغة PDF
@@ -957,8 +957,8 @@ mobile-keep-screen-on = إبقاء الشاشة قيد التشغيل
 mobile-saved-signatures = التوقيعات المحفوظة
 mobile-signatures-kept = { $count ->
     [zero] { $count } توقيع محفوظ على هذا الجهاز
-    [one] { $count } توقيع محفوظ على هذا الجهاز
-    [two] { $count } توقيعان محفوظان على هذا الجهاز
+    [one] توقيع واحد محفوظ على هذا الجهاز
+    [two] توقيعان محفوظان على هذا الجهاز
     [few] { $count } توقيعات محفوظة على هذا الجهاز
     [many] { $count } توقيعًا محفوظًا على هذا الجهاز
    *[other] { $count } توقيع محفوظ على هذا الجهاز
@@ -1040,8 +1040,8 @@ mobile-next-page = الصفحة التالية
 mobile-previous-page = الصفحة السابقة
 mobile-fit-page = ملاءمة الصفحة
 mobile-fit-width = ملاءمة العرض
-mobile-choose-again = اختر الملف مرة أخرى
-mobile-try-again = حاول مرة أخرى
+mobile-choose-again = اختيار الملف مرة أخرى
+mobile-try-again = إعادة المحاولة
 mobile-moved = لم يعد في مكانه السابق. يمكن فتحه مرة أخرى من تطبيق الملفات.
 mobile-find = بحث…
 mobile-find-next = بحث عن التالي
@@ -1152,7 +1152,7 @@ mobile-next-field = الحقل التالي
 mobile-choice-other = غير ذلك
 mobile-signature-n = التوقيع { $n }
 mobile-delete-signature = حذف التوقيع
-mobile-kept-on-device = يُحتفظ به على هذا الجهاز فقط.
+mobile-kept-on-device = يُحتفظ بها على هذا الجهاز فقط.
 mobile-new-signature = توقيع جديد
 mobile-signature-from = مصدر التوقيع
 mobile-draw = رسم
@@ -1205,7 +1205,7 @@ mobile-add-pages = { $count ->
     [many] إضافة { $count } صفحة إلى { $name }
    *[other] إضافة { $count } صفحة إلى { $name }
 }
-mobile-save-as-pdf = حفظ بتنسيق PDF
+mobile-save-as-pdf = حفظ بصيغة PDF
 mobile-scan-summary = { $count ->
     [zero] لا صفحات · { $size } · قابلة للبحث
     [one] صفحة واحدة · { $size } · قابلة للبحث
@@ -1247,7 +1247,7 @@ mobile-scan-not-saved = { $count ->
    *[other] تعذّر الحفظ. تم الاحتفاظ بصفحاتك الـ { $count }.
 }
 
-mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }٪
+mobile-getting-ocr = جارٍ تنزيل التعرّف على النص · { $percent }%
 mobile-scan-untitled = مسح { $date } { $time }
 mobile-page-not-kept = تعذّر الاحتفاظ بتلك الصفحة. أفرغ بعض المساحة، ثم التقطها مجددًا.
 mobile-camera-usage = لمسح الصفحات ضوئيًا إلى ملفات PDF. تبقى الصور داخل التطبيق.
@@ -1369,7 +1369,7 @@ agents-update-failed = تعذّر تحديث OpenCode: { $reason }
 agents-restart-failed = تعذّرت إعادة تشغيل خادم OpenCode: { $reason }
 
 mobile-pen = قلم
-mobile-highlight-hint = اسحب فوق النص لتمييزه
+mobile-highlight-hint = اسحب فوق النص لتظليله
 mobile-note-hint = انقر حيث تريد وضع الملاحظة
 mobile-text-box-hint = انقر حيث تريد وضع النص
 mobile-nothing-to-undo = لا يوجد ما يمكن التراجع عنه
@@ -1395,7 +1395,7 @@ mobile-select-pages = حدّد الصفحات
 mobile-pages-selected = { $count ->
     [zero] { $count } محددة
     [one] صفحة واحدة محددة
-    [two] { $count } محددة
+    [two] صفحتان محددتان
     [few] { $count } محددة
     [many] { $count } محددة
    *[other] { $count } محددة

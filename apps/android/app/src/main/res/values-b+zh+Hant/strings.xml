@@ -110,8 +110,8 @@
     <string name="note">註記</string>
     <string name="rectangle">矩形</string>
     <string name="arrow">箭頭</string>
-    <string name="text_box">文字框</string>
-    <string name="text_unsupported">此文字包含本裝置上任何字體都無法顯示的字元。</string>
+    <string name="text_box">文字方塊</string>
+    <string name="text_unsupported">此文字包含本裝置上任何字型都無法顯示的字元。</string>
     <string name="colour">顏色</string>
     <string name="colour_yellow">黃色</string>
     <string name="colour_green">綠色</string>
@@ -235,10 +235,10 @@
     <string name="tip_contrast">試試顏色更深的背景</string>
     <string name="tip_partial">請稍微後退</string>
     <string name="pen">筆</string>
-    <string name="highlight_hint">在文字上拖曳以標示</string>
-    <string name="note_hint">輕點要放置附註的位置</string>
+    <string name="highlight_hint">在文字上拖曳以螢光標示</string>
+    <string name="note_hint">輕點要放置註記的位置</string>
     <string name="text_box_hint">輕點要放置文字的位置</string>
-    <string name="nothing_to_undo">沒有可復原的操作</string>
+    <string name="nothing_to_undo">沒有可還原的操作</string>
     <string name="text_not_editable">此文字無法編輯</string>
     <plurals name="text_substituted">
         <item quantity="other">%2$s 中缺少 %1$d 個字元：將使用 %3$s 排版</item>

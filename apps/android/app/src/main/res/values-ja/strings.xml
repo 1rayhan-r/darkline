@@ -41,7 +41,7 @@
     <string name="debug_logs">デバッグログ</string>
     <string name="debug_logs_about">問題の特定に役立つよう、ログに詳細を記録します</string>
     <string name="share_log">ログファイルを共有</string>
-    <string name="log_empty">まだログはありません。デバッグログをオンにしてから、もう一度お試しください。</string>
+    <string name="log_empty">まだログはありません。「デバッグログ」をオンにしてから、もう一度お試しください。</string>
     <string name="about">このアプリについて</string>
     <string name="version">バージョン</string>
     <string name="licences">オープンソースライセンス</string>
@@ -93,12 +93,12 @@
     <string name="dim_pages">ページを暗くする</string>
     <string name="matches">一致した箇所</string>
     <string name="show_matches">一致した箇所をすべて表示</string>
-    <string name="from">%1$s から</string>
+    <string name="from">%1$sから</string>
     <string name="open_location">保存場所を開く</string>
     <string name="print">印刷</string>
     <string name="next_page">次のページ</string>
     <string name="previous_page">前のページ</string>
-    <string name="fit_page">ページ全体を表示</string>
+    <string name="fit_page">ページに合わせる</string>
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
@@ -132,7 +132,7 @@
     <string name="rotate_right">右に回転</string>
     <string name="extract_pages">ページを抽出…</string>
     <string name="delete_pages">ページを削除</string>
-    <string name="go_to_page_number">%1$d ページへ移動</string>
+    <string name="go_to_page_number">ページ%1$dへ移動</string>
     <string name="save">保存</string>
     <string name="save_copy">コピーを保存…</string>
     <string name="edited">編集済み</string>
@@ -217,7 +217,7 @@
     <plurals name="scan_not_saved">
         <item quantity="other">保存できませんでした。%1$dページは保持されています。</item>
     </plurals>
-    <string name="getting_ocr">文字認識をダウンロード中 · %1$s%%</string>
+    <string name="getting_ocr">テキスト認識をダウンロード中 · %1$s%%</string>
     <string name="scan_untitled">スキャン %1$s %2$s</string>
     <string name="page_not_kept">そのページを保存できませんでした。空き容量を増やしてから、もう一度撮影してください。</string>
     <string name="manual">手動</string>
@@ -236,7 +236,7 @@
     <string name="tip_partial">少し離れてください</string>
     <string name="pen">ペン</string>
     <string name="highlight_hint">テキストをなぞってハイライト</string>
-    <string name="note_hint">メモを置く場所をタップ</string>
+    <string name="note_hint">ノートを置く場所をタップ</string>
     <string name="text_box_hint">テキストを置く場所をタップ</string>
     <string name="nothing_to_undo">取り消す操作はありません</string>
     <string name="text_not_editable">このテキストは編集できません</string>
@@ -249,7 +249,7 @@
     <string name="select">選択</string>
     <string name="select_pages">ページを選択</string>
     <plurals name="pages_selected">
-        <item quantity="other">%1$d件を選択</item>
+        <item quantity="other">%1$dページを選択中</item>
     </plurals>
     <string name="extract">抽出</string>
     <plurals name="extracted_name">

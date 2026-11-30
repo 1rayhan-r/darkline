@@ -48,7 +48,7 @@ outline-made-from-text = { $count ->
     [one] { $count } entrée créée à partir des lignes ressemblant à des titres.
    *[other] { $count } entrées créées à partir des lignes ressemblant à des titres.
 }
-outline-made-replaces = { $made } Il remplace le plan existant du document.
+outline-made-replaces = { $made } Ce plan remplace le plan existant du document.
 outline-use = Utiliser
 from-headings = À partir des titres
 from-contents = À partir du sommaire
@@ -230,7 +230,7 @@ outdent-bookmark = Désindenter le signet
 expand-all = Tout développer
 collapse-all = Tout réduire
 filter-outline = Filtrer le plan
-generate-outline-from-contents = Générer un plan à partir de la table des matières
+generate-outline-from-contents = Générer un plan à partir du sommaire
 generate-outline-from-headings = Générer un plan à partir des titres
 use-generated-outline = Utiliser le plan généré
 discard-generated-outline = Ignorer le plan généré
@@ -239,7 +239,7 @@ show-previous-tab = Afficher l’onglet précédent
 exit = Quitter
 quit = Quitter
 tools-add = Ajouter { $name }
-reset-to-default = Réinitialiser la rangée par défaut
+reset-to-default = Rétablir les valeurs par défaut
 page-layout = Disposition de la page
 pages-per-row = Pages par rangée
 colour = Couleur
@@ -276,7 +276,7 @@ crop-note = Le recadrage masque ce qui est hors du cadre. Masquer supprime le co
 crop-fit-to-content = Ajuster au contenu
 crop-reset = Réinitialiser
 crop-button = Recadrer
-crop-button-help = Retour. Masque ce qui est hors du cadre ; Masquer supprime le contenu
+crop-button-help = Entrée. Masque ce qui est hors du cadre ; Masquer supprime le contenu
 page-size-title = Format de page
 page-size-about = Place les pages sur un autre papier. Mises à l’échelle pour tenir, elles restent entières ; à leur taille d’origine, ce qui dépasse du nouveau bord est masqué.
 page-size-size = Format
@@ -321,8 +321,9 @@ not-saved-page-count = { $got ->
    *[other] Non enregistré : le résultat contient { $got } pages au lieu de { $want }
 }
 not-saved-redactions = { $count ->
-    [one] Non enregistré : { $count } caractère subsiste sous les masquages (« { $sample } »)
-   *[other] Non enregistré : { $count } caractères subsistent sous les masquages (« { $sample } »)
+    [one] Non enregistré : { $count } caractère subsiste sous les masquages (« { $sample } »)
+    [many] Non enregistré : { $count } de caractères subsistent sous les masquages (« { $sample } »)
+   *[other] Non enregistré : { $count } caractères subsistent sous les masquages (« { $sample } »)
 }
 not-saved-unchecked = Non enregistré : le résultat n’a pas pu être vérifié ({ $error })
 cant-read = Impossible de lire { $name } : { $error }
@@ -494,8 +495,9 @@ redact-mark-all = Tout marquer ({ $count })
 redact-mark-all-help = Marquer tous les résultats de recherche
 redact-apply-ellipsis = Appliquer les masquages…
 redact-confirm = { $count ->
-    [one] Appliquer { $count } masquage ?
-   *[other] Appliquer { $count } masquages ?
+    [one] Appliquer { $count } masquage ?
+    [many] Appliquer { $count } masquages ?
+   *[other] Appliquer { $count } masquages ?
 }
 redact-about = Le texte, les pixels d’image et les annotations sous les zones marquées sont supprimés et recouverts de noir. Une fois que vous enregistrez, ils disparaissent du fichier ; d’ici là, Annuler les rétablit.
 redact-apply = Appliquer les masquages
@@ -512,8 +514,9 @@ redact-not-applied = Non appliqué.
 redact-not-applied-because = Non appliqué : { $error }
 redact-unchecked = Non appliqué : le résultat n’a pas pu être vérifié ({ $error }).
 redact-left = { $count ->
-    [one] Non appliqué : { $count } caractère sous les marques n’a pas pu être supprimé (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
-   *[other] Non appliqué : { $count } caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
+    [one] Non appliqué : { $count } caractère sous les marques n’a pas pu être supprimé (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
+    [many] Non appliqué : { $count } caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
+   *[other] Non appliqué : { $count } caractères sous les marques n’ont pas pu être supprimés (« { $sample } »). Le texte est peut-être dessiné d’une manière que l’outil de masquage ne peut pas encore réécrire.
 }
 text-cant-set = Impossible de composer { $chars } : ni { $font } ni les polices standard ne le contiennent
 text-substituted = { $chars } ne figure pas dans la police { $font } intégrée : composé en { $other } à la place
@@ -547,8 +550,9 @@ recovery-cant = Impossible de restaurer les modifications apportées à { $name 
 recovery-none-apply = Aucune modification ne s’applique à { $name } dans son état actuel
 recovery-none-apply-because = Aucune modification ne s’applique à { $name } dans son état actuel ({ $error })
 recovery-some-apply = { $all ->
-    [one] Modification restaurée : { $done } sur { $all } ; le reste ne s’applique pas au fichier dans son état actuel ({ $error }).
-   *[other] Modifications restaurées : { $done } sur { $all } ; les autres ne s’appliquent pas au fichier dans son état actuel ({ $error }).
+    [one] Modification restaurée : { $done } sur { $all } ; le reste ne s’applique pas au fichier dans son état actuel ({ $error }).
+    [many] Modifications restaurées : { $done } sur { $all } ; les autres ne s’appliquent pas au fichier dans son état actuel ({ $error }).
+   *[other] Modifications restaurées : { $done } sur { $all } ; les autres ne s’appliquent pas au fichier dans son état actuel ({ $error }).
 }
 ocr-preparing = Préparation de la reconnaissance de texte (première exécution)…
 ocr-running = Reconnaissance du texte…
@@ -766,8 +770,8 @@ scan-colour-bw = N&B
 scan-paper = Format du papier
 scan-paper-auto = Auto
 scan-paper-a4 = A4
-scan-paper-letter = Letter
-scan-paper-legal = Legal
+scan-paper-letter = US Letter
+scan-paper-legal = US Legal
 scan-resolution = Résolution
 scan-dpi = { $dpi } dpi
 scan-straighten = Redresser et recadrer
@@ -914,7 +918,7 @@ mobile-open-location = Ouvrir l’emplacement
 mobile-print = Imprimer
 mobile-next-page = Page suivante
 mobile-previous-page = Page précédente
-mobile-fit-page = Ajuster la page
+mobile-fit-page = Ajuster à la page
 mobile-fit-width = Ajuster à la largeur
 mobile-choose-again = Choisir à nouveau le fichier
 mobile-try-again = Réessayer
@@ -1017,7 +1021,7 @@ mobile-sign-from-photos = Depuis Photos
 mobile-sign-from-files = Depuis Fichiers
 mobile-signature-n = Signature { $n }
 mobile-delete-signature = Supprimer la signature
-mobile-kept-on-device = Conservée uniquement sur cet appareil.
+mobile-kept-on-device = Conservées uniquement sur cet appareil.
 mobile-new-signature = Nouvelle signature
 mobile-signature-from = Signature issue de
 mobile-draw = Dessiner
@@ -1144,8 +1148,8 @@ agents-local-off-error = Le serveur MCP de { $app } est désactivé. Activez « 
 agents-local-not-listening = { $app } n’a pas démarré son serveur MCP à temps. Ouvrez { $app }, vérifiez les Réglages, sous Agents, puis réessayez.
 agents-offer-title = Utiliser { $app } avec OpenCode
 agents-offer-about = OpenCode est installé sur cet ordinateur. Connectez-le pour que son agent puisse ouvrir, lire et surligner vos PDF dans cette fenêtre, sous vos yeux.
-agents-stop-menu = Arrêter l'agent
-agents-resume-menu = Reprendre l'agent
+agents-stop-menu = Arrêter l’agent
+agents-resume-menu = Reprendre l’agent
 setup-title = Installation de { $name }
 setup-tagline = Un lecteur PDF rapide
 setup-install = Installer
@@ -1170,7 +1174,7 @@ default-app-set = Définir par défaut
 default-app-choose = Dans Applications par défaut, choisissez { $name } pour les fichiers .pdf.
 default-app-failed = Impossible de faire de { $name } le lecteur PDF : { $reason }
 default-app-toast = Ouvrir les PDF avec { $name }
-default-app-toast-about = Les fichiers PDF s’ouvrent désormais dans une autre application.
+default-app-toast-about = Les fichiers PDF s’ouvrent actuellement dans une autre application.
 ocr-models = Reconnaissance de texte
 ocr-models-about = Améliore la lecture des numérisations. 31 Mo, téléchargés au premier besoin.
 all-commands = Toutes les commandes…

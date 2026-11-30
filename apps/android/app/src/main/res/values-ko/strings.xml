@@ -35,8 +35,8 @@
         <item quantity="other">이 기기에 %1$d개 저장됨</item>
     </plurals>
     <string name="no_signatures">아직 없습니다. 서명할 때 저장한 서명이 여기에 표시됩니다.</string>
-    <string name="storage">저장공간</string>
-    <string name="page_images">페이지 이미지 및 썸네일</string>
+    <string name="storage">저장 공간</string>
+    <string name="page_images">페이지 이미지 및 축소판</string>
     <string name="troubleshooting">문제 해결</string>
     <string name="debug_logs">디버그 로그</string>
     <string name="debug_logs_about">문제를 찾는 데 도움이 되도록 로그에 더 자세히 기록합니다.</string>
@@ -44,7 +44,7 @@
     <string name="log_empty">아직 기록된 로그가 없습니다. 디버그 로그를 켠 후 다시 시도하세요.</string>
     <string name="about">정보</string>
     <string name="version">버전</string>
-    <string name="licences">오픈소스 라이선스</string>
+    <string name="licences">오픈 소스 라이선스</string>
     <string name="recent_meta">%2$d페이지 중 %1$d페이지</string>
     <plurals name="page_count">
         <item quantity="other">%1$d페이지</item>
@@ -235,7 +235,7 @@
     <string name="tip_contrast">더 어두운 바탕에 놓아 보세요</string>
     <string name="tip_partial">조금 뒤로 물러나세요</string>
     <string name="pen">펜</string>
-    <string name="highlight_hint">텍스트 위로 드래그하여 강조 표시</string>
+    <string name="highlight_hint">텍스트 위로 드래그하여 하이라이트</string>
     <string name="note_hint">메모를 놓을 곳을 탭하세요</string>
     <string name="text_box_hint">텍스트를 놓을 곳을 탭하세요</string>
     <string name="nothing_to_undo">실행 취소할 항목이 없습니다</string>

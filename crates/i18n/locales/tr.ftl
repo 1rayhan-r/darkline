@@ -77,20 +77,20 @@ close-right-pane = Sağ Bölmeyi Kapat
 close-top-pane = Üst Bölmeyi Kapat
 close-bottom-pane = Alt Bölmeyi Kapat
 split-right-ahead = { $count ->
-    [one] Sağ { $count } sayfa önde
-   *[other] Sağ { $count } sayfa önde
+    [one] Sağ bölme { $count } sayfa önde
+   *[other] Sağ bölme { $count } sayfa önde
 }
 split-left-ahead = { $count ->
-    [one] Sol { $count } sayfa önde
-   *[other] Sol { $count } sayfa önde
+    [one] Sol bölme { $count } sayfa önde
+   *[other] Sol bölme { $count } sayfa önde
 }
 split-bottom-ahead = { $count ->
-    [one] Alt { $count } sayfa önde
-   *[other] Alt { $count } sayfa önde
+    [one] Alt bölme { $count } sayfa önde
+   *[other] Alt bölme { $count } sayfa önde
 }
 split-top-ahead = { $count ->
-    [one] Üst { $count } sayfa önde
-   *[other] Üst { $count } sayfa önde
+    [one] Üst bölme { $count } sayfa önde
+   *[other] Üst bölme { $count } sayfa önde
 }
 split-pane-of = { $n } / 2
 split-other-pane = Diğer Bölmeyi Göster
@@ -278,7 +278,7 @@ crop-reset = Kırpmayı Sıfırla
 crop-button = Kırp
 crop-button-help = Return. Kutunun dışını gizler; Karart içeriği kaldırır
 page-size-title = Sayfa Boyutu
-page-size-about = Sayfaları başka bir kağıda yerleştirir. Sığacak şekilde ölçeklenirse her şey yerinde kalır; boyutu korunursa yeni kenarın dışında kalanlar gizlenir.
+page-size-about = Sayfaları başka bir kâğıda yerleştirir. Sığacak şekilde ölçeklenirse her şey yerinde kalır; boyutu korunursa yeni kenarın dışında kalanlar gizlenir.
 page-size-size = Boyut
 paper-letter = Letter
 paper-legal = Legal
@@ -293,7 +293,7 @@ page-size-note = { $count ->
     [one] Toplam { $count } sayfada. Her sayfa yönünü korur.
    *[other] Toplam { $count } sayfada. Her sayfa yönünü korur.
 }
-page-size-invalid = ¼ in ile 200 in arasında bir genişlik ve yükseklik yazın
+page-size-invalid = ¼ inç ile 200 inç arasında bir genişlik ve yükseklik yazın
 page-size-change = Boyutu Değiştir
 save-changes = “{ $name }” içindeki değişiklikler kaydedilsin mi?
 save-changes-about = Kaydetmezseniz değişiklikleriniz kaybolur.
@@ -305,7 +305,7 @@ repaired-notice = Bu dosya hasarlıydı. { $app } dosyayı görüntüleme için 
 insert-dialog-title = Sayfa Ekle
 extract-dialog-title = Sayfaları Çıkar
 extract-file-name = { $name } (sayfalar).pdf
-add-image-title = Resim Ekle
+add-image-title = Görüntü Ekle
 images-filter = Resimler
 untitled = Adsız
 untitled-n = Adsız { $n }
@@ -314,7 +314,7 @@ cant-show-edit = Düzenleme gösterilemiyor: { $error }
 needs-a-page = Bir belgede en az bir sayfa olmalı
 cant-insert = { $name } eklenemiyor: { $error }
 cant-save = { $name } kaydedilemiyor: { $error }
-not-saved-appended = Kaydedilmedi: { $name } yeniden yazılmak yerine sonuna eklenmiş olurdu
+not-saved-appended = Kaydedilmedi: { $name } yeniden yazılmak yerine sonuna ekleme yapılmış olurdu
 not-saved-doesnt-open = Kaydedilmedi: sonuç açılmıyor ({ $error })
 not-saved-page-count = { $got ->
     [one] Kaydedilmedi: sonuçta { $want } yerine bir sayfa var
@@ -409,7 +409,7 @@ meta-size = Boyut
 meta-password-yes = Evet (AES)
 meta-password-none = Yok
 number-pages-title = Sayfaları Numaralandır
-number-pages-about = Sayfalara sayfa numaraları veya hukuki üretimler için Bates numaraları yerleştirilir.
+number-pages-about = Sayfalara sayfa numaraları veya hukuki belge ibrazı için Bates numaraları yerleştirilir.
 stamp-title = Kaşe
 stamp-about = Sayfaların üzerine filigran ya da kenara kaşe yerleştirilir.
 stamp-add = Kaşe Ekle
@@ -497,7 +497,7 @@ redact-confirm = { $count ->
     [one] { $count } karartma uygulansın mı?
    *[other] { $count } karartma uygulansın mı?
 }
-redact-about = İşaretli alanların altındaki metin, görüntü pikselleri ve açıklamalar kaldırılır ve siyahla kapatılır. Kaydettiğinizde dosyadan çıkar; o zamana kadar Geri Al ile geri getirilebilirler.
+redact-about = İşaretli alanların altındaki metin, görüntü pikselleri ve açıklamalar kaldırılır ve siyahla kapatılır. Kaydettiğinizde dosyadan tamamen silinirler; o zamana kadar Geri Al ile geri getirilebilirler.
 redact-apply = Karartmaları Uygula
 form-certified = Bu belge sertifikalı: formunu doldurmak sertifikayı geçersiz kılabilir
 form-certified-locked = Bu belge hiçbir değişikliğe izin vermeyecek şekilde sertifikalı: formunu doldurmak sertifikayı geçersiz kılar
@@ -520,7 +520,7 @@ text-embedded = { $font } (gömülü)
 text-not-embedded = { $font } (gömülü değil: okuyucular kendi yazı tiplerini kullanır)
 text-click-line = Metnini değiştirmek için bir satıra tıklayın
 ok = Tamam
-saved-at = { $time } kaydedildi
+saved-at = Kaydedildi: { $time }
 window-title-edited = { $name } — Düzenlendi — { $app }
 save-failed = “{ $name }” kaydedilemedi
 save-failed-about = Dosya olduğu gibi duruyor ve değişiklikleriniz hâlâ burada (uygulama kapanırsa diye saklanıyor). Yeniden deneyin veya kopyasını başka bir yere kaydedin.
@@ -603,7 +603,7 @@ start-dictation = Dikteyi Başlat…
 emoji-and-symbols = Emoji ve Semboller
 about-app = { $app } Hakkında
 services = Servisler
-hide-app = { $app } Gizle
+hide-app = { $app }’i Gizle
 hide-others = Diğerlerini Gizle
 show-all = Tümünü Göster
 quit-app = { $app }’den Çık
@@ -764,7 +764,7 @@ scan-paper-letter = Letter
 scan-paper-legal = Legal
 scan-resolution = Çözünürlük
 scan-dpi = { $dpi } dpi
-scan-straighten = Düzelt ve kırp
+scan-straighten = Düzleştir ve kırp
 scan-upright = Sayfaları dik çevir
 scan-remove-blank = Boş sayfaları kaldır
 scan-recognize = Metni tanı
@@ -1002,7 +1002,7 @@ mobile-sign-need-name = Önce adınızı yazın.
 mobile-sign-need-image = Önce imzanızın bir resmini seçin.
 mobile-sign-delete = İmzayı Sil
 mobile-clear = Temizle
-mobile-sign-kept = Yalnızca bu aygıtta saklanır.
+mobile-sign-kept = Yalnızca bu cihazda saklanır.
 mobile-sign-from-photos = Fotoğraflar’dan
 mobile-sign-from-files = Dosyalar’dan
 mobile-form-certified = Bu belge sertifikalı: formu doldurmak sertifikayı geçersiz kılabilir
@@ -1038,11 +1038,11 @@ mobile-auto = Otomatik
 mobile-auto-capture = Otomatik çekim
 mobile-on = Açık
 mobile-off = Kapalı
-mobile-line-up-page = Sayfayı hizala
-mobile-hold-steady = Sabit tut
+mobile-line-up-page = Sayfayı hizalayın
+mobile-hold-steady = Sabit tutun
 mobile-page-found = Sayfa bulundu
-mobile-move-closer = Daha yaklaş
-mobile-too-dark = Çok karanlık — fenere dokun
+mobile-move-closer = Daha yaklaşın
+mobile-too-dark = Çok karanlık — fenere dokunun
 mobile-pages-captured = { $count ->
     [one] { $count } sayfa çekildi
    *[other] { $count } sayfa çekildi
@@ -1075,12 +1075,12 @@ mobile-scan-for = { $count ->
    *[other] { $name } için { $count } sayfa
 }
 mobile-resume-scan = Taramayı sürdür
-mobile-camera-off = Kamera erişimi kapalı. Ayarlar’dan aç.
+mobile-camera-off = Kamera erişimi kapalı. Ayarlar’dan açın.
 mobile-open-settings = Ayarları aç
-mobile-camera-failed = Kamera kullanılamadı. Tekrar dene.
+mobile-camera-failed = Kamera kullanılamadı. Yeniden deneyin.
 mobile-scan-not-saved = { $count ->
-    [one] Kaydedilemedi. Sayfan korunuyor.
-   *[other] Kaydedilemedi. { $count } sayfan korunuyor.
+    [one] Kaydedilemedi. Sayfanız korunuyor.
+   *[other] Kaydedilemedi. { $count } sayfanız korunuyor.
 }
 mobile-getting-ocr = Metin tanıma indiriliyor · %{ $percent }
 mobile-scan-untitled = Tarama { $date } { $time }
@@ -1091,7 +1091,7 @@ mobile-corner-top-right = Sağ üst köşe
 mobile-corner-bottom-right = Sağ alt köşe
 mobile-corner-bottom-left = Sol alt köşe
 mobile-making-searchable = Sayfa { $page }/{ $count } aranabilir hâle getiriliyor
-mobile-scan-write-failed = Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar dene.
+mobile-scan-write-failed = Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar deneyin.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
 
@@ -1128,8 +1128,8 @@ agents-local-off-error = { $app } uygulamasının MCP sunucusu kapalı. { $app }
 agents-local-not-listening = { $app }, MCP sunucusunu zamanında başlatmadı. { $app } uygulamasını açın, Ayarlar bölümünde Aracılar altını denetleyin, sonra yeniden deneyin.
 agents-offer-title = { $app } uygulamasını OpenCode ile kullanın
 agents-offer-about = OpenCode bu bilgisayarda yüklü. Bağlayın; aracısı siz izlerken bu pencerede PDF’lerinizi açabilsin, okuyabilsin ve vurgulayabilsin.
-agents-stop-menu = Ajanı Durdur
-agents-resume-menu = Ajanı Sürdür
+agents-stop-menu = Aracıyı Durdur
+agents-resume-menu = Aracıyı Sürdür
 setup-title = { $name } Kurulumu
 setup-tagline = Hızlı bir PDF okuyucu
 setup-install = Yükle
@@ -1172,7 +1172,7 @@ show-tool-labels = Araç Adlarını Göster
 search-commands = Komut ara
 no-commands = Eşleşen komut yok
 rotate = Döndür
-tools-add-help = Araç çubuğuna sürükleyin veya { $name } eklemek için tıklayın
+tools-add-help = Araç çubuğuna sürükleyin veya { $name } aracını eklemek için tıklayın
 tools-customize-note = Araçları araç çubuğuna sürükleyin ya da dışarı çıkarın.
 pages-selected = { $count ->
     [one] { $count } sayfa
@@ -1219,7 +1219,7 @@ mobile-pages-selected = { $count ->
     [one] { $count } seçildi
    *[other] { $count } seçildi
 }
-mobile-extract = Ayıkla
+mobile-extract = Çıkar
 mobile-extracted-name = { $count ->
     [one] { $name }, sayfa { $pages }
    *[other] { $name }, sayfa { $pages }

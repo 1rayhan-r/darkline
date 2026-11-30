@@ -39,7 +39,7 @@
     </plurals>
     <string name="no_signatures">Пока нет. Здесь появятся подписи, сохранённые при подписании.</string>
     <string name="storage">Хранилище</string>
-    <string name="page_images">Изображения страниц и миниатюры</string>
+    <string name="page_images">Изображения страниц и эскизы</string>
     <string name="troubleshooting">Устранение неполадок</string>
     <string name="debug_logs">Журналы отладки</string>
     <string name="debug_logs_about">Подробнее в журнале — помогает найти проблему</string>
@@ -155,13 +155,13 @@
     <string name="sign_need_name">Сначала введите имя.</string>
     <string name="sign_need_image">Сначала выберите изображение подписи.</string>
     <string name="clear">Очистить</string>
-    <string name="form_certified">Документ сертифицирован: при заполнении формы сертификация может стать недействительной</string>
-    <string name="form_certified_locked">Документ сертифицирован без права изменений: при заполнении формы сертификация станет недействительной</string>
+    <string name="form_certified">Документ заверен: заполнение формы может сделать заверение недействительным</string>
+    <string name="form_certified_locked">Документ заверен с запретом любых изменений: заполнение формы сделает заверение недействительным</string>
     <string name="previous_field">Предыдущее поле</string>
     <string name="next_field">Следующее поле</string>
     <string name="signature_n">Подпись %1$s</string>
     <string name="delete_signature">Удалить подпись</string>
-    <string name="kept_on_device">Хранится только на этом устройстве.</string>
+    <string name="kept_on_device">Хранятся только на этом устройстве.</string>
     <string name="new_signature">Новая подпись</string>
     <string name="signature_from">Источник подписи</string>
     <string name="draw">Нарисовать</string>
@@ -241,7 +241,7 @@
         <item quantity="many">Не удалось сохранить. Ваши %1$d страниц не потеряны.</item>
         <item quantity="other">Не удалось сохранить. Ваши %1$d страницы не потеряны.</item>
     </plurals>
-    <string name="getting_ocr">Загрузка распознавания текста · %1$s %%</string>
+    <string name="getting_ocr">Загрузка распознавания текста · %1$s%%</string>
     <string name="scan_untitled">Скан %1$s %2$s</string>
     <string name="page_not_kept">Не удалось сохранить эту страницу. Освободите место и снимите её снова.</string>
     <string name="manual">Вручную</string>
@@ -260,7 +260,7 @@
     <string name="tip_partial">Отойдите немного назад</string>
     <string name="pen">Перо</string>
     <string name="highlight_hint">Проведите по тексту, чтобы выделить его</string>
-    <string name="note_hint">Коснитесь места для заметки</string>
+    <string name="note_hint">Коснитесь места для примечания</string>
     <string name="text_box_hint">Коснитесь места для текста</string>
     <string name="nothing_to_undo">Нечего отменять</string>
     <string name="text_not_editable">Этот текст нельзя изменить</string>

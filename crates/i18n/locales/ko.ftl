@@ -469,7 +469,7 @@ redact-not-applied = 적용되지 않았습니다.
 redact-not-applied-because = 적용되지 않았습니다: { $error }
 redact-unchecked = 적용되지 않았습니다: 결과를 확인할 수 없습니다 ({ $error }).
 redact-left = 적용되지 않았습니다: 표시된 영역 아래의 문자 { $count }개를 제거할 수 없습니다 (“{ $sample }”). 가리기 도구가 아직 다시 쓸 수 없는 방식으로 텍스트가 그려져 있을 수 있습니다.
-text-cant-set = 다음 문자는 설정할 수 없습니다: { $chars }. { $font }와 표준 글꼴 어디에도 없습니다.
+text-cant-set = 다음 문자는 설정할 수 없습니다: { $chars }. { $font }에도, 표준 글꼴에도 없습니다.
 text-substituted = 포함된 { $font }에 { $chars }이(가) 없습니다. 대신 { $other }(으)로 설정됩니다.
 text-embedded = { $font } (포함됨)
 text-not-embedded = { $font } (포함되지 않음: 뷰어가 자체 글꼴로 표시)
@@ -703,8 +703,8 @@ scan-colour-bw = 흑백
 scan-paper = 용지 크기
 scan-paper-auto = 자동
 scan-paper-a4 = A4
-scan-paper-letter = Letter
-scan-paper-legal = Legal
+scan-paper-letter = US Letter
+scan-paper-legal = US Legal
 scan-resolution = 해상도
 scan-dpi = { $dpi } dpi
 scan-straighten = 기울기 보정 및 자르기
@@ -778,8 +778,8 @@ mobile-signatures-kept = { $count ->
    *[other] 이 기기에 { $count }개 저장됨
 }
 mobile-no-signatures = 아직 없습니다. 서명할 때 저장한 서명이 여기에 표시됩니다.
-mobile-storage = 저장공간
-mobile-page-images = 페이지 이미지 및 썸네일
+mobile-storage = 저장 공간
+mobile-page-images = 페이지 이미지 및 축소판
 mobile-troubleshooting = 문제 해결
 mobile-debug-logs = 디버그 로그
 mobile-debug-logs-about = 문제를 찾는 데 도움이 되도록 로그에 더 자세히 기록합니다.
@@ -787,7 +787,7 @@ mobile-share-log = 로그 파일 공유
 mobile-log-empty = 아직 기록된 로그가 없습니다. 디버그 로그를 켠 후 다시 시도하세요.
 mobile-about = 정보
 mobile-version = 버전
-mobile-licences = 오픈소스 라이선스
+mobile-licences = 오픈 소스 라이선스
 mobile-recent-meta = { $count }페이지 중 { $page }페이지
 mobile-page-count = { $count ->
    *[other] { $count }페이지
@@ -922,7 +922,7 @@ mobile-recovery-about = { $count ->
 }
 mobile-recovery-restore = 복원
 mobile-recovery-discard = 버리기
-mobile-save-read-only = 현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다.
+mobile-save-read-only = 현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 복사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다.
 mobile-sign = 서명 추가
 mobile-signatures = 저장된 서명
 mobile-sign-new = 새 서명
@@ -1106,7 +1106,7 @@ search-commands = 명령 검색
 no-commands = 일치하는 명령이 없습니다
 rotate = 회전
 tools-add-help = 도구 막대로 끌어오거나 클릭하여 { $name } 추가
-tools-customize-note = 도구를 도구 막대 안이나 밖으로 끌어 놓으세요.
+tools-customize-note = 도구를 도구 막대 안이나 밖으로 끌어 놓으십시오.
 pages-selected = { $count ->
    *[other] { $count }페이지
 }
@@ -1132,7 +1132,7 @@ agents-update-failed = OpenCode를 업데이트할 수 없습니다: { $reason }
 agents-restart-failed = OpenCode 서버를 다시 시작할 수 없습니다: { $reason }
 
 mobile-pen = 펜
-mobile-highlight-hint = 텍스트 위로 드래그하여 강조 표시
+mobile-highlight-hint = 텍스트 위로 드래그하여 하이라이트
 mobile-note-hint = 메모를 놓을 곳을 탭하세요
 mobile-text-box-hint = 텍스트를 놓을 곳을 탭하세요
 mobile-nothing-to-undo = 실행 취소할 항목이 없습니다

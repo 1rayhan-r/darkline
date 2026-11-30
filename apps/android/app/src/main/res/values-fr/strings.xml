@@ -102,7 +102,7 @@
     <string name="print">Imprimer</string>
     <string name="next_page">Page suivante</string>
     <string name="previous_page">Page précédente</string>
-    <string name="fit_page">Ajuster la page</string>
+    <string name="fit_page">Ajuster à la page</string>
     <string name="fit_width">Ajuster à la largeur</string>
     <string name="choose_again">Choisir à nouveau le fichier</string>
     <string name="try_again">Réessayer</string>
@@ -159,7 +159,7 @@
     <string name="next_field">Champ suivant</string>
     <string name="signature_n">Signature %1$s</string>
     <string name="delete_signature">Supprimer la signature</string>
-    <string name="kept_on_device">Conservée uniquement sur cet appareil.</string>
+    <string name="kept_on_device">Conservées uniquement sur cet appareil.</string>
     <string name="new_signature">Nouvelle signature</string>
     <string name="signature_from">Signature issue de</string>
     <string name="draw">Dessiner</string>

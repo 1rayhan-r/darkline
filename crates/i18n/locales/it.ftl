@@ -51,7 +51,7 @@ outline-made-from-text = { $count ->
 outline-made-replaces = { $made } Sostituisce l’indice del documento.
 outline-use = Usa
 from-headings = Dai titoli
-from-contents = Dall’indice
+from-contents = Dal sommario
 add-bookmark = Aggiungi segnalibro
 generate-outline = Genera indice
 filter = Filtra
@@ -298,7 +298,7 @@ page-size-note = { $count ->
     [one] Su { $count } pagina. Ogni pagina mantiene il proprio orientamento.
    *[other] Su { $count } pagine. Ogni pagina mantiene il proprio orientamento.
 }
-page-size-invalid = Inserisci una larghezza e un'altezza comprese tra ¼ in e 200 in
+page-size-invalid = Inserisci una larghezza e un'altezza comprese tra ¼ di pollice e 200 pollici
 page-size-change = Cambia formato
 save-changes = Salvare le modifiche apportate a “{ $name }”?
 save-changes-about = Se non le salvi, le modifiche andranno perse.
@@ -522,7 +522,7 @@ redact-left = { $count ->
     [one] Non applicato: { $count } carattere sotto i contrassegni non è stato rimosso (“{ $sample }”). Il testo potrebbe essere disegnato in un modo che l'oscuramento non è ancora in grado di riscrivere.
    *[other] Non applicato: { $count } caratteri sotto i contrassegni non sono stati rimossi (“{ $sample }”). Il testo potrebbe essere disegnato in un modo che l'oscuramento non è ancora in grado di riscrivere.
 }
-text-cant-set = Impossibile impostare { $chars }: non è presente né in { $font } né nei font standard
+text-cant-set = Impossibile comporre { $chars }: non è presente né in { $font } né nei font standard
 text-substituted = { $chars } non è presente nel font { $font } incorporato: impostato invece in { $other }
 text-embedded = { $font } (incorporato)
 text-not-embedded = { $font } (non incorporato: i lettori usano i propri font)
@@ -922,8 +922,8 @@ mobile-open-location = Apri posizione
 mobile-print = Stampa
 mobile-next-page = Pagina successiva
 mobile-previous-page = Pagina precedente
-mobile-fit-page = Adatta pagina
-mobile-fit-width = Adatta larghezza
+mobile-fit-page = Adatta alla pagina
+mobile-fit-width = Adatta alla larghezza
 mobile-choose-again = Scegli di nuovo il file
 mobile-try-again = Riprova
 mobile-moved = Non si trova più nella posizione originale. Riaprilo da File.
@@ -961,7 +961,7 @@ mobile-note = Nota
 mobile-rectangle = Rettangolo
 mobile-arrow = Freccia
 mobile-text-box = Casella di testo
-mobile-text-unsupported = Questo testo usa lettere che nessun carattere su questo dispositivo può mostrare.
+mobile-text-unsupported = Questo testo usa lettere che nessun font su questo dispositivo può mostrare.
 mobile-colour = Colore
 mobile-colour-yellow = Giallo
 mobile-colour-green = Verde
@@ -1016,7 +1016,7 @@ mobile-sign-your-name = Il tuo nome
 mobile-sign-image-note = La carta viene tolta: viene inserito solo l'inchiostro.
 mobile-sign-save = Salva firma
 mobile-sign-need-drawing = Prima disegna la tua firma nel riquadro.
-mobile-sign-need-name = Prima scrivi il tuo nome.
+mobile-sign-need-name = Prima digita il tuo nome.
 mobile-sign-need-image = Prima scegli un’immagine della tua firma.
 mobile-sign-delete = Elimina firma
 mobile-clear = Cancella
@@ -1030,7 +1030,7 @@ mobile-next-field = Campo successivo
 mobile-choice-other = Altro
 mobile-signature-n = Firma { $n }
 mobile-delete-signature = Elimina firma
-mobile-kept-on-device = Conservata solo su questo dispositivo.
+mobile-kept-on-device = Conservate solo su questo dispositivo.
 mobile-new-signature = Nuova firma
 mobile-signature-from = Origine firma
 mobile-draw = Disegna
@@ -1114,7 +1114,7 @@ mobile-corner-top-left = Angolo in alto a sinistra
 mobile-corner-top-right = Angolo in alto a destra
 mobile-corner-bottom-right = Angolo in basso a destra
 mobile-corner-bottom-left = Angolo in basso a sinistra
-mobile-making-searchable = Pagina { $page } di { $count } resa ricercabile
+mobile-making-searchable = Riconoscimento del testo: pagina { $page } di { $count }
 mobile-scan-write-failed = Impossibile salvare. Controlla lo spazio disponibile sul dispositivo e riprova.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1212,7 +1212,7 @@ mobile-straightening = Raddrizzamento…
 mobile-scan-size = { $size } · ricercabile
 mobile-colour-mode-label = Modalità colore
 mobile-tip-dark = Più luce aiuta
-mobile-tip-dark-action = Accendi la luce
+mobile-tip-dark-action = Accendi la torcia
 mobile-tip-dark-no-torch = Cerca più luce
 mobile-tip-moving = Tieni fermo il telefono
 mobile-tip-contrast = Prova una superficie più scura
@@ -1254,4 +1254,4 @@ mobile-extracted-name = { $count ->
    *[other] { $name }, pagine { $pages }
 }
 mobile-extracted = “{ $name }” salvato
-mobile-keep-one-page = Un documento mantiene almeno una pagina
+mobile-keep-one-page = Un documento deve avere almeno una pagina

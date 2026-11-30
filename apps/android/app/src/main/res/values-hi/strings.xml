@@ -6,8 +6,8 @@
     <string name="empty_body">पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।</string>
     <string name="open_a_pdf">PDF खोलें</string>
     <string name="nothing_to_read">अभी पढ़ने के लिए कुछ नहीं</string>
-    <string name="nothing_to_read_body">शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।</string>
-    <string name="nothing_to_read_body_scan">PDF खोलें या कोई काग़ज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।</string>
+    <string name="nothing_to_read_body">शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।</string>
+    <string name="nothing_to_read_body_scan">PDF खोलें या कोई कागज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।</string>
     <string name="try_sample">नमूना आज़माएँ</string>
     <string name="default_offer">दूसरे ऐप्स से PDF %1$s में खोलें</string>
     <string name="set_up">सेट अप करें</string>
@@ -24,11 +24,11 @@
     <string name="default_reader_other">PDF फ़ाइलें कोई दूसरा ऐप खोलता है। उसकी सेटिंग्स खोलें और उसके डिफ़ॉल्ट साफ़ करें।</string>
     <string name="default_reader_ask">Android पूछता है कि PDF फ़ाइलें किस ऐप में खोलनी हैं।</string>
     <string name="reading">पढ़ना</string>
-    <string name="dim_pages_dark">डार्क मोड में पेज मंद करें</string>
+    <string name="dim_pages_dark">डार्क मोड में पृष्ठ मंद करें</string>
     <string name="dim_pages_about">सफ़ेद काग़ज़ की चमक कम करता है।</string>
     <string name="fit">फ़िट</string>
     <string name="fit_width_choice">चौड़ाई</string>
-    <string name="fit_page_choice">पेज</string>
+    <string name="fit_page_choice">पृष्ठ</string>
     <string name="keep_screen_on">स्क्रीन चालू रखें</string>
     <string name="saved_signatures">सहेजे गए हस्ताक्षर</string>
     <plurals name="signatures_kept">
@@ -37,14 +37,14 @@
     </plurals>
     <string name="no_signatures">अभी कोई नहीं। हस्ताक्षर करते समय आप जो हस्ताक्षर सहेजेंगे, वे यहाँ दिखेंगे।</string>
     <string name="storage">स्टोरेज</string>
-    <string name="page_images">पेज इमेज और थंबनेल</string>
+    <string name="page_images">पृष्ठ छवियाँ और थंबनेल</string>
     <string name="troubleshooting">समस्या निवारण</string>
     <string name="debug_logs">डीबग लॉग</string>
     <string name="debug_logs_about">किसी समस्या को ढूंढने में मदद के लिए लॉग में अधिक विवरण</string>
     <string name="share_log">लॉग फ़ाइल शेयर करें</string>
     <string name="log_empty">अभी तक कुछ लॉग नहीं हुआ। डीबग लॉग चालू करें, फिर दोबारा कोशिश करें।</string>
     <string name="about">इसके बारे में</string>
-    <string name="version">वर्शन</string>
+    <string name="version">संस्करण</string>
     <string name="licences">ओपन-सोर्स लाइसेंस</string>
     <string name="recent_meta">%2$d में से पृष्ठ %1$d</string>
     <plurals name="page_count">
@@ -92,16 +92,16 @@
     <string name="password_wrong">इस पासवर्ड से यह नहीं खुला। फिर से कोशिश करें।</string>
     <string name="open">खोलें</string>
     <string name="language">भाषा</string>
-    <string name="dim_pages">पेज मंद करें</string>
+    <string name="dim_pages">पृष्ठ मंद करें</string>
     <string name="matches">मिलान</string>
     <string name="show_matches">सभी मिलान दिखाएँ</string>
     <string name="from">%1$s से</string>
     <string name="open_location">स्थान खोलें</string>
     <string name="print">प्रिंट करें</string>
-    <string name="next_page">अगला पेज</string>
-    <string name="previous_page">पिछला पेज</string>
-    <string name="fit_page">पूरा पेज</string>
-    <string name="fit_width">चौड़ाई में फ़िट</string>
+    <string name="next_page">अगला पृष्ठ</string>
+    <string name="previous_page">पिछला पृष्ठ</string>
+    <string name="fit_page">पृष्ठ फ़िट करें</string>
+    <string name="fit_width">चौड़ाई फ़िट करें</string>
     <string name="choose_again">फ़ाइल फिर से चुनें</string>
     <string name="try_again">फिर से कोशिश करें</string>
     <string name="markup">मार्कअप</string>
@@ -149,7 +149,7 @@
     <string name="sign_here">यहाँ हस्ताक्षर करें</string>
     <string name="sign_need_drawing">पहले बॉक्स में अपने हस्ताक्षर बनाएँ।</string>
     <string name="sign_need_name">पहले अपना नाम टाइप करें।</string>
-    <string name="sign_need_image">पहले अपने हस्ताक्षर की तस्वीर चुनें।</string>
+    <string name="sign_need_image">पहले अपने हस्ताक्षर की छवि चुनें।</string>
     <string name="clear">साफ़ करें</string>
     <string name="form_certified">यह दस्तावेज़ प्रमाणित है: इसका फ़ॉर्म भरने से प्रमाणन अमान्य हो सकता है</string>
     <string name="form_certified_locked">यह दस्तावेज़ किसी भी बदलाव के विरुद्ध प्रमाणित है: इसका फ़ॉर्म भरने से प्रमाणन अमान्य हो जाता है</string>
@@ -157,7 +157,7 @@
     <string name="next_field">अगला फ़ील्ड</string>
     <string name="signature_n">हस्ताक्षर %1$s</string>
     <string name="delete_signature">हस्ताक्षर हटाएँ</string>
-    <string name="kept_on_device">केवल इस डिवाइस पर रखा जाता है।</string>
+    <string name="kept_on_device">केवल इस डिवाइस पर रखे जाते हैं।</string>
     <string name="new_signature">नया हस्ताक्षर</string>
     <string name="signature_from">हस्ताक्षर का स्रोत</string>
     <string name="draw">ड्रॉ करें</string>
@@ -218,8 +218,8 @@
         <item quantity="other">%2$s के लिए %1$d पृष्ठ</item>
     </plurals>
     <string name="resume_scan">स्कैन फिर से शुरू करें</string>
-    <string name="camera_off">कैमरा ऐक्सेस बंद है। इसे सेटिंग में चालू करें।</string>
-    <string name="open_settings">सेटिंग खोलें</string>
+    <string name="camera_off">कैमरा ऐक्सेस बंद है। इसे सेटिंग्स में चालू करें।</string>
+    <string name="open_settings">सेटिंग्स खोलें</string>
     <string name="camera_failed">कैमरा का उपयोग नहीं किया जा सका। फिर से कोशिश करें।</string>
     <plurals name="scan_not_saved">
         <item quantity="one">सहेजा नहीं जा सका। आपका %1$d पृष्ठ रखा गया है।</item>

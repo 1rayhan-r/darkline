@@ -1784,7 +1784,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kamera kullanılamadı. Tekrar dene."
+            "value" : "Kamera kullanılamadı. Yeniden deneyin."
           }
         },
         "zh-Hans" : {
@@ -1838,7 +1838,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कैमरा ऐक्सेस बंद है। इसे सेटिंग में चालू करें।"
+            "value" : "कैमरा ऐक्सेस बंद है। इसे सेटिंग्स में चालू करें।"
           }
         },
         "id" : {
@@ -1880,7 +1880,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kamera erişimi kapalı. Ayarlar’dan aç."
+            "value" : "Kamera erişimi kapalı. Ayarlar’dan açın."
           }
         },
         "zh-Hans" : {
@@ -1940,7 +1940,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Untuk memindai halaman menjadi PDF. Foto tetap berada di app."
+            "value" : "Untuk memindai halaman menjadi PDF. Foto tetap berada di aplikasi."
           }
         },
         "it" : {
@@ -2576,7 +2576,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اختر الملف مرة أخرى"
+            "value" : "اختيار الملف مرة أخرى"
           }
         },
         "de" : {
@@ -6062,7 +6062,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पेज मंद करें"
+            "value" : "पृष्ठ मंद करें"
           }
         },
         "id" : {
@@ -6254,7 +6254,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "डार्क मोड में पेज मंद करें"
+            "value" : "डार्क मोड में पृष्ठ मंद करें"
           }
         },
         "id" : {
@@ -6494,7 +6494,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文档"
+            "value" : "文稿"
           }
         },
         "zh-Hant" : {
@@ -6974,7 +6974,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 PDF 即可开始阅读。你打开的文件会显示在这里。"
+            "value" : "打开 PDF 即可开始阅读。您打开的文件会显示在这里。"
           }
         },
         "zh-Hant" : {
@@ -7544,7 +7544,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ayıkla"
+            "value" : "Çıkar"
           }
         },
         "zh-Hans" : {
@@ -7682,7 +7682,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se guardó «%1$@»"
+            "value" : "Se guardó “%1$@”"
           }
         },
         "fr" : {
@@ -8714,37 +8714,37 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajustar página"
+            "value" : "Ajustar a la página"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajuster la page"
+            "value" : "Ajuster à la page"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पूरा पेज"
+            "value" : "पृष्ठ फ़िट करें"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas halaman"
+            "value" : "Sesuaikan halaman"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adatta pagina"
+            "value" : "Adatta alla pagina"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ページ全体を表示"
+            "value" : "ページに合わせる"
           }
         },
         "ko" : {
@@ -8756,7 +8756,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajustar página"
+            "value" : "Ajustar à página"
           }
         },
         "ru" : {
@@ -8822,7 +8822,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पेज"
+            "value" : "पृष्ठ"
           }
         },
         "id" : {
@@ -8918,19 +8918,19 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "चौड़ाई में फ़िट"
+            "value" : "चौड़ाई फ़िट करें"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas lebar"
+            "value" : "Sesuaikan lebar"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adatta larghezza"
+            "value" : "Adatta alla larghezza"
           }
         },
         "ja" : {
@@ -9146,7 +9146,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Документ сертифицирован: при заполнении формы сертификация может стать недействительной"
+            "value" : "Документ заверен: заполнение формы может сделать заверение недействительным"
           }
         },
         "tr" : {
@@ -9158,7 +9158,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此文档已认证：填写表单可能使认证失效"
+            "value" : "此文稿已认证：填写表单可能使认证失效"
           }
         },
         "zh-Hant" : {
@@ -9242,7 +9242,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Документ сертифицирован без права изменений: при заполнении формы сертификация станет недействительной"
+            "value" : "Документ заверен с запретом любых изменений: заполнение формы сделает заверение недействительным"
           }
         },
         "tr" : {
@@ -9254,7 +9254,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此文档已认证，不允许任何更改：填写表单会使认证失效"
+            "value" : "此文稿已认证，不允许任何更改：填写表单会使认证失效"
           }
         },
         "zh-Hant" : {
@@ -9320,7 +9320,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ から"
+            "value" : "%1$@から"
           }
         },
         "ko" : {
@@ -9464,7 +9464,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "جارٍ تنزيل التعرّف على النص · %1$@٪"
+            "value" : "جارٍ تنزيل التعرّف على النص · %1$@%%"
           }
         },
         "de" : {
@@ -9512,7 +9512,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文字認識をダウンロード中 · %1$@%%"
+            "value" : "テキスト認識をダウンロード中 · %1$@%%"
           }
         },
         "ko" : {
@@ -9530,7 +9530,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загрузка распознавания текста · %1$@ %%"
+            "value" : "Загрузка распознавания текста · %1$@%%"
           }
         },
         "tr" : {
@@ -9542,7 +9542,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在下载文字识别 · %1$@%%"
+            "value" : "正在下载文本识别 · %1$@%%"
           }
         },
         "zh-Hant" : {
@@ -9800,7 +9800,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld ページへ移動"
+            "value" : "ページ%1$lldへ移動"
           }
         },
         "ko" : {
@@ -10136,7 +10136,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اسحب فوق النص لتمييزه"
+            "value" : "اسحب فوق النص لتظليله"
           }
         },
         "de" : {
@@ -10190,13 +10190,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "텍스트 위로 드래그하여 강조 표시"
+            "value" : "텍스트 위로 드래그하여 하이라이트"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arraste sobre o texto para destacá-lo"
+            "value" : "Arraste sobre o texto para realçá-lo"
           }
         },
         "ru" : {
@@ -10220,7 +10220,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在文字上拖曳以標示"
+            "value" : "在文字上拖曳以螢光標示"
           }
         }
       }
@@ -10304,7 +10304,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sabit tut"
+            "value" : "Sabit tutun"
           }
         },
         "zh-Hans" : {
@@ -11018,7 +11018,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un documento conserva al menos una página"
+            "value" : "Un documento necesita al menos una página"
           }
         },
         "fr" : {
@@ -11036,13 +11036,13 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dokumen harus tetap punya setidaknya satu halaman"
+            "value" : "Dokumen harus tetap memiliki setidaknya satu halaman"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un documento mantiene almeno una pagina"
+            "value" : "Un documento deve avere almeno una pagina"
           }
         },
         "ja" : {
@@ -11060,7 +11060,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um documento mantém pelo menos uma página"
+            "value" : "Um documento precisa ter pelo menos uma página"
           }
         },
         "ru" : {
@@ -11288,7 +11288,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يُحتفظ به على هذا الجهاز فقط."
+            "value" : "يُحتفظ بها على هذا الجهاز فقط."
           }
         },
         "de" : {
@@ -11312,13 +11312,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservée uniquement sur cet appareil."
+            "value" : "Conservées uniquement sur cet appareil."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "केवल इस डिवाइस पर रखा जाता है।"
+            "value" : "केवल इस डिवाइस पर रखे जाते हैं।"
           }
         },
         "id" : {
@@ -11330,7 +11330,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservata solo su questo dispositivo."
+            "value" : "Conservate solo su questo dispositivo."
           }
         },
         "ja" : {
@@ -11348,13 +11348,13 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mantida apenas neste dispositivo."
+            "value" : "Mantidas apenas neste dispositivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Хранится только на этом устройстве."
+            "value" : "Хранятся только на этом устройстве."
           }
         },
         "tr" : {
@@ -11534,7 +11534,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "오픈소스 라이선스"
+            "value" : "오픈 소스 라이선스"
           }
         },
         "pt-BR" : {
@@ -11648,7 +11648,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sayfayı hizala"
+            "value" : "Sayfayı hizalayın"
           }
         },
         "zh-Hans" : {
@@ -11912,7 +11912,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだログはありません。デバッグログをオンにしてから、もう一度お試しください。"
+            "value" : "まだログはありません。「デバッグログ」をオンにしてから、もう一度お試しください。"
           }
         },
         "ko" : {
@@ -12194,7 +12194,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pagina %1$lld di %2$lld resa ricercabile"
+            "value" : "Riconoscimento del testo: pagina %1$lld di %2$lld"
           }
         },
         "ja" : {
@@ -13256,7 +13256,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daha yaklaş"
+            "value" : "Daha yaklaşın"
           }
         },
         "zh-Hans" : {
@@ -13886,7 +13886,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अगला पेज"
+            "value" : "अगला पृष्ठ"
           }
         },
         "id" : {
@@ -14222,7 +14222,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "尚无签名。你在签名时保存的签名会显示在这里。"
+            "value" : "尚无签名。您在签名时保存的签名会显示在这里。"
           }
         },
         "zh-Hant" : {
@@ -14480,7 +14480,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "メモを置く場所をタップ"
+            "value" : "ノートを置く場所をタップ"
           }
         },
         "ko" : {
@@ -14498,7 +14498,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Коснитесь места для заметки"
+            "value" : "Коснитесь места для примечания"
           }
         },
         "tr" : {
@@ -14516,7 +14516,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "輕點要放置附註的位置"
+            "value" : "輕點要放置註記的位置"
           }
         }
       }
@@ -14654,7 +14654,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।"
+            "value" : "शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।"
           }
         },
         "id" : {
@@ -14702,7 +14702,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 PDF 即可开始。你打开的文件会保留在这里，并停在你上次阅读的页面。"
+            "value" : "打开 PDF 即可开始。您打开的文件会保留在这里，并停在您上次阅读的页面。"
           }
         },
         "zh-Hant" : {
@@ -14750,7 +14750,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDF खोलें या कोई काग़ज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पेज पर रहेगा जहाँ आपने छोड़ा था।"
+            "value" : "PDF खोलें या कोई कागज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।"
           }
         },
         "id" : {
@@ -14798,7 +14798,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 PDF 或扫描纸质文稿。你打开的文件会保留在这里，并停在你上次阅读的页面。"
+            "value" : "打开 PDF 或扫描纸质文稿。您打开的文件会保留在这里，并停在您上次阅读的页面。"
           }
         },
         "zh-Hant" : {
@@ -14900,7 +14900,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "沒有可復原的操作"
+            "value" : "沒有可還原的操作"
           }
         }
       }
@@ -15902,7 +15902,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सेटिंग खोलें"
+            "value" : "सेटिंग्स खोलें"
           }
         },
         "id" : {
@@ -16838,13 +16838,13 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पेज इमेज और थंबनेल"
+            "value" : "पृष्ठ छवियाँ और थंबनेल"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gambar halaman dan thumbnail"
+            "value" : "Gambar halaman dan miniatur"
           }
         },
         "it" : {
@@ -16862,7 +16862,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "페이지 이미지 및 썸네일"
+            "value" : "페이지 이미지 및 축소판"
           }
         },
         "pt-BR" : {
@@ -16874,7 +16874,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Изображения страниц и миниатюры"
+            "value" : "Изображения страниц и эскизы"
           }
         },
         "tr" : {
@@ -16910,7 +16910,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Seite konnte nicht gespeichert werden. Schaffe Speicherplatz und nimm sie erneut auf."
+            "value" : "Diese Seite konnte nicht gespeichert werden. Speicherplatz freigeben und die Seite erneut aufnehmen."
           }
         },
         "en" : {
@@ -18331,7 +18331,7 @@
                   "two" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "⁨%arg⁩ محددة"
+                      "value" : "صفحتان محددتان"
                     }
                   },
                   "zero" : {
@@ -18567,7 +18567,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "%arg件を選択"
+                      "value" : "%argページを選択中"
                     }
                   }
                 }
@@ -19646,7 +19646,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पिछला पेज"
+            "value" : "पिछला पृष्ठ"
           }
         },
         "id" : {
@@ -22184,7 +22184,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "حفظ بتنسيق PDF"
+            "value" : "حفظ بصيغة PDF"
           }
         },
         "de" : {
@@ -22598,7 +22598,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक कॉपी सहेजें; तब तक वे यहाँ रखे जाते हैं।"
+            "value" : "इसे इसकी मौजूदा जगह पर बदला नहीं जा सकता। अपने बदलाव रखने के लिए एक प्रति सहेजें; तब तक वे यहाँ रखे जाते हैं।"
           }
         },
         "id" : {
@@ -22616,13 +22616,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "現在の場所では変更できません。変更を残すには複製を保存してください。それまで変更はここに保持されます。"
+            "value" : "現在の場所では変更できません。変更を残すにはコピーを保存してください。それまで変更はここに保持されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다."
+            "value" : "현재 위치에서는 변경할 수 없습니다. 변경 사항을 유지하려면 복사본을 저장하세요. 그동안 변경 사항은 여기에 보관됩니다."
           }
         },
         "pt-BR" : {
@@ -23030,7 +23030,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扫描文档"
+            "value" : "扫描文稿"
           }
         },
         "zh-Hant" : {
@@ -23989,13 +23989,13 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "Kaydedilemedi. Sayfan korunuyor."
+                      "value" : "Kaydedilemedi. Sayfanız korunuyor."
                     }
                   },
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "Kaydedilemedi. %arg sayfan korunuyor."
+                      "value" : "Kaydedilemedi. %arg sayfanız korunuyor."
                     }
                   }
                 }
@@ -24017,7 +24017,7 @@
                   "other" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "无法存储。已保留你的 %arg 页。"
+                      "value" : "无法存储。已保留您的 %arg 页。"
                     }
                   }
                 }
@@ -24968,7 +24968,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar dene."
+            "value" : "Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar deneyin."
           }
         },
         "zh-Hans" : {
@@ -25262,7 +25262,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在文档中搜索"
+            "value" : "在文稿中搜索"
           }
         },
         "zh-Hant" : {
@@ -25340,7 +25340,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar texto e comandos"
+            "value" : "Pesquisar texto e comandos"
           }
         },
         "ru" : {
@@ -26846,7 +26846,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "तस्वीरें से"
+            "value" : "तस्वीरों से"
           }
         },
         "id" : {
@@ -27044,7 +27044,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gambar"
+            "value" : "Foto"
           }
         },
         "it" : {
@@ -27368,7 +27368,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yalnızca bu aygıtta saklanır."
+            "value" : "Yalnızca bu cihazda saklanır."
           }
         },
         "zh-Hans" : {
@@ -27494,7 +27494,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zuerst die Unterschrift im Feld zeichnen."
+            "value" : "Zuerst die Signatur in das Feld zeichnen."
           }
         },
         "en" : {
@@ -27566,7 +27566,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先在框中画出你的签名。"
+            "value" : "请先在框中手写您的签名。"
           }
         },
         "zh-Hant" : {
@@ -27590,7 +27590,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zuerst ein Bild der Unterschrift auswählen."
+            "value" : "Zuerst ein Bild der Signatur auswählen."
           }
         },
         "en" : {
@@ -27614,7 +27614,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "पहले अपने हस्ताक्षर की तस्वीर चुनें।"
+            "value" : "पहले अपने हस्ताक्षर की छवि चुनें।"
           }
         },
         "id" : {
@@ -27662,7 +27662,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先选择一张你的签名图片。"
+            "value" : "请先选取您的签名图片。"
           }
         },
         "zh-Hant" : {
@@ -27722,7 +27722,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prima scrivi il tuo nome."
+            "value" : "Prima digita il tuo nome."
           }
         },
         "ja" : {
@@ -27758,7 +27758,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请先输入你的名字。"
+            "value" : "请先输入您的姓名。"
           }
         },
         "zh-Hant" : {
@@ -27890,7 +27890,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dibújala, escríbela o usa una foto de tu firma."
+            "value" : "Dibújala, escríbela o usa una foto de tu firma. Se coloca en la página tal como la ves aquí."
           }
         },
         "fr" : {
@@ -28759,7 +28759,7 @@
                   "one" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "⁨%arg⁩ توقيع محفوظ على هذا الجهاز"
+                      "value" : "توقيع واحد محفوظ على هذا الجهاز"
                     }
                   },
                   "other" : {
@@ -28771,7 +28771,7 @@
                   "two" : {
                     "stringUnit" : {
                       "state" : "translated",
-                      "value" : "⁨%arg⁩ توقيعان محفوظان على هذا الجهاز"
+                      "value" : "توقيعان محفوظان على هذا الجهاز"
                     }
                   },
                   "zero" : {
@@ -29246,7 +29246,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "저장공간"
+            "value" : "저장 공간"
           }
         },
         "pt-BR" : {
@@ -29294,7 +29294,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Begradigen…"
+            "value" : "Wird begradigt …"
           }
         },
         "en" : {
@@ -29756,7 +29756,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文字框"
+            "value" : "文字方塊"
           }
         }
       }
@@ -31010,7 +31010,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo testo usa lettere che nessun carattere su questo dispositivo può mostrare."
+            "value" : "Questo testo usa lettere che nessun font su questo dispositivo può mostrare."
           }
         },
         "ja" : {
@@ -31052,7 +31052,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此文字包含本裝置上任何字體都無法顯示的字元。"
+            "value" : "此文字包含本裝置上任何字型都無法顯示的字元。"
           }
         }
       }
@@ -31298,7 +31298,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accendi la luce"
+            "value" : "Accendi la torcia"
           }
         },
         "ja" : {
@@ -31712,7 +31712,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Çok karanlık — fenere dokun"
+            "value" : "Çok karanlık — fenere dokunun"
           }
         },
         "zh-Hans" : {
@@ -31928,7 +31928,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "حاول مرة أخرى"
+            "value" : "إعادة المحاولة"
           }
         },
         "de" : {
@@ -32630,7 +32630,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "वर्शन"
+            "value" : "संस्करण"
           }
         },
         "id" : {
