@@ -37,6 +37,13 @@
         <item quantity="other">%1$d salvas neste dispositivo</item>
     </plurals>
     <string name="no_signatures">Nenhuma ainda. As assinaturas que você salvar ao assinar aparecem aqui.</string>
+    <string name="sounds">Sons e resposta tátil</string>
+    <string name="play_sounds">Reproduzir sons</string>
+    <string name="play_sounds_about">Sons curtos e discretos. O modo silencioso os desativa.</string>
+    <string name="sound_page_added">Página adicionada pela captura automática</string>
+    <string name="sound_page_added_about">Uma nota suave quando uma página é capturada sem toque.</string>
+    <string name="haptics">Resposta tátil</string>
+    <string name="haptics_about">Toques sentidos quando uma página é digitalizada ou movida.</string>
     <string name="storage">Armazenamento</string>
     <string name="page_images">Imagens de páginas e miniaturas</string>
     <string name="troubleshooting">Solução de problemas</string>

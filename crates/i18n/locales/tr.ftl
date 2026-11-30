@@ -616,6 +616,11 @@ copy-link = Bağlantıyı Kopyala
 save-image-as = Görüntüyü Farklı Kaydet…
 copy-image = Görüntüyü Kopyala
 copy-image-address = Görüntü Adresini Kopyala
+sounds = Sesler
+sounds-play = Sesleri çal
+sounds-play-about = Birkaç anda kısa ve yumuşak sesler.
+sounds-agent = Aracı denetimi alır veya bırakır
+sounds-agent-about = Bir aracı bir pencerede çalışmaya başladığında yükselen, bitirdiğinde veya durdurulduğunda alçalan notalar.
 shortcuts-title = Klavye Kısayolları
 shortcuts-search = Kısayol ara
 shortcuts-no-match = Eşleşen komut yok.
@@ -836,6 +841,13 @@ mobile-signatures-kept = { $count ->
    *[other] Bu cihazda { $count } imza kayıtlı
 }
 mobile-no-signatures = Henüz yok. İmzalarken kaydettiğiniz imzalar burada görünür.
+mobile-sounds = Sesler ve dokunsal geri bildirim
+mobile-play-sounds = Sesleri çal
+mobile-play-sounds-about = Kısa ve yumuşak sesler. Sessiz mod bunları kapatır.
+mobile-sound-page-added = Otomatik çekimle eklenen sayfa
+mobile-sound-page-added-about = Bir sayfa dokunmadan çekildiğinde yumuşak bir nota.
+mobile-haptics = Dokunsal geri bildirim
+mobile-haptics-about = Bir sayfa tarandığında veya taşındığında hissedilen hafif titreşimler.
 mobile-storage = Depolama
 mobile-page-images = Sayfa görüntüleri ve küçük resimler
 mobile-troubleshooting = Sorun giderme
