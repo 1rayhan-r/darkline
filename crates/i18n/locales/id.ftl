@@ -1426,3 +1426,4 @@ shortcuts-altgr = Ctrl+Alt mengetik karakter di banyak keyboard (AltGr): gunakan
 shortcuts-option-types = ⌥ saja mengetik karakter: tambahkan ⌘ atau ⌃.
 shortcuts-set-by-windows = Ditetapkan oleh Windows
 swap-shortcuts = Tukar pintasan
+selection-menu = Tampilkan menu pilihan

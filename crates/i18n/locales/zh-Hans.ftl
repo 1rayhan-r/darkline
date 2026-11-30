@@ -1426,3 +1426,4 @@ shortcuts-altgr = Ctrl+Alt 在许多键盘上会输入字符（AltGr）：请使
 shortcuts-option-types = 只按 ⌥ 会输入字符：请加上 ⌘ 或 ⌃。
 shortcuts-set-by-windows = 由 Windows 设定
 swap-shortcuts = 交换快捷键
+selection-menu = 显示所选内容的菜单

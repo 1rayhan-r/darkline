@@ -2486,3 +2486,5 @@ shortcuts-option-types = ⌥ alone types a character: add ⌘ or ⌃.
 shortcuts-set-by-windows = Set by Windows
 # Return in Keyboard shortcuts' notice: the two commands trade shortcuts (its name in the list).
 swap-shortcuts = Swap shortcuts
+# The palette and Settings: opens the right-click menu of the selected text, under it (Shift+F10 or the Menu key on Windows and Linux).
+selection-menu = Show the selection’s menu

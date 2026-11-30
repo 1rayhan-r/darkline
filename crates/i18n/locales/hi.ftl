@@ -1506,3 +1506,4 @@ shortcuts-altgr = कई कीबोर्ड पर Ctrl+Alt अक्षर �
 shortcuts-option-types = सिर्फ़ ⌥ एक अक्षर टाइप करता है: ⌘ या ⌃ जोड़ें।
 shortcuts-set-by-windows = Windows द्वारा तय
 swap-shortcuts = शॉर्टकट स्वैप करें
+selection-menu = चयन का मेन्यू दिखाएँ

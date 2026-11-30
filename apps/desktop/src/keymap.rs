@@ -201,6 +201,9 @@ impl Layer {
             Thumbnails => &["thumbs"],
             Outline => &["outline"],
             PagesSelected => &["thumbs", "document"],
+            // Text selected on the pages: its menu keys only with the pages focused, or nothing
+            // (a focused control keeps the menu key for its own menu).
+            TextSelection => &["document"],
             Reading | ReadingNote => &["reading"],
             _ => &[],
         }
@@ -786,9 +789,16 @@ pub enum Taken {
     System(&'static str),
 }
 
+/// Whose `chord` is, the system's, for command `c`: none for the system's menu keys when `c` is
+/// the menu for what's selected (`Command::is_menu_key`), as a window's content answers them.
+fn reserved_for(chord: &Chord, c: &Command, p: KeyPlatform) -> Option<&'static str> {
+    let menu_key = chord.key() == ChordKey::ContextMenu || (chord.key() == ChordKey::Function(10) && chord.mods_on(p) == [ChordMod::Shift]);
+    reserved(chord, p).filter(|_| !(c.is_menu_key() && menu_key))
+}
+
 pub fn taken(chord: &Chord, except: &Command) -> Option<Taken> {
     let p = KeyPlatform::current();
-    if let Some(who) = reserved(chord, p) {
+    if let Some(who) = reserved_for(chord, except, p) {
         return Some(Taken::System(who));
     }
     if fixed(chord, except.layer()) {
@@ -885,7 +895,7 @@ mod tests {
                 .collect();
             for (i, (a, ka)) in all.iter().enumerate() {
                 for k in ka {
-                    if let Some(who) = reserved(k, p) {
+                    if let Some(who) = reserved_for(k, a, p) {
                         bad.push(format!("{p:?}: {} takes {k}, the system's ({who})", a.id()));
                     }
                     if fixed(k, a.layer()) {

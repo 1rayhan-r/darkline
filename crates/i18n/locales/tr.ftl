@@ -1506,3 +1506,4 @@ shortcuts-altgr = Ctrl+Alt birçok klavyede karakter yazar (AltGr): Ctrl+Shift y
 shortcuts-option-types = Tek başına ⌥ bir karakter yazar: ⌘ veya ⌃ ekleyin.
 shortcuts-set-by-windows = Windows tarafından belirlenir
 swap-shortcuts = Kısayolları değiştir
+selection-menu = Seçimin menüsünü göster
