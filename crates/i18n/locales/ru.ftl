@@ -1398,6 +1398,10 @@ mobile-pages-selected = { $count ->
     [many] Выбрано { $count }
    *[other] Выбрано { $count }
 }
+mobile-insert-after-page = Вставить после страницы { $page }
+mobile-blank-page = Пустая страница
+mobile-select-page-range = Выбрать страницы { $from }–{ $to }
+mobile-select-one-page = Выбрать страницу { $page }
 mobile-extract = Извлечь
 mobile-extracted-name = { $count ->
     [one] { $name }, стр. { $pages }

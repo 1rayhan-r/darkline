@@ -106,7 +106,7 @@
     <string name="licences">Open-source licences</string>
     <!-- Both apps, a recent document's line under its name: the page it was left on. -->
     <string name="recent_meta">Page %1$d of %2$d</string>
-    <!-- Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack. -->
+    <!-- Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack; the Pages sheet's header in Select mode, how many are picked. -->
     <plurals name="page_count">
         <item quantity="one">%1$d page</item>
         <item quantity="other">%1$d pages</item>
@@ -217,6 +217,8 @@
     <string name="choose_again">Choose the file again</string>
     <!-- Both apps, a button that tries again what failed (opening a document's file on Android, saving it on iOS). -->
     <string name="try_again">Try again</string>
+    <!-- Both apps, the menu over selected text: selects the whole document's text; the Pages sheet's header in Select mode: picks every page. -->
+    <string name="select_all">Select all</string>
     <!-- Both apps, the button under 'No tables found', and the app's own action in the system share sheet: export the document to Word. -->
     <string name="export_to_word">Export to Word</string>
     <!-- Both apps, the app's own action in the system share sheet: pick pages of the document to share as a new PDF. -->
@@ -366,7 +368,7 @@
     </plurals>
     <!-- Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show. -->
     <string name="stamp_cant_set">Some of these characters can’t be stamped: the stamp’s font has Western European letters only.</string>
-    <!-- Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number. -->
+    <!-- Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->
     <string name="save">Save</string>
@@ -601,6 +603,14 @@
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
+    <!-- Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap. -->
+    <string name="insert_after_page">Insert after page %1$d</string>
+    <!-- Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it. -->
+    <string name="blank_page">Blank page</string>
+    <!-- Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page. -->
+    <string name="select_page_range">Select pages %1$d–%2$d</string>
+    <!-- Both apps, the same, for a section that's one page. -->
+    <string name="select_one_page">Select page %1$d</string>
     <!-- Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is). -->
     <string name="extract">Extract</string>
     <!-- Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5"). -->

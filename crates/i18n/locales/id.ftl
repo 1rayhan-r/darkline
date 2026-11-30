@@ -1231,6 +1231,10 @@ mobile-select-pages = Pilih halaman
 mobile-pages-selected = { $count ->
    *[other] { $count } dipilih
 }
+mobile-insert-after-page = Sisipkan setelah halaman { $page }
+mobile-blank-page = Halaman kosong
+mobile-select-page-range = Pilih halaman { $from }–{ $to }
+mobile-select-one-page = Pilih halaman { $page }
 mobile-extract = Ekstrak
 mobile-extracted-name = { $count ->
    *[other] { $name }, halaman { $pages }

@@ -1231,6 +1231,10 @@ mobile-select-pages = 选择页面
 mobile-pages-selected = { $count ->
    *[other] 已选择 { $count } 页
 }
+mobile-insert-after-page = 在第 { $page } 页后插入
+mobile-blank-page = 空白页
+mobile-select-page-range = 选择第 { $from }–{ $to } 页
+mobile-select-one-page = 选择第 { $page } 页
 mobile-extract = 提取
 mobile-extracted-name = { $count ->
    *[other] { $name }，第 { $pages } 页

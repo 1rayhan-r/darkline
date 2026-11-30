@@ -34,8 +34,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -280,16 +282,65 @@ private fun ColumnScope.Colours(current: Int, onColour: (Int) -> Unit) {
 /**
  * What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it
  * writes a new file): [rotate] by degrees clockwise (90, or -90 for Rotate left), [duplicate] each
- * page a copy right after it, [insertBlank] a page after the one given, [stamp] the Stamp sheet for them.
+ * page a copy right after it, [reorder] the pages in a new order (a drag). And what its + puts into
+ * a gap: [insertBlank] a page after the one given, [scan] the scanner's pages after it.
  */
 internal class PageActions(
     val rotate: (List<Int>, Int) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit,
-    val duplicate: (List<Int>) -> Unit, val insertBlank: (after: Int) -> Unit, val stamp: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit,
+    val duplicate: (List<Int>) -> Unit, val reorder: (List<Int>) -> Unit, val insertBlank: (after: Int) -> Unit, val scan: (after: Int) -> Unit,
 )
 
-/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, Delete in red, and More (Rotate left, Duplicate pages, Insert blank page, Stamp). */
+/**
+ * The Pages sheet's Select mode, kept by the reader (the sheet comes and goes; the dock's Stamp and
+ * the outline read and set it): [on] while selecting, [picked] the pages picked (0-based), [gap]
+ * the page an insert goes after while its menu or the scanner is open (its line drawn), else -1.
+ */
+internal class PagePicks {
+    var on by mutableStateOf(false)
+    var picked by mutableStateOf(emptySet<Int>())
+    var gap by mutableIntStateOf(-1)
+
+    /** Select mode with [pages] picked (a long press, an outline section). */
+    fun start(pages: Set<Int>) {
+        on = true
+        picked = pages
+    }
+
+    fun end() {
+        on = false
+        picked = emptySet()
+    }
+
+    /** The picked pages, in order, or null with none (Stamp's "All pages" alone). */
+    fun list(): List<Int>? = if (on && picked.isNotEmpty()) picked.sorted() else null
+
+    /** Where an insert goes: after the last picked page, else after the page in view. */
+    fun after(current: Int): Int = list()?.last() ?: current
+
+    companion object {
+        val Saver = listSaver<PagePicks, Int>(save = { listOf(if (it.on) 1 else 0) + it.picked.sorted() }, restore = { s -> PagePicks().apply { on = s[0] == 1; picked = s.drop(1).toSet() } })
+    }
+}
+
+/**
+ * The page order after the pages [moving] (sorted) are dropped on page [onto] of [count]: they go
+ * together, in their order, before it when it was ahead of [from] (the page held), else after it, as
+ * one page dragged takes the other's place. Null when [onto] is one of them (nothing moves).
+ */
+internal fun movedOrder(count: Int, moving: List<Int>, from: Int, onto: Int): List<Int>? {
+    if (onto in moving) return null
+    val rest = (0 until count).filter { it !in moving }.toMutableList()
+    rest.addAll(rest.indexOf(onto) + if (onto > from) 1 else 0, moving)
+    return rest
+}
+
+/**
+ * Under the Pages sheet's grid while pages are picked: Rotate, Extract, Delete in red (not when every
+ * page is picked: one has to stay), and More with the rest (Rotate left, Duplicate pages). Inserts
+ * are the sheet's +, Stamp is Add's: the bar holds only what acts on the picked pages.
+ */
 @Composable
-internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit, onInsertBlank: () -> Unit, onStamp: () -> Unit) {
+internal fun PageBar(all: Boolean, onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit, onRotateLeft: () -> Unit, onDuplicate: () -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
@@ -297,7 +348,7 @@ internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -
         Row(Modifier.fillMaxWidth().height(DOCK).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Place(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), false, Role.Button, onClick = onRotate)
             Place(R.drawable.ic_r_extract, stringResource(R.string.extract), false, Role.Button, onClick = onExtract)
-            Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
+            if (!all) Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
             Box(Modifier.weight(1f)) {
                 Row { Place(R.drawable.ic_r_more_horiz, stringResource(R.string.more), more, Role.Button) { more = true } }
                 Box(Modifier.align(Alignment.TopEnd)) {
@@ -310,8 +361,6 @@ internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -
                         }
                         item(R.drawable.ic_r_rotate_left, R.string.rotate_left, onRotateLeft)
                         item(R.drawable.ic_r_duplicate, R.string.duplicate_pages, onDuplicate)
-                        item(R.drawable.ic_r_blank_page, R.string.insert_blank_page, onInsertBlank)
-                        item(R.drawable.ic_r_stamp, R.string.stamp, onStamp)
                     }
                 }
             }

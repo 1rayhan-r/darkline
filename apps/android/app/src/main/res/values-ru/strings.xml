@@ -116,6 +116,7 @@
     <string name="fit_width">По ширине</string>
     <string name="choose_again">Выбрать файл снова</string>
     <string name="try_again">Повторить</string>
+    <string name="select_all">Выбрать все</string>
     <string name="export_to_word">Экспорт в Word</string>
     <string name="share_pages">Поделиться страницами…</string>
     <string name="export_to_excel">Экспорт в Excel</string>
@@ -343,6 +344,10 @@
         <item quantity="many">Выбрано %1$d</item>
         <item quantity="other">Выбрано %1$d</item>
     </plurals>
+    <string name="insert_after_page">Вставить после страницы %1$d</string>
+    <string name="blank_page">Пустая страница</string>
+    <string name="select_page_range">Выбрать страницы %1$d–%2$d</string>
+    <string name="select_one_page">Выбрать страницу %1$d</string>
     <string name="extract">Извлечь</string>
     <plurals name="extracted_name">
         <item quantity="one">%2$s, стр. %3$s</item>

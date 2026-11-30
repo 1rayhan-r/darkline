@@ -110,6 +110,7 @@
     <string name="fit_width">适合宽度</string>
     <string name="choose_again">重新选择文件</string>
     <string name="try_again">重试</string>
+    <string name="select_all">全选</string>
     <string name="export_to_word">导出为 Word</string>
     <string name="share_pages">共享页面…</string>
     <string name="export_to_excel">导出为 Excel</string>
@@ -307,6 +308,10 @@
     <plurals name="pages_selected">
         <item quantity="other">已选择 %1$d 页</item>
     </plurals>
+    <string name="insert_after_page">在第 %1$d 页后插入</string>
+    <string name="blank_page">空白页</string>
+    <string name="select_page_range">选择第 %1$d–%2$d 页</string>
+    <string name="select_one_page">选择第 %1$d 页</string>
     <string name="extract">提取</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s，第 %3$s 页</item>

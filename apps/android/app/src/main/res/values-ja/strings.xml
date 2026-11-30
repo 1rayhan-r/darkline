@@ -110,6 +110,7 @@
     <string name="fit_width">幅に合わせる</string>
     <string name="choose_again">ファイルを選び直す</string>
     <string name="try_again">再試行</string>
+    <string name="select_all">すべてを選択</string>
     <string name="export_to_word">Word に書き出す</string>
     <string name="share_pages">ページを共有…</string>
     <string name="export_to_excel">Excel に書き出す</string>
@@ -307,6 +308,10 @@
     <plurals name="pages_selected">
         <item quantity="other">%1$dページを選択中</item>
     </plurals>
+    <string name="insert_after_page">ページ%1$dの後に挿入</string>
+    <string name="blank_page">白紙ページ</string>
+    <string name="select_page_range">ページ%1$d–%2$dを選択</string>
+    <string name="select_one_page">ページ%1$dを選択</string>
     <string name="extract">抽出</string>
     <plurals name="extracted_name">
         <item quantity="other">%2$s、%3$sページ</item>

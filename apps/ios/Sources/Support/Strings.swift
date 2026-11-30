@@ -126,7 +126,7 @@ enum Strings {
     static func recentMeta(_ page: Int, _ count: Int) -> String {
         String(format: NSLocalizedString("mobile-recent-meta", comment: ""), locale: locale, page, count)
     }
-    /// Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack.
+    /// Both apps, how many pages: iOS's recent document's line under its name; Android's scanner page stack; the Pages sheet's header in Select mode, how many are picked.
     static func pageCount(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-page-count", comment: ""), locale: locale, count)
     }
@@ -292,7 +292,7 @@ enum Strings {
     static var openInNewWindow: String { NSLocalizedString("mobile-open-in-new-window", comment: "") }
     /// iOS, the menu over selected text: shows the dictionary's entry for it (Apple's “Look Up”).
     static var lookUp: String { NSLocalizedString("mobile-look-up", comment: "") }
-    /// iOS, the menu over selected text: selects the whole document's text.
+    /// Both apps, the menu over selected text: selects the whole document's text; the Pages sheet's header in Select mode: picks every page.
     static var selectAll: String { NSLocalizedString("mobile-select-all", comment: "") }
     /// iOS, a link on a page, as a screen reader names it when no text is under it.
     static func linkToPage(_ page: Int) -> String {
@@ -478,7 +478,7 @@ enum Strings {
     }
     /// Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
     static var stampCantSet: String { NSLocalizedString("mobile-stamp-cant-set", comment: "") }
-    /// Both apps, a command in the reader's search when a page number is typed: goes to that page; $page is its number.
+    /// Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)
     }
@@ -787,6 +787,20 @@ enum Strings {
     /// Both apps, the Pages sheet's title: how many pages are picked.
     static func pagesSelected(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-pages-selected", comment: ""), locale: locale, count)
+    }
+    /// Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap.
+    static func insertAfterPage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-insert-after-page", comment: ""), locale: locale, page)
+    }
+    /// Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it.
+    static var blankPage: String { NSLocalizedString("mobile-blank-page", comment: "") }
+    /// Both apps, an outline entry's long-press menu: picks its section's pages in the Pages sheet (Select mode), for the bar's actions; $from and $to are the section's first and last page.
+    static func selectPageRange(_ from: Int, _ to: Int) -> String {
+        String(format: NSLocalizedString("mobile-select-page-range", comment: ""), locale: locale, from, to)
+    }
+    /// Both apps, the same, for a section that's one page.
+    static func selectOnePage(_ page: Int) -> String {
+        String(format: NSLocalizedString("mobile-select-one-page", comment: ""), locale: locale, page)
     }
     /// Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
     static var extract: String { NSLocalizedString("mobile-extract", comment: "") }
