@@ -55,7 +55,7 @@ impl Figure {
     }
 }
 
-/// Stopped's ease from where the dots were into the square (a press of Stop; DESIGN.md's springs).
+/// How long the moving dots take to fade away over the stop square (DESIGN.md's springs).
 const SETTLE: Spring = crate::tab::MOVE;
 /// Frames a second while a figure plays: at 2 to 3 pixels a dot, 30 steps of opacity read as
 /// smooth, and it wakes half as often as Spinner's 60.
@@ -63,23 +63,38 @@ const FPS: f32 = 30.0;
 /// Breathing is slow and shallow: 15 frames a second are enough.
 const BREATH_FPS: f32 = 15.0;
 
-/// The grid at `size` points in `ink`.
-pub fn grid(pose: Pose, size: f32, ink: Color) -> El {
+/// The grid at `size` points in `ink`. `fading`: stopped this moment, the pose it was moving in.
+///
+/// A figure's dots and breathing are one layer, a still pose another. Stop lands the square at
+/// once and the moving layer, its loops still running, fades away over it from where its dots
+/// were, for [`FADE`] (then `agents::poll` drops it). Its fade has its own motion: the pill sits
+/// in the body, whose changes land at once (`chrome::body`). Nothing fades in.
+pub fn grid(pose: Pose, fading: Option<Pose>, size: f32, ink: Color) -> El {
     let u = size / 16.0;
     let side = 2.0 * u;
-    let mut e = el().key("agent-grid").size(size, size).pixel_snap(false).a11y_hidden();
-    for i in 0..25 {
-        let (gx, gy) = ((i % 5) as f32 - 2.0, (i / 5) as f32 - 2.0);
-        let dot = el().key(format!("d{i}")).absolute((7.0 + gx * 3.0) * u, (7.0 + gy * 3.0) * u).size(side, side).radius(side * 0.24).fill(ink);
-        e = e.child(match pose {
-            Pose::Acting(f) => dot.cycle(tables().figures[f as usize][i]),
-            Pose::Waiting => dot.cycle(tables().breath[i]),
-            Pose::Stopped => dot.opacity(stopped(i)).opacity_motion(SETTLE),
-            Pose::Finished => dot.opacity(finished(i)),
-        });
+    let layer = |key: &'static str, dot: &dyn Fn(usize, El) -> El| {
+        let mut l = el().key(key).absolute(0.0, 0.0).size(size, size);
+        for i in 0..25 {
+            let (gx, gy) = ((i % 5) as f32 - 2.0, (i / 5) as f32 - 2.0);
+            l = l.child(dot(i, el().key(format!("d{i}")).absolute((7.0 + gx * 3.0) * u, (7.0 + gy * 3.0) * u).size(side, side).radius(side * 0.24).fill(ink)));
+        }
+        l
+    };
+    let moving = |p: Pose| match p {
+        Pose::Acting(f) => Some(layer("moving", &|i, d| d.cycle(tables().figures[f as usize][i]))),
+        Pose::Waiting => Some(layer("moving", &|i, d| d.cycle(tables().breath[i]))),
+        Pose::Stopped | Pose::Finished => None,
+    };
+    let e = el().key("agent-grid").size(size, size).pixel_snap(false).a11y_hidden();
+    match pose {
+        Pose::Acting(_) | Pose::Waiting => e.children(moving(pose)),
+        Pose::Stopped => e.child(layer("stopped", &|i, d| d.opacity(stopped(i)))).children(fading.and_then(moving).map(|l| l.opacity(0.0).opacity_motion(SETTLE).animated_changes())),
+        Pose::Finished => e.child(layer("finished", &|i, d| d.opacity(finished(i)))),
     }
-    e
 }
+
+/// How long the moving layer stays after Stop, fading: its spring's time and a little more.
+pub const FADE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Dot `i`'s place from the centre (columns right, rows down) and its square ring.
 fn cell(i: usize) -> (i32, i32, i32) {
