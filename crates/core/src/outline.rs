@@ -288,8 +288,9 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
                 continue; // mostly figures: a table row
             }
             // A table cell: another line on the same baseline beside it. Not for a numbered
-            // heading, which can have the other column's text beside it ("2 Method").
-            if numbering(t).is_none() && ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
+            // heading or an abstract's, which can have the other column's text beside it
+            // ("2 Method", a two-column paper's "Abstract").
+            if numbering(t).is_none() && !t.eq_ignore_ascii_case("abstract") && ls.iter().any(|o| !std::ptr::eq(o, l) && (o.top - l.top).abs() < 0.3 * l.size && (o.right < l.left - 0.5 * l.size || o.left > l.right + 0.5 * l.size)) {
                 continue;
             }
             // A list of names ("Ada Lovelace, Alan Turing, Grace Hopper"): authors, not a title.

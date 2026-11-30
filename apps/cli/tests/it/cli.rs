@@ -395,7 +395,7 @@ fn a_running_head_beside_a_repeated_one_is_left_out() {
             c
         })
         .collect();
-    let f = pages_pdf(&d, &pages, "", &[]);
+    let f = pages_pdf(&d, &pages);
     for to in ["md", "txt"] {
         let out = ok(&["export", "--to", to, s(&f), "-o", "-"]);
         assert!(!out.contains("Lexical Conventions"), "{out}");
@@ -450,13 +450,17 @@ fn marks_set_together_link_each_note() {
 }
 
 /// "Abstract" on a paper's first page is a heading: the cut that drops the title page's
-/// candidates (names, affiliations) took it with them.
+/// candidates (names, affiliations) took it with them, and in two columns the other column's
+/// line beside it made it a table cell (paper_gqa_2col.pdf).
 #[test]
 fn a_papers_abstract_is_a_heading() {
     let d = tmp("abstract");
-    let mut c = String::from("BT /F2 17 Tf 160 720 Td (Attention Is All You Need) Tj ET\nBT /F2 10 Tf 120 680 Td (Ashish Vaswani) Tj ET\nBT /F1 10 Tf 120 668 Td (Google Brain) Tj ET\nBT /F2 10 Tf 360 680 Td (Noam Shazeer) Tj ET\nBT /F1 10 Tf 360 668 Td (Google Brain) Tj ET\nBT /F2 12 Tf 280 630 Td (Abstract) Tj ET\n");
+    let mut c = String::from("BT /F2 17 Tf 160 720 Td (Attention Is All You Need) Tj ET\nBT /F2 10 Tf 220 680 Td (Ashish Vaswani, Noam Shazeer) Tj ET\nBT /F1 10 Tf 260 668 Td (Google Brain) Tj ET\nBT /F2 12 Tf 140 630 Td (Abstract) Tj ET\n");
     for k in 0..8 {
-        c.push_str(&format!("BT /F1 10 Tf 100 {} Td (The dominant sequence transduction models are based on complex networks.) Tj ET\n", 610 - 12 * k));
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (The dominant sequence models are complex.) Tj ET\n", 610 - 12 * k));
+    }
+    for k in 0..12 {
+        c.push_str(&format!("BT /F1 10 Tf 330 {} Td (The second column starts beside it here.) Tj ET\n", 630 - 12 * k));
     }
     c.push_str("BT /F2 12 Tf 72 490 Td (1 Introduction) Tj ET\n");
     for k in 0..20 {
@@ -471,7 +475,7 @@ fn a_papers_abstract_is_a_heading() {
             more.push_str(&format!("BT /F1 10 Tf 72 {} Td (The encoder maps an input sequence of symbol representations to a sequence.) Tj ET\n", top - 20 - 12 * j));
         }
     }
-    let f = pages_pdf(&d, &[c, more], "", &[]);
+    let f = pages_pdf(&d, &[c, more]);
     let out = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
     assert!(out.lines().any(|l| l.starts_with('#') && l.ends_with(" Abstract")), "{out}");
     assert!(out.lines().any(|l| l.starts_with('#') && l.ends_with(" Introduction")), "{out}");
@@ -542,18 +546,20 @@ fn heading_page(d: &Path, head: &str, catalog: &str, page: &str, more: &[&str]) 
     write_pdf(d, &objs)
 }
 
-/// A PDF of `contents`' pages (US Letter, fonts F1 Helvetica, F2 Helvetica-Bold, F4 Courier);
-/// `catalog` adds to its dictionary, `more` are objects after the pages'.
-fn pages_pdf(d: &Path, contents: &[String], catalog: &str, more: &[&str]) -> std::path::PathBuf {
+/// A PDF of `contents`' pages (US Letter, fonts F1 Helvetica, F2 Helvetica-Bold, F4 Courier).
+fn pages_pdf(d: &Path, contents: &[String]) -> std::path::PathBuf {
     let n = contents.len();
     let kids: Vec<String> = (0..n).map(|p| format!("{} 0 R", 3 + 2 * p)).collect();
-    let fonts = "/F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Courier >>";
-    let mut objs = vec![format!("<< /Type /Catalog /Pages 2 0 R{catalog} >>"), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
+    let font = 3 + 2 * n;
+    let fonts = format!("/F1 {} 0 R /F2 {} 0 R /F4 {} 0 R", font, font + 1, font + 2);
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" "))];
     for (p, c) in contents.iter().enumerate() {
         objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << {fonts} >> >> >>", 4 + 2 * p));
         objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
     }
-    objs.extend(more.iter().map(|o| o.to_string()));
+    for base in ["Helvetica", "Helvetica-Bold", "Courier"] {
+        objs.push(format!("<< /Type /Font /Subtype /Type1 /BaseFont /{base} >>"));
+    }
     write_pdf(d, &objs)
 }
 
