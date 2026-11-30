@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -195,7 +196,7 @@ fun ReadingToggle(on: Boolean, onClick: () -> Unit) {
     val t = LocalTokens.current
     val label = stringResource(R.string.reading_mode)
     // 48 dp to touch, the lit circle 40 dp inside it.
-    Box(Modifier.size(48.dp).selectable(on, role = Role.Switch, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).toggleable(on, role = Role.Switch) { onClick() }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_article), null, Modifier.size(22.dp), tint = if (on) t.text else t.icon)
         }
@@ -351,7 +352,7 @@ fun ReadingChrome(reading: Reading, window: android.view.Window, bars: Boolean =
         style.theme == ReadingStyle.Theme.SEPIA -> ReadingStyle.Colors.sepia.let { c ->
             LightTokens.copy(
                 bgBase = Color(c.background), bgDeep = Color(c.background), layer01 = Color(0xFFEFE5CC), layer02 = Color(0xFFEFE5CC), layer03 = Color(0xFFE6D9BB),
-                text = Color(c.ink), textMuted = Color(c.muted), textFaint = Color(c.faint), icon = Color(c.ink), border = Color(c.line), borderMuted = Color(c.line), surround = Color(c.background),
+                text = Color(c.ink), textMuted = Color(c.muted), textFaint = Color(c.muted), icon = Color(c.ink), border = Color(c.line), borderMuted = Color(c.line), surround = Color(c.background),
             )
         }
         dark -> DarkTokens

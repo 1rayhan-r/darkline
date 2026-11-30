@@ -367,7 +367,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private val dp get() = resources.displayMetrics.density
     private val markerHeight get() = (40 * dp).roundToInt()
     private val bannerHeight get() = (72 * dp).roundToInt()
-    private val controls get() = (44 * dp).roundToInt()
+    private val controls get() = (48 * dp).roundToInt()
 
     /** A region's size on screen: the text's width, at most 1.6 times its size on the page (a small picture isn't blown up), its shape kept. */
     private fun regionSize(r: FlowBlock.Region, w: Int = width): Pair<Int, Int> {
@@ -890,6 +890,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                     v.setPadding(left, top, max(0, right), bottom)
                     v.setTextColor(colors.ink)
                     v.setLinkTextColor(colors.ink)
+                    // The document's own headings are headings to TalkBack too (its heading navigation
+                    // goes section by section, not only page by page).
+                    v.isAccessibilityHeading = b.kind == FlowBlock.Kind.HEADING || b.kind == FlowBlock.Kind.TITLE
                     // Measured off the main thread for these settings; set as it is unless they don't match.
                     val t = if (query.isEmpty()) r.text else highlighted(i)
                     runCatching { v.text = t }.onFailure { v.text = t?.let { SpannableString(it.toString()) } }
@@ -941,7 +944,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 paint.strokeWidth = max(1f, dp / 2)
                 c.drawLine(x, cy, (width - tw) / 2 - 8 * dp, cy, paint)
                 c.drawLine((width + tw) / 2 + 8 * dp, cy, x + w, cy, paint)
-                ink.color = colors.faint
+                // Muted, not faint: 4.5:1 or more in every theme (faint is 3.0:1 on sepia).
+                ink.color = colors.muted
                 c.drawText(label, (width - tw) / 2, cy - (ink.ascent() + ink.descent()) / 2, ink)
             }
         }
@@ -1010,6 +1014,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         init {
             orientation = VERTICAL
             addView(picture)
+            // A table wider than the column scrolls sideways: its far edge fades and its scrollbar stays,
+            // so there's plainly more (at large text sizes most tables are wider).
+            grid.isHorizontalFadingEdgeEnabled = true
+            grid.setFadingEdgeLength((32 * dp).roundToInt())
+            grid.isScrollbarFadingEnabled = false
             addView(grid)
             buttons.orientation = HORIZONTAL
             for (t in listOf(asText, onPage)) {
