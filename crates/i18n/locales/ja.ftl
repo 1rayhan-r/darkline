@@ -934,6 +934,7 @@ mobile-table-page = 表、{ $page } ページ
 mobile-as-text = テキストで表示
 mobile-as-on-page = ページどおりに表示
 mobile-show-on-page = ページで表示
+mobile-no-headings = 見出しが見つかりません
 mobile-insert-blank-page = 白紙ページを挿入
 mobile-stamp = スタンプ
 mobile-add-stamp = スタンプを追加

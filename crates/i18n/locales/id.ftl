@@ -933,6 +933,7 @@ mobile-table-page = Tabel, halaman { $page }
 mobile-as-text = Sebagai teks
 mobile-as-on-page = Seperti di halaman
 mobile-show-on-page = Tampilkan di halaman
+mobile-no-headings = Tidak ada judul yang ditemukan
 mobile-insert-blank-page = Sisipkan halaman kosong
 mobile-stamp = Stempel
 mobile-add-stamp = Tambahkan stempel

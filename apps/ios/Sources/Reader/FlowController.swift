@@ -288,6 +288,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                     Perf.report("reading window-ms=\(String(format: "%.1f", ms)) shown-ms=\(String(format: "%.1f", (CACurrentMediaTime() - self.startedAt) * 1000)) pages=\(count) blocks=\(blocks.count)")
                     self.session.flowShown(target.row < self.rows.count ? self.rows[target.row].block.page : page)
                     self.loadMore()
+                    if self.session.searched { self.searchChanged(reveal: self.session.currentHitRects?.0 == page) }
                 }
             }
         }
@@ -463,9 +464,81 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         start(page: place?.page ?? session.currentPage, y: place?.point.y ?? 0)
     }
 
-    // MARK: Search (step 4)
+    // MARK: Search
 
-    func searchChanged() {}
+    /// What's searched for (none: no highlights), and the current hit: its block and which of the
+    /// query's occurrences in it.
+    private var query = ""
+    private var current: (key: String, occurrence: Int)?
+
+    /// The session's search changed: every occurrence in the flow highlighted, the current hit
+    /// more; with `reveal`, the current hit brought into view (its pages flowed first if need be).
+    func searchChanged(reveal: Bool = false) {
+        query = session.searched ? session.query.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        current = nil
+        if !query.isEmpty, let (page, rects) = session.currentHitRects, let first = rects.first {
+            let all = session.hits(on: page).hits
+            // The block the hit is in (its lines meet the hit's), and which of its occurrences it is.
+            let meets = { (b: FlowBlock, r: CGRect) in b.source.contains { $0.page == page && $0.rects.contains { $0.insetBy(dx: -1, dy: -1).intersects(r) } } }
+            if let i = rows.firstIndex(where: { meets($0.block, first) }) {
+                let before = all.prefix { $0.first != first }.filter { h in h.first.map { meets(rows[i].block, $0) } ?? false }.count
+                current = (rows[i].block.key, before)
+                if reveal { revealRow(i) }
+            } else if reveal {
+                // Not flowed yet: flowed from its page, then shown.
+                start(page: page, y: first.minY)
+                return
+            }
+        }
+        for c in table.visibleCells {
+            guard let tc = c as? TextCell, let ip = table.indexPath(for: c), rows.indices.contains(ip.row) else { continue }
+            tc.textView.attributedText = highlighted(ip.row)
+        }
+    }
+
+    /// The row's text with the query's occurrences marked (the current one more).
+    private func highlighted(_ i: Int) -> NSAttributedString? {
+        guard let t = text(at: i), !query.isEmpty else { return text(at: i) }
+        let ranges = Self.occurrences(of: query, in: t.string)
+        guard !ranges.isEmpty else { return t }
+        let out = NSMutableAttributedString(attributedString: t)
+        let isCurrent = current?.key == rows[i].block.key
+        for (k, r) in ranges.enumerated() {
+            out.addAttribute(.backgroundColor, value: isCurrent && k == current?.occurrence ? Palette.currentHit : Palette.hit, range: r)
+        }
+        return out
+    }
+
+    private static func occurrences(of q: String, in s: String) -> [NSRange] {
+        let ns = s as NSString
+        var out: [NSRange] = [], from = 0
+        while from < ns.length {
+            let r = ns.range(of: q, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: from, length: ns.length - from))
+            guard r.location != NSNotFound else { break }
+            out.append(r)
+            from = r.location + max(r.length, 1)
+        }
+        return out
+    }
+
+    /// Row `i`'s current hit in view (a third of the way down), unless it's in view already.
+    private func revealRow(_ i: Int) {
+        guard let t = text(at: i) else {
+            scroll(toRow: i, fraction: 0)
+            return
+        }
+        let ranges = Self.occurrences(of: query, in: t.string)
+        let at = ranges.indices.contains(current?.occurrence ?? -1) ? ranges[current!.occurrence].location : 0
+        let fraction = t.length > 0 ? CGFloat(at) / CGFloat(t.length) : 0
+        let y = rowTop(i) + fraction * rows[i].height
+        let top = table.contentOffset.y + table.adjustedContentInset.top, bottom = table.contentOffset.y + table.bounds.height - table.adjustedContentInset.bottom
+        guard y < top + 20 || y > bottom - 60 else { return }
+        let inset = table.adjustedContentInset
+        let visible = table.bounds.height - inset.top - inset.bottom
+        let maxY = max(-inset.top, table.contentSize.height - table.bounds.height + inset.bottom)
+        table.contentOffset.y = min(max(y - inset.top - visible / 3, -inset.top), maxY)
+        loadMore()
+    }
 
     // MARK: UITableView
 
@@ -494,7 +567,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             return c
         }
         let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
-        c.show(text(at: ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors)
+        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom), colors: colors)
         c.textView.delegate = self
         return c
     }

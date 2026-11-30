@@ -994,6 +994,7 @@ mobile-table-page = Tabelle, Seite { $page }
 mobile-as-text = Als Text
 mobile-as-on-page = Wie auf der Seite
 mobile-show-on-page = Auf der Seite zeigen
+mobile-no-headings = Keine Überschriften gefunden
 mobile-insert-blank-page = Leere Seite einfügen
 mobile-stamp = Stempel
 mobile-add-stamp = Stempel hinzufügen

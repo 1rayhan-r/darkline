@@ -994,6 +994,7 @@ mobile-table-page = तालिका, पृष्ठ { $page }
 mobile-as-text = टेक्स्ट के रूप में
 mobile-as-on-page = पृष्ठ की तरह
 mobile-show-on-page = पृष्ठ पर दिखाएँ
+mobile-no-headings = कोई शीर्षक नहीं मिला
 mobile-insert-blank-page = खाली पृष्ठ डालें
 mobile-stamp = स्टांप
 mobile-add-stamp = स्टांप जोड़ें

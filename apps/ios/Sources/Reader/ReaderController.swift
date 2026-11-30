@@ -692,6 +692,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     /// Makes the current search hit visible if it isn't.
     func revealCurrentHit() {
+        // While reading, the flow shows it.
+        if session.readingText, let flow = session.flow { return flow.searchChanged(reveal: true) }
         guard let (page, rects) = session.currentHitRects, let first = rects.first else { return }
         let r = first.applying(.init(scaleX: fit, y: fit)).offsetBy(dx: frames[page].minX, dy: frames[page].minY)
         if !visibleRect.insetBy(dx: 0, dy: 40).contains(r) { show(page: page, point: CGPoint(x: first.minX, y: max(0, first.minY - 60))) }
@@ -703,6 +705,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
 
     func updateHighlights() {
         for v in views.values { applyHighlights(v) }
+        session.flow?.searchChanged(reveal: false)
     }
 
     private func applyHighlights(_ v: PageView) {

@@ -151,6 +151,7 @@
     <string name="as_text">Als Text</string>
     <string name="as_on_page">Wie auf der Seite</string>
     <string name="show_on_page">Auf der Seite zeigen</string>
+    <string name="no_headings">Keine Überschriften gefunden</string>
     <string name="insert_blank_page">Leere Seite einfügen</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Stempel hinzufügen</string>

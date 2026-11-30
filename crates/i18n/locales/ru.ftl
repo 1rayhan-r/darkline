@@ -1064,6 +1064,7 @@ mobile-table-page = Таблица, страница { $page }
 mobile-as-text = Текстом
 mobile-as-on-page = Как на странице
 mobile-show-on-page = Показать на странице
+mobile-no-headings = Заголовки не найдены
 mobile-insert-blank-page = Вставить пустую страницу
 mobile-stamp = Штамп
 mobile-add-stamp = Добавить штамп

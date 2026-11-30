@@ -149,6 +149,7 @@
     <string name="as_text">Sebagai teks</string>
     <string name="as_on_page">Seperti di halaman</string>
     <string name="show_on_page">Tampilkan di halaman</string>
+    <string name="no_headings">Tidak ada judul yang ditemukan</string>
     <string name="insert_blank_page">Sisipkan halaman kosong</string>
     <string name="stamp">Stempel</string>
     <string name="add_stamp">Tambahkan stempel</string>

@@ -123,7 +123,7 @@
     <string name="no_matches">No matches</string>
     <!-- Android, while a search runs. -->
     <string name="searching">Searching…</string>
-    <!-- Both apps, the sheet with the document's outline and page thumbnails, and its button. -->
+    <!-- Both apps, the sheet with the document's outline and page thumbnails, and its button; also reading mode's Contents (the outline, or the headings found). -->
     <string name="contents">Contents</string>
     <!-- Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS). -->
     <string name="pages">Pages</string>
@@ -295,6 +295,8 @@
     <string name="as_on_page">As on the page</string>
     <!-- Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure. -->
     <string name="show_on_page">Show on page</string>
+    <!-- Both apps, reading mode's Contents for a document with no outline when no headings were found in it. -->
+    <string name="no_headings">No headings found</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page). -->
     <string name="insert_blank_page">Insert blank page</string>
     <!-- Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice. -->

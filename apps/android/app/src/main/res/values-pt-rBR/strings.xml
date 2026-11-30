@@ -153,6 +153,7 @@
     <string name="as_text">Como texto</string>
     <string name="as_on_page">Como na página</string>
     <string name="show_on_page">Mostrar na página</string>
+    <string name="no_headings">Nenhum título encontrado</string>
     <string name="insert_blank_page">Inserir página em branco</string>
     <string name="stamp">Carimbo</string>
     <string name="add_stamp">Adicionar carimbo</string>

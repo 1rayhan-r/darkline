@@ -1012,6 +1012,7 @@ mobile-table-page = Tabella, pagina { $page }
 mobile-as-text = Come testo
 mobile-as-on-page = Come nella pagina
 mobile-show-on-page = Mostra nella pagina
+mobile-no-headings = Nessun titolo trovato
 mobile-insert-blank-page = Inserisci pagina vuota
 mobile-stamp = Timbro
 mobile-add-stamp = Aggiungi timbro

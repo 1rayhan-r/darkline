@@ -22,6 +22,7 @@ struct ReaderScreen: View {
     /// Reading mode's size, font and theme (Aa), for every document.
     @State private var readingStyle = ReadingStyle.saved
     @State private var readingPanelShown = false
+    @State private var contentsShown = false
     @State private var photo: PhotosPickerItem?
     /// The screen's width, for whether the iPad's tools fit with their words.
     @State private var width: CGFloat = 0
@@ -160,6 +161,7 @@ struct ReaderScreen: View {
         .onChange(of: phase) { _, p in if p == .background { session.saveNow() } }
         .sheet(isPresented: $session.resultsShown) { ResultsSheet(session: session) }
         .sheet(isPresented: $pagesShown) { PagesSheet(session: session) }
+        .sheet(isPresented: $contentsShown) { ContentsSheet(session: session) }
         .photosPicker(isPresented: $session.imagePicking, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }
@@ -217,6 +219,9 @@ struct ReaderScreen: View {
                         Button(Strings.showInFiles, systemImage: "folder") { session.revealInFiles() }
                     }
                 }
+            }
+            if session.readingText {
+                Button(Strings.contents, systemImage: "list.bullet") { contentsShown = true }
             }
             if regular {
                 Button(session.readingText ? Strings.readAsPage : Strings.readAsText, systemImage: session.readingText ? "doc.text" : "text.justify.left") { session.setReadingText(!session.readingText) }

@@ -1432,7 +1432,7 @@ mobile-no-matches = No matches
 mobile-searching = Searching…
 # iOS, while a search runs.
 mobile-finding = Finding…
-# Both apps, the sheet with the document's outline and page thumbnails, and its button.
+# Both apps, the sheet with the document's outline and page thumbnails, and its button; also reading mode's Contents (the outline, or the headings found).
 mobile-contents = Contents
 # Both apps, the page thumbnails (a tab of that sheet on Android, a sheet of its own on iOS).
 mobile-pages = Pages
@@ -1659,6 +1659,8 @@ mobile-as-text = As text
 mobile-as-on-page = As on the page
 # Both apps, reading mode, under a table (and a figure's hint): goes back to the pages, at that table or figure.
 mobile-show-on-page = Show on page
+# Both apps, reading mode's Contents for a document with no outline when no headings were found in it.
+mobile-no-headings = No headings found
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
 # Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.

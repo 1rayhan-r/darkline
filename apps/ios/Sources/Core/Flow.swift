@@ -48,6 +48,12 @@ struct FlowBlock: Sendable {
     var rows: [[String]] = []
     var headerRows = 0
 
+    /// Which block it is, the same whichever window flowed it: its page and its first line's place.
+    var key: String {
+        let r = source.first?.rects.first ?? region?.rect ?? .zero
+        return "\(page):\(Int(r.minX)):\(Int(r.minY)):\(kind)"
+    }
+
     /// Its words, as plain text (search, VoiceOver, Contents).
     var text: String {
         switch kind {

@@ -108,6 +108,8 @@ final class ReaderSession: Hashable, Identifiable {
     /// Where the flow begins: the page and point (page points) the pages showed.
     @ObservationIgnored var flowStart: (page: Int, y: CGFloat)?
     @ObservationIgnored private var switchedAt: CFTimeInterval = 0
+    /// The headings found for Contents (a document without an outline), kept for the session.
+    @ObservationIgnored private(set) lazy var headings = FlowHeadings()
     private static let readingKey = "reading-text-documents"
 
     private func remembersText() -> Bool {

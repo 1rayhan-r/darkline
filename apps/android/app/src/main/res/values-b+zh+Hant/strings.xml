@@ -149,6 +149,7 @@
     <string name="as_text">以文字顯示</string>
     <string name="as_on_page">按頁面顯示</string>
     <string name="show_on_page">在頁面中顯示</string>
+    <string name="no_headings">找不到標題</string>
     <string name="insert_blank_page">插入空白頁</string>
     <string name="stamp">印章</string>
     <string name="add_stamp">加入印章</string>

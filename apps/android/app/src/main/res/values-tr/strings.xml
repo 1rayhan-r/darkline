@@ -151,6 +151,7 @@
     <string name="as_text">Metin olarak</string>
     <string name="as_on_page">Sayfadaki gibi</string>
     <string name="show_on_page">Sayfada göster</string>
+    <string name="no_headings">Başlık bulunamadı</string>
     <string name="insert_blank_page">Boş sayfa ekle</string>
     <string name="stamp">Kaşe</string>
     <string name="add_stamp">Kaşe ekle</string>

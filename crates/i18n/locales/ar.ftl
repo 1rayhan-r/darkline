@@ -1134,6 +1134,7 @@ mobile-table-page = جدول، الصفحة { $page }
 mobile-as-text = كنص
 mobile-as-on-page = كما في الصفحة
 mobile-show-on-page = عرض في الصفحة
+mobile-no-headings = لم يُعثر على عناوين
 mobile-insert-blank-page = إدراج صفحة فارغة
 mobile-stamp = ختم
 mobile-add-stamp = إضافة ختم

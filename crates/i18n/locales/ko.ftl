@@ -933,6 +933,7 @@ mobile-table-page = 표, { $page }페이지
 mobile-as-text = 텍스트로
 mobile-as-on-page = 페이지 그대로
 mobile-show-on-page = 페이지에서 보기
+mobile-no-headings = 제목을 찾지 못했습니다
 mobile-insert-blank-page = 빈 페이지 삽입
 mobile-stamp = 스탬프
 mobile-add-stamp = 스탬프 추가

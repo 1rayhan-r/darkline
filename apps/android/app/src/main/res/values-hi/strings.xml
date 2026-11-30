@@ -151,6 +151,7 @@
     <string name="as_text">टेक्स्ट के रूप में</string>
     <string name="as_on_page">पृष्ठ की तरह</string>
     <string name="show_on_page">पृष्ठ पर दिखाएँ</string>
+    <string name="no_headings">कोई शीर्षक नहीं मिला</string>
     <string name="insert_blank_page">खाली पृष्ठ डालें</string>
     <string name="stamp">स्टांप</string>
     <string name="add_stamp">स्टांप जोड़ें</string>

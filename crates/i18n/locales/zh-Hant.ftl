@@ -933,6 +933,7 @@ mobile-table-page = 表格，第 { $page } 頁
 mobile-as-text = 以文字顯示
 mobile-as-on-page = 按頁面顯示
 mobile-show-on-page = 在頁面中顯示
+mobile-no-headings = 找不到標題
 mobile-insert-blank-page = 插入空白頁
 mobile-stamp = 印章
 mobile-add-stamp = 加入印章

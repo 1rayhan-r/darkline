@@ -155,6 +155,7 @@
     <string name="as_text">Текстом</string>
     <string name="as_on_page">Как на странице</string>
     <string name="show_on_page">Показать на странице</string>
+    <string name="no_headings">Заголовки не найдены</string>
     <string name="insert_blank_page">Вставить пустую страницу</string>
     <string name="stamp">Штамп</string>
     <string name="add_stamp">Добавить штамп</string>

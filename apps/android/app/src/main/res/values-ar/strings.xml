@@ -159,6 +159,7 @@
     <string name="as_text">كنص</string>
     <string name="as_on_page">كما في الصفحة</string>
     <string name="show_on_page">عرض في الصفحة</string>
+    <string name="no_headings">لم يُعثر على عناوين</string>
     <string name="insert_blank_page">إدراج صفحة فارغة</string>
     <string name="stamp">ختم</string>
     <string name="add_stamp">إضافة ختم</string>

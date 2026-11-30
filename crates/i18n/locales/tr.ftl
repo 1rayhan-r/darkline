@@ -994,6 +994,7 @@ mobile-table-page = Tablo, sayfa { $page }
 mobile-as-text = Metin olarak
 mobile-as-on-page = Sayfadaki gibi
 mobile-show-on-page = Sayfada göster
+mobile-no-headings = Başlık bulunamadı
 mobile-insert-blank-page = Boş sayfa ekle
 mobile-stamp = Kaşe
 mobile-add-stamp = Kaşe ekle
