@@ -187,7 +187,8 @@ struct InsertFileFlow: ViewModifier {
                     password = ""
                     session.insertLine = nil
                 }
-                Button(Strings.ok) {
+                // The open-document prompt's word, as Android's (it reuses that prompt).
+                Button(Strings.open) {
                     let p = password
                     password = ""
                     session.insertFile(l.url, after: l.after, password: p)
