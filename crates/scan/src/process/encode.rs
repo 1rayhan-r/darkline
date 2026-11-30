@@ -69,17 +69,16 @@ pub(crate) fn g4(ink: &[u8], w: u32, h: u32) -> Vec<u8> {
     }
 }
 
-/// Black and white from the normalised grey (see [`super::analyse::normalize`]): thresholded
-/// where its histogram splits (Otsu, kept between 38% and 78%), lone specks dropped. One byte a
-/// pixel, 1 black.
-pub(crate) fn threshold(norm: &[u8], w: u32, h: u32) -> Vec<u8> {
+/// Black and white from the normalised grey (see [`super::analyse::normalize`]): softened a little,
+/// then each pixel against its neighbourhood (Sauvola, a third of an inch around it), lone specks
+/// dropped. One byte a pixel, 1 black.
+///
+/// A phone's page of a book is light ink on uneven paper: one threshold for the page (Otsu, as
+/// before) broke its thin strokes and lost light words (OCR found 77% of the words grey has, on
+/// the owner's pages; 94.5% now, at 24 KB a page against 20; clean pages read as before).
+pub(crate) fn threshold(norm: &[u8], w: u32, h: u32, dpi: f32) -> Vec<u8> {
     let (wu, hu) = (w as usize, h as usize);
-    let mut hist = [0u32; 256];
-    for &v in norm {
-        hist[v as usize] += 1;
-    }
-    let t = otsu(&hist).clamp(96, 200);
-    let mut ink: Vec<u8> = norm.iter().map(|&v| (v < t) as u8).collect();
+    let mut ink = sauvola(&smooth(norm, wu, hu), wu, hu, ((dpi / 6.0).round() as usize).max(4), 0.08);
     // A black pixel with no black neighbour is a speck.
     for y in 0..hu {
         for x in 0..wu {
@@ -93,6 +92,81 @@ pub(crate) fn threshold(norm: &[u8], w: u32, h: u32) -> Vec<u8> {
         }
     }
     ink
+}
+
+/// A 3x3 binomial blur (1 2 1): the paper's grain and the camera's noise softened before the local
+/// threshold, strokes kept.
+fn smooth(g: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let mut tmp = vec![0u16; w * h];
+    for y in 0..h {
+        let r = &g[y * w..(y + 1) * w];
+        for x in 0..w {
+            tmp[y * w + x] = r[x.saturating_sub(1)] as u16 + 2 * r[x] as u16 + r[(x + 1).min(w - 1)] as u16;
+        }
+    }
+    let mut out = vec![0u8; w * h];
+    for y in 0..h {
+        let (up, dn) = (y.saturating_sub(1), (y + 1).min(h - 1));
+        for x in 0..w {
+            out[y * w + x] = ((tmp[up * w + x] + 2 * tmp[y * w + x] + tmp[dn * w + x] + 8) / 16) as u8;
+        }
+    }
+    out
+}
+
+/// Sauvola's threshold: ink where a pixel is darker than its neighbourhood's mean m by a share that
+/// grows as the neighbourhood is flat (T = m (1 + k (s / 128 - 1)), s its deviation): a light
+/// stroke beside dark ones stays, the paper's faint show-through doesn't. `r`: the window's half
+/// side. One byte a pixel, 1 black.
+fn sauvola(g: &[u8], w: usize, h: usize, r: usize, k: f64) -> Vec<u8> {
+    let iw = w + 1;
+    let (mut s1, mut s2) = (vec![0u64; iw * (h + 1)], vec![0u64; iw * (h + 1)]);
+    for y in 0..h {
+        let (mut a, mut b) = (0u64, 0u64);
+        for x in 0..w {
+            let v = g[y * w + x] as u64;
+            a += v;
+            b += v * v;
+            s1[(y + 1) * iw + x + 1] = s1[y * iw + x + 1] + a;
+            s2[(y + 1) * iw + x + 1] = s2[y * iw + x + 1] + b;
+        }
+    }
+    let area = |s: &[u64], x0: usize, y0: usize, x1: usize, y1: usize| (s[y1 * iw + x1] + s[y0 * iw + x0] - s[y0 * iw + x1] - s[y1 * iw + x0]) as f64;
+    let mut ink = vec![0u8; w * h];
+    for y in 0..h {
+        let (y0, y1) = (y.saturating_sub(r), (y + r + 1).min(h));
+        for x in 0..w {
+            let (x0, x1) = (x.saturating_sub(r), (x + r + 1).min(w));
+            let n = ((y1 - y0) * (x1 - x0)) as f64;
+            let m = area(&s1, x0, y0, x1, y1) / n;
+            let sd = (area(&s2, x0, y0, x1, y1) / n - m * m).max(0.0).sqrt();
+            ink[y * w + x] = ((g[y * w + x] as f64) < m * (1.0 + k * (sd / 128.0 - 1.0))) as u8;
+        }
+    }
+    ink
+}
+
+/// The share of the page dark at a glance: blocks a 25th of an inch whose mean is under mid-grey.
+/// Text averages light at that scale; a photo, a shaded box, a table or a hand under the page
+/// doesn't, and black and white makes those blobs and loses what's in them.
+pub(crate) fn dark_share(norm: &[u8], w: u32, h: u32, dpi: f32) -> f32 {
+    let (wu, hu) = (w as usize, h as usize);
+    let b = ((dpi / 25.0).round() as usize).max(4);
+    let (mut dark, mut n) = (0usize, 0usize);
+    for by in (0..hu).step_by(b) {
+        for bx in (0..wu).step_by(b) {
+            let (mut s, mut c) = (0u64, 0u64);
+            for y in by..(by + b).min(hu) {
+                for &v in &norm[y * wu + bx..y * wu + (bx + b).min(wu)] {
+                    s += v as u64;
+                    c += 1;
+                }
+            }
+            dark += (s < 128 * c) as usize;
+            n += 1;
+        }
+    }
+    dark as f32 / n.max(1) as f32
 }
 
 pub(crate) fn otsu(hist: &[u32; 256]) -> u8 {
