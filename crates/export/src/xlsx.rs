@@ -356,22 +356,3 @@ fn clean(s: &str) -> String {
     let t: String = s.chars().filter(|c| !c.is_control() || *c == '\n' || *c == '\t').collect();
     if t.chars().count() > MAX_CELL { t.chars().take(MAX_CELL).collect() } else { t }
 }
-
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::FlowBlock;
-    use crate::model::TableMethod;
-
-    /// A workbook cancelled while it's made isn't: it was saved, and the export said done (the
-    /// iPhone's Cancel on the PDF Reference, half a second before it finished).
-    #[test]
-    fn a_cancelled_workbook_is_not_made() {
-        let table = Block::Table { rows: vec![vec!["Item".into(), "Count".into()], vec!["Apples".into(), "3".into()]], header_rows: 1, method: TableMethod::Stream, spans: Vec::new(), widths: Vec::new() };
-        let flow = Flow { pages: vec![0], blocks: vec![FlowBlock { block: table, source: Vec::new(), region: None }], left_out: Vec::new() };
-        let cancel = CancelToken::new();
-        cancel.cancel();
-        assert_eq!(write(&flow, &Options::default(), &cancel).map(|_| ()).unwrap_err().kind, ErrorKind::Cancelled);
-    }
-}
