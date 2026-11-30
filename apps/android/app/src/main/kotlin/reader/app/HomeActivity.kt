@@ -69,10 +69,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -202,7 +202,7 @@ private fun Home() {
     val s = shown
     val any = s != null && (s.recents.isNotEmpty() || s.drafts.isNotEmpty() || s.scans.isNotEmpty())
     // A tablet (or a phone on its side, 600 dp and wider): a readable column, Open and Scan in the top bar.
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp
     // Large text puts the bottom bar's buttons one above the other: the list keeps clear of it.
     val stacked = LocalDensity.current.fontScale > 1.3f
     val clear = if (wide) 24.dp else if (stacked) 200.dp else 96.dp

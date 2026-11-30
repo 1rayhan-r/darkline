@@ -54,10 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -164,7 +164,7 @@ private fun SettingsScreen(onBack: () -> Unit) {
     }
 
     val v = values
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 600.dp
     Box(Modifier.fillMaxSize().background(t.bgBase).windowInsetsPadding(WindowInsets.statusBars)) {
         if (v == null) return@Box
         val body: @Composable (Group) -> Unit = { g -> GroupRows(g, v, ::change, onSub = { sub = it }, refresh = { scope.launch { values = withContext(Dispatchers.IO) { read(context) } } }) }
