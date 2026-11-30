@@ -614,12 +614,24 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             let empty = cells.iter().filter(|c| c.chars().all(|ch| ch.is_whitespace() || matches!(ch, '.' | '·' | '•' | '…'))).count();
             let marks = |c: &str| c.chars().filter(|ch| !ch.is_whitespace() && !matches!(ch, '.' | '·' | '•' | '…' | '*' | '∗')).count() <= 1;
             let marked = cells.iter().all(|c| marks(c)) && cells.iter().any(|c| c.contains(['*', '∗']));
-            ((cells.len() >= 12 && empty * 4 >= cells.len() * 3) || marked)
-                && all.iter().any(|l| {
-                    let lead = l.text.trim_start().get(..3).unwrap_or("").to_ascii_lowercase();
-                    let gap = (l.bbox.y0 - bbox.y1).max(bbox.y0 - l.bbox.y1);
-                    lead == "fig" && caption(&l.text) && gap > -2.0 && gap < 4.0 * l.size && l.bbox.x1.min(bbox.x1) > l.bbox.x0.max(bbox.x0)
+            let fig = |l: &Line| l.text.trim_start().get(..3).unwrap_or("").eq_ignore_ascii_case("fig") && caption(&l.text);
+            let across = |l: &Line| l.bbox.x1.min(bbox.x1) > l.bbox.x0.max(bbox.x0);
+            // Or a few ruled cells of short labels, half or more of them empty, over a figure's
+            // caption an inch below at most, only short labels between (the diagram's own, set
+            // loose): ISO 32000's Figure 86, a page's boxes and its crop marks.
+            let labels = cells.len() <= 8 && empty * 2 >= cells.len() && cells.iter().all(|c| c.split_whitespace().count() <= 6 && !c.trim_end().ends_with('.'));
+            let over_caption = || {
+                all.iter().any(|cap| {
+                    fig(cap) && across(cap) && cap.bbox.y0 >= bbox.y1 - 2.0 && cap.bbox.y0 - bbox.y1 <= 72.0
+                        && all.iter().filter(|l| across(l) && l.bbox.y0 >= bbox.y1 - 1.0 && l.bbox.y1 <= cap.bbox.y0 + 1.0).all(|l| l.text.split_whitespace().count() <= 4)
                 })
+            };
+            (((cells.len() >= 12 && empty * 4 >= cells.len() * 3) || marked)
+                && all.iter().any(|l| {
+                    let gap = (l.bbox.y0 - bbox.y1).max(bbox.y0 - l.bbox.y1);
+                    fig(l) && gap > -2.0 && gap < 4.0 * l.size && across(l)
+                }))
+                || (labels && over_caption())
         };
         let drawings: Vec<bool> = d.items.iter().map(|it| matches!(it, Item::Table { rows, bbox, .. } if drawn(rows, bbox))).collect();
         // A drawing read as tables, one inside another (FIGURE 6.3's frame and the squares in it):
@@ -900,7 +912,10 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             if !alt.is_empty() {
                 continue;
             }
-            let cap = [i + 1, i.wrapping_sub(1)].into_iter().filter_map(|j| blocks.get(j)).find_map(|b| match b {
+            // The caption after it, past the drawing's loose labels and the figures beside it
+            // (ISO 32000's Figure 86 and 85), else the one before.
+            let past = blocks[i + 1..].iter().take_while(|b| matches!(b, Block::Figure { .. }) || matches!(b, Block::Para(t) if crate::model::plain(t).split_whitespace().count() <= 4)).count();
+            let cap = [i + 1 + past, i.wrapping_sub(1)].into_iter().filter_map(|j| blocks.get(j)).find_map(|b| match b {
                 Block::Caption(t) => Some(crate::model::plain(t)),
                 _ => None,
             });
