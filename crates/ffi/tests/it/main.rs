@@ -240,6 +240,33 @@ fn open_render_text_search_outline_links_select() {
 }
 
 #[test]
+fn a_damaged_file_reports_its_repairs() {
+    let page = "BT /F1 12 Tf 72 700 Td (Mended) Tj ET";
+    let sound = pdf(&[
+        "<< /Type /Catalog /Pages 2 0 R >>".into(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>".into(),
+        format!("<< /Length {} >>\nstream\n{page}\nendstream", page.len()),
+    ]);
+    // The cross-reference table and trailer cut off: the objects are found by scanning.
+    let cut = &sound[..sound.windows(4).position(|w| w == b"xref").unwrap()];
+    unsafe {
+        let (s, d) = open(&sound);
+        assert_eq!(s, ReaderStatus::Ok);
+        assert_eq!(reader_document_repairs(d, ptr::null_mut(), 0), 0);
+        reader_close(d);
+        let (s, d) = open(cut);
+        assert_eq!(s, ReaderStatus::Ok);
+        let mut r = [ReaderRepair::default(); 8];
+        let n = reader_document_repairs(d, r.as_mut_ptr(), r.len());
+        assert!(n > 0 && r[..n].iter().any(|r| r.kind == READER_REPAIR_XREF_REBUILT && r.count >= 4), "{:?}", &r[..n.min(8)]);
+        assert_eq!(reader_document_repairs(d, r.as_mut_ptr(), 0), n);
+        assert_eq!(reader_document_repairs(ptr::null(), ptr::null_mut(), 0), 0);
+        reader_close(d);
+    }
+}
+
+#[test]
 fn hostile_input_fails_with_a_status_and_never_panics() {
     let not_internal = |s: ReaderStatus| assert_ne!(s, ReaderStatus::Internal, "a panic reached the boundary");
     unsafe {

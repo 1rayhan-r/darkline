@@ -14,12 +14,18 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 12
+    const val ABI = 13
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
     const val EXPORT_DOCX = 2
     const val EXPORT_XLSX = 3
+    /** [repairs]' kinds (READER_REPAIR_*). */
+    const val REPAIR_XREF_REBUILT = 0
+    const val REPAIR_STREAM_LENGTH = 1
+    const val REPAIR_PAGE_TREE = 2
+    const val REPAIR_OBJECT_STREAM = 3
+    const val REPAIR_TRUNCATED = 4
 
     init {
         System.loadLibrary(BuildConfig.NATIVE_LIB)
@@ -38,6 +44,11 @@ object Native {
     external fun openFd(fd: Int, password: ByteArray?): Long
     external fun close(doc: Long)
     external fun pageCount(doc: Long): Int
+    /**
+     * What reading the file needed repairing, as pairs [kind, count, ...] (REPAIR_*); empty for a
+     * sound file. Any: show the desktop's "This file was damaged" notice. Cheap.
+     */
+    external fun repairs(doc: Long): IntArray?
     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int
     /**
      * Every page's width and height pairs into [sizes]: the status, | 0x10000 when exact. Quick unless
@@ -104,9 +115,10 @@ object Native {
     /**
      * The whole document as [format] (EXPORT_MARKDOWN, EXPORT_TEXT, EXPORT_DOCX, EXPORT_XLSX) into
      * [fd], open for writing on a new file to share; the caller closes its own. A status. Off the
-     * main thread.
+     * main thread. report (9 longs): pages, tables (0: no tables found), headings, paragraphs,
+     * lists, figures, footnotes, images, chars.
      */
-    external fun export(doc: Long, format: Int, fd: Int, cancel: Long): Int
+    external fun export(doc: Long, format: Int, fd: Int, cancel: Long, report: LongArray?): Int
 
     // Editing (crates/ffi/src/edit.rs): a session per document. A change returns its status; then
     // editState fills [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled], and

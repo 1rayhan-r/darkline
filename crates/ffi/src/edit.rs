@@ -663,7 +663,7 @@ fn page_map(before: &[Pick], now: &[Pick]) -> Vec<i32> {
 }
 
 /// Copy as many of `items` as fit into the caller's `out` (`capacity` of them; null: none).
-unsafe fn copy_out<T: Copy>(items: &[T], out: *mut T, capacity: usize) {
+pub(crate) unsafe fn copy_out<T: Copy>(items: &[T], out: *mut T, capacity: usize) {
     if !out.is_null() {
         let k = items.len().min(capacity);
         // SAFETY: room for `capacity` items at `out`, the caller's.

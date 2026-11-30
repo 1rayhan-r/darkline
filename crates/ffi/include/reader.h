@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 12
+#define READER_ABI_VERSION 13
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -133,6 +133,21 @@
 #define READER_TRIM_MODERATE 1
 
 #define READER_TRIM_ALL 2
+
+/**
+ * Repair kinds: the cross-reference table rebuilt by scanning the file; streams whose length was
+ * wrong; the page tree's counts wrong; object streams that couldn't be read (their objects
+ * missing); the file's end missing (later changes may be missing).
+ */
+#define READER_REPAIR_XREF_REBUILT 0
+
+#define READER_REPAIR_STREAM_LENGTH 1
+
+#define READER_REPAIR_PAGE_TREE 2
+
+#define READER_REPAIR_OBJECT_STREAM 3
+
+#define READER_REPAIR_TRUNCATED 4
 
 /**
  * reader_export's formats: Markdown (CommonMark with GFM tables and footnotes, figures left out),
@@ -421,6 +436,15 @@ typedef struct ReaderString ReaderString;
  */
 typedef struct ReaderText ReaderText;
 
+/**
+ * What reading the file needed repairing: the kind (READER_REPAIR_*) and how much (objects found
+ * by scanning, streams, object streams; 1 for a page tree found by searching the file, else 0).
+ */
+typedef struct ReaderRepair {
+  uint32_t kind;
+  uint32_t count;
+} ReaderRepair;
+
 typedef struct ReaderSize {
   float width;
   float height;
@@ -517,6 +541,22 @@ typedef struct ReaderSelectionRange {
   uint32_t end_page;
   uint32_t end_index;
 } ReaderSelectionRange;
+
+/**
+ * What an export wrote: the pages exported, the tables found (none: an Excel file holds the
+ * paragraphs, so say "No tables found"), blocks by kind, images written and characters written.
+ */
+typedef struct ReaderExportReport {
+  uint32_t pages;
+  uint32_t tables;
+  uint32_t headings;
+  uint32_t paragraphs;
+  uint32_t lists;
+  uint32_t figures;
+  uint32_t footnotes;
+  uint32_t images;
+  uint64_t chars;
+} ReaderExportReport;
 
 /**
  * A session's state after a change.
@@ -901,6 +941,16 @@ void reader_close(struct ReaderDocument *document);
 uint32_t reader_page_count(const struct ReaderDocument *document);
 
 /**
+ * What reading the document has needed repairing so far, in memory (none for a sound file; the
+ * file on disk is untouched): any, and the desktop's "This file was damaged…" notice applies.
+ * Returns how many there are and writes up to `capacity` of them into `repairs` (null with 0:
+ * just the count). Cheap: nothing is read to answer; a page read later may add one.
+ */
+size_t reader_document_repairs(const struct ReaderDocument *document,
+                               struct ReaderRepair *repairs,
+                               size_t capacity);
+
+/**
  * Page `page`'s size in points, as displayed (its rotation applied).
  */
 enum ReaderStatus reader_page_size(const struct ReaderDocument *document,
@@ -1191,14 +1241,16 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
 
 /**
  * Write the whole document as `format` (READER_EXPORT_*) into `fd`, a descriptor open for writing
- * on a new, empty file (one to share; the caller closes its own). Word and Excel read the
- * document as reader_flow does. Off the main thread: a long document takes a second or so.
- * READER_STATUS_UNSUPPORTED where there are no file descriptors (Windows).
+ * on a new, empty file (one to share; the caller closes its own), and what it wrote into `report`
+ * (may be null). Word and Excel read the document as reader_flow does. Off the main thread: a
+ * long document takes a second or so. READER_STATUS_UNSUPPORTED where there are no file
+ * descriptors (Windows).
  */
 enum ReaderStatus reader_export(const struct ReaderDocument *document,
                                 uint32_t format,
                                 int fd,
-                                const struct ReaderCancel *cancel);
+                                const struct ReaderCancel *cancel,
+                                struct ReaderExportReport *report);
 
 /**
  * A string's UTF-8 bytes (not NUL-terminated), valid until it's freed.

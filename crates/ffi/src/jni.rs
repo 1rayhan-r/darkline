@@ -631,8 +631,14 @@ extern "system" fn flow(env: *mut JNIEnv, _: jclass, doc: jlong, first: jint, co
     })
 }
 
-extern "system" fn export(_: *mut JNIEnv, _: jclass, doc: jlong, format: jint, fd: jint, cancel: jlong) -> jint {
-    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_export(doc as *const ReaderDocument, format.max(0) as u32, fd, cancel as *const ReaderCancel)) })
+extern "system" fn export(env: *mut JNIEnv, _: jclass, doc: jlong, format: jint, fd: jint, cancel: jlong, report: jlongArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let mut r = ReaderExportReport::default();
+        let st = reader_export(doc as *const ReaderDocument, format.max(0) as u32, fd, cancel as *const ReaderCancel, &mut r);
+        let n = |v: u32| v as jlong;
+        set_longs(env, report, &[n(r.pages), n(r.tables), n(r.headings), n(r.paragraphs), n(r.lists), n(r.figures), n(r.footnotes), n(r.images), r.chars as jlong]);
+        status(st)
+    })
 }
 
 /// An optional Java string as a C string for the calls (null: none).
@@ -772,6 +778,20 @@ extern "system" fn edit_dirty(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject 
         let a = (**env).NewByteArray.unwrap()(env, bytes.len() as jint);
         if !a.is_null() {
             (**env).SetByteArrayRegion.unwrap()(env, a, 0, bytes.len() as jint, bytes.as_ptr());
+        }
+        a
+    })
+}
+
+extern "system" fn repairs(env: *mut JNIEnv, _: jclass, doc: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let d = doc as *const ReaderDocument;
+        let mut v = vec![ReaderRepair::default(); reader_document_repairs(d, ptr::null_mut(), 0)];
+        let n = reader_document_repairs(d, v.as_mut_ptr(), v.len()).min(v.len());
+        let pairs: Vec<i32> = v[..n].iter().flat_map(|r| [r.kind as i32, r.count.min(i32::MAX as u32) as i32]).collect();
+        let a = (**env).NewIntArray.unwrap()(env, pairs.len() as jint);
+        if !a.is_null() {
+            (**env).SetIntArrayRegion.unwrap()(env, a, 0, pairs.len() as jint, pairs.as_ptr());
         }
         a
     })
@@ -1409,6 +1429,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"openFd", c"(I[B)J", open_fd as *mut c_void),
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
+            method(c"repairs", c"(J)[I", repairs as *mut c_void),
             method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
             method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
             method(c"pageHints", c"(J)I", page_hints as *mut c_void),
@@ -1449,7 +1470,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
             method(c"flow", c"(JIIJ)Ljava/lang/String;", flow as *mut c_void),
-            method(c"export", c"(JIIJ)I", export as *mut c_void),
+            method(c"export", c"(JIIJ[J)I", export as *mut c_void),
             method(c"editBegin", c"(J[BLjava/lang/String;Ljava/lang/String;)J", edit_begin as *mut c_void),
             method(c"editEnd", c"(J)V", edit_end as *mut c_void),
             method(c"editRecoverable", c"(J)I", edit_recoverable as *mut c_void),
