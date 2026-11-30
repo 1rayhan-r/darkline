@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
 
@@ -56,6 +57,7 @@ object Feedback {
 
     /** Auto-capture added a page: a firm confirm, and the boop. */
     fun pageAdded(view: View) {
+        Log.i(TAG, "page added by Auto-capture")
         haptic(view, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
         val c = view.context
         if (!soundOn(c) || !quiet(c)) return
@@ -64,7 +66,7 @@ object Feedback {
         val p = pool ?: return prepare(c)
         if (!ready) return
         last = now
-        p.play(pageAdded, 1f, 1f, 0, 0, 1f)
+        Log.i(TAG, "sound: page added (" + (if (p.play(pageAdded, 1f, 1f, 0, 0, 1f) != 0) "played" else "didn't play") + ")")
     }
 
     /** Whether a sound may play now: the app in front, the ringer on, Do Not Disturb off. */
@@ -77,4 +79,5 @@ object Feedback {
 
     /** The least time between two sounds. */
     private const val GAP_MS = 1000L
+    private const val TAG = "Feedback"
 }
