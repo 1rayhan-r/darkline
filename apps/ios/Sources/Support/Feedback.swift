@@ -64,9 +64,12 @@ enum Feedback {
         guard now - last >= 1 else { return note("sound skipped: under a second since the last") }
         prepare()
         guard let player else { return note("sound skipped: no player") }
+        // Ambient every time, whatever else might have set: the Ring/Silent switch keeps the say.
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .ambient { try? session.setCategory(.ambient) }
         last = now
         player.currentTime = 0
-        note("sound page added: \(player.play() ? "played" : "didn't play")")
+        note("sound page added: \(player.play() ? "played" : "didn't play") (\(session.category == .ambient ? "ambient" : session.category.rawValue))")
     }
 
     private static func note(_ event: String) {

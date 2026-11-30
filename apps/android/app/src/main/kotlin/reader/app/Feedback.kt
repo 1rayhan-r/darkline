@@ -43,14 +43,20 @@ object Feedback {
         thread(name = "feedback switches") { app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all }
     }
 
-    /** A haptic, unless Haptics is off. */
+    /**
+     * A haptic, unless Haptics is off or the phone is in silent mode. performHapticFeedback (no flags)
+     * leaves it to the system's touch feedback setting, and says whether it vibrated.
+     */
     fun haptic(view: View, constant: Int) {
         if (!on(view.context, HAPTICS)) {
             Log.i(TAG, "haptic $constant skipped: Haptics off")
             return
         }
-        view.performHapticFeedback(constant)
-        Log.i(TAG, "haptic $constant")
+        if (view.context.getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_SILENT) {
+            Log.i(TAG, "haptic $constant skipped: silent mode")
+            return
+        }
+        Log.i(TAG, "haptic $constant: " + if (view.performHapticFeedback(constant)) "performed" else "not performed (the system's setting)")
     }
 
     /** A page let go of in a new place: the end of the long press that picked it up. */

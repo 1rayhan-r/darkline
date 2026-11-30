@@ -934,8 +934,9 @@ class PageView(context: Context) : View(context) {
         }
         if (pressed) {
             pressed = false
-            // Unless the app's Haptics switch is off (reader.app.Feedback's store and key).
-            if (context.getSharedPreferences("feedback", android.content.Context.MODE_PRIVATE).getBoolean("haptics", true)) {
+            // Unless the app's Haptics switch is off (reader.app.Feedback's store and key) or the phone is silent.
+            val silent = context.getSystemService(android.media.AudioManager::class.java)?.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT
+            if (!silent && context.getSharedPreferences("feedback", android.content.Context.MODE_PRIVATE).getBoolean("haptics", true)) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             }
         }
