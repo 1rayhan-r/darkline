@@ -192,7 +192,12 @@ fn document_mark(tables: &[Table]) -> Option<char> {
 /// The decimal mark a number says it uses: "1,234.5" and "12.5" say '.', "1.234,5" and "12,5"
 /// say ','; "1,234" could be either, and says nothing.
 fn vote(s: &str) -> Option<char> {
-    let s = s.trim();
+    // Only what's shaped like a number votes: digits and separators, a sign, parentheses, a
+    // currency or percent sign around them (not "......" placeholders or "U.S.").
+    let s = s.trim().trim_matches(|c: char| "()-\u{2212}$€£¥% ".contains(c));
+    if !s.chars().any(|c| c.is_ascii_digit()) || !s.chars().all(|c| c.is_ascii_digit() || ",. '\u{a0}\u{202f}".contains(c)) {
+        return None;
+    }
     let (d, c) = (s.rfind('.'), s.rfind(','));
     match (d, c) {
         (Some(d), Some(c)) => Some(if d > c { '.' } else { ',' }),
