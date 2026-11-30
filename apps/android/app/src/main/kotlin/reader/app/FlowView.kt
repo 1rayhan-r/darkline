@@ -38,6 +38,7 @@ import android.widget.PopupWindow
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.graphics.createBitmap
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import reader.engine.Cancel
@@ -520,10 +521,29 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return i to f
     }
 
-    /** The row holding page [page] at [y] (page points), and how far down it: the first block on the page whose lines reach [y], the line there. */
+    /**
+     * The row holding page [page] at [y] (page points), and how far down it: the first block on the
+     * page whose lines reach [y], the line there. At the top of a form's page, its number and the
+     * line saying it's read as the page.
+     */
     private fun row(page: Int, y: Float): Pair<Int, Float> {
+        val at = lineRow(page, y)
+        val before = rows.getOrNull(at.first - 1)?.block
+        if (at.second == 0f && before != null && before.kind == FlowBlock.Kind.PAGE && before.page == page && !before.reflows) return at.first - 1 to 0f
+        return at
+    }
+
+    private fun lineRow(page: Int, y: Float): Pair<Int, Float> {
         var last = -1
         for ((i, r) in rows.withIndex()) {
+            // A figure or table: as far down its region.
+            r.block.region?.let { reg ->
+                if (reg.page == page) {
+                    if (reg.y1 > y) return i to ((y - reg.y0) / max(reg.height, 1f)).coerceIn(0f, 1f)
+                    last = i
+                }
+            }
+            if (r.block.region != null) continue
             val src = r.block.source
             val at = src.indexOfFirst { it.page == page }
             if (at < 0) continue
@@ -555,8 +575,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     fun pagePlace(): Pair<Int, Float>? {
         val (i, f) = topPlace() ?: return null
         val b = rows[i].block
+        b.region?.let { r -> return r.page to r.y0 + f * r.height }
         val lines = b.source.flatMap { s -> (0 until s.lineCount).map { s.page to s.rects[it * 4 + 1] } }
-        if (lines.isEmpty()) return b.page to (b.region?.y0 ?: 0f)
+        if (lines.isEmpty()) return b.page to 0f
         return lines[min((f * lines.size).toInt(), lines.size - 1)]
     }
 
@@ -564,8 +585,12 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     fun pageMark(): Pair<Int, RectF>? {
         val (i, f) = topPlace() ?: return null
         val b = rows[i].block
+        b.region?.let { r ->
+            val y = r.y0 + f * r.height
+            return r.page to RectF(r.x0, y, r.x1, min(r.y1, y + 40))
+        }
         val lines = b.source.flatMap { s -> (0 until s.lineCount).map { k -> s.page to RectF(s.rects[k * 4], s.rects[k * 4 + 1], s.rects[k * 4 + 2], s.rects[k * 4 + 3]) } }
-        if (lines.isEmpty()) return b.region?.let { r -> r.page to RectF(r.x0, r.y0, r.x1, min(r.y1, r.y0 + 40)) }
+        if (lines.isEmpty()) return null
         val at = min((f * lines.size).toInt(), lines.size - 1)
         val page = lines[at].first
         val shown = lines.drop(at).takeWhile { it.first == page }.take(3).map { it.second }
@@ -739,7 +764,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val r = from.spanBounds((from as TextView).text, span) ?: android.graphics.Rect(0, 0, from.width, 0)
         val loc = IntArray(2)
         from.getLocationInWindow(loc)
-        val x = (loc[0] + r.left - w / 4).coerceIn(0, max(0, rootView.width - w))
+        val edge = (8 * dp).roundToInt()
+        val x = (loc[0] + r.left - w / 4).coerceIn(edge, max(edge, rootView.width - w - edge))
         val below = loc[1] + r.bottom + (6 * dp).roundToInt()
         val y = if (below + tv.measuredHeight < rootView.height - padBottom) below else loc[1] + r.top - tv.measuredHeight - (6 * dp).roundToInt()
         popup.showAtLocation(this, Gravity.NO_GRAVITY, x, y)
@@ -796,6 +822,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
         }
 
+        // A row laid out ahead (kept in the list's cache, not bound again) takes its region drawn meanwhile as it comes on.
+        override fun onViewAttachedToWindow(h: RecyclerView.ViewHolder) {
+            (h.itemView as? RegionRow)?.let { v -> if (v.waiting) v.key?.let { regions.get(it) }?.let(v::set) }
+        }
+
         override fun onViewRecycled(h: RecyclerView.ViewHolder) {
             (h.itemView as? TextView)?.let { v -> (v.text as? Spannable)?.let { Selection.removeSelection(it) } }
         }
@@ -837,7 +868,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             addView(line, LayoutParams(LayoutParams.MATCH_PARENT, markerHeight))
             banner.addView(bannerText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             banner.addView(bannerButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, (48 * dp).roundToInt()))
-            addView(banner, LayoutParams(LayoutParams.MATCH_PARENT, bannerHeight))
+            banner.minimumHeight = bannerHeight
+            addView(banner, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             line.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
             line.isAccessibilityHeading = true
         }
@@ -850,7 +882,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             banner.visibility = if (b.reflows) GONE else VISIBLE
             if (!b.reflows) {
                 val left = leftMargin()
-                banner.setPadding(left, 0, width - left - textWidth(), 0)
+                val pad = (8 * dp).roundToInt()
+                banner.setPadding(left, pad, max(0, this@FlowView.width - left - textWidth()), pad)
                 bannerText.text = host.strings.pageForm
                 bannerText.setTextColor(c.muted)
                 bannerText.textSize = 14f
@@ -932,6 +965,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 onPage.setTextColor(c.muted)
             }
         }
+
+        /** Shown as its page region with no pixels yet. */
+        val waiting get() = picture.isVisible && picture.bitmap == null
 
         fun set(b: Bitmap) {
             picture.bitmap = b

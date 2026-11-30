@@ -340,6 +340,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     var searching by rememberSaveable { mutableStateOf(false) }
     var contents by rememberSaveable { mutableStateOf(false) }
+    // Reading mode (remembered per document), its Aa panel and its Contents.
+    val reading = remember(model.uri) { Reading(context, model.uri?.toString()) }
+    var textOptions by remember { mutableStateOf(false) }
+    var readingContents by remember { mutableStateOf(false) }
+    val headings = remember(model.uri) { Headings() }
     var goTo by rememberSaveable { mutableStateOf(false) }
     var matches by rememberSaveable { mutableStateOf(false) }
     // The page the view last came to rest on: a polite live region says it to a screen reader.
@@ -556,7 +561,25 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         onDispose { keys.handler = null }
     }
 
-    val onGo: (Int, Float) -> Unit = { p, y -> view?.goTo(p, y) }
+    val onGo: (Int, Float) -> Unit = { p, y -> if (reading.on) reading.flow?.show(p, y) else view?.goTo(p, y) }
+    // Into reading mode at the paragraph the pages show; back to the pages at the line the flow shows.
+    val toggleReading: () -> Unit = {
+        if (!reading.on) {
+            val (p, o) = view?.position() ?: (pageState.intValue to 0f)
+            // The view's top at a page's foot or in the gap below it is the next page's top.
+            val h = pages.doc.pageSizes.getOrNull(p)?.height ?: Float.MAX_VALUE
+            mode = ON_NONE
+            model.deselect()
+            if (o > h - 4 && p + 1 < count) reading.set(true, p + 1, 0f) else reading.set(true, p, o)
+        } else {
+            val flow = reading.flow
+            flow?.pagePlace()?.let { (p, y) -> view?.goTo(p, y) }
+            flow?.pageMark()?.let { (p, r) -> view?.markPlace(p, r) }
+            reading.set(false)
+        }
+    }
+    // Where reading is, saved with the document: the flow's place while reading.
+    SideEffect { model.where = if (reading.on) ({ reading.flow?.pagePlace() ?: (model.page to 0f) }) else view?.let { v -> v::position } }
 
     Row(Modifier.fillMaxSize()) {
         if (showPane) {
@@ -715,6 +738,21 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.focusedField = focus
                     },
                 )
+                if (reading.on) {
+                    ReadingSurface(
+                        reading, pages.doc, padTop = top, padBottom = bottom,
+                        onPage = {
+                            model.page = it
+                            pageState.intValue = it
+                        },
+                        onShowPage = { p, y ->
+                            reading.set(false)
+                            view?.goTo(p, y)
+                        },
+                        onUri = onUri,
+                        onSettled = model::savePosition,
+                    )
+                }
                 if (chrome || searching || recoverable > 0 || repaired) {
                     Column(Modifier.fillMaxWidth().background(t.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
@@ -732,8 +770,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
                             }
                             TopBar(
-                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book },
-                                tools = if (!toolRow) null else ({ labels ->
+                                name, edited = edits?.unsaved == true, leave, onUndo = undo.takeIf { edits != null && !reading.on }, onSearch = { searching = true },
+                                onContents = if (reading.on) ({
+                                    model.loadOutline()
+                                    readingContents = true
+                                }) else openContents.takeIf { edits == null || wide || book },
+                                reading = {
+                                    ReadingToggle(reading.on, toggleReading)
+                                    if (reading.on) AaButton { textOptions = true }
+                                },
+                                tools = if (!toolRow || reading.on) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
                                         onMode = { on ->
@@ -832,7 +878,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     }
                     else -> {
                         // The dock with the chrome, and while a tool is on (Highlight, a note's place).
-                        if (edits != null && !toolRow && (chrome || mode != ON_NONE)) {
+                        if (edits != null && !toolRow && !reading.on && (chrome || mode != ON_NONE)) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 Dock(
                                     mode, adding, onAdding = { adding = it }, onPages = openContents, onTool = { on ->
@@ -874,7 +920,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     })
 
     LaunchedEffect(search.current, search.hits.size) {
-        if (search.current >= 0) view?.showHit(search.current)
+        if (search.current >= 0 && !reading.on) view?.showHit(search.current)
+    }
+    // While reading, the flow marks the matches and shows the current one.
+    LaunchedEffect(search, reading.on, reading.flow) {
+        val flow = reading.flow ?: return@LaunchedEffect
+        val hit = search.hits.getOrNull(search.current)
+        val onPage = if (hit == null) emptyList() else search.hits.filter { it.page == hit.page }.map { it.rects.copyOf(4) }
+        flow.searchChanged(if (searching) search.query else "", hit?.let { it.page to it.rects.copyOf(4) }, onPage, reveal = hit != null)
     }
     LaunchedEffect(showPane, tabletop) {
         if (showPane || tabletop) model.loadOutline()
@@ -987,8 +1040,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     if (goTo) {
         GoToPage(count, onDismiss = { goTo = false }) { p ->
             goTo = false
-            view?.goTo(p)
+            if (reading.on) reading.flow?.show(p, 0f) else view?.goTo(p)
         }
+    }
+    if (textOptions && reading.on) ReadingPanel(reading.style, onStyle = reading::restyle) { textOptions = false }
+    if (readingContents && reading.on) {
+        val outline by model.outline.collectAsStateWithLifecycle()
+        ReadingContents(outline, headings, pages.doc, onGo = { p, y ->
+            readingContents = false
+            reading.flow?.show(p, y)
+        }) { readingContents = false }
     }
 }
 
@@ -1051,7 +1112,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     // The tools' names beside their icons where the bar has the room (the pane beside it takes some).
@@ -1068,6 +1129,7 @@ private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: ((
             tools(labels)
             Spacer(Modifier.width(8.dp))
         }
+        reading()
         if (onUndo != null) BarIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
         if (onContents != null) BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)

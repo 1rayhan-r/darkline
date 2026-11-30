@@ -810,6 +810,30 @@ class PageView(context: Context) : View(context) {
     }
 
     /** Shows match [index] of the hits: scrolled to just under the chrome if it's out of view. */
+    /** Lines [rect] (points: left, top, right, bottom) on [page], marked in the margin beside them for 2 s (shown at once, then faded): where reading mode's view was. */
+    fun markPlace(page: Int, rect: RectF) {
+        placeFade?.cancel()
+        placePage = page
+        placeRect.set(rect)
+        placeAlpha = 1f
+        placeFade = ValueAnimator.ofFloat(1f, 0f).apply {
+            startDelay = 2000
+            duration = 300
+            addUpdateListener {
+                placeAlpha = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+        invalidate()
+    }
+
+    private var placePage = -1
+    private val placeRect = RectF()
+    private var placeAlpha = 0f
+    private var placeFade: ValueAnimator? = null
+    private val placePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     fun showHit(index: Int) {
         val h = hits.getOrNull(index) ?: return
         currentHit = index
@@ -831,6 +855,16 @@ class PageView(context: Context) : View(context) {
                 rf.set(left + h.rects[j * 4] * scale, top + h.rects[j * 4 + 1] * scale, left + h.rects[j * 4 + 2] * scale, top + h.rects[j * 4 + 3] * scale)
                 canvas.drawRect(rf, paint)
             }
+        }
+        // The place reading mode came back from: a thin bar in the accent, just left of its lines.
+        if (page == placePage && placeAlpha > 0f) {
+            val d = resources.displayMetrics.density
+            val x = max(left + 2 * d, left + placeRect.left * scale - 9 * d)
+            val y = top + placeRect.top * scale
+            placePaint.color = frameColor
+            placePaint.alpha = (placeAlpha * 255).toInt()
+            rf.set(x, y, x + 3 * d, y + max(placeRect.height() * scale, 12 * d))
+            canvas.drawRoundRect(rf, 1.5f * d, 1.5f * d, placePaint)
         }
         // The selection's highlight on this page: the core's rectangles, one a line.
         for (i in selHits.indices) {
