@@ -106,17 +106,20 @@ impl Line {
 fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
     // A line, its baseline, ink sum, letters, and its glyphs' texts each with its gap from the
-    // line before it, size and width: its words are told once the line's letter spacing is known.
-    type Cur = (Line, f32, f32, usize, Vec<(f32, f32, String, f32)>);
+    // line before it, size, width and place: its words are told once the line's letter spacing is
+    // known, and fake bold's copies dropped (as the text layer does).
+    type Cur = (Line, f32, f32, usize, Vec<(f32, f32, String, f32, f32, f32)>);
     let mut cur: Option<Cur> = None;
     let finish = |c: Option<Cur>, out: &mut Vec<Line>| {
-        if let Some((mut l, _, ink, n, pieces)) = c {
+        if let Some((mut l, _, ink, n, mut pieces)) = c {
+            let mut copies = crate::text::fake_bold_copies(&pieces.iter().map(|p| (p.2.as_str(), p.4, p.5, p.1)).collect::<Vec<_>>()).into_iter();
+            pieces.retain(|_| !copies.next().unwrap_or(false));
             l.ink = if n > 0 { ink / n as f32 } else { 0.0 };
             let blank = |s: &str| s.trim().is_empty();
             let spaced = pieces.windows(3).any(|w| !blank(&w[0].2) && blank(&w[1].2) && !blank(&w[2].2));
             let gaps = pieces.windows(2).filter(|w| !blank(&w[0].2) && !blank(&w[1].2)).map(|w| w[1].0 / w[0].1.max(w[1].1)).collect();
             let track = crate::text::tracking(spaced, gaps);
-            for (k, (gap, size, t, width)) in pieces.iter().enumerate() {
+            for (k, (gap, size, t, width, ..)) in pieces.iter().enumerate() {
                 if k > 0 && *gap > (crate::text::WORD_GAP + track) * size && !l.text.ends_with(' ') {
                     l.text.push(' ');
                 }
@@ -159,7 +162,7 @@ fn lines_of(page: usize, glyphs: &[crate::backend::RawGlyph]) -> Vec<Line> {
             cur = Some((Line { page, size: g.size, top: tl.y, bottom: bl.y, left: tl.x, right: tl.x, weight: g.weight, ..Default::default() }, base, 0.0, 0, Vec::new()));
         }
         let (l, _, ink, n, pieces) = cur.as_mut().unwrap();
-        pieces.push((tl.x - l.right, g.size, g.text.clone(), tr.x - tl.x));
+        pieces.push((tl.x - l.right, g.size, g.text.clone(), tr.x - tl.x, tl.x, base));
         let k = g.text.chars().count();
         l.size = (l.size * l.chars as f32 + g.size * k as f32) / (l.chars + k) as f32;
         l.chars += k;

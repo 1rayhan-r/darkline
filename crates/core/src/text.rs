@@ -467,6 +467,29 @@ fn in_reading_order(runs: &mut [Vec<G>], joined: &[bool], info: &[Option<Extent>
     }
 }
 
+/// Which of a line's glyphs (in drawing order: text, place along and across the line, size) are
+/// fake bold's copies, drawn a letter at a time: each glyph again right after itself (a ligature's
+/// letters after all of them), at the same size, a hair off and by the same amount all along the
+/// line (Full Circle's titles, 0.05 em left and up: "UUBBUUNNTTUU"). Real double letters are a
+/// letter's width apart; a rule's last dash over the one before, or a map's dots, share no offset
+/// over most of their line.
+pub(crate) fn fake_bold_copies<T: PartialEq>(line: &[(T, f32, f32, f32)]) -> Vec<bool> {
+    let mut copy = vec![false; line.len()];
+    let twin = |a: &(T, f32, f32, f32), b: &(T, f32, f32, f32)| a.0 == b.0 && (a.3 - b.3).abs() < 0.01 * a.3;
+    let offset = |a: &(T, f32, f32, f32), b: &(T, f32, f32, f32)| ((b.1 - a.1) / a.3, (b.2 - a.2) / a.3);
+    let pairs: Vec<(f32, f32)> = line.windows(2).filter(|w| twin(&w[0], &w[1])).map(|w| offset(&w[0], &w[1])).filter(|o| o.0.abs() < 0.1 && o.1.abs() < 0.1).collect();
+    let Some(&first) = pairs.first() else { return copy };
+    let same = |o: (f32, f32)| (o.0 - first.0).abs() < 0.01 && (o.1 - first.1).abs() < 0.01;
+    let n = pairs.iter().filter(|&&o| same(o)).count();
+    if n < 2 || 4 * n < line.len() {
+        return copy;
+    }
+    for j in 1..line.len() {
+        copy[j] = (j.saturating_sub(3)..j).any(|i| !copy[i] && twin(&line[i], &line[j]) && same(offset(&line[i], &line[j])));
+    }
+    copy
+}
+
 fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
     let o = q.points[3]; // bottom-left: origin at the descent
     let e = q.points[2];
@@ -609,6 +632,8 @@ impl TextPage {
                 continue;
             }
             prev = Some(run.clone());
+            let mut copies = fake_bold_copies(&run.iter().map(|g| (g.c, g.along, g.across, g.size)).collect::<Vec<_>>()).into_iter();
+            run.retain(|_| !copies.next().unwrap_or(false));
             // An OCR layer's line (all drawn invisibly, left to right) is in reading order as drawn:
             // kept so, a word whose box took in its neighbour's ("things" from where "more" starts)
             // can't interleave their letters ("tmohreings"); sorted by place, everything else.
