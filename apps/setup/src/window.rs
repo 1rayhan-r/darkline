@@ -18,23 +18,25 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use reader_i18n::t;
-use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{FILETIME, GENERIC_WRITE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
     D2D1_FEATURE_LEVEL_DEFAULT, D2D1_GAMMA_2_2, D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_PRESENT_OPTIONS_NONE,
     D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT, D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory,
-    ID2D1HwndRenderTarget,
+    ID2D1HwndRenderTarget, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
-    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_RANGE, DWriteCreateFactory, IDWriteFactory5, IDWriteFontCollection1, IDWriteTextLayout,
+    DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_RANGE, DWriteCreateFactory, IDWriteFactory5,
+    IDWriteFontCollection1, IDWriteTextLayout,
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_CLOAK, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, ValidateRect};
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+    CLSID_WICImagingFactory, GUID_ContainerFormatPng, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapCacheOnLoad, WICBitmapDitherTypeNone, WICBitmapEncoderNoCache,
+    WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
 };
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -43,7 +45,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_ESCAPE, VK_RETURN, VK_SPACE, VK_TAB};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, HSTRING, PCWSTR, w};
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, w};
 use windows_numerics::Vector2;
 
 use crate::install::{self, Failure, NAME, Step};
@@ -64,8 +66,9 @@ static ICON_PNG: &[u8] = include_bytes!("../../desktop/assets/icon/png/icon-256.
 static EXIT: AtomicI32 = AtomicI32::new(0);
 
 /// The kit's colours this window uses (`rune_theme_opencode::kit`: bg_base, text_strong,
-/// text_muted, the Contrast button's fill, hover, pressed and ink, layer_01, border_base,
-/// border_focus, danger).
+/// text_muted, the primary button's fill, hover, pressed and ink (OpenCode's Submit, as the app's
+/// Unlock and Done: near-black in light, near-white in dark), layer_01, border_base, border_focus,
+/// danger).
 struct Palette {
     bg: D2D1_COLOR_F,
     text: D2D1_COLOR_F,
@@ -87,10 +90,15 @@ fn hex(h: u32) -> D2D1_COLOR_F {
 
 fn palette(dark: bool) -> Palette {
     if dark {
-        Palette { bg: hex(0x161616ff), text: hex(0xedededff), muted: hex(0xaeaeaeff), button: hex(0x5c5c5cff), hover: hex(0x0000003d), pressed: hex(0x00000066), ink: hex(0xffffffff), track: hex(0x242424ff), border: hex(0xffffff1a), focus: hex(0xa2bcffff), danger: hex(0xf17471ff) }
+        Palette { bg: hex(0x161616ff), text: hex(0xedededff), muted: hex(0xaeaeaeff), button: hex(0xdbdbdbff), hover: hex(0x00000014), pressed: hex(0x0000002e), ink: hex(0x161616ff), track: hex(0x242424ff), border: hex(0xffffff1a), focus: hex(0xa2bcffff), danger: hex(0xf17471ff) }
     } else {
         Palette { bg: hex(0xffffffff), text: hex(0x171717ff), muted: hex(0x5c5c5cff), button: hex(0x242424ff), hover: hex(0xffffff1f), pressed: hex(0xffffff3d), ink: hex(0xffffffff), track: hex(0xfafafaff), border: hex(0x0000001a), focus: hex(0x7698fdff), danger: hex(0xb82d35ff) }
     }
+}
+
+/// The setup's language reads right to left (Arabic): text, the icon's side and the bar mirror.
+fn rtl() -> bool {
+    reader_i18n::Language::current().rtl()
 }
 
 /// Windows' app mode (Settings ▸ Personalisation ▸ Colours).
@@ -124,6 +132,8 @@ struct Ui {
     rx: Receiver<Event>,
     d2d: ID2D1Factory,
     rt: Option<ID2D1HwndRenderTarget>,
+    /// `--snap`'s offscreen target, drawn on instead of the window's.
+    snap: Option<ID2D1RenderTarget>,
     dw: IDWriteFactory5,
     fonts: IDWriteFontCollection1,
     family: HSTRING,
@@ -152,6 +162,60 @@ pub fn run(root: &std::path::Path, uninstall: bool) -> i32 {
                 }
             }
         }
+    }
+}
+
+/// `--snap <png>`: the window as it looks in `state` (idle, closing, copying, finishing, checking, failed;
+/// uninstall, removing, removed), drawn offscreen at `scale` into a PNG, for reviews and checks.
+/// No window, nothing installed or removed.
+pub fn snap(path: &std::path::Path, state: &str, dark: bool, scale: f32) -> windows::core::Result<()> {
+    let uninstall = matches!(state, "uninstall" | "removing" | "removed");
+    // SAFETY: COM for this thread (WIC); an offscreen target over a WIC bitmap this function
+    // made, then that bitmap written to `path` through WIC's PNG encoder.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let mut ui = Ui::new(std::path::Path::new(""), uninstall)?;
+        ui.pal = palette(dark);
+        ui.phase = match state {
+            "closing" => Phase::Working(Step::Closing),
+            "copying" => Phase::Working(Step::Copying(0.42)),
+            "finishing" | "checking" => Phase::Working(Step::Finishing),
+            "removing" => Phase::Working(Step::Removing),
+            "failed" => Phase::Failed(Failure::StillRunning.message()),
+            "removed" => Phase::Removed,
+            _ => Phase::Idle,
+        };
+        if state == "checking" {
+            ui.since = Instant::now().checked_sub(std::time::Duration::from_secs(9)).unwrap_or(ui.since);
+        }
+        let (w, h) = ((W * scale).round() as u32, (H * scale).round() as u32);
+        let bitmap = ui.wic.CreateBitmap(w, h, &GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad)?;
+        let props = D2D1_RENDER_TARGET_PROPERTIES {
+            r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            dpiX: 96.0 * scale,
+            dpiY: 96.0 * scale,
+            usage: D2D1_RENDER_TARGET_USAGE_NONE,
+            minLevel: D2D1_FEATURE_LEVEL_DEFAULT,
+        };
+        let rt = ui.d2d.CreateWicBitmapRenderTarget(&bitmap, &props)?;
+        ui.icon = Some(ui.load_icon(&rt)?);
+        ui.snap = Some(rt);
+        ui.draw()?;
+        let stream = ui.wic.CreateStream()?;
+        stream.InitializeFromFilename(&HSTRING::from(path.as_os_str()), GENERIC_WRITE.0)?;
+        let encoder = ui.wic.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+        let mut frame = None;
+        encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
+        let frame = frame.ok_or_else(windows::core::Error::empty)?;
+        frame.Initialize(None)?;
+        frame.SetSize(w, h)?;
+        let mut format = GUID_WICPixelFormat32bppPBGRA;
+        frame.SetPixelFormat(&mut format)?;
+        frame.WriteSource(&bitmap, std::ptr::null())?;
+        frame.Commit()?;
+        encoder.Commit()
     }
 }
 
@@ -262,6 +326,7 @@ impl Ui {
                 rx,
                 d2d,
                 rt: None,
+                snap: None,
                 dw,
                 fonts,
                 family,
@@ -276,10 +341,14 @@ impl Ui {
         unsafe { GetDpiForWindow(self.hwnd) as f32 }
     }
 
-    /// The render target, made once per window (and again if the device was lost).
-    fn target(&mut self) -> windows::core::Result<ID2D1HwndRenderTarget> {
-        if let Some(rt) = &self.rt {
+    /// The render target, made once per window (and again if the device was lost); `--snap`'s
+    /// when there is one.
+    fn target(&mut self) -> windows::core::Result<ID2D1RenderTarget> {
+        if let Some(rt) = &self.snap {
             return Ok(rt.clone());
+        }
+        if let Some(rt) = &self.rt {
+            return rt.cast();
         }
         let dpi = self.dpi();
         let mut r = RECT::default();
@@ -297,27 +366,56 @@ impl Ui {
             };
             let hwnd = D2D1_HWND_RENDER_TARGET_PROPERTIES { hwnd: self.hwnd, pixelSize: D2D_SIZE_U { width: r.right as u32, height: r.bottom as u32 }, presentOptions: D2D1_PRESENT_OPTIONS_NONE };
             let rt = self.d2d.CreateHwndRenderTarget(&props, &hwnd)?;
+            let base: ID2D1RenderTarget = rt.cast()?;
+            self.icon = Some(self.load_icon(&base)?);
+            self.rt = Some(rt);
+            Ok(base)
+        }
+    }
+
+    /// The app's icon, decoded from `ICON_PNG` for `rt`.
+    fn load_icon(&self, rt: &ID2D1RenderTarget) -> windows::core::Result<ID2D1Bitmap> {
+        // SAFETY: WIC objects over `ICON_PNG`, which is static.
+        unsafe {
             let stream = self.wic.CreateStream()?;
             stream.InitializeFromMemory(ICON_PNG)?;
             let decoder = self.wic.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
             let conv = self.wic.CreateFormatConverter()?;
             conv.Initialize(&decoder.GetFrame(0)?, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeMedianCut)?;
-            self.icon = Some(rt.CreateBitmapFromWicBitmap(&conv, None)?);
-            self.rt = Some(rt.clone());
-            Ok(rt)
+            rt.CreateBitmapFromWicBitmap(&conv, None)
         }
     }
 
-    fn layout(&self, text: &str, size: f32, weight: i32, width: f32, height: f32) -> windows::core::Result<IDWriteTextLayout> {
+    /// `text` laid out in `width` x `height`, reading right to left in a right-to-left language
+    /// (leading alignment is then the right edge). `tabular`: figures of one width, for the
+    /// percentage that changes (only there: Inter's tabular set spaces out dashes and ellipses).
+    fn layout(&self, text: &str, size: f32, weight: i32, width: f32, height: f32, tabular: bool) -> windows::core::Result<IDWriteTextLayout> {
         let wide: Vec<u16> = text.encode_utf16().collect();
         // SAFETY: DirectWrite objects over `wide`, which outlives the call that copies it.
         unsafe {
             let format = self.dw.CreateTextFormat(&self.family, &self.fonts, DWRITE_FONT_WEIGHT(weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
+            if rtl() {
+                format.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+            }
             let layout = self.dw.CreateTextLayout(&wide, &format, width, height)?;
-            // Numbers that change (the percentage) keep their width.
-            let typo = self.dw.CreateTypography()?;
-            typo.AddFontFeature(DWRITE_FONT_FEATURE { nameTag: DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, parameter: 1 })?;
-            layout.SetTypography(&typo, DWRITE_TEXT_RANGE { startPosition: 0, length: wide.len() as u32 })?;
+            if tabular {
+                let typo = self.dw.CreateTypography()?;
+                typo.AddFontFeature(DWRITE_FONT_FEATURE { nameTag: DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, parameter: 1 })?;
+                // On each run of digits only.
+                let mut i = 0;
+                while i < wide.len() {
+                    let digit = |c: u16| (b'0' as u16..=b'9' as u16).contains(&c);
+                    if !digit(wide[i]) {
+                        i += 1;
+                        continue;
+                    }
+                    let start = i;
+                    while i < wide.len() && digit(wide[i]) {
+                        i += 1;
+                    }
+                    layout.SetTypography(&typo, DWRITE_TEXT_RANGE { startPosition: start as u32, length: (i - start) as u32 })?;
+                }
+            }
             Ok(layout)
         }
     }
@@ -350,15 +448,25 @@ impl Ui {
             let brush = |c: D2D1_COLOR_F| rt.CreateSolidColorBrush(&c, None);
             rt.BeginDraw();
             rt.Clear(Some(&p.bg));
+            // The icon at the leading edge, the name and its line beside it (mirrored right to left).
+            let icon_x = if rtl() { W - PAD - ICON } else { PAD };
             if let Some(icon) = &self.icon {
-                rt.DrawBitmap(icon, Some(&D2D_RECT_F { left: PAD, top: PAD, right: PAD + ICON, bottom: PAD + ICON }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                rt.DrawBitmap(icon, Some(&D2D_RECT_F { left: icon_x, top: PAD, right: icon_x + ICON, bottom: PAD + ICON }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
             }
-            let x = PAD + ICON + 16.0;
-            let name = self.layout(NAME, 20.0, 600, W - x - PAD, 28.0)?;
+            let text_w = W - 2.0 * PAD - ICON - 16.0;
+            let x = if rtl() { PAD } else { PAD + ICON + 16.0 };
+            let name = self.layout(NAME, 20.0, 600, text_w, 28.0, false)?;
             rt.DrawTextLayout(Vector2 { X: x, Y: PAD + 4.0 }, &name, &brush(p.text)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
-            let line = if self.uninstall { t::setup_uninstall_note().to_string() } else { t::setup_tagline().to_string() };
-            let line = self.layout(&line, 13.0, 400, W - x - PAD, 20.0)?;
-            rt.DrawTextLayout(Vector2 { X: x, Y: PAD + 32.0 }, &line, &brush(p.muted)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            // Removed: the message below says it, so the note doesn't say it again.
+            let line = match self.phase {
+                Phase::Removed => None,
+                _ if self.uninstall => Some(t::setup_uninstall_note().to_string()),
+                _ => Some(t::setup_tagline().to_string()),
+            };
+            if let Some(line) = line {
+                let line = self.layout(&line, 13.0, 400, text_w, 20.0, false)?;
+                rt.DrawTextLayout(Vector2 { X: x, Y: PAD + 32.0 }, &line, &brush(p.muted)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            }
             // What went wrong, or that it's done, between the name and the button (two lines' room).
             let message = match &self.phase {
                 Phase::Failed(m) => Some((m.clone(), p.danger)),
@@ -366,14 +474,14 @@ impl Ui {
                 _ => None,
             };
             if let Some((m, color)) = message {
-                let l = self.layout(&m, 13.0, 400, W - 2.0 * PAD, 40.0)?;
+                let l = self.layout(&m, 13.0, 400, W - 2.0 * PAD, 40.0, false)?;
                 rt.DrawTextLayout(Vector2 { X: PAD, Y: PAD + ICON + 14.0 }, &l, &brush(color)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
             }
             let b = BUTTON;
             let (bw, bh) = (b.right - b.left, b.bottom - b.top);
             match (&self.phase, self.label()) {
                 (_, Some(label)) => {
-                    // The kit's Contrast button: its fill, a soft shadow, a sheen, and hover or press.
+                    // The kit's primary button: its fill, a soft shadow, a sheen, and hover or press.
                     let shadow = D2D_RECT_F { top: b.top + 1.0, bottom: b.bottom + 1.0, ..b };
                     rt.FillRoundedRectangle(&rr(shadow, 8.0), &brush(D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.16 })?);
                     rt.FillRoundedRectangle(&rr(b, 8.0), &brush(p.button)?);
@@ -389,7 +497,7 @@ impl Ui {
                     } else if self.hover {
                         rt.FillRoundedRectangle(&rr(b, 8.0), &brush(p.hover)?);
                     }
-                    let l = self.layout(&label, 13.0, 500, bw, bh)?;
+                    let l = self.layout(&label, 13.0, 500, bw, bh, false)?;
                     l.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
                     l.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                     rt.DrawTextLayout(Vector2 { X: b.left, Y: b.top }, &l, &brush(p.ink)?, D2D1_DRAW_TEXT_OPTIONS_NONE);
@@ -413,7 +521,9 @@ impl Ui {
                             D2D_RECT_F { left: left.max(b.left), right: (left + seg).min(b.right), ..b }
                         }
                     };
-                    let words = self.layout(&step.words(), 13.0, 500, bw, bh)?;
+                    // Right to left, it fills from the right.
+                    let filled = if rtl() { D2D_RECT_F { left: b.left + b.right - filled.right, right: b.left + b.right - filled.left, ..filled } } else { filled };
+                    let words = self.layout(&step.words(self.since.elapsed().as_secs_f32()), 13.0, 500, bw, bh, true)?;
                     words.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
                     words.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                     rt.DrawTextLayout(Vector2 { X: b.left, Y: b.top }, &words, &brush(p.text)?, D2D1_DRAW_TEXT_OPTIONS_NONE);

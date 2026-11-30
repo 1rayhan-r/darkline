@@ -14,7 +14,7 @@ fn main() {
         line.split('"').nth(1).unwrap_or_else(|| panic!("{name} value")).to_string()
     };
     #[cfg(windows)]
-    windows_resources(&constant("NAME"));
+    windows_resources(&constant("NAME"), &constant("MAKER"));
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;
     }
@@ -109,7 +109,7 @@ fn third_party(meta: &serde_json::Value) -> Vec<String> {
 /// Windows: the executable's icon, resource 1 (assets/icon/icon.ico; src/main.rs hands it to Rune
 /// for the windows), and the name Explorer and Task Manager show, as Hex's build.rs gives its own.
 #[cfg(windows)]
-fn windows_resources(name: &str) {
+fn windows_resources(name: &str, maker: &str) {
     let dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let icon = dir.join("assets/icon/icon.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
@@ -139,6 +139,7 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
+      VALUE "CompanyName", "{maker}"
       VALUE "FileDescription", "{name}"
       VALUE "ProductName", "{name}"
       VALUE "FileVersion", "{version}"

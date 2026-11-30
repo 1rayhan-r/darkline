@@ -47,6 +47,7 @@ pub fn log(line: &str) {
 pub fn main() -> i32 {
     let mut args = Args { silent: false, uninstall: false, dir: None };
     let mut log_file = None;
+    let (mut snap, mut state, mut dark, mut scale) = (None, String::from("idle"), false, 1.0f32);
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -54,11 +55,26 @@ pub fn main() -> i32 {
             "--uninstall" => args.uninstall = true,
             "--dir" => args.dir = it.next().map(PathBuf::from),
             "--log" => log_file = it.next().map(PathBuf::from),
+            "--snap" => snap = it.next().map(PathBuf::from),
+            "--state" => state = it.next().unwrap_or_default(),
+            "--dark" => dark = true,
+            "--scale" => scale = it.next().and_then(|s| s.parse().ok()).filter(|s: &f32| (0.5..=4.0).contains(s)).unwrap_or(1.0),
             _ => {}
         }
     }
     let _ = LOG.set(log_file);
-    reader_i18n::pick(reader_i18n::system_languages().iter().map(String::as_str)).set();
+    // READER_LANGUAGE=de chooses the language, as for the app (captures and checks).
+    let forced = std::env::var("READER_LANGUAGE").ok().and_then(|tag| reader_i18n::Language::from_tag(&tag));
+    forced.unwrap_or_else(|| reader_i18n::pick(reader_i18n::system_languages().iter().map(String::as_str))).set();
+    if let Some(png) = snap {
+        return match crate::window::snap(&png, &state, dark, scale) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                1
+            }
+        };
+    }
     let Some(root) = args.dir.clone().or_else(default_root) else {
         log("no folder to install in");
         return 1;
@@ -97,11 +113,13 @@ pub enum Step {
 }
 
 impl Step {
-    /// The words in the bar.
-    pub fn words(self) -> String {
+    /// The words in the bar, `secs` into the step.
+    pub fn words(self, secs: f32) -> String {
         match self {
             Step::Closing => t::setup_closing(NAME),
             Step::Copying(f) => t::setup_installing((f * 100.0).round() as u32),
+            // Defender's check takes most of it, 40 s on a slow laptop: said, after a while.
+            Step::Finishing if secs >= 8.0 => t::setup_checking(NAME),
             Step::Finishing => t::setup_finishing(NAME),
             Step::Removing => t::setup_removing(NAME),
         }
