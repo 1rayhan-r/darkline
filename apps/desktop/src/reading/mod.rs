@@ -172,6 +172,10 @@ pub struct Reading {
     settling: Option<(String, u8)>,
     /// A switch to the column not yet landed: the page view (then a loader) stays until it is.
     pub entering: bool,
+    /// The landing came from the page view (a switch), which stays up to `HOLD`; a jump in the
+    /// column keeps the column, its loader meanwhile. The page view came back for a jump to pages
+    /// not yet read: column, white page, loader, column (End in attention.pdf: 0.3 s of page 1).
+    from_page: bool,
     /// The search's current hit, already shown (page, index on it).
     shown_hit: Option<(usize, usize)>,
     /// Back on the page view: the paragraph's place there, for its mark.
@@ -181,12 +185,12 @@ pub struct Reading {
 impl Reading {
     /// Ready to show: something read, or waited long enough to show a loader instead.
     pub fn shows(&self) -> bool {
-        self.on && ((!self.rows.is_empty() && !self.entering) || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
+        self.on && ((!self.rows.is_empty() && !self.entering) || (self.entering && !self.from_page) || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
     }
 
     fn reset(&mut self) {
         self.cancel.cancel();
-        *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
+        *self = Reading { on: self.on, resume: self.resume, asked: self.asked, entering: self.entering, from_page: self.from_page, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
 }
 
@@ -248,6 +252,7 @@ pub fn to_text(s: &mut App) {
     r.outline = outline;
     r.on = true;
     r.entering = true;
+    r.from_page = true;
     r.asked = Some(Instant::now());
     r.note = None;
     r.page_mark = None;
@@ -314,6 +319,7 @@ fn land(r: &mut Reading, doc: &Document, spot: Spot) {
         r.doc = doc.id();
         r.want = Some(spot);
         // The column opens there afresh (a loader if the read takes longer than the hold).
+        r.from_page = r.from_page && r.entering;
         r.entering = r.on;
         r.asked = Some(Instant::now());
     }
@@ -337,6 +343,8 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
     }
     r.loading = Some((w, Instant::now()));
     let (tx, doc, pass, cancel) = (r.tx.clone().expect("tx"), doc.clone(), r.pass.clone(), r.cancel.clone());
+    // The page the reader lands on: its figures first.
+    let near = r.want.map_or(w * WINDOW, |s| s.page);
     let need_contents = !r.contents_asked && !r.outline;
     r.contents_asked |= need_contents;
     let _ = std::thread::Builder::new().name("reading".into()).spawn(move || {
@@ -358,7 +366,12 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
         };
         let pages: Vec<usize> = (w * WINDOW..((w + 1) * WINDOW).min(doc.page_count())).collect();
         let flow = reader_export::flow(&doc, &pages, &pass, &cancel).map_err(|e| e.to_string());
-        let regions: Vec<(String, usize, reader_core::Rect)> = flow.as_ref().map(|f| f.blocks.iter().enumerate().filter_map(|(i, b)| b.region.map(|(p, rect)| (format!("r{w}.{i}"), p, rect))).collect()).unwrap_or_default();
+        let mut regions: Vec<(String, usize, reader_core::Rect)> = flow.as_ref().map(|f| f.blocks.iter().enumerate().filter_map(|(i, b)| b.region.map(|(p, rect)| (format!("r{w}.{i}"), p, rect))).collect()).unwrap_or_default();
+        regions.sort_by_key(|(_, p, _)| p.abs_diff(near));
+        // Each region on the rasteriser's threads (as print's renders): a heavy figure on the
+        // calling thread alone took seconds, and the one landed on waited behind the window's
+        // others, a white box meanwhile (Figure 5 of attention.pdf: 5-7 s, the CLI 0.18 s).
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).max(1)) as u16;
         let _ = tx.send(Done::Window(w, flow));
         wake();
         // The regions after the text: each drawn at the column's width, sharp on a 2× screen.
@@ -367,7 +380,7 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
                 return;
             }
             let scale = (1400.0 / rect.width().max(1.0)).clamp(1.0, 4.0);
-            let mut req = RenderRequest::page(page, scale);
+            let mut req = RenderRequest::page(page, scale).threads(threads);
             let px = |v: f32| (v * scale).round().max(0.0) as u32;
             req.region = Some(reader_core::PixelRect { x: px(rect.x0), y: px(rect.y0), w: px(rect.width()).max(1), h: px(rect.height()).max(1) });
             if let Ok(b) = doc.render(&req, &cancel) {
