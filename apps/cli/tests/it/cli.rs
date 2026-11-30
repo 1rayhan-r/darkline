@@ -777,6 +777,33 @@ fn an_english_run_on_an_arabic_page_reads_right_to_left() {
     assert!(out.contains("العنوان التالي: United Nations Publications, New York,"), "{out}");
 }
 
+/// Brackets in Arabic read the right way round however the PDF names their glyphs: by their shape
+/// (Wikipedia's Cairo: the bracket drawn at the right of "مصر" is a ")", and read reversed it gave
+/// "القاهرة )مصر("), or by what they mean (udhr_ar: it's the "(", already right).
+#[test]
+fn brackets_in_arabic_read_the_right_way_round() {
+    let d = tmp("rtl-brackets");
+    let logical = "القاهرة (مصر) مدينة";
+    let chars: Vec<(char, u32)> = logical.chars().fold(Vec::new(), |mut v, c| {
+        if !v.iter().any(|(k, _)| *k == c) {
+            v.push((c, 500));
+        }
+        v
+    });
+    let drawn = logical.chars().rev().collect::<String>();
+    let shapes: String = drawn.chars().map(|c| match c {
+        '(' => ')',
+        ')' => '(',
+        c => c,
+    }).collect();
+    for (name, visual) in [("shapes", shapes), ("meanings", drawn)] {
+        let content = format!("BT /F9 10 Tf 72 700 Td {} Tj ET\n", codes(&chars, &visual));
+        let f = unicode_font_page(&d, &content, "ArialMT", false, &chars);
+        let out = ok(&["export", "--to", "txt", s(&f), "-o", "-"]);
+        assert!(out.contains(logical), "{name}: {out}");
+    }
+}
+
 /// A formula's stacked scripts stay in its line: attention.pdf's W with Q over i set Q and i
 /// apart as lines of their own, and the rest of the formula as paragraphs.
 #[test]
