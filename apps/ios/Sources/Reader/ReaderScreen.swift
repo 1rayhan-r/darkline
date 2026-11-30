@@ -487,13 +487,15 @@ private struct ReaderTitle: View {
             Text(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
                 .font(.caption)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.textMuted))
                 .lineLimit(1)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
-        .barGlass(in: .capsule)
+        // Opaque, as the notices are: legible over any page.
+        .background(Color(.systemBackground), in: .capsule)
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .accessibilityShowsLargeContentViewer { Text(session.title) }
@@ -571,7 +573,7 @@ private struct RecoveryBanner: View {
             Text(Strings.recoveryTitle).font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(Strings.recoveryAbout(session.recoverable))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.textMuted))
                 .fixedSize(horizontal: false, vertical: true)
             // In a row while both fit on one line; else one under the other, the whole width.
             ViewThatFits(in: .horizontal) {
@@ -592,7 +594,9 @@ private struct RecoveryBanner: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(16)
         .frame(maxWidth: 520)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        // An opaque card (clear glass let the page through, under its words' contrast).
+        .background(Color(.systemBackground), in: .rect(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
         .accessibilityElement(children: .contain)
     }
 

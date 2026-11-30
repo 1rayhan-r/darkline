@@ -155,14 +155,14 @@ private struct FirstRun: View {
                 // In a row while every name fits on one line; else one under another.
                 if wide {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { openButton; scanButton; sampleButton }.lineLimit(1).fixedSize()
+                        HStack(spacing: 12) { openButton; scanButton; sampleButton }.environment(\.homeButtonsOneLine, true).fixedSize()
                         VStack(spacing: 12) { openButton; scanButton; sampleButton }.frame(maxWidth: 360)
                     }
                 } else {
                     VStack(spacing: 12) {
                         openButton
                         ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { scanButton; sampleButton }.lineLimit(1)
+                            HStack(spacing: 12) { scanButton; sampleButton }.environment(\.homeButtonsOneLine, true)
                             VStack(spacing: 12) { scanButton; sampleButton }
                         }
                     }
@@ -186,9 +186,12 @@ private struct FirstRun: View {
 /// row; the text's size follows the reader's, its name on more lines where it must.
 private struct HomeButton: ButtonStyle {
     let primary: Bool
+    @Environment(\.homeButtonsOneLine) private var oneLine
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            // In a row each name keeps its whole width (the row is used only while all fit), never cut.
+            .fixedSize(horizontal: oneLine, vertical: false)
             .font(.headline)
             .multilineTextAlignment(.center)
             .foregroundStyle(primary ? Color(.onContrast) : Color(.accent))
@@ -248,6 +251,11 @@ private struct DraftRow: View {
             thumb = await Task.detached(priority: .utility) { ScanDraft.thumbnail(dir) }.value
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Home's buttons stand in a row, each name on one line.
+    @Entry var homeButtonsOneLine = false
 }
 
 /// A document opened before: its first page (a lock over it if it needs a password), its name,
