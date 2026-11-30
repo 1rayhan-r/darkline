@@ -1455,3 +1455,5 @@ move-tool-left = Sposta lo strumento a sinistra
 move-tool-right = Sposta lo strumento a destra
 stop-scanning = Interrompi la scansione
 close-about = Chiudi Informazioni
+previous-page = Pagina precedente
+next-page = Pagina successiva

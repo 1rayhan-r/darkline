@@ -1345,3 +1345,5 @@ move-tool-left = Geser alat ke kiri
 move-tool-right = Geser alat ke kanan
 stop-scanning = Hentikan pemindaian
 close-about = Tutup Tentang
+previous-page = Halaman sebelumnya
+next-page = Halaman berikutnya

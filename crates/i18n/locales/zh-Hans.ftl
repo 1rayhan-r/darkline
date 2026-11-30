@@ -1345,3 +1345,5 @@ move-tool-left = 将工具左移
 move-tool-right = 将工具右移
 stop-scanning = 停止扫描
 close-about = 关闭“关于”
+previous-page = 上一页
+next-page = 下一页

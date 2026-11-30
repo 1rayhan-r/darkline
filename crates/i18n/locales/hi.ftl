@@ -1425,3 +1425,5 @@ move-tool-left = टूल बाईं ओर ले जाएँ
 move-tool-right = टूल दाईं ओर ले जाएँ
 stop-scanning = स्कैन रोकें
 close-about = परिचय बंद करें
+previous-page = पिछला पेज
+next-page = अगला पेज

@@ -411,6 +411,8 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
     }
     col()
         .key("toolbar")
+        // F6's first region.
+        .role("banner")
         .w_full()
         .h(TOOLBAR_H)
         .child(
@@ -820,7 +822,23 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .children(s.tab().is_some_and(|t| t.error.is_none()).then(|| toolbar(s, k)))
         .children(crate::edit::crop::row_el(s, k))
         .children(crate::scan::row_el(s, k))
-        .child(content);
+        // The pages: F6's `main` region, which the keyboard can land on (a click doesn't focus
+        // it), the page's keys working with it focused (keymap.rs). Its ring is the frame's, over
+        // the pages (an element's own ring is under its children, which the pages cover).
+        .child(
+            col()
+                .key("document")
+                .role("main")
+                .label(s.tab().map_or_else(|| t::open_a_pdf().to_string(), |t| t.title.clone()))
+                .focusable(true)
+                .keyboard_focus_only()
+                .no_focus_ring()
+                .on_focus_change(|s: &mut App, on: bool, _: &mut Tx| s.document_focused = on)
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(content),
+        );
     let f = col()
         .key("frame")
         .grow(1.0)
@@ -832,7 +850,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .fill(c.bg_base)
         .child(inside)
         // Over the contents, which would paint over a border of the frame's own.
-        .children(s.drop_hover.then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
+        .children((s.drop_hover || s.document_focused).then(|| el().key("drop-ring").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(FRAME_RADIUS).border(2.0, c.border_focus)));
     k.elevate(f, &k.elevation.raised)
 }
 

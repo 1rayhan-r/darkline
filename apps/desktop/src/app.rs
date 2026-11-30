@@ -97,6 +97,8 @@ pub struct App {
     pub palette: crate::palette::Palette,
     /// A PDF is being dragged over the window.
     pub drop_hover: bool,
+    /// The pages have the keyboard (F6): the frame draws the focus ring over them.
+    pub document_focused: bool,
     /// A pop-up menu for the app to draw (Linux, where Rune has no native ones).
     pub popup: Option<rune::PopupMenuRequest>,
     /// The app's own pop-up menu, while one is open (`own_menu`).
@@ -294,6 +296,7 @@ pub fn init() -> App {
         custom: Default::default(),
         palette: Default::default(),
         drop_hover: false,
+        document_focused: false,
         popup: None,
         own_menu: None,
         keyed: false,

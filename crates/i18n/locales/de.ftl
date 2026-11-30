@@ -1425,3 +1425,5 @@ move-tool-left = Werkzeug nach links
 move-tool-right = Werkzeug nach rechts
 stop-scanning = Scannen beenden
 close-about = Über schließen
+previous-page = Vorherige Seite
+next-page = Nächste Seite

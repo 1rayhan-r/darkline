@@ -1457,3 +1457,5 @@ move-tool-left = Mover a ferramenta para a esquerda
 move-tool-right = Mover a ferramenta para a direita
 stop-scanning = Parar de digitalizar
 close-about = Fechar Sobre
+previous-page = Página anterior
+next-page = Próxima página

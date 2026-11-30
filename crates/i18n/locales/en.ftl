@@ -2344,3 +2344,5 @@ move-tool-right = Move the tool right
 stop-scanning = Stop scanning
 # The About window's ⌘W; "About" is that window.
 close-about = Close About
+previous-page = Previous page
+next-page = Next page

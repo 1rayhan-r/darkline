@@ -1620,3 +1620,5 @@ move-tool-left = تحريك الأداة لليسار
 move-tool-right = تحريك الأداة لليمين
 stop-scanning = إيقاف المسح
 close-about = إغلاق «حول»
+previous-page = الصفحة السابقة
+next-page = الصفحة التالية

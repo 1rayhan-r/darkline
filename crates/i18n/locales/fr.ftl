@@ -1451,3 +1451,5 @@ move-tool-left = Déplacer l’outil à gauche
 move-tool-right = Déplacer l’outil à droite
 stop-scanning = Arrêter la numérisation
 close-about = Fermer À propos
+previous-page = Page précédente
+next-page = Page suivante

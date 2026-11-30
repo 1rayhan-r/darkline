@@ -376,6 +376,17 @@ fn end(s: &mut App, last: bool) {
     }
 }
 
+/// The page before or after the current one, in the pages or reading mode's column.
+fn by_page(s: &mut App, next: bool) {
+    let viewport = s.viewport;
+    let Some(tab) = s.tab() else { return };
+    let reading = crate::reading::active(s);
+    let now = if reading { crate::reading::current_page(s).unwrap_or(0) } else { tab.view.current_page(viewport) };
+    let n = tab.view.layout.len();
+    let to = if next { (now + 1).min(n.saturating_sub(1)) } else { now.saturating_sub(1) };
+    if reading { crate::reading::go(s, to, None) } else { s.go_to_page(to, None) }
+}
+
 /// The page view's own keys: not in reading mode, whose column is a scroll view of its own.
 fn on_pages(s: &App) -> bool {
     !crate::reading::active(s)
@@ -406,7 +417,8 @@ fn table() -> Vec<Command> {
         plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &crate::tools::REDUCE),
         plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
         separator("File"),
-        plain("File", msg::PROPERTIES, |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
+        // Preview's Inspector; Alt+Enter as Explorer's and GNOME's Properties.
+        item("File", msg::PROPERTIES, per("mod+i", "alt+enter", "alt+enter"), |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File"),
         plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf).doc(),
         plain("File", msg::EXPORT_MARKDOWN, |s, _| crate::export::open(s, crate::export::Kind::Markdown)).sub_(msg::EXPORT, msg::EXPORT_AS_MARKDOWN).when(has_document).doc(),
@@ -432,7 +444,8 @@ fn table() -> Vec<Command> {
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
         plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().doc(),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
-        plain("Edit", msg::INSERT_FROM_FILE, crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
+        // Acrobat's.
+        item("Edit", msg::INSERT_FROM_FILE, same("mod+shift+i"), crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
         plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT),
         plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
@@ -463,8 +476,9 @@ fn table() -> Vec<Command> {
         separator("Edit").after_standard(),
         item("Edit", msg::AGENTS_STOP_MENU, same("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
         plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
-        // Reading mode (Page | Text): the same id, reading-mode, on every platform.
-        item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+alt+r", "ctrl+alt+r"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document).doc(),
+        // Reading mode (Page | Text): the same id, reading-mode, on every platform. Off macOS
+        // Acrobat's Read Mode, Ctrl+H, as Android's hardware keyboards (Ctrl+Alt is AltGr).
+        item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+h", "ctrl+h"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document).doc(),
         // ⌘+ and ⌘− are these while reading (`App::zoom_step`).
         plain("View", msg::READING_BIGGER, |s, _| crate::reading::bigger(s)).when(crate::reading::active).layer_(Reading),
         plain("View", msg::READING_SMALLER, |s, _| crate::reading::smaller(s)).when(crate::reading::active).layer_(Reading),
@@ -558,8 +572,12 @@ fn table() -> Vec<Command> {
         key(Document, msg::PREVIOUS_SCREEN, same("pageup, shift+space"), |s, tx| screen(s, tx, false)),
         key(Document, msg::NEXT_SCREEN, same("pagedown"), |s, tx| screen(s, tx, true)),
         key(Document, msg::NEXT_SCREEN_OR_PAN, same("space"), |s, tx| screen(s, tx, true)).on_release_().id_("next-screen-or-pan"),
-        key(Document, msg::FIRST_PAGE, per("home, mod+up", "home", "home"), |s, _| end(s, false)),
-        key(Document, msg::LAST_PAGE, per("end, mod+down", "end", "end"), |s, _| end(s, true)),
+        // Off macOS Ctrl+Home and Ctrl+End too (Acrobat, Evince); a page at a time with ⌥↑ and
+        // ⌥↓ (Preview), Ctrl+Page Up and Down elsewhere (Acrobat, Evince).
+        key(Document, msg::FIRST_PAGE, per("home, mod+up", "home, ctrl+home", "home, ctrl+home"), |s, _| end(s, false)),
+        key(Document, msg::LAST_PAGE, per("end, mod+down", "end, ctrl+end", "end, ctrl+end"), |s, _| end(s, true)),
+        key(Document, msg::PREVIOUS_PAGE, per("alt+up", "ctrl+pageup", "ctrl+pageup"), |s, _| by_page(s, false)),
+        key(Document, msg::NEXT_PAGE, per("alt+down", "ctrl+pagedown", "ctrl+pagedown"), |s, _| by_page(s, true)),
         // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
         key(Grid, msg::PAGE_ABOVE, same("up"), |s, _| crate::arrange::step(s, 0, -1)).instead(&["scroll-up"]).id_("grid-up"),
         key(Grid, msg::PAGE_BELOW, same("down"), |s, _| crate::arrange::step(s, 0, 1)).instead(&["scroll-down"]).id_("grid-down"),

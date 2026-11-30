@@ -191,7 +191,7 @@ impl Layer {
             TextEdit => &["text-edit"],
             Thumbnails => &["thumbs"],
             Outline => &["outline"],
-            PagesSelected => &["thumbs", "canvas"],
+            PagesSelected => &["thumbs", "document"],
             Reading | ReadingNote => &["reading"],
             _ => &[],
         }
@@ -702,7 +702,7 @@ impl Layer {
     /// Two layers' regions overlap: keys without modifiers can reach both.
     fn shares_region(self, other: Layer) -> bool {
         let (a, b) = (self.regions(), other.regions());
-        let page = |r: &[&str]| r.is_empty() || r.contains(&"canvas");
+        let page = |r: &[&str]| r.is_empty() || r.contains(&"document");
         (page(a) && page(b)) || a.iter().any(|r| b.contains(r))
     }
 }

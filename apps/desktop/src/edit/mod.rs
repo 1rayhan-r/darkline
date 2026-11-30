@@ -183,7 +183,8 @@ pub fn show_panel(s: &mut App, panel: Panel) {
 /// The sidebar's column: the Pages and Outline switch (in a row level with the frame's
 /// toolbar) over the pages, or over `outline`.
 pub fn sidebar(s: &App, k: &Kit, dark: bool, outline: Option<El>) -> El {
-    let mut side = col().key("sidebar").w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
+    // F6's region for the pages and the outline.
+    let mut side = col().key("sidebar").role("navigation").label(t::sidebar()).w(crate::chrome::SIDEBAR_W).h_full().min_h(0.0);
     {
         // Comparing, a third: the changes.
         let comparing = crate::compare::active(s);

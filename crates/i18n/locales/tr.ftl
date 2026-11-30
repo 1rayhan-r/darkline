@@ -1425,3 +1425,5 @@ move-tool-left = Aracı sola taşı
 move-tool-right = Aracı sağa taşı
 stop-scanning = Taramayı durdur
 close-about = Hakkında’yı kapat
+previous-page = Önceki sayfa
+next-page = Sonraki sayfa

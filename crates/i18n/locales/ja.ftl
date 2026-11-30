@@ -1345,3 +1345,5 @@ move-tool-left = ツールを左へ移動
 move-tool-right = ツールを右へ移動
 stop-scanning = スキャンを停止
 close-about = 情報を閉じる
+previous-page = 前のページ
+next-page = 次のページ
