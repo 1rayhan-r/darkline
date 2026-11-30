@@ -29,8 +29,14 @@ pub const MARK: Duration = Duration::from_secs(2);
 /// The page view stays up this long while the first window is read (DESIGN.md: keep the current
 /// view up to 150 ms while the next gets ready); only then the column shows, with a loader.
 pub const HOLD: Duration = Duration::from_millis(150);
+/// A frame or so between a landing's aims.
+const SETTLE_STEP: Duration = Duration::from_millis(12);
 /// Blocks from either end of the loaded windows at which the next window is asked for.
 const NEAR: usize = 12;
+/// Windows kept loaded: the farthest from the reader goes when another comes, with its rendered
+/// regions (a figure at the column's width is a few megabytes), so a long read stays as light as
+/// a short one.
+const KEEP: usize = 5;
 
 /// The reader's type: size in points, serif or sans, and theme. Kept in the prefs, read the
 /// first time reading mode opens.
@@ -150,6 +156,12 @@ pub struct Reading {
     contents_asked: bool,
     /// The document has its own outline (Contents shows it).
     outline: bool,
+    /// The rows above the paragraph a switch opened on, put back once the column is in view.
+    held: Vec<Row>,
+    /// A row landed on but not yet confirmed first in view, and the tries so far.
+    settling: Option<(String, u8)>,
+    /// A switch to the column not yet landed: the page view (then a loader) stays until it is.
+    pub entering: bool,
     /// The search's current hit, already shown (page, index on it).
     shown_hit: Option<(usize, usize)>,
     /// Back on the page view: the paragraph's place there, for its mark.
@@ -159,12 +171,12 @@ pub struct Reading {
 impl Reading {
     /// Ready to show: something read, or waited long enough to show a loader instead.
     pub fn shows(&self) -> bool {
-        self.on && (!self.rows.is_empty() || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
+        self.on && ((!self.rows.is_empty() && !self.entering) || self.asked.is_some_and(|a| a.elapsed() >= HOLD))
     }
 
     fn reset(&mut self) {
         self.cancel.cancel();
-        *self = Reading { on: self.on, asked: self.asked, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
+        *self = Reading { on: self.on, asked: self.asked, entering: self.entering, contents: self.contents.take(), contents_asked: self.contents_asked, outline: self.outline, ..Default::default() };
     }
 }
 
@@ -225,6 +237,7 @@ pub fn to_text(s: &mut App) {
     let r = &mut tab.reading;
     r.outline = outline;
     r.on = true;
+    r.entering = true;
     r.asked = Some(Instant::now());
     r.note = None;
     r.page_mark = None;
@@ -242,12 +255,16 @@ pub fn to_page(s: &mut App) {
     r.on = false;
     r.note = None;
     r.asked = None;
-    let at = r.rows.get(r.visible.start..).and_then(|rows| rows.iter().filter(|row| !matches!(row.block.block, Block::Page { .. })).find_map(|row| start(&row.block)));
-    if let Some((page, rect)) = at {
+    if let Some((page, rect)) = top(r) {
         r.page_mark = Some((page, [rect.x0, rect.y0, rect.x1, rect.y1], Instant::now()));
         s.go_to_page(page, Some((rect.y0 - 24.0).max(0.0)));
     }
     s.mark_dirty();
+}
+
+/// Where the paragraph at the top of the column starts on the pages.
+fn top(r: &Reading) -> Option<(usize, reader_core::Rect)> {
+    r.rows.get(r.visible.start..)?.iter().filter(|row| !matches!(row.block.block, Block::Page { .. })).find_map(|row| start(&row.block))
 }
 
 /// Land on `spot`: at once when its window is in, else once it's read (the windows there
@@ -266,6 +283,9 @@ fn land(r: &mut Reading, doc: &Document, spot: Spot) {
         r.reset();
         r.doc = doc.id();
         r.want = Some(spot);
+        // The column opens there afresh (a loader if the read takes longer than the hold).
+        r.entering = r.on;
+        r.asked = Some(Instant::now());
     }
     if r.rows.is_empty() {
         r.lo = w;
@@ -357,12 +377,21 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                 }
             }
         }
-        if r.on && r.rows.is_empty() && let Some(a) = r.asked {
+        if r.on && (r.rows.is_empty() || r.entering) && let Some(a) = r.asked {
             if a.elapsed() < HOLD {
                 tx.wake_after(HOLD - a.elapsed());
             } else if !changed {
                 changed = true;
             }
+        }
+        // The document changed under the column (an edit, a save): read again where the reader is.
+        if r.on && r.doc != 0 && r.doc != doc.id() {
+            let at = top(r);
+            r.reset();
+            if let Some((page, rect)) = at {
+                land(r, &doc, Spot { page, top: rect.y0 });
+            }
+            changed = true;
         }
         let Some(rx) = &r.rx else { continue };
         let msgs: Vec<Done> = rx.try_iter().collect();
@@ -376,6 +405,9 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                         Ok(f) => f,
                         Err(e) => {
                             tracing::warn!("reading: window {w} of {}: {e}", tab.title);
+                            // Nothing more will come for it: show what there is (or the loader's place).
+                            r.entering = false;
+                            r.want = None;
                             continue;
                         }
                     };
@@ -397,14 +429,20 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                         r.rows.extend(rows);
                         r.hi = w + 1;
                     }
-                    if let Some(spot) = r.want.take() {
-                        if (r.lo..r.hi).contains(&window_of(spot.page)) {
-                            if let Some(key) = nearest(&r.rows, spot) {
-                                tx.scroll_into_view_in("reading", key.clone());
-                                r.landed = Some((key, Instant::now()));
-                            }
+                    // Past KEEP windows, the one at the far end from the window just read goes.
+                    if r.hi - r.lo > KEEP {
+                        let gone = if w == r.lo { r.hi - 1 } else { r.lo };
+                        let prefix = format!("r{gone}.");
+                        let before = r.rows.len();
+                        r.rows.retain(|row| !row.key.starts_with(&prefix));
+                        r.regions.retain(|k, _| !k.starts_with(&prefix));
+                        r.flipped.retain(|k| !k.starts_with(&prefix));
+                        let n = before - r.rows.len();
+                        if gone == r.lo {
+                            r.lo += 1;
+                            r.visible = r.visible.start.saturating_sub(n)..r.visible.end.saturating_sub(n);
                         } else {
-                            r.want = Some(spot);
+                            r.hi -= 1;
                         }
                     }
                 }
@@ -415,6 +453,64 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                 }
                 Done::Contents(rows) => r.contents = Some(rows),
             }
+        }
+        // A switch or jump whose window is in: its paragraph at the column's top, marked.
+        if let Some(spot) = r.want
+            && !r.rows.is_empty()
+            && (r.lo..r.hi).contains(&window_of(spot.page))
+        {
+            let key = nearest(&r.rows, spot);
+            // Near the loaded rows' end the column can't bring the paragraph to its top: the next
+            // window first (the page view or the column stays as it is meanwhile).
+            let below = key.as_ref().and_then(|k| r.rows.iter().position(|x| x.key == *k)).map_or(usize::MAX, |i| r.rows.len() - i);
+            if below < 2 * NEAR && r.hi < windows(&doc) {
+                if r.loading.is_none() {
+                    request(r, &doc, r.hi);
+                }
+                continue;
+            }
+            r.want = None;
+            match key {
+                // A column not yet shown opens on the paragraph: the rows above it held aside, so
+                // it starts at its top, then put back above it (the list keeps the reader's row).
+                Some(key) if r.entering => {
+                    let at = r.rows.iter().position(|x| x.key == key).unwrap_or(0);
+                    r.held = r.rows.drain(..at).collect();
+                    r.entering = false;
+                    r.landed = Some((key, Instant::now()));
+                    tx.wake_after(MARK);
+                }
+                // A column in view: there, then checked (`settling`).
+                Some(key) => {
+                    tx.scroll_key_to(key.clone(), 16.0);
+                    r.settling = Some((key, 0));
+                    tx.wake_after(SETTLE_STEP);
+                }
+                None => r.entering = false,
+            }
+            changed = true;
+        } else if !r.held.is_empty() && !r.visible.is_empty() {
+            let held = std::mem::take(&mut r.held);
+            let n = held.len();
+            r.rows.splice(0..0, held);
+            r.visible = r.visible.start + n..r.visible.end + n;
+            changed = true;
+        }
+        // The jump goes where the list's estimates put the paragraph; its rows above then measure
+        // as they are. Aimed again until it's the first row in view (a few frames, the page view
+        // still up for a switch), then shown and marked.
+        if let Some((key, n)) = r.settling.take() {
+            let at = r.rows.iter().position(|x| x.key == key);
+            if at.is_none_or(|i| r.visible.start == i) || n >= 3 {
+                r.entering = false;
+                r.landed = Some((key, Instant::now()));
+                tx.wake_after(MARK);
+            } else {
+                tx.scroll_key_to(key.clone(), 16.0);
+                r.settling = Some((key, n + 1));
+                tx.wake_after(SETTLE_STEP);
+            }
+            changed = true;
         }
         // The next window as the column nears the loaded ones' ends.
         if r.on && r.loading.is_none() && !r.rows.is_empty() {
@@ -513,7 +609,7 @@ pub fn current_page(s: &App) -> Option<usize> {
     if !r.on {
         return None;
     }
-    r.rows.get(r.visible.start..)?.iter().filter(|row| !matches!(row.block.block, Block::Page { .. })).find_map(|row| start(&row.block)).map(|(p, _)| p)
+    top(r).map(|(p, _)| p)
 }
 
 /// The active tab is in reading mode.

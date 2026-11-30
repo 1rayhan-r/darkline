@@ -85,7 +85,7 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     let Some(tab) = app.tab() else { return el() };
     let r = &tab.reading;
     let pane = col().key("reading-pane").grow(1.0).w_full().min_h(0.0).fill(i.bg).role("document").label(t::reading_mode().to_string());
-    if r.rows.is_empty() {
+    if r.rows.is_empty() || r.entering {
         // Read longer than the page view stays up: a loader where the column will be.
         return pane.center().child(rune_kit::Loader::new().size(16.0).color(i.faint).build(k));
     }
@@ -201,11 +201,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
         Block::Table { rows, header_rows, method } => table(r, &key, rw, rows, *header_rows, *method, st, i, k),
     };
     // The paragraph a switch landed on: a mark in its margin for a moment (it goes at once).
-    let mut e = e.w_full();
-    if landed {
-        e = row().w_full().child(el().key("landed").absolute(-12.0, 2.0).w(3.0).h(em * 1.2).radius(1.5).fill(i.accent).a11y_hidden()).child(e);
-    }
-    e
+    // Every block sits in the same holder, so the mark coming and going moves nothing.
+    let mark = landed.then(|| el().key("landed").absolute(-12.0, 2.0).w(3.0).h(em * 1.2).radius(1.5).fill(i.accent).a11y_hidden());
+    col().w_full().child(e.w_full()).children(mark)
 }
 
 /// Inline spans as one text: bold, italic, code, raised marks, links (a footnote mark opens its
