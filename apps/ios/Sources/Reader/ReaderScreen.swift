@@ -259,32 +259,38 @@ private struct ToolGroup: ViewModifier {
         if regular {
             content
                 .toolbar(id: "tools") {
-                    ToolbarItem(id: "highlight", placement: .secondaryAction) {
-                        tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
-                    }
-                    ToolbarItem(id: "note", placement: .secondaryAction) {
-                        tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
-                    }
-                    ToolbarItem(id: "draw", placement: .secondaryAction) {
-                        tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
-                    }
-                    ToolbarItem(id: "text-box", placement: .secondaryAction) {
-                        tool(Strings.textBox, "textformat", on: session.tool == .textBox) { session.place(.textBox) }
-                    }
-                    ToolbarItem(id: "sign", placement: .secondaryAction) {
-                        tool(Strings.sign, "signature") { session.sign() }
-                    }
-                    ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.image, "photo") { session.imagePicking = true }
-                    }
-                    ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
+                    // While reading, the page tools step aside (the design's bar: Page, Aa, Search, ⋯); Text
+                    // stays where the reader put it, to go back.
+                    if !session.readingText {
+                        ToolbarItem(id: "highlight", placement: .secondaryAction) {
+                            tool(Strings.highlight, "highlighter", on: session.highlighting) { session.toggleHighlight() }
+                        }
+                        ToolbarItem(id: "note", placement: .secondaryAction) {
+                            tool(Strings.note, "note.text", on: session.tool == .note) { session.place(.note) }
+                        }
+                        ToolbarItem(id: "draw", placement: .secondaryAction) {
+                            tool(Strings.draw, "pencil.tip.crop.circle", on: session.drawing) { session.draw(!session.drawing) }
+                        }
+                        ToolbarItem(id: "text-box", placement: .secondaryAction) {
+                            tool(Strings.textBox, "textformat", on: session.tool == .textBox) { session.place(.textBox) }
+                        }
+                        ToolbarItem(id: "sign", placement: .secondaryAction) {
+                            tool(Strings.sign, "signature") { session.sign() }
+                        }
+                        ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.image, "photo") { session.imagePicking = true }
+                        }
+                        ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
+                        }
                     }
                     ToolbarItem(id: "reading", placement: .secondaryAction, showsByDefault: false) {
                         tool(Strings.text, session.readingText ? "doc.text" : "text.justify.left", on: session.readingText) { session.setReadingText(!session.readingText) }
                     }
-                    ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
-                        tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
+                    if !session.readingText {
+                        ToolbarItem(id: "scan", placement: .secondaryAction, showsByDefault: false) {
+                            tool(Strings.scanPages, "doc.viewfinder") { session.onScan?() }
+                        }
                     }
                 }
                 .toolbarRole(.editor)
