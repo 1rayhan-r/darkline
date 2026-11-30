@@ -1387,7 +1387,12 @@ pub unsafe extern "C" fn reader_export(document: *const ReaderDocument, format: 
         let mut f = edit::dup(fd)?;
         let pages: Vec<usize> = (0..d.doc.page_count()).collect();
         let mut out = Vec::new();
-        let r = reader_export::export(&d.doc, &pages, &reader_export::Options { format, ..Default::default() }, None, &token(cancel), &mut out)?;
+        let cancel = token(cancel);
+        let r = reader_export::export(&d.doc, &pages, &reader_export::Options { format, ..Default::default() }, None, &cancel, &mut out)?;
+        // Cancelled while the file was made: not written, and said so.
+        if cancel.is_cancelled() {
+            return Err(reader_core::Error::cancelled().into());
+        }
         std::io::Write::write_all(&mut f, &out).map_err(|e| Fail(ReaderStatus::Io, format!("file descriptor {fd}: {e}")))?;
         if let Some(o) = report.as_mut() {
             let n = |v: usize| v.min(u32::MAX as usize) as u32;

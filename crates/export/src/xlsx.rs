@@ -5,7 +5,7 @@
 
 use crate::model::{Block, CellSpan, plain};
 use crate::{Flow, Options, Sheets};
-use reader_core::{Error, ErrorKind, Result};
+use reader_core::{CancelToken, Error, ErrorKind, Result};
 use rust_xlsxwriter::{Format, Note, Workbook, XlsxError};
 
 /// Excel's most characters in a cell.
@@ -27,7 +27,7 @@ struct Table {
 
 /// An .xlsx of the flow's tables (or, with none, its paragraphs, one a row). Returns the file,
 /// the tables written (with the pages they span) and the characters of text written.
-pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usize)> {
+pub(crate) fn write(flow: &Flow, opts: &Options, cancel: &CancelToken) -> Result<(Vec<u8>, usize, usize)> {
     let tables = tables(flow, opts.sheets != Sheets::Page);
     let mark = document_mark(&tables);
     let mut wb = Workbook::new();
@@ -58,6 +58,9 @@ pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usiz
     let mut k = 0;
     let mut i = 0;
     while i < tables.len() {
+        if cancel.is_cancelled() {
+            return Err(Error::cancelled());
+        }
         // The tables this sheet holds.
         let take = match opts.sheets {
             Sheets::Table => 1,
@@ -137,6 +140,9 @@ pub(crate) fn write(flow: &Flow, opts: &Options) -> Result<(Vec<u8>, usize, usiz
             ws.set_column_width(c as u16, (*w + 2) as f64).map_err(x)?;
         }
         i += take;
+    }
+    if cancel.is_cancelled() {
+        return Err(Error::cancelled());
     }
     let bytes = wb.save_to_buffer().map_err(x)?;
     Ok((bytes, tables.len(), chars))
@@ -351,3 +357,21 @@ fn clean(s: &str) -> String {
     if t.chars().count() > MAX_CELL { t.chars().take(MAX_CELL).collect() } else { t }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::FlowBlock;
+    use crate::model::TableMethod;
+
+    /// A workbook cancelled while it's made isn't: it was saved, and the export said done (the
+    /// iPhone's Cancel on the PDF Reference, half a second before it finished).
+    #[test]
+    fn a_cancelled_workbook_is_not_made() {
+        let table = Block::Table { rows: vec![vec!["Item".into(), "Count".into()], vec!["Apples".into(), "3".into()]], header_rows: 1, method: TableMethod::Stream, spans: Vec::new(), widths: Vec::new() };
+        let flow = Flow { pages: vec![0], blocks: vec![FlowBlock { block: table, source: Vec::new(), region: None }], left_out: Vec::new() };
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        assert_eq!(write(&flow, &Options::default(), &cancel).map(|_| ()).unwrap_err().kind, ErrorKind::Cancelled);
+    }
+}
