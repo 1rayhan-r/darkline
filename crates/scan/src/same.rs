@@ -28,67 +28,86 @@ pub struct Signature {
     points: Vec<([f32; 2], [u64; 4])>,
 }
 
+/// A signature built a piece at a time (`Build::step`, one a frame while a page is followed), so no
+/// one frame carries much of it: the page sampled in `BANDS` bands of rows, each with the quad it
+/// has on its frame (the page's own place in it, however the camera drifts), FAST scored in as many,
+/// its corners picked, then described in two halves. All of it on one frame is `Signature::of`.
+#[derive(Clone, Debug)]
+pub struct Build {
+    rotation: u32,
+    page: Vec<u8>,
+    score: Vec<u16>,
+    smooth: Vec<u8>,
+    corners: Vec<(usize, usize)>,
+    points: Vec<([f32; 2], [u64; 4])>,
+    done: usize,
+}
+
+/// Bands of rows each piece of sampling and of FAST takes (about 0.12 ms each on a laptop).
+const BANDS: usize = 5;
+/// Pieces in all: sampling, FAST, the corners picked, and described in two halves.
+const PIECES: usize = 2 * BANDS + 3;
+
+impl Build {
+    /// For a frame turned upright by `rotation`.
+    pub fn new(rotation: u32) -> Build {
+        Build { rotation, page: vec![0u8; W * H], score: vec![0u16; W * H], smooth: Vec::new(), corners: Vec::new(), points: Vec::new(), done: 0 }
+    }
+
+    /// One already built (`signature` gives it back as it is).
+    pub fn of_signature(signature: &Signature, rotation: u32) -> Build {
+        Build { rotation, page: Vec::new(), score: Vec::new(), smooth: Vec::new(), corners: Vec::new(), points: signature.points.clone(), done: PIECES }
+    }
+
+    /// The pieces left.
+    pub fn left(&self) -> usize {
+        PIECES - self.done
+    }
+
+    /// Whether every piece is done.
+    pub fn ready(&self) -> bool {
+        self.done == PIECES
+    }
+
+    /// The next piece, sampling the page within `quad` (TL, TR, BR, BL, normalised to the frame
+    /// turned upright) from a luma plane `w` x `h`, rows `stride` apart.
+    pub fn step(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, quad: &[f32; 8]) {
+        let k = self.done;
+        if k < BANDS {
+            let (j0, j1) = (H * k / BANDS, H * (k + 1) / BANDS);
+            sample(&mut self.page, luma, w, h, stride, self.rotation, quad, j0..j1);
+        } else if k < 2 * BANDS {
+            let m = REACH as usize + 1;
+            let b = k - BANDS;
+            let (y0, y1) = (m + (H - 2 * m) * b / BANDS, m + (H - 2 * m) * (b + 1) / BANDS);
+            score(&self.page, &mut self.score, y0..y1);
+        } else if k == 2 * BANDS {
+            self.corners = pick(&self.score);
+            self.smooth = smooth(&self.page);
+        } else if k < PIECES {
+            let half = self.corners.len().div_ceil(2);
+            let part = if k == 2 * BANDS + 1 { &self.corners[..half] } else { &self.corners[half..] };
+            self.points.extend(describe(&self.smooth, part));
+        } else {
+            return;
+        }
+        self.done += 1;
+    }
+
+    /// The signature, the pieces left done first (sampling within `quad`).
+    pub fn signature(mut self, luma: &[u8], w: usize, h: usize, stride: usize, quad: &[f32; 8]) -> Signature {
+        while !self.ready() {
+            self.step(luma, w, h, stride, quad);
+        }
+        Signature { points: self.points }
+    }
+}
+
 impl Signature {
     /// The page within `quad` (TL, TR, BR, BL, normalised to the frame turned upright by
     /// `rotation`) in a luma plane `w` x `h`, rows `stride` apart.
     pub fn of(luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, quad: &[f32; 8]) -> Signature {
-        // Upright to the frame as it is (the inverse of the detector's turn).
-        let frame = |u: f32, v: f32| -> (f32, f32) {
-            let (x, y) = match rotation % 360 {
-                90 => (v, 1.0 - u),
-                180 => (1.0 - u, 1.0 - v),
-                270 => (1.0 - v, u),
-                _ => (u, v),
-            };
-            (x * (w - 1) as f32, y * (h - 1) as f32)
-        };
-        let q: [[f32; 2]; 4] = std::array::from_fn(|i| [quad[i * 2], quad[i * 2 + 1]]);
-        let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
-        let q = q.map(|p| [mx + (p[0] - mx) * 0.9, my + (p[1] - my) * 0.9]);
-        let at = |x: f32, y: f32| -> f32 {
-            let (x, y) = (x.clamp(0.0, (w - 1) as f32), y.clamp(0.0, (h - 1) as f32));
-            let (x0, y0) = (x as usize, y as usize);
-            let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-            let (fx, fy) = (x - x0 as f32, y - y0 as f32);
-            let p = |x: usize, y: usize| luma[y * stride + x] as f32;
-            (p(x0, y0) * (1.0 - fx) + p(x1, y0) * fx) * (1.0 - fy) + (p(x0, y1) * (1.0 - fx) + p(x1, y1) * fx) * fy
-        };
-        // Sampled across the quad (bilinearly between its corners: a page a little in perspective
-        // is the same each time it's held so).
-        let mut page = vec![0u8; W * H];
-        for j in 0..H {
-            let v = (j as f32 + 0.5) / H as f32;
-            for i in 0..W {
-                let u = (i as f32 + 0.5) / W as f32;
-                let (a, b, c, d) = ((1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v);
-                let (x, y) = frame(a * q[0][0] + b * q[1][0] + c * q[2][0] + d * q[3][0], a * q[0][1] + b * q[1][1] + c * q[2][1] + d * q[3][1]);
-                page[j * W + i] = at(x, y).round() as u8;
-            }
-        }
-        let corners = fast(&page);
-        // BRIEF reads a 3 x 3 mean (one pixel's noise flips a comparison).
-        let mut smooth = vec![0u8; W * H];
-        for y in 1..H - 1 {
-            for x in 1..W - 1 {
-                let s: u32 = (0..9).map(|k| page[(y + k / 3 - 1) * W + x + k % 3 - 1] as u32).sum();
-                smooth[y * W + x] = (s / 9) as u8;
-            }
-        }
-        let pairs = pattern();
-        let points = corners
-            .into_iter()
-            .map(|(x, y)| {
-                let mut d = [0u64; 4];
-                for (k, &(a, b)) in pairs.iter().enumerate() {
-                    let p = |(dx, dy): (i8, i8)| smooth[(y as i32 + dy as i32) as usize * W + (x as i32 + dx as i32) as usize];
-                    if p(a) < p(b) {
-                        d[k / 64] |= 1 << (k % 64);
-                    }
-                }
-                ([x as f32, y as f32], d)
-            })
-            .collect();
-        Signature { points }
+        Build::new(rotation).signature(luma, w, h, stride, quad)
     }
 
     /// How many corners it has.
@@ -142,14 +161,13 @@ impl Signature {
     }
 }
 
-/// FAST corners of the page (9 contiguous of the 16 on a circle of radius 3 all brighter or all
-/// darker than the centre by `STEP`), the locally strongest, as many as `KEEP` spread over 4 x 4
-/// cells; at least `REACH` + 1 in from the edges (BRIEF's patch).
-fn fast(page: &[u8]) -> Vec<(usize, usize)> {
+/// FAST's scores for rows `rows` of the page, into `score`: 9 contiguous of the 16 on a circle of
+/// radius 3 all brighter or all darker than the centre by `STEP` (rows `REACH` + 1 or more in from
+/// the edges, for BRIEF's patch).
+fn score(page: &[u8], score: &mut [u16], rows: std::ops::Range<usize>) {
     const CIRCLE: [(i32, i32); 16] = [(0, -3), (1, -3), (2, -2), (3, -1), (3, 0), (3, 1), (2, 2), (1, 3), (0, 3), (-1, 3), (-2, 2), (-3, 1), (-3, 0), (-3, -1), (-2, -2), (-1, -3)];
     let m = (REACH + 1) as usize;
-    let mut score = vec![0u16; W * H];
-    for y in m..H - m {
+    for y in rows {
         for x in m..W - m {
             let c = page[y * W + x] as i32;
             // Nine in a row round the circle take in at least two of its four compass points and four
@@ -188,6 +206,12 @@ fn fast(page: &[u8]) -> Vec<(usize, usize)> {
             }
         }
     }
+}
+
+/// FAST's corners: the locally strongest of those scored, as many as `KEEP` spread over 4 x 4 cells;
+/// at least `REACH` + 1 in from the edges.
+fn pick(score: &[u16]) -> Vec<(usize, usize)> {
+    let m = (REACH + 1) as usize;
     let mut found: Vec<(u16, usize, usize)> = Vec::new();
     for y in m..H - m {
         for x in m..W - m {
@@ -212,6 +236,73 @@ fn fast(page: &[u8]) -> Vec<(usize, usize)> {
         }
     }
     kept
+}
+
+/// Rows `rows` of the page within `quad` sampled into `page` (`W` x `H`).
+#[allow(clippy::too_many_arguments)]
+fn sample(page: &mut [u8], luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, quad: &[f32; 8], rows: std::ops::Range<usize>) {
+    // Upright to the frame as it is (the inverse of the detector's turn).
+    let frame = |u: f32, v: f32| -> (f32, f32) {
+        let (x, y) = match rotation % 360 {
+            90 => (v, 1.0 - u),
+            180 => (1.0 - u, 1.0 - v),
+            270 => (1.0 - v, u),
+            _ => (u, v),
+        };
+        (x * (w - 1) as f32, y * (h - 1) as f32)
+    };
+    let q: [[f32; 2]; 4] = std::array::from_fn(|i| [quad[i * 2], quad[i * 2 + 1]]);
+    let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
+    let q = q.map(|p| [mx + (p[0] - mx) * 0.9, my + (p[1] - my) * 0.9]);
+    let at = |x: f32, y: f32| -> f32 {
+        let (x, y) = (x.clamp(0.0, (w - 1) as f32), y.clamp(0.0, (h - 1) as f32));
+        let (x0, y0) = (x as usize, y as usize);
+        let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let p = |x: usize, y: usize| luma[y * stride + x] as f32;
+        (p(x0, y0) * (1.0 - fx) + p(x1, y0) * fx) * (1.0 - fy) + (p(x0, y1) * (1.0 - fx) + p(x1, y1) * fx) * fy
+    };
+    // Sampled across the quad (bilinearly between its corners: a page a little in perspective
+    // is the same each time it's held so).
+    for j in rows {
+        let v = (j as f32 + 0.5) / H as f32;
+        for i in 0..W {
+            let u = (i as f32 + 0.5) / W as f32;
+            let (a, b, c, d) = ((1.0 - u) * (1.0 - v), u * (1.0 - v), u * v, (1.0 - u) * v);
+            let (x, y) = frame(a * q[0][0] + b * q[1][0] + c * q[2][0] + d * q[3][0], a * q[0][1] + b * q[1][1] + c * q[2][1] + d * q[3][1]);
+            page[j * W + i] = at(x, y).round() as u8;
+        }
+    }
+}
+
+/// The page's 3 x 3 means: what BRIEF reads (one pixel's noise flips a comparison).
+fn smooth(page: &[u8]) -> Vec<u8> {
+    let mut smooth = vec![0u8; W * H];
+    for y in 1..H - 1 {
+        for x in 1..W - 1 {
+            let s: u32 = (0..9).map(|k| page[(y + k / 3 - 1) * W + x + k % 3 - 1] as u32).sum();
+            smooth[y * W + x] = (s / 9) as u8;
+        }
+    }
+    smooth
+}
+
+/// Corners described: BRIEF's 256 comparisons each, of the page's 3 x 3 means.
+fn describe(smooth: &[u8], corners: &[(usize, usize)]) -> Vec<([f32; 2], [u64; 4])> {
+    let pairs = pattern();
+    corners
+        .iter()
+        .map(|&(x, y)| {
+            let mut d = [0u64; 4];
+            for (k, &(a, b)) in pairs.iter().enumerate() {
+                let p = |(dx, dy): (i8, i8)| smooth[(y as i32 + dy as i32) as usize * W + (x as i32 + dx as i32) as usize];
+                if p(a) < p(b) {
+                    d[k / 64] |= 1 << (k % 64);
+                }
+            }
+            ([x as f32, y as f32], d)
+        })
+        .collect()
 }
 
 /// BRIEF's 256 comparisons: pairs of points within `REACH` of the corner, the same every time (a
