@@ -1150,6 +1150,44 @@ fn a_headings_drawn_soft_hyphen_is_a_hyphen() {
     assert!(md.contains("# 2022 - AWS Community Builder") && !md.contains('\u{00AD}'), "{md}");
 }
 
+/// Running heads and feet leave reading mode and every export, titles set like them stay: the cover's
+/// title repeated small as the other pages' foot (the census's sideways pages), a section's label
+/// set large on its first page and small elsewhere after (Full Circle's "NEWS"), an account block
+/// at one place on every page, and "Seite 1 von 6".
+#[test]
+fn running_heads_leave_the_flow_and_titles_stay() {
+    let d = tmp("running-heads");
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), String::new()];
+    let mut kids = Vec::new();
+    for p in 1..=6 {
+        let mut c = String::new();
+        if p == 1 {
+            c.push_str("BT /F2 24 Tf 72 730 Td (Annual Report 2023) Tj ET\n");
+        } else {
+            c.push_str("BT /F1 9 Tf 400 30 Td (Annual Report 2023) Tj ET\n");
+        }
+        match p {
+            3 => c.push_str("BT /F2 24 Tf 150 745 Td (NEWS) Tj ET\n"),
+            4..=6 => c.push_str("BT /F2 12 Tf 20 770 Td (NEWS) Tj ET\n"),
+            _ => {}
+        }
+        c.push_str(&format!("BT /F1 9 Tf 300 690 Td (Account 1234-5678) Tj ET\nBT /F1 9 Tf 72 30 Td (Seite {p} von 6) Tj ET\n"));
+        for k in 0..20 {
+            c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text {p} runs on down the page in its own type, line after line.) Tj ET\n", 640 - 14 * k));
+        }
+        kids.push(format!("{} 0 R", objs.len() + 1));
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R /Resources << /Font << /F1 15 0 R /F2 16 0 R >> >> >>", objs.len() + 2));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs[1] = format!("<< /Type /Pages /Kids [{}] /Count 6 >>", kids.join(" "));
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_string());
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>".to_string());
+    let f = write_pdf(&d, &objs);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert_eq!((md.matches("Annual Report 2023").count(), md.matches("NEWS").count()), (1, 1), "{md}");
+    assert!(!md.contains("Account") && !md.contains("Seite"), "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.

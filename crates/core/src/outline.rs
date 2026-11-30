@@ -205,9 +205,20 @@ fn numbering(text: &str) -> Option<(usize, usize)> {
     roman.then_some((1, first.len()))
 }
 
-/// Text normalised for telling repeated headers and footers: digits as `#`, lower case.
+/// Text normalised for telling repeated headers and footers: a page number at either end left out
+/// when two words remain ("iii" after the title on one page, "iv" before it on the next, then "1";
+/// not "Art 2", "Annex C" or a listing's "11 0 obj"), digits as `#`, lower case.
 pub fn furniture_key(t: &str) -> String {
-    t.chars().map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).filter(|c| !c.is_whitespace()).collect()
+    let mut words: Vec<&str> = t.split_whitespace().collect();
+    let number = |w: &str| w.len() <= 6 && (w.chars().all(|c| c.is_ascii_digit()) || w.chars().all(|c| "ivxlcdm".contains(c)));
+    let wordy = |ws: &[&str]| ws.iter().filter(|w| w.chars().any(char::is_alphabetic)).count() >= 2;
+    if words.len() > 1 && number(words[words.len() - 1]) && wordy(&words[..words.len() - 1]) {
+        words.pop();
+    }
+    if words.len() > 1 && number(words[0]) && wordy(&words[1..]) {
+        words.remove(0);
+    }
+    words.concat().chars().map(|c| if c.is_ascii_digit() { '#' } else { c.to_ascii_lowercase() }).collect()
 }
 
 fn median(mut v: Vec<f32>) -> f32 {
@@ -268,16 +279,22 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     let body_ink = median(all.iter().filter(|l| (l.size - body_size).abs() < 0.6 && l.ink > 0.0 && l.weight < 600).map(|l| l.ink).collect());
     let body_bold = all.iter().filter(|l| (l.size - body_size).abs() < 0.6).filter(|l| l.bold(body_ink)).map(|l| l.chars).sum::<usize>() * 2
         > all.iter().filter(|l| (l.size - body_size).abs() < 0.6).map(|l| l.chars).sum::<usize>();
-    // Headers and footers: the same line (numbers aside) near the top or bottom of many pages.
-    let mut furniture: std::collections::HashMap<String, std::collections::HashSet<usize>> = std::collections::HashMap::new();
+    // Headers and footers: the same line (numbers aside) near the top or bottom of many pages, set
+    // alike or another size at its place (a journal's name larger over the paper). A title set
+    // larger elsewhere isn't one (a section's label on its first page, a cover's title).
+    let mut furniture: std::collections::HashMap<String, Vec<(usize, f32, bool, f32)>> = std::collections::HashMap::new();
     for HeadingLines { page: p, height: h, lines: ls } in pages {
         for l in ls {
             if l.top < 0.1 * h || l.bottom > 0.9 * h {
-                furniture.entry(furniture_key(&l.text)).or_default().insert(*p);
+                furniture.entry(furniture_key(&l.text)).or_default().push((*p, l.size, l.top < 0.1 * h, l.left));
             }
         }
     }
-    let repeated = |l: &Line, h: f32| (l.top < 0.1 * h || l.bottom > 0.9 * h) && furniture.get(&furniture_key(&l.text)).is_some_and(|s| s.len() >= 3);
+    let repeated = |l: &Line, h: f32| {
+        let alike = |&&(_, s, top, left): &&(usize, f32, bool, f32)| (s - l.size).abs() <= 0.15 * l.size || (top == (l.top < 0.1 * h) && (left - l.left).abs() <= 0.5 * l.size);
+        let alike = furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<std::collections::HashSet<usize>>().len());
+        (l.top < 0.1 * h || l.bottom > 0.9 * h) && alike >= 3
+    };
 
     struct Cand {
         page: usize,
