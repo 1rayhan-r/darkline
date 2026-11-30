@@ -1122,3 +1122,26 @@ agents-restarting-server = 正在重新啟動 OpenCode 伺服器……
 agents-update-failed = 無法更新 OpenCode：{ $reason }
 agents-restart-failed = 無法重新啟動 OpenCode 伺服器：{ $reason }
 
+mobile-pen = 筆
+mobile-highlight-hint = 在文字上拖曳以標示
+mobile-note-hint = 輕點要放置附註的位置
+mobile-text-box-hint = 輕點要放置文字的位置
+mobile-nothing-to-undo = 沒有可復原的操作
+mobile-text-not-editable = 此文字無法編輯
+mobile-text-substituted = { $count ->
+   *[other] { $font } 中缺少 { $count } 個字元：將使用 { $other } 排版
+}
+mobile-text-cant-set = { $count ->
+   *[other] 無法排版 { $count } 個字元：{ $font } 和標準字型中都沒有
+}
+mobile-select = 選取
+mobile-select-pages = 選取頁面
+mobile-pages-selected = { $count ->
+   *[other] 已選取 { $count } 頁
+}
+mobile-extract = 擷取
+mobile-extracted-name = { $count ->
+   *[other] { $name }，第 { $pages } 頁
+}
+mobile-extracted = 已儲存「{ $name }」
+mobile-keep-one-page = 文件至少要保留一頁

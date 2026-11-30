@@ -137,6 +137,7 @@
     <string name="recovery_banner">Изменения с прошлого раза не сохранены</string>
     <string name="restore">Восстановить</string>
     <string name="discard">Отменить</string>
+    <string name="add">Добавить</string>
     <string name="sign">Подписать</string>
     <string name="signatures">Подписи</string>
     <string name="sign_here">Подпишите здесь</string>
@@ -247,4 +248,39 @@
     <string name="tip_moving">Держите телефон неподвижно</string>
     <string name="tip_contrast">Попробуйте фон потемнее</string>
     <string name="tip_partial">Отойдите немного назад</string>
+    <string name="pen">Перо</string>
+    <string name="highlight_hint">Проведите по тексту, чтобы выделить его</string>
+    <string name="note_hint">Коснитесь места для заметки</string>
+    <string name="text_box_hint">Коснитесь места для текста</string>
+    <string name="nothing_to_undo">Нечего отменять</string>
+    <string name="text_not_editable">Этот текст нельзя изменить</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d символ отсутствует в %2$s: он набран шрифтом %3$s</item>
+        <item quantity="few">%1$d символа отсутствуют в %2$s: они набраны шрифтом %3$s</item>
+        <item quantity="many">%1$d символов отсутствуют в %2$s: они набраны шрифтом %3$s</item>
+        <item quantity="other">%1$d символа отсутствуют в %2$s: они набраны шрифтом %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d символ нельзя набрать: его нет ни в %2$s, ни в стандартных шрифтах</item>
+        <item quantity="few">%1$d символа нельзя набрать: их нет ни в %2$s, ни в стандартных шрифтах</item>
+        <item quantity="many">%1$d символов нельзя набрать: их нет ни в %2$s, ни в стандартных шрифтах</item>
+        <item quantity="other">%1$d символа нельзя набрать: их нет ни в %2$s, ни в стандартных шрифтах</item>
+    </plurals>
+    <string name="select">Выбрать</string>
+    <string name="select_pages">Выберите страницы</string>
+    <plurals name="pages_selected">
+        <item quantity="one">Выбрана %1$d</item>
+        <item quantity="few">Выбрано %1$d</item>
+        <item quantity="many">Выбрано %1$d</item>
+        <item quantity="other">Выбрано %1$d</item>
+    </plurals>
+    <string name="extract">Извлечь</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, стр. %3$s</item>
+        <item quantity="few">%2$s, стр. %3$s</item>
+        <item quantity="many">%2$s, стр. %3$s</item>
+        <item quantity="other">%2$s, стр. %3$s</item>
+    </plurals>
+    <string name="extracted">«%1$s» сохранён</string>
+    <string name="keep_one_page">В документе должна остаться хотя бы одна страница</string>
 </resources>

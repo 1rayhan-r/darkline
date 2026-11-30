@@ -3,57 +3,60 @@ package reader.app
 import android.app.ActivityManager
 import android.app.Application
 import android.app.DownloadManager
-import android.content.Intent
-import android.os.Environment
+import android.content.ComponentCallbacks2
 import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import java.io.File
-import android.content.Context
-import androidx.core.content.edit
-import android.content.ComponentCallbacks2
-import android.graphics.Bitmap
-import android.net.Uri
-import androidx.core.os.trace
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.Immutable
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.os.trace
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.async
-import kotlinx.coroutines.CompletableDeferred
 import reader.engine.Annot
 import reader.engine.Cancel
 import reader.engine.Change
-import reader.engine.Edit
-import reader.engine.Field
-import java.nio.ByteBuffer
-import android.graphics.Color
-import reader.engine.EditState
-import reader.engine.Scan
-import reader.engine.Style
-import reader.ffi.Native
 import reader.engine.Document
+import reader.engine.Edit
+import reader.engine.EditState
 import reader.engine.EngineException
+import reader.engine.Field
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
+import reader.engine.PageImage
+import reader.engine.Scan
 import reader.engine.SearchHit
 import reader.engine.Snippet
+import reader.engine.Style
+import reader.engine.TextRun
+import reader.engine.TextSetting
+import reader.ffi.Native
 import reader.pages.Pages
 
 /**
@@ -578,7 +581,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
         val p = page
         val o = offset
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Recents.IO) {
             recents.find(u)?.let { recents.put(it.copy(page = p, offset = o, pages = d.pageCount, opened = System.currentTimeMillis())) }
         }
     }
@@ -639,6 +642,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** The page view's: what it drew for a change that didn't go through goes; its text selection after one did (it was the old document's). */
     var onEditFailed: (() -> Unit)? = null
     var onChanged: (() -> Unit)? = null
+    /** The page view's: pages added, removed or moved (for each page now, the page it was; -1: new), to stay on the page it showed. */
+    var onPagesMoved: ((IntArray) -> Unit)? = null
 
     // The password goes straight to the session (which keeps its own copy, wiped with it), not kept here.
     private fun beginEditing(d: Document, key: Uri, password: String?) {
@@ -681,6 +686,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(editor) {
             val restored = if (restoreFirst) runCatching { e.recover() }.getOrNull()?.takeIf { it.changed } else null
             val c = runCatching { f(e) }.getOrNull()
+            // Pages added, removed or moved: where each came from, for the reading to stay on its page.
+            val map = if (c?.changed == true && c.state.pagesMoved) runCatching { e.pageMap() }.getOrNull() else null
             // What to show: the change, after what was restored before it; a change that stopped
             // part way (a restore with an edit that no longer applies) shows what it did.
             val shown = listOfNotNull(restored, c?.takeIf { it.changed })
@@ -693,6 +700,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                     p.swap(edited, shown.flatMap { it.dirty })
                     if (shown.any { it.state.pagesMoved }) p.useSizes(edited.pageSizes)
                     onChanged?.invoke()
+                    map?.let { onPagesMoved?.invoke(it) }
                 } else {
                     edited?.close()
                 }
@@ -701,15 +709,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to recolour it). */
-    fun mark(kind: Int, style: Style) {
+    /**
+     * Marks the selected text (Edit.HIGHLIGHT, UNDERLINE or STRIKE), then selects what it made (to
+     * recolour it): [pick], not while Highlight's tool marks one after another.
+     */
+    fun mark(kind: Int, style: Style, pick: Boolean = true) {
         val p = pages ?: return
         var made: Annot? = null
         change({ e ->
             p.withSelection { sel -> sel?.let { e.markSelection(it, kind, style) } }
-                ?.also { c -> if (c.ok) made = c.dirty.firstOrNull()?.let { d -> e.annots(d.page).lastOrNull { it.kind == kind } } }
+                ?.also { c -> if (c.ok && pick) made = c.dirty.firstOrNull()?.let { d -> e.annots(d.page).lastOrNull { it.kind == kind } } }
         }) { c ->
-            if (c != null && c.ok) _annot.value = made
+            if (c != null && c.ok && pick) _annot.value = made
         }
     }
 
@@ -723,13 +734,51 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun addTextBox(page: Int, rect: FloatArray, text: String, style: Style, done: (Int) -> Unit) =
         change({ it.addTextBox(page, rect[0], rect[1], rect[2], rect[3], text, style) }) { c -> done(c?.status ?: -1) }
 
+    /** Turns [pages] a quarter turn clockwise, one step to undo. */
+    fun rotatePages(pages: List<Int>) = change({ it.rotatePages(pages.toIntArray(), 90) })
+
+    /** The pages in [order] (today's indices; one left out is removed), one step to undo (the reading follows its page: [onPagesMoved]). */
+    fun setPages(order: List<Int>) = change({ it.setPages(order.toIntArray()) })
+
+    /** [pages] as edited, a new document written to [target] (the system's Save dialog's); [done] hears whether it was. */
+    fun extractPages(pages: List<Int>, target: Uri, done: (Boolean) -> Unit) {
+        val e = edit ?: return done(false)
+        val app = getApplication<Application>()
+        viewModelScope.launch(editor) {
+            val ok = runCatching { app.contentResolver.openFileDescriptor(target, "rwt")?.use { e.extractPages(pages.toIntArray(), it.fd) == 0 } }.getOrNull() == true
+            if (!ok) Log.w(TAG, "extract: " + Native.lastError())
+            withContext(Dispatchers.Main) { done(ok) }
+        }
+    }
+
+    /** The line of text under [x], [y] on [page] (its topmost run), for Edit text; [done] hears it (null: none), on the main thread. */
+    fun textRunAt(page: Int, x: Float, y: Float, done: (TextRun?) -> Unit) {
+        val e = edit ?: return done(null)
+        viewModelScope.launch(editor) {
+            val run = runCatching { e.textRuns(page, x, y, x, y).firstOrNull() }.getOrNull()
+            withContext(Dispatchers.Main) { done(run) }
+        }
+    }
+
+    /** What setting [run] to [text] would do (a standard font standing in, characters no font has), as it's typed. */
+    fun checkText(run: TextRun, text: String, done: (TextSetting?) -> Unit) {
+        val e = edit ?: return done(null)
+        viewModelScope.launch(editor) {
+            val s = runCatching { e.checkText(run, text) }.getOrNull()
+            withContext(Dispatchers.Main) { done(s) }
+        }
+    }
+
+    /** Sets [run]'s line to [text], one step to undo; [done] hears the status (Edit.UNSUPPORTED: nothing changed). */
+    fun setText(run: TextRun, text: String, done: (Int) -> Unit) = change({ it.setText(run, text).first }) { c -> done(c?.status ?: -1) }
+
     /** A tap on [page]: selects the annotation there; else lets the one selected go, or (none) calls [miss]. */
     fun tapAnnot(page: Int, x: Float, y: Float, miss: () -> Unit) {
         val e = edit
         if (e == null) return miss()
         viewModelScope.launch(editor) {
-            // Annotations this app edits: not a form widget's or a link's.
-            val a = runCatching { e.hit(page, x, y) }.getOrNull()?.takeIf { it.kind != 0 }
+            // Annotations this app edits (not a form widget's or a link's); else an image an editor added.
+            val a = runCatching { e.hit(page, x, y)?.takeIf { it.kind != 0 } ?: e.imageAt(page, x, y)?.takeIf { it.added }?.picked() }.getOrNull()
             withContext(Dispatchers.Main) {
                 when {
                     a != null -> _annot.value = a
@@ -744,11 +793,58 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         _annot.value = null
     }
 
-    fun moveAnnot(a: Annot, rect: FloatArray) = changeAnnot(a) { it.move(a.page, a.id, rect) }
+    fun moveAnnot(a: Annot, rect: FloatArray) {
+        if (a.kind == Edit.IMAGE) changeImage(a) { e, image -> e.moveImage(image, inside(rect, image.room)) } else changeAnnot(a) { it.move(a.page, a.id, rect) }
+    }
+
+    /** A long press with no text under it: the image the page draws there, if any, picked (to move or remove). [done] hears whether one was. */
+    fun pickImage(page: Int, x: Float, y: Float, done: (Boolean) -> Unit) {
+        val e = edit ?: return done(false)
+        viewModelScope.launch(editor) {
+            val a = runCatching { e.imageAt(page, x, y)?.picked() }.getOrNull()
+            withContext(Dispatchers.Main) {
+                if (a != null) _annot.value = a
+                done(a != null)
+            }
+        }
+    }
+
+    /**
+     * A picture from the photo picker on [page], in the middle of what shows of it ([at], page
+     * space): [data] a PNG or JPEG file [w] by [h] pixels, at most half the page each way (and no
+     * larger than 72 to the inch), picked once it's in.
+     */
+    fun addImage(page: Int, at: FloatArray?, data: ByteArray, w: Int, h: Int) {
+        val size = pages?.doc?.pageSizes?.getOrNull(page) ?: return
+        val s = minOf(size.width / 2 / w, size.height / 2 / h, 1f)
+        val iw = w * s
+        val ih = h * s
+        val x = ((at?.get(0) ?: (size.width / 2)) - iw / 2).coerceIn(0f, max(0f, size.width - iw))
+        val y = ((at?.get(1) ?: (size.height / 2)) - ih / 2).coerceIn(0f, max(0f, size.height - ih))
+        var made: Annot? = null
+        change({ e ->
+            e.addImage(page, floatArrayOf(x, y, x + iw, y + ih), ByteBuffer.allocateDirect(data.size).put(data).also { it.flip() })
+                .also { c -> if (c.ok) made = e.pageImages(page).lastOrNull { it.added }?.picked() }
+        }) { c -> if (c != null && c.ok) _annot.value = made }
+    }
+
+    /** A change to the picked image, which then shows as it's become (found again by its index). */
+    private fun changeImage(a: Annot, f: (Edit, PageImage) -> Change) {
+        var now: Annot? = null
+        change({ e ->
+            val image = e.pageImages(a.page).firstOrNull { it.index == a.id.toInt() } ?: return@change null
+            f(e, image).also { c -> if (c.ok) now = e.pageImages(a.page).firstOrNull { it.index == image.index }?.picked() }
+        }) { c ->
+            if (_annot.value?.id == a.id && _annot.value?.kind == Edit.IMAGE) _annot.value = if (c != null && c.ok) now else a.copyRect()
+        }
+    }
 
     fun restyleAnnot(a: Annot, style: Style, text: String?) = changeAnnot(a) { it.restyle(a.page, a.id, style, text) }
 
-    fun deleteAnnot(a: Annot) = change({ it.delete(a.page, longArrayOf(a.id)) }) { c -> if (c != null && c.ok) _annot.value = null }
+    fun deleteAnnot(a: Annot) {
+        if (a.kind == Edit.IMAGE) return changeImage(a) { e, image -> e.deleteImage(image) }
+        change({ it.delete(a.page, longArrayOf(a.id)) }) { c -> if (c != null && c.ok) _annot.value = null }
+    }
 
     /** A change to the selected annotation, which then shows as it's become. */
     private fun changeAnnot(a: Annot, f: (Edit) -> Change) {
@@ -760,6 +856,18 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     // A fresh object, so the view lets go of where it was dropped.
     private fun Annot.copyRect() = Annot(page, id, kind, abilities, rect.copyOf(), color, opacity, width, text)
+
+    /** An image, picked as an annotation is: framed, moved and resized by its corners (its shape kept) when it can be, removed from its bar. */
+    private fun PageImage.picked() = Annot(page, index.toLong(), Edit.IMAGE, if (movable) Edit.MOVABLE or Edit.RESIZABLE else 0, rect, floatArrayOf(0f, 0f, 0f), 1f, 0f, null)
+
+    /** [r] moved (its size kept, as far as it fits) inside [room]: a clip there would cut it off. */
+    private fun inside(r: FloatArray, room: FloatArray): FloatArray {
+        val w = min(r[2] - r[0], room[2] - room[0])
+        val h = min(r[3] - r[1], room[3] - room[1])
+        val x = r[0].coerceIn(room[0], room[2] - w)
+        val y = r[1].coerceIn(room[1], room[3] - h)
+        return floatArrayOf(x, y, x + w, y + h)
+    }
 
     fun undo() = change({ it.undo() }) { _annot.value = null }
 

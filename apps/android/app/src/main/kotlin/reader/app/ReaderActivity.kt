@@ -147,11 +147,12 @@ class ReaderActivity : ComponentActivity() {
         super.onPause()
         // The words typed in a field go in before anything is saved.
         model.onLeave?.invoke()
+        // Where reading is, and how many pages, before Home (resumed next) reads its list.
+        model.savePosition()
     }
 
     override fun onStop() {
         super.onStop()
-        model.savePosition()
         // Edits are saved where the file is when it can be written there; else the journal keeps them.
         model.saveOnLeave()
     }

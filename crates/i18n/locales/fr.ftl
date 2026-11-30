@@ -1207,3 +1207,34 @@ agents-restarting-server = Redémarrage du serveur OpenCode…
 agents-update-failed = Impossible de mettre à jour OpenCode : { $reason }
 agents-restart-failed = Impossible de redémarrer le serveur OpenCode : { $reason }
 
+mobile-pen = Stylo
+mobile-highlight-hint = Faites glisser sur le texte pour le surligner
+mobile-note-hint = Touchez l’endroit où placer la note
+mobile-text-box-hint = Touchez l’endroit où placer le texte
+mobile-nothing-to-undo = Rien à annuler
+mobile-text-not-editable = Ce texte ne peut pas être modifié
+mobile-text-substituted = { $count ->
+    [one] { $count } caractère ne figure pas dans { $font } : il est composé en { $other }
+    [many] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
+   *[other] { $count } caractères ne figurent pas dans { $font } : ils sont composés en { $other }
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } caractère ne peut pas être composé : ni { $font } ni les polices standard ne le contiennent
+    [many] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
+   *[other] { $count } caractères ne peuvent pas être composés : ni { $font } ni les polices standard ne les contiennent
+}
+mobile-select = Sélectionner
+mobile-select-pages = Sélectionner des pages
+mobile-pages-selected = { $count ->
+    [one] { $count } sélectionnée
+    [many] { $count } sélectionnées
+   *[other] { $count } sélectionnées
+}
+mobile-extract = Extraire
+mobile-extracted-name = { $count ->
+    [one] { $name }, page { $pages }
+    [many] { $name }, pages { $pages }
+   *[other] { $name }, pages { $pages }
+}
+mobile-extracted = « { $name } » enregistré
+mobile-keep-one-page = Un document garde au moins une page

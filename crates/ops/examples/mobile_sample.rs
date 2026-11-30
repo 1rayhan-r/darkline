@@ -28,7 +28,7 @@ fn main() {
         &[
             ("F2", 20.0, 64.0, 760.0, "A sample to try"),
             ("F1", body, 64.0, 724.0, "Select a sentence in this paragraph, then choose Highlight. The words keep their"),
-            ("F1", body, 64.0, 708.0, "colour once you save. Notes, ink, shapes and text boxes are in Markup."),
+            ("F1", body, 64.0, 708.0, "colour once you save. Draw for ink and shapes; Add for notes and text boxes."),
             ("F1", body, 64.0, 680.0, "Search finds any word in the document."),
             ("F1", body, 64.0, 652.0, "Page 2 has a small form to fill in and sign."),
         ],

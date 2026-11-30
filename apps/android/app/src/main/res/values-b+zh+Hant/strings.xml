@@ -131,6 +131,7 @@
     <string name="recovery_banner">上次的變更未儲存</string>
     <string name="restore">回復</string>
     <string name="discard">捨棄</string>
+    <string name="add">加入</string>
     <string name="sign">簽名</string>
     <string name="signatures">簽名</string>
     <string name="sign_here">在此簽名</string>
@@ -223,4 +224,27 @@
     <string name="tip_moving">請保持手機穩定</string>
     <string name="tip_contrast">試試顏色更深的背景</string>
     <string name="tip_partial">請稍微後退</string>
+    <string name="pen">筆</string>
+    <string name="highlight_hint">在文字上拖曳以標示</string>
+    <string name="note_hint">輕點要放置附註的位置</string>
+    <string name="text_box_hint">輕點要放置文字的位置</string>
+    <string name="nothing_to_undo">沒有可復原的操作</string>
+    <string name="text_not_editable">此文字無法編輯</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%2$s 中缺少 %1$d 個字元：將使用 %3$s 排版</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">無法排版 %1$d 個字元：%2$s 和標準字型中都沒有</item>
+    </plurals>
+    <string name="select">選取</string>
+    <string name="select_pages">選取頁面</string>
+    <plurals name="pages_selected">
+        <item quantity="other">已選取 %1$d 頁</item>
+    </plurals>
+    <string name="extract">擷取</string>
+    <plurals name="extracted_name">
+        <item quantity="other">%2$s，第 %3$s 頁</item>
+    </plurals>
+    <string name="extracted">已儲存「%1$s」</string>
+    <string name="keep_one_page">文件至少要保留一頁</string>
 </resources>

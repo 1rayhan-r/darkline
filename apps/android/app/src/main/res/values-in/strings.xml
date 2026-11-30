@@ -131,6 +131,7 @@
     <string name="recovery_banner">Perubahan dari terakhir kali belum disimpan</string>
     <string name="restore">Pulihkan</string>
     <string name="discard">Buang</string>
+    <string name="add">Tambahkan</string>
     <string name="sign">Tanda tangan</string>
     <string name="signatures">Tanda tangan</string>
     <string name="sign_here">Tanda tangan di sini</string>
@@ -223,4 +224,27 @@
     <string name="tip_moving">Pegang ponsel dengan stabil</string>
     <string name="tip_contrast">Coba permukaan yang lebih gelap</string>
     <string name="tip_partial">Mundur sedikit</string>
+    <string name="pen">Pena</string>
+    <string name="highlight_hint">Seret di atas teks untuk menyorotnya</string>
+    <string name="note_hint">Ketuk tempat catatan diletakkan</string>
+    <string name="text_box_hint">Ketuk tempat teks diletakkan</string>
+    <string name="nothing_to_undo">Tidak ada yang bisa diurungkan</string>
+    <string name="text_not_editable">Teks ini tidak dapat diedit</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%1$d karakter tidak ada di %2$s: diatur dengan %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">%1$d karakter tidak dapat diatur: tidak ada di %2$s maupun di font standar</item>
+    </plurals>
+    <string name="select">Pilih</string>
+    <string name="select_pages">Pilih halaman</string>
+    <plurals name="pages_selected">
+        <item quantity="other">%1$d dipilih</item>
+    </plurals>
+    <string name="extract">Ekstrak</string>
+    <plurals name="extracted_name">
+        <item quantity="other">%2$s, halaman %3$s</item>
+    </plurals>
+    <string name="extracted">“%1$s” disimpan</string>
+    <string name="keep_one_page">Dokumen harus tetap punya setidaknya satu halaman</string>
 </resources>

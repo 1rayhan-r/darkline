@@ -1608,7 +1608,7 @@ mobile-discard = Discard
 mobile-strike = Strike-through
 # iOS, the text box's text field's placeholder.
 mobile-text = Text
-# iOS, the button that puts a note or text box on the page once its text is typed.
+# Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
 mobile-add = Add
 # iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
 mobile-recovery-title = Restore unsaved changes?
@@ -1685,11 +1685,11 @@ mobile-kept-on-device = Kept on this device only.
 mobile-new-signature = New signature
 # Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
 mobile-signature-from = Signature from
-# Android, a new signature drawn with a finger or a stylus (one word).
+# Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb).
 mobile-draw = Draw
 # Android, a new signature typed as a name (one word).
 mobile-type = Type
-# Android, a new signature from a picture of it (one word).
+# Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
 mobile-image = Image
 # Android, the label of the field a typed signature's name goes in.
 mobile-sign-name = Name
@@ -1849,6 +1849,48 @@ mobile-tip-moving = Hold the phone still
 mobile-tip-contrast = Try a darker surface
 # Both apps, the camera's tip when the page runs past the edge of the picture.
 mobile-tip-partial = Move back a little
+# Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
+mobile-pen = Pen
+# Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.
+mobile-highlight-hint = Drag across text to highlight it
+# Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there.
+mobile-note-hint = Tap where the note goes
+# Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
+mobile-text-box-hint = Tap where the text goes
+# Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
+mobile-nothing-to-undo = Nothing to undo
+# Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
+mobile-text-not-editable = This text can’t be edited
+# Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.
+mobile-text-substituted = { $count ->
+    [one] { $count } character isn’t in { $font }: it’s set in { $other }
+   *[other] { $count } characters aren’t in { $font }: they’re set in { $other }
+}
+# Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font.
+mobile-text-cant-set = { $count ->
+    [one] { $count } character can’t be set: neither { $font } nor the standard fonts have it
+   *[other] { $count } characters can’t be set: neither { $font } nor the standard fonts have them
+}
+# Both apps, the Pages sheet's button that starts picking pages (Done ends it).
+mobile-select = Select
+# Both apps, the Pages sheet's title while picking pages, before any is picked.
+mobile-select-pages = Select pages
+# Both apps, the Pages sheet's title: how many pages are picked.
+mobile-pages-selected = { $count ->
+    [one] { $count } selected
+   *[other] { $count } selected
+}
+# Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
+mobile-extract = Extract
+# Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
+mobile-extracted-name = { $count ->
+    [one] { $name }, page { $pages }
+   *[other] { $name }, pages { $pages }
+}
+# Both apps, said for a moment after Extract wrote its file; $name the file's.
+mobile-extracted = Saved “{ $name }”
+# Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
+mobile-keep-one-page = A document keeps at least one page
 
 ## The Windows setup (apps/setup): one small window, one button that becomes its progress.
 

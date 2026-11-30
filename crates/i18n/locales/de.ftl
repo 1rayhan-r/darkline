@@ -1190,3 +1190,30 @@ agents-restarting-server = OpenCode-Server wird neu gestartet…
 agents-update-failed = OpenCode konnte nicht aktualisiert werden: { $reason }
 agents-restart-failed = Der OpenCode-Server konnte nicht neu gestartet werden: { $reason }
 
+mobile-pen = Stift
+mobile-highlight-hint = Zum Hervorheben über den Text ziehen
+mobile-note-hint = Tippen, wo die Notiz hin soll
+mobile-text-box-hint = Tippen, wo der Text hin soll
+mobile-nothing-to-undo = Nichts zum Widerrufen
+mobile-text-not-editable = Dieser Text kann nicht bearbeitet werden
+mobile-text-substituted = { $count ->
+    [one] { $count } Zeichen fehlt in { $font }: Es wird in { $other } gesetzt
+   *[other] { $count } Zeichen fehlen in { $font }: Sie werden in { $other } gesetzt
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } Zeichen kann nicht gesetzt werden: Weder { $font } noch die Standardschriften enthalten es
+   *[other] { $count } Zeichen können nicht gesetzt werden: Weder { $font } noch die Standardschriften enthalten sie
+}
+mobile-select = Auswählen
+mobile-select-pages = Seiten auswählen
+mobile-pages-selected = { $count ->
+    [one] { $count } ausgewählt
+   *[other] { $count } ausgewählt
+}
+mobile-extract = Extrahieren
+mobile-extracted-name = { $count ->
+    [one] { $name }, Seite { $pages }
+   *[other] { $name }, Seiten { $pages }
+}
+mobile-extracted = „{ $name }“ gesichert
+mobile-keep-one-page = Ein Dokument behält mindestens eine Seite

@@ -131,6 +131,7 @@
     <string name="recovery_banner">前回の変更は保存されていません</string>
     <string name="restore">復元</string>
     <string name="discard">破棄</string>
+    <string name="add">追加</string>
     <string name="sign">署名</string>
     <string name="signatures">署名</string>
     <string name="sign_here">ここに署名</string>
@@ -223,4 +224,27 @@
     <string name="tip_moving">スマートフォンを動かさないでください</string>
     <string name="tip_contrast">暗い色の台に置いてください</string>
     <string name="tip_partial">少し離れてください</string>
+    <string name="pen">ペン</string>
+    <string name="highlight_hint">テキストをなぞってハイライト</string>
+    <string name="note_hint">メモを置く場所をタップ</string>
+    <string name="text_box_hint">テキストを置く場所をタップ</string>
+    <string name="nothing_to_undo">取り消す操作はありません</string>
+    <string name="text_not_editable">このテキストは編集できません</string>
+    <plurals name="text_substituted">
+        <item quantity="other">%1$d文字が%2$sにありません：%3$sで設定されます</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="other">%1$d文字を設定できません：%2$sにも標準フォントにも含まれていません</item>
+    </plurals>
+    <string name="select">選択</string>
+    <string name="select_pages">ページを選択</string>
+    <plurals name="pages_selected">
+        <item quantity="other">%1$d件を選択</item>
+    </plurals>
+    <string name="extract">抽出</string>
+    <plurals name="extracted_name">
+        <item quantity="other">%2$s、%3$sページ</item>
+    </plurals>
+    <string name="extracted">「%1$s」を保存しました</string>
+    <string name="keep_one_page">書類には少なくとも1ページが必要です</string>
 </resources>

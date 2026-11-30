@@ -11,6 +11,19 @@ class EditState(val revision: Long, val pageCount: Int, val pagesMoved: Boolean,
 /** What a change redrew: [rect] (x0, y0, x1, y1, page space) of [page], or the whole page. */
 class Dirty(val page: Int, val whole: Boolean, val rect: FloatArray)
 
+/** A run of [page]'s text (one text showing operator): [index] what Edit.setText takes, [rect] page space, [size] in points; [blocked] why it can't be edited (null: it can). */
+class TextRun(val page: Int, val index: Int, val rect: FloatArray, val size: Float, val text: String, val font: String, val blocked: String?)
+
+/**
+ * An image [page] draws: its [index] in drawing order (what the calls take), its [rect] and the
+ * [room] it can go in without a clip cutting it (page space), whether it's [movable] (and
+ * resizable; else only removed) and whether an editor [added] it.
+ */
+class PageImage(val page: Int, val index: Int, val rect: FloatArray, val room: FloatArray, val movable: Boolean, val added: Boolean)
+
+/** How a run would be (or was) set: [substitute] the standard font setting [substituted] distinct characters its font lacks (empty: none); [refused] distinct characters no font has. */
+class TextSetting(val substitute: String, val substituted: Int, val refused: Int)
+
 /** A change's outcome: the core's [status] (0: done), the state after it, what it redrew. */
 class Change(val status: Int, val state: EditState, val dirty: List<Dirty>) {
     val ok get() = status == 0
@@ -203,6 +216,80 @@ class Edit private constructor(private var handle: Long) : Closeable {
     fun addSignatureImage(page: Int, rect: FloatArray, data: ByteBuffer) =
         change(Native.editAddSignatureImage(handle, page, rect[0], rect[1], rect[2], rect[3], data, 0, 0))
 
+    /** [page]'s text runs touching the area (page space; a point: x0 == x1, y0 == y1), topmost first. */
+    fun textRuns(page: Int, x0: Float, y0: Float, x1: Float, y1: Float): List<TextRun> {
+        val r = Native.editTextRuns(handle, page, x0, y0, x1, y1)
+        if (r == 0L) return emptyList()
+        try {
+            val items = (Native.runsItems(r) as ByteBuffer?)?.order(ByteOrder.nativeOrder()) ?: return emptyList()
+            val strings = (Native.runsStrings(r) as ByteBuffer?)?.let { bytes(it) } ?: ByteArray(0)
+            fun str(off: Int, len: Int) = if (len > 0 && off >= 0 && off + len <= strings.size) String(strings, off, len, Charsets.UTF_8) else ""
+            return List(items.capacity() / RUN) { i ->
+                val b = i * RUN
+                TextRun(
+                    page, items.getInt(b), FloatArray(4) { items.getFloat(b + 4 + it * 4) }, items.getFloat(b + 20),
+                    str(items.getInt(b + 28), items.getInt(b + 32)), str(items.getInt(b + 36), items.getInt(b + 40)),
+                    if (items.getInt(b + 24) != 0) null else str(items.getInt(b + 44), items.getInt(b + 48)),
+                )
+            }
+        } finally {
+            Native.runsFree(r)
+        }
+    }
+
+    /** What setting [run] to [text] would do; nothing changes. */
+    fun checkText(run: TextRun, text: String): TextSetting? = Native.editCheckText(handle, run.page, run.index, text)?.let(::setting)
+
+    /** Sets [run] to [text], one undo step: status [UNSUPPORTED] (nothing changed) for a character no font has; how it was set. */
+    fun setText(run: TextRun, text: String): Pair<Change, TextSetting?> {
+        val s = Native.editSetText(handle, run.page, run.index, text)
+        val status = if (s == null) Native.lastStatus() else 0
+        return change(status) to s?.let(::setting)
+    }
+
+    private fun setting(a: ByteArray): TextSetting {
+        val b = ByteBuffer.wrap(a).order(ByteOrder.nativeOrder())
+        val name = a.copyOf(32).let { n -> String(n, 0, n.indexOf(0).let { if (it < 0) 32 else it }, Charsets.US_ASCII) }
+        return TextSetting(name, b.getInt(32), b.getInt(36))
+    }
+
+    /** The images [page] draws, in drawing order (the topmost last). */
+    fun pageImages(page: Int): List<PageImage> {
+        val a = Native.editPageImages(handle, page) ?: return emptyList()
+        val b = ByteBuffer.wrap(a).order(ByteOrder.nativeOrder())
+        return List(a.size / PAGE_IMAGE) { i ->
+            val o = i * PAGE_IMAGE
+            PageImage(page, b.getInt(o), FloatArray(4) { b.getFloat(o + 4 + it * 4) }, FloatArray(4) { b.getFloat(o + 20 + it * 4) }, b.getInt(o + 36) != 0, b.getInt(o + 40) != 0)
+        }
+    }
+
+    /** The topmost image [page] draws under the point (page space), or null. */
+    fun imageAt(page: Int, x: Float, y: Float): PageImage? {
+        val i = Native.editImageAt(handle, page, x, y)
+        if (i < 0) return null
+        return pageImages(page).firstOrNull { it.index == i }
+    }
+
+    /** Moves or resizes [image] to fill [rect] (page space). */
+    fun moveImage(image: PageImage, rect: FloatArray) = change(Native.editMoveImage(handle, image.page, image.index, rect[0], rect[1], rect[2], rect[3]))
+
+    fun deleteImage(image: PageImage) = change(Native.editDeleteImage(handle, image.page, image.index))
+
+    /** A picture ([data] a direct buffer of a PNG or JPEG file) on [page], filling [rect] (its aspect the caller's). */
+    fun addImage(page: Int, rect: FloatArray, data: ByteBuffer) = change(Native.editAddImage(handle, page, rect[0], rect[1], rect[2], rect[3], data))
+
+    /** Turns [pages] by [degrees] clockwise (a multiple of 90). */
+    fun rotatePages(pages: IntArray, degrees: Int) = change(Native.editRotatePages(handle, pages, degrees))
+
+    /** The pages in [order]: today's indices (one left out is removed, one given twice duplicated). */
+    fun setPages(order: IntArray) = change(Native.editSetPages(handle, order))
+
+    /** For each page now, the page it was before the last change (-1: new). */
+    fun pageMap(): IntArray = Native.editPageMap(handle) ?: IntArray(0)
+
+    /** A new document of [pages] as edited, written to the file [fd] is open on (emptied first); its status. The session's document doesn't change. */
+    fun extractPages(pages: IntArray, fd: Int): Int = Native.editExtractPages(handle, pages, null, fd)
+
     /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
     fun save(fd: Int) = change(Native.editSave(handle, fd, null))
 
@@ -235,6 +322,9 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val TEXT_BOX = 8
         const val SIGNATURE = 9
 
+        /** Not the core's: an image the page draws, picked in the app as an annotation is (its id the image's index). */
+        const val IMAGE = 100
+
         // READER_FIELD_* kinds.
         const val FIELD_OTHER = 0
         const val FIELD_TEXT = 1
@@ -261,6 +351,8 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val UNSUPPORTED = 8
 
         private const val ANNOT = 64 // id, kind, abilities, rect, style, text_offset, text_len (8-aligned)
+        private const val RUN = 52 // index, rect, size, editable, text, font and blocked offsets and lengths
+        private const val PAGE_IMAGE = 44 // index, rect, room, movable, added
         private const val DIRTY = 24 // page, whole, rect
         private const val FIELD = 104 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options, font_size, align, color, turn
         private const val OPTION = 20 // export, text, selected

@@ -135,6 +135,7 @@
     <string name="recovery_banner">As alterações da última vez não foram salvas</string>
     <string name="restore">Restaurar</string>
     <string name="discard">Descartar</string>
+    <string name="add">Adicionar</string>
     <string name="sign">Assinar</string>
     <string name="signatures">Assinaturas</string>
     <string name="sign_here">Assine aqui</string>
@@ -239,4 +240,35 @@
     <string name="tip_moving">Mantenha o celular parado</string>
     <string name="tip_contrast">Tente uma superfície mais escura</string>
     <string name="tip_partial">Afaste-se um pouco</string>
+    <string name="pen">Caneta</string>
+    <string name="highlight_hint">Arraste sobre o texto para destacá-lo</string>
+    <string name="note_hint">Toque onde a nota vai ficar</string>
+    <string name="text_box_hint">Toque onde o texto vai ficar</string>
+    <string name="nothing_to_undo">Nada para desfazer</string>
+    <string name="text_not_editable">Este texto não pode ser editado</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d caractere não está em %2$s: é composto em %3$s</item>
+        <item quantity="many">%1$d caracteres não estão em %2$s: são compostos em %3$s</item>
+        <item quantity="other">%1$d caracteres não estão em %2$s: são compostos em %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d caractere não pode ser composto: nem %2$s nem as fontes padrão o têm</item>
+        <item quantity="many">%1$d caracteres não podem ser compostos: nem %2$s nem as fontes padrão os têm</item>
+        <item quantity="other">%1$d caracteres não podem ser compostos: nem %2$s nem as fontes padrão os têm</item>
+    </plurals>
+    <string name="select">Selecionar</string>
+    <string name="select_pages">Selecionar páginas</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d selecionada</item>
+        <item quantity="many">%1$d selecionadas</item>
+        <item quantity="other">%1$d selecionadas</item>
+    </plurals>
+    <string name="extract">Extrair</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, página %3$s</item>
+        <item quantity="many">%2$s, páginas %3$s</item>
+        <item quantity="other">%2$s, páginas %3$s</item>
+    </plurals>
+    <string name="extracted">“%1$s” salvo</string>
+    <string name="keep_one_page">Um documento mantém pelo menos uma página</string>
 </resources>

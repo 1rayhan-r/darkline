@@ -8,6 +8,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -142,9 +143,12 @@ class Recents(private val context: Context) {
         prefs.edit { putString("list", a.toString()) }
     }
 
-    private companion object {
-        const val MAX = 50
-        const val COPIES = 10
-        const val COPY_LIMIT = 512L shl 20
+    companion object {
+        /** Where the list is read and written, one call at a time in the order asked: the reader's place, put as it's left, before Home reads it. */
+        val IO = Dispatchers.IO.limitedParallelism(1)
+
+        private const val MAX = 50
+        private const val COPIES = 10
+        private const val COPY_LIMIT = 512L shl 20
     }
 }

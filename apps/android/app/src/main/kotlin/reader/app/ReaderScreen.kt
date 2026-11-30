@@ -8,12 +8,14 @@ import android.view.Window
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
@@ -44,6 +47,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -83,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -92,17 +97,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -126,14 +137,18 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.app.ui.mainButtonColors
@@ -143,6 +158,7 @@ import reader.engine.Edit
 import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.Snippet
+import reader.engine.TextRun
 import reader.pages.PageView
 import reader.pages.Pages
 import reader.pages.TileKey
@@ -249,8 +265,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val saveCopy by model.saveCopy.collectAsStateWithLifecycle()
     val saveError by model.saveError.collectAsStateWithLifecycle()
     var chrome by rememberSaveable { mutableStateOf(true) }
-    // The markup bar, its tool (PageView.TOOL_*) and colour (SWATCHES).
-    var markup by rememberSaveable { mutableStateOf(false) }
+    // The tool on (ON_*), drawing's tool (PageView.TOOL_*) and the colour marks are made in (SWATCHES).
+    var mode by rememberSaveable { mutableIntStateOf(ON_NONE) }
     var tool by rememberSaveable { mutableIntStateOf(PageView.TOOL_INK) }
     var colour by rememberSaveable { mutableIntStateOf(RED) }
     // A note's spot (page, x, y), a text box's area (page, x0, y0, x1, y1), an annotation's words: their dialogs.
@@ -258,6 +274,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var boxAt by remember { mutableStateOf<FloatArray?>(null) }
     var boxUnsupported by remember { mutableStateOf(false) }
     var wording by remember { mutableStateOf<Annot?>(null) }
+    // Edit text: the line being changed, or why the text there can't be ("": no text there).
+    var editing by remember { mutableStateOf<TextRun?>(null) }
+    var cantEdit by remember { mutableStateOf<String?>(null) }
     // Filling a form: the field last tapped (ringed; the certification pill), the text field typed
     // in (in place, over the page; a field turned on the page in the bar, with [fillText]), the
     // choice field whose options show, where a signature goes.
@@ -332,6 +351,69 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val top = statusTop + with(density) { bar.roundToPx() }
     val bottom = if (tabletop) 0 else WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
 
+    // The dock's room under the pages while an edit session is on: kept whether it shows or not,
+    // so the pages don't move (in tabletop it's over the fold's top half).
+    val dockGap = if (edits != null) DOCK + 1.dp else 0.dp
+    val dockRoom = with(density) { dockGap.roundToPx() }
+    val openContents = {
+        model.loadOutline()
+        if (wide || book) pane = !pane else contents = true
+    }
+    // A line of help for a moment: where Highlight marks, where a note or a text box goes as the
+    // tool comes on; that there's nothing to undo. Each new one shows its full time.
+    var hint by remember { mutableStateOf<Int?>(null) }
+    var hinted by remember { mutableIntStateOf(0) }
+    val showHint: (Int?) -> Unit = {
+        hint = it
+        hinted++
+    }
+    LaunchedEffect(hinted) {
+        if (hint == null) return@LaunchedEffect
+        delay(HINT_MS)
+        hint = null
+    }
+    LaunchedEffect(mode) {
+        showHint(
+            when (mode) {
+                ON_HIGHLIGHT -> R.string.highlight_hint
+                ON_NOTE -> R.string.note_hint
+                ON_TEXT_BOX -> R.string.text_box_hint
+                else -> null
+            },
+        )
+    }
+
+    // The Pages sheet's selection, while editing: each one step to undo, the reading kept on its
+    // page (page_map); Extract asks where the new file goes.
+    var pagesNote by remember { mutableStateOf<String?>(null) }
+    var noted by remember { mutableIntStateOf(0) }
+    val onPagesNote: (String) -> Unit = {
+        pagesNote = it
+        noted++
+    }
+    LaunchedEffect(noted) {
+        if (pagesNote == null) return@LaunchedEffect
+        delay(HINT_MS)
+        pagesNote = null
+    }
+    var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
+    val extractTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u ->
+        val (list, file) = extracting ?: return@rememberLauncherForActivityResult
+        extracting = null
+        if (u != null) model.extractPages(list, u) { ok -> onPagesNote(resources.getString(if (ok) R.string.extracted else R.string.save_failed, file)) }
+    }
+    val reorder: (List<Int>) -> Unit = model::setPages
+    val pageActions = if (edits == null) null else PageActions(
+        rotate = model::rotatePages,
+        extract = { list ->
+            val file = resources.getQuantityString(R.plurals.extracted_name, list.size, list.size, name.removeSuffix(".pdf").removeSuffix(".PDF"), pageRuns(list)) + ".pdf"
+            extracting = list to file
+            extractTo.launch(file)
+        },
+        delete = { list -> reorder((0 until count).filter { it !in list }) },
+        move = { from, to -> reorder((0 until count).toMutableList().apply { add(to, removeAt(from)) }) },
+    )
+
     val controller = remember(window) { WindowCompat.getInsetsController(window, window.decorView) }
     DisposableEffect(chrome) {
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -344,8 +426,20 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         model.closeSearch()
     }
     BackHandler(enabled = filling != null) { commitFilling(false) }
-    BackHandler(enabled = !searching && (annot != null || markup)) {
-        if (annot != null) model.deselect() else markup = false
+    BackHandler(enabled = !searching && (annot != null || mode != ON_NONE)) {
+        if (annot != null) model.deselect() else mode = ON_NONE
+    }
+
+    // A picture from the photo picker, onto the page in view (made ready off the main thread).
+    val scope = rememberCoroutineScope()
+    val images = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val p = pageState.intValue
+        val at = view?.visibleMiddle(p)
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { runCatching { placeable(context.contentResolver, uri) }.getOrNull() }
+            if (ready != null) model.addImage(p, at, ready.first, ready.second, ready.third)
+        }
     }
 
     // The scanner's pages, back from it: added after the page they were scanned for.
@@ -372,6 +466,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.onEditFailed = null
             model.onChanged = null
             model.onFields = null
+            model.onPagesMoved = null
             model.onLeave = null
         }
     }
@@ -395,7 +490,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
                 annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
-                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || markup) -> if (annot != null) model.deselect() else markup = false
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && (annot != null || mode != ON_NONE) -> if (annot != null) model.deselect() else mode = ON_NONE
                 else -> return@handler view?.key(e.keyCode, e.isShiftPressed) ?: false
             }
             true
@@ -409,7 +504,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         if (showPane) {
             Column(Modifier.width(if (book) with(density) { hinge!!.bounds.left.toDp() } else PANE).fillMaxHeight().background(t.bgBase)) {
                 Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
-                Contents(model, pages, pageState, Modifier.weight(1f), onGo)
+                Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.weight(1f), onGo)
             }
             VerticalDivider(color = t.border, thickness = 1.dp)
             if (book) Spacer(Modifier.width(with(density) { hinge!!.bounds.width.toDp() }))
@@ -463,11 +558,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 override fun onInk(page: Int, points: FloatArray) = model.addInk(page, points, style(SWATCHES[colour].color, LINE))
 
                                 override fun onShape(page: Int, tool: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+                                    // A note or a text box is placed once: its dialog, and the tool off.
                                     when (tool) {
-                                        PageView.TOOL_NOTE -> noteAt = floatArrayOf(page.toFloat(), x0, y0)
+                                        PageView.TOOL_NOTE -> {
+                                            noteAt = floatArrayOf(page.toFloat(), x0, y0)
+                                            mode = ON_NONE
+                                        }
                                         PageView.TOOL_TEXT -> {
                                             boxUnsupported = false
                                             boxAt = floatArrayOf(page.toFloat(), x0, y0, x1, y1)
+                                            mode = ON_NONE
                                         }
                                         else -> model.addShape(page, if (tool == PageView.TOOL_ARROW) Edit.ARROW else Edit.SQUARE, x0, y0, x1, y1, style(SWATCHES[colour].color, LINE))
                                     }
@@ -477,8 +577,22 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onAnnotMoved(annot: Annot, rect: FloatArray) = model.moveAnnot(annot, rect)
 
-                                // Highlights yellow, underlines and strikes red: the bar that comes up recolours it.
-                                override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f))
+                                // Highlights yellow, underlines and strikes red: the bar that comes up recolours it
+                                // (none with Highlight's tool on, which marks one after another).
+                                override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
+
+                                // A long press on no text, while editing: the image there, picked.
+                                override fun onPressNoText(page: Int, x: Float, y: Float) {
+                                    if (edits != null) model.pickImage(page, x, y) {}
+                                }
+
+                                override fun onEditText(page: Int, x: Float, y: Float) = model.textRunAt(page, x, y) { run ->
+                                    when {
+                                        run == null -> cantEdit = ""
+                                        run.blocked != null -> cantEdit = run.blocked
+                                        else -> editing = run
+                                    }
+                                }
 
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
@@ -493,12 +607,19 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             markLabels = arrayOf(resources.getString(R.string.highlight), resources.getString(R.string.underline), resources.getString(R.string.strike_through))
+                            editTextLabel = resources.getString(R.string.edit_text)
                             model.onEditFailed = ::dropPending
                             model.onChanged = {
                                 clearSelection()
                                 refreshFields()
                             }
                             model.onFields = ::setFields
+                            // Pages moved (a delete, a reorder, their undo): the page shown stays, where it went.
+                            model.onPagesMoved = { map ->
+                                val (p, o) = position()
+                                val now = map.indexOf(p)
+                                if (now >= 0 && now != p) goTo(now, o)
+                            }
                             setPages(pages)
                             goTo(model.page, model.offset)
                             view = this
@@ -513,16 +634,22 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     update = { frame ->
                         val v = frame.getChildAt(0) as PageView
                         v.padTop = top
-                        v.padBottom = bottom
+                        v.padBottom = bottom + dockRoom
                         v.edgeTop = if (chrome || searching) top else 0
                         v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
                         v.setHits(search.hits, search.current)
                         v.dim = if (dim) DIM_AMOUNT else 0f
                         v.fitPage = fitPage
                         v.markable = edits != null
-                        v.tool = if (markup && edits != null) tool else PageView.TOOL_NONE
+                        v.tool = if (edits == null) PageView.TOOL_NONE else when (mode) {
+                            ON_DRAW -> tool
+                            ON_NOTE -> PageView.TOOL_NOTE
+                            ON_TEXT_BOX -> PageView.TOOL_TEXT
+                            else -> PageView.TOOL_NONE
+                        }
+                        v.stickyMark = if (mode == ON_HIGHLIGHT && edits != null) Edit.HIGHLIGHT else 0
                         v.toolColor = SWATCHES[colour].color.toArgb()
-                        v.toolWidth = if (tool == PageView.TOOL_TEXT) 1f else LINE
+                        v.toolWidth = if (mode == ON_TEXT_BOX) 1f else LINE
                         v.frameColor = t.accent.toArgb()
                         v.selectedAnnot = annot
                         v.forms = edits != null
@@ -541,14 +668,12 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 }, onQuery = { model.search(it, pageState.intValue) }, onStep = model::step, onList = { matches = true })
                             }
                         } else if (chrome) {
-                            TopBar(name, edited = edits?.unsaved == true, markup = if (edits == null) null else markup, onMarkup = {
-                                markup = !markup
-                                focus = null
-                                if (!markup) model.deselect()
-                            }, onBack, onSearch = { searching = true }, onContents = {
-                                model.loadOutline()
-                                if (wide || book) pane = !pane else contents = true
-                            }) { close ->
+                            // The contents' button where the dock's Pages isn't, or it shows the pane beside the pages.
+                            // Undo always there while editing (never greyed: with nothing to undo it says so).
+                            val undo = {
+                                if (edits?.canUndo == true) model.undo() else showHint(R.string.nothing_to_undo)
+                            }
+                            TopBar(name, edited = edits?.unsaved == true, onBack, onUndo = undo.takeIf { edits != null }, onSearch = { searching = true }, onContents = openContents.takeIf { edits == null || wide || book }) { close ->
                                 // Where the file is, and (when something can) a way to show it there.
                                 source?.let { src ->
                                     Text(
@@ -567,6 +692,13 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     }
                                     HorizontalDivider(color = t.border, thickness = 1.dp)
                                 }
+                                // Redo while there's something to redo (Undo is in the bar).
+                                if (edits?.canRedo == true) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.redo)) }, onClick = {
+                                        close()
+                                        model.redo()
+                                    })
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.go_to_page)) }, onClick = {
                                     close()
                                     goTo = true
@@ -575,13 +707,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     DropdownMenuItem(text = { Text(stringResource(R.string.save)) }, onClick = {
                                         close()
                                         model.save()
-                                    })
-                                }
-                                // Pages from the camera, after the page in view (an edit session adds them, one step to undo).
-                                if (edits != null) {
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.scan_pages)) }, onClick = {
-                                        close()
-                                        model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
                                     })
                                 }
                                 if (edits != null) {
@@ -646,22 +771,43 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
                         AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
                     }
-                    markup && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        MarkupBar(tool, colour, onTool = { tool = it }, onSign = {
-                            model.loadSignatures()
-                            val p = pageState.intValue
-                            signing = SignAt(p, null, view?.visibleMiddle(p))
-                        }, onColour = { colour = it }, onUndo = model::undo, onRedo = model::redo, modifier = Modifier)
+                    mode == ON_DRAW && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        DrawPill(tool, colour, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
                     }
-                    chrome -> PagePill(pageState, count, above) { goTo = true }
+                    else -> {
+                        // The dock with the chrome, and while a tool is on (Highlight, a note's place).
+                        if (edits != null && (chrome || mode != ON_NONE)) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                                Dock(
+                                    mode, onPages = openContents, onTool = { on ->
+                                        mode = on
+                                        focus = null
+                                        model.deselect()
+                                    }, onSign = {
+                                        model.loadSignatures()
+                                        val p = pageState.intValue
+                                        signing = SignAt(p, null, view?.visibleMiddle(p))
+                                    }, onImage = {
+                                        images.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }, onScan = {
+                                        model.uri?.let { scanPages.launch(ScanActivity.intent(context, it, name, pageState.intValue)) }
+                                    },
+                                    modifier = Modifier.background(t.bgBase).then(if (tabletop) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)),
+                                )
+                            }
+                        }
+                        if (chrome) PagePill(pageState, count, above.padding(bottom = dockGap)) { goTo = true }
+                    }
                 }
+                // A tool's help, under the top bar for a moment.
+                hint?.let { h -> Box(Modifier.fillMaxWidth().padding(top = with(density) { top.toDp() } + 12.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.TopCenter) { ToolHint(stringResource(h), Modifier) } }
                 // After scanned pages were added: how many, and the way back (one step).
-                added?.let { a -> AddedPill(a.count, above.padding(bottom = 56.dp), onUndo = model::undoScans) }
+                added?.let { a -> AddedPill(a.count, above.padding(bottom = 56.dp + dockGap), onUndo = model::undoScans) }
             }
             if (tabletop) {
                 Spacer(Modifier.height(with(density) { hinge!!.bounds.height.toDp() }))
                 Box(Modifier.fillMaxWidth().weight(1f).background(t.bgBase)) {
-                    Contents(model, pages, pageState, Modifier.fillMaxSize(), onGo)
+                    Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.fillMaxSize(), onGo)
                 }
             }
         }
@@ -682,7 +828,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     if (contents && !showPane) {
         ModalBottomSheet(onDismissRequest = { contents = false }, sheetState = rememberOpenSheet(), containerColor = t.bgBase, shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)) {
-            Contents(model, pages, pageState, Modifier.height(520.dp)) { p, y ->
+            Contents(model, pages, count, pageState, pageActions, pagesNote, onPagesNote, Modifier.height(520.dp)) { p, y ->
                 contents = false
                 view?.goTo(p, y)
             }
@@ -727,6 +873,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.restyleAnnot(a, style(Color(a.color[0], a.color[1], a.color[2]), a.width, a.opacity), text)
         }
     }
+    editing?.let { run ->
+        EditTextDialog(run, check = { text, done -> model.checkText(run, text, done) }, onSet = { text, done -> model.setText(run, text, done) }, onDismiss = { editing = null })
+    }
+    cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
 
     // Leaving the reader puts the words typed in.
@@ -797,6 +947,9 @@ private class SignAt(val page: Int, val rect: FloatArray?, val middle: FloatArra
 /** How much black dims the pages when Dim pages is on. */
 private const val DIM_AMOUNT = 0.4f
 
+/** How long a tool's help shows as it comes on. */
+private const val HINT_MS = 2500L
+
 /** The contents pane's width beside the pages in a wide window. */
 private val PANE = 320.dp
 private val ZOOM_IN = setOf(KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_ADD)
@@ -808,7 +961,7 @@ private fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit, onContents: () -> Unit, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(LocalBar.current).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -818,15 +971,9 @@ private fun TopBar(name: String, edited: Boolean, markup: Boolean?, onMarkup: ()
             // Unsaved edits: a dot after the name until they're saved.
             if (edited) EditedDot()
         }
-        // While an edit session is on: the markup bar's switch, lit while it shows.
-        if (markup != null) {
-            val label = stringResource(R.string.markup)
-            Box(Modifier.size(48.dp).padding(4.dp).clip(RoundedCornerShape(8.dp)).background(if (markup) t.layer03 else Color.Transparent).selectable(markup, role = Role.Switch, onClick = onMarkup), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_edit), label, Modifier.size(22.dp), tint = if (markup) t.text else t.icon)
-            }
-        }
+        if (onUndo != null) BarIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
         BarIcon(R.drawable.ic_search, stringResource(R.string.search), onSearch)
-        BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
+        if (onContents != null) BarIcon(R.drawable.ic_sidebar, stringResource(R.string.contents), onContents)
         Box {
             BarIcon(R.drawable.ic_more, stringResource(R.string.more)) { more = true }
             Menu(more, onDismissRequest = { more = false }) {
@@ -890,7 +1037,7 @@ private fun SearchBar(search: ReaderModel.Search, focusField: Boolean, onClose: 
 }
 
 @Composable
-private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifier: Modifier, onGo: (Int, Float) -> Unit) {
+private fun Contents(model: ReaderModel, pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, modifier: Modifier, onGo: (Int, Float) -> Unit) {
     val t = LocalTokens.current
     val outline by model.outline.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -909,16 +1056,31 @@ private fun Contents(model: ReaderModel, pages: Pages, current: IntState, modifi
                 }
             }
         }
-        if (tab == 1 && !items.isNullOrEmpty()) Outline(items, onGo) else Thumbnails(pages, current) { onGo(it, 0f) }
+        if (tab == 1 && !items.isNullOrEmpty()) Outline(items, onGo) else Thumbnails(pages, count, current, actions, note, onNote) { onGo(it, 0f) }
     }
 }
 
+/**
+ * The pages as thumbnails; a tap goes to one. While editing ([actions]): Select picks pages (a tap
+ * each, ringed and checked in the accent) for the bar under the grid (Rotate, Extract, Delete),
+ * and a long press on any page drags it to another place. [note] says for a moment what happened
+ * (in the title's place, so nothing moves).
+ */
 @Composable
-private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
+private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: PageActions?, note: String?, onNote: (String) -> Unit, onGo: (Int) -> Unit) {
     val t = LocalTokens.current
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = maxOf(0, current.intValue - 3))
     // Bumped when a preview lands (not a tile): read only by cells still waiting for theirs.
     var landed by remember { mutableIntStateOf(0) }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf(emptySet<Int>()) }
+    // A page being dragged to another place: which, and how far it's gone.
+    var dragging by remember { mutableIntStateOf(-1) }
+    var moved by remember { mutableStateOf(Offset.Zero) }
+    val haptics = LocalHapticFeedback.current
+    val keepOne = stringResource(R.string.keep_one_page)
+    // Pages gone or moved: the picks were of the pages before.
+    LaunchedEffect(count) { chosen = chosen.filter { it < count }.toSet() }
     DisposableEffect(pages) {
         val l: () -> Unit = { landed++ }
         pages.addPreviewListener(l)
@@ -933,7 +1095,7 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
     LaunchedEffect(grid) {
         snapshotFlow { current.intValue to grid.layoutInfo.viewportSize }.collect { (c, _) ->
             val shown = grid.layoutInfo.visibleItemsInfo
-            if (shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
+            if (dragging < 0 && shown.isNotEmpty() && (c < shown.first().index || c > shown.last().index)) grid.scrollToItem(c)
         }
     }
     LaunchedEffect(grid) {
@@ -943,29 +1105,110 @@ private fun Thumbnails(pages: Pages, current: IntState, onGo: (Int) -> Unit) {
             pages.wantExtra((shown + ahead).map { TileKey(it, 0, -1, -1) })
         }
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(104.dp),
-        Modifier.fillMaxSize(),
-        state = grid,
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(pages.doc.pageCount) { i ->
-            val size = pages.doc.pageSizes[i]
-            // Only the cells whose highlight changes recompose when the page does.
-            val here by remember(i) { derivedStateOf { current.intValue == i } }
-            Column(Modifier.clickable { onGo(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                        .border(if (here) 2.dp else 1.dp, if (here) t.text else t.border),
-                ) {
-                    val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
-                    bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+    Column(Modifier.fillMaxSize()) {
+        if (actions != null) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val title = note ?: when {
+                    !selecting -> stringResource(R.string.pages)
+                    chosen.isEmpty() -> stringResource(R.string.select_pages)
+                    else -> pluralStringResource(R.plurals.pages_selected, chosen.size, chosen.size)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here) t.text else t.textMuted)
+                Text(title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = {
+                    selecting = !selecting
+                    chosen = emptySet()
+                }, shape = MaterialTheme.shapes.small) { Text(stringResource(if (selecting) R.string.done else R.string.select), color = t.text) }
             }
+        }
+        LazyVerticalGrid(
+            GridCells.Adaptive(104.dp),
+            Modifier.weight(1f).fillMaxWidth(),
+            state = grid,
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(count) { i ->
+                val size = pages.doc.pageSizes.getOrNull(i) ?: return@items
+                // Only the cells whose highlight changes recompose when the page does.
+                val here by remember(i) { derivedStateOf { current.intValue == i } }
+                val picked = selecting && i in chosen
+                val drag = if (actions == null) Modifier else Modifier.pointerInput(i, count) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            dragging = i
+                            moved = Offset.Zero
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDragEnd = {
+                            // The page under the dragged one's middle takes its place.
+                            val items = grid.layoutInfo.visibleItemsInfo
+                            val from = items.firstOrNull { it.index == i }
+                            if (from != null) {
+                                val c = Offset(from.offset.x + from.size.width / 2f, from.offset.y + from.size.height / 2f) + moved
+                                val to = items.firstOrNull { c.x >= it.offset.x && c.x < it.offset.x + it.size.width + 12.dp.toPx() && c.y >= it.offset.y && c.y < it.offset.y + it.size.height + 16.dp.toPx() }?.index
+                                if (to != null && to != i) actions.move(i, to)
+                            }
+                            dragging = -1
+                            moved = Offset.Zero
+                        },
+                        onDragCancel = {
+                            dragging = -1
+                            moved = Offset.Zero
+                        },
+                    ) { change, d ->
+                        change.consume()
+                        moved += d
+                    }
+                }
+                Column(
+                    Modifier.zIndex(if (dragging == i) 1f else 0f).graphicsLayer {
+                        if (dragging == i) {
+                            translationX = moved.x
+                            translationY = moved.y
+                        }
+                    }.then(drag).clickable {
+                        if (!selecting) onGo(i) else chosen = if (i in chosen) chosen - i else chosen + i
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
+                            .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.text else t.border),
+                    ) {
+                        val bmp = pages.preview(i) ?: landed.let { pages.preview(i) }
+                        bmp?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                        // Selecting: each page's check, filled in the accent when it's picked.
+                        if (selecting) {
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(22.dp).clip(CircleShape)
+                                    .background(if (picked) t.accent else Color.White.copy(alpha = 0.85f)).border(1.dp, if (picked) t.accent else t.borderStrong, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (picked) Icon(painterResource(R.drawable.ic_r_check), null, Modifier.size(15.dp), tint = Color.White)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = if (here || picked) t.text else t.textMuted)
+                }
+            }
+        }
+        val a = actions
+        if (a != null && selecting && chosen.isNotEmpty()) {
+            val list = chosen.sorted()
+            PageBar(
+                onRotate = { a.rotate(list) },
+                onExtract = { a.extract(list) },
+                onDelete = {
+                    if (list.size >= count) {
+                        onNote(keepOne)
+                    } else {
+                        a.delete(list)
+                        chosen = emptySet()
+                    }
+                },
+            )
         }
     }
 }

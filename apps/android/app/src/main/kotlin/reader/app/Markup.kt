@@ -5,26 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,20 +34,31 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import reader.app.ui.LocalTokens
@@ -62,6 +66,8 @@ import reader.app.ui.Menu
 import reader.engine.Annot
 import reader.engine.Edit
 import reader.engine.Style
+import reader.engine.TextRun
+import reader.engine.TextSetting
 import reader.pages.PageView
 
 // The markup bar, the bar of a selected annotation, the recovery banner and the text dialogs: all
@@ -102,21 +108,13 @@ internal fun keepAccess(resolver: ContentResolver, uri: Uri) {
         .onFailure { runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
 }
 
-private val TOOLS = listOf(
-    Triple(PageView.TOOL_INK, R.drawable.ic_pen, R.string.ink),
-    Triple(PageView.TOOL_NOTE, R.drawable.ic_note, R.string.note),
-    Triple(PageView.TOOL_SQUARE, R.drawable.ic_square, R.string.rectangle),
-    Triple(PageView.TOOL_ARROW, R.drawable.ic_arrow, R.string.arrow),
-    Triple(PageView.TOOL_TEXT, R.drawable.ic_text, R.string.text_box),
-)
-
 @Composable
 private fun SmallIcon(icon: Int, label: String, onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(20.dp), tint = LocalTokens.current.icon) }
 }
 
 @Composable
-private fun Chip(colour: Color, size: Int, ringed: Boolean) {
+internal fun Chip(colour: Color, size: Int, ringed: Boolean) {
     val t = LocalTokens.current
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(colour)
@@ -140,43 +138,6 @@ private fun Modifier.fadedEdges(s: ScrollState) = graphicsLayer { compositingStr
     if (s.value > 0) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
     if (s.value < s.maxValue) {
         drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - w, endX = size.width), topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
-    }
-}
-
-/** The bar of tools (a tap turns one on, another tap off), Sign, the colour they mark with, Undo and Redo. */
-@Composable
-internal fun MarkupBar(tool: Int, colour: Int, onTool: (Int) -> Unit, onSign: () -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, modifier: Modifier) {
-    val t = LocalTokens.current
-    var colours by remember { mutableStateOf(false) }
-    Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-        BarRow {
-            for ((id, icon, label) in TOOLS) {
-                val on = tool == id
-                Box(
-                    Modifier.size(48.dp).padding(2.dp).clip(RoundedCornerShape(8.dp)).background(if (on) t.layer03 else Color.Transparent)
-                        .selectable(on, role = Role.Tab) { onTool(if (on) PageView.TOOL_NONE else id) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(icon), stringResource(label), Modifier.size(20.dp), tint = if (on) t.text else t.icon)
-                }
-            }
-            SmallIcon(R.drawable.ic_sign, stringResource(R.string.sign), onSign)
-            VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
-            val name = stringResource(R.string.colour)
-            Box {
-                IconButton(onClick = { colours = true }, modifier = Modifier.size(48.dp).semantics { contentDescription = name }) { Chip(SWATCHES[colour].color, 20, false) }
-                Menu(colours, onDismissRequest = { colours = false }) {
-                    SWATCHES.forEachIndexed { i, s ->
-                        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
-                            colours = false
-                            onColour(i)
-                        })
-                    }
-                }
-            }
-            SmallIcon(R.drawable.ic_undo, stringResource(R.string.undo), onUndo)
-            SmallIcon(R.drawable.ic_redo, stringResource(R.string.redo), onRedo)
-        }
     }
 }
 
@@ -252,6 +213,65 @@ internal fun TextDialog(title: String, initial: String, error: String?, onDismis
         },
         confirmButton = { TextButton(onClick = { onDone(text) }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done)) } },
         dismissButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Edit text: [run]'s line in a field, the caret at its end. As it's typed, a note under it says
+ * what the font can't do (a standard font standing in, a character no font has); Done changes the
+ * line, one step to undo, unless a character can't be set (then the dialog stays, saying so).
+ */
+@Composable
+internal fun EditTextDialog(run: TextRun, check: (String, (TextSetting?) -> Unit) -> Unit, onSet: (String, (Int) -> Unit) -> Unit, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    var value by remember { mutableStateOf(TextFieldValue(run.text, TextRange(run.text.length))) }
+    var setting by remember { mutableStateOf<TextSetting?>(null) }
+    // Only the newest check's answer is shown.
+    var asked by remember { mutableIntStateOf(0) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(value.text) {
+        val n = ++asked
+        if (value.text == run.text) setting = null else check(value.text) { s -> if (n == asked) setting = s }
+    }
+    val s = setting
+    val note = when {
+        s == null -> null
+        s.refused > 0 -> pluralStringResource(R.plurals.text_cant_set, s.refused, s.refused, run.font) to t.danger
+        s.substituted > 0 -> pluralStringResource(R.plurals.text_substituted, s.substituted, s.substituted, run.font, s.substitute) to t.textMuted
+        else -> null
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.bgBase,
+        title = { Text(stringResource(R.string.edit_text), color = t.text) },
+        text = {
+            Column {
+                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus), maxLines = 4, isError = s != null && s.refused > 0)
+                // Always its room, so the dialog doesn't grow when a note comes.
+                Spacer(Modifier.height(8.dp))
+                Text(note?.first ?: "", style = MaterialTheme.typography.bodyMedium, color = note?.second ?: t.textMuted, minLines = 2)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (value.text == run.text) onDismiss() else onSet(value.text) { status -> if (status != Edit.UNSUPPORTED) onDismiss() } }, shape = MaterialTheme.shapes.small) {
+                Text(stringResource(R.string.done))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Edit text found nothing it can change there: [why] (the core's reason; empty: no text there). Until dismissed. */
+@Composable
+internal fun CantEditText(why: String, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.bgBase,
+        title = { Text(stringResource(R.string.text_not_editable), color = t.text) },
+        text = if (why.isEmpty()) null else ({ Text(why, color = t.textMuted) }),
+        confirmButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.ok)) } },
     )
 }
 

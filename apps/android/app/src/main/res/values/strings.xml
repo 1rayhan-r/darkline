@@ -259,6 +259,8 @@
     <string name="restore">Restore</string>
     <!-- Android, the recovery banner's button: throws those changes away. -->
     <string name="discard">Discard</string>
+    <!-- Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page. -->
+    <string name="add">Add</string>
     <!-- Both apps, the markup bar's button that opens the signatures. -->
     <string name="sign">Sign</string>
     <!-- Both apps, the signatures sheet's title. -->
@@ -291,11 +293,11 @@
     <string name="new_signature">New signature</string>
     <!-- Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice. -->
     <string name="signature_from">Signature from</string>
-    <!-- Android, a new signature drawn with a finger or a stylus (one word). -->
+    <!-- Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb). -->
     <string name="draw">Draw</string>
     <!-- Android, a new signature typed as a name (one word). -->
     <string name="type">Type</string>
-    <!-- Android, a new signature from a picture of it (one word). -->
+    <!-- Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page. -->
     <string name="image">Image</string>
     <!-- Android, the label of the field a typed signature's name goes in. -->
     <string name="sign_name">Name</string>
@@ -437,4 +439,46 @@
     <string name="tip_contrast">Try a darker surface</string>
     <!-- Both apps, the camera's tip when the page runs past the edge of the picture. -->
     <string name="tip_partial">Move back a little</string>
+    <!-- Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen). -->
+    <string name="pen">Pen</string>
+    <!-- Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it. -->
+    <string name="highlight_hint">Drag across text to highlight it</string>
+    <!-- Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there. -->
+    <string name="note_hint">Tap where the note goes</string>
+    <!-- Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there. -->
+    <string name="text_box_hint">Tap where the text goes</string>
+    <!-- Both apps, said for a moment when the reader's Undo is tapped with nothing to undo. -->
+    <string name="nothing_to_undo">Nothing to undo</string>
+    <!-- Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor). -->
+    <string name="text_not_editable">This text can’t be edited</string>
+    <!-- Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them. -->
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d character isn’t in %2$s: it’s set in %3$s</item>
+        <item quantity="other">%1$d characters aren’t in %2$s: they’re set in %3$s</item>
+    </plurals>
+    <!-- Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font. -->
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d character can’t be set: neither %2$s nor the standard fonts have it</item>
+        <item quantity="other">%1$d characters can’t be set: neither %2$s nor the standard fonts have them</item>
+    </plurals>
+    <!-- Both apps, the Pages sheet's button that starts picking pages (Done ends it). -->
+    <string name="select">Select</string>
+    <!-- Both apps, the Pages sheet's title while picking pages, before any is picked. -->
+    <string name="select_pages">Select pages</string>
+    <!-- Both apps, the Pages sheet's title: how many pages are picked. -->
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <!-- Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is). -->
+    <string name="extract">Extract</string>
+    <!-- Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5"). -->
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, page %3$s</item>
+        <item quantity="other">%2$s, pages %3$s</item>
+    </plurals>
+    <!-- Both apps, said for a moment after Extract wrote its file; $name the file's. -->
+    <string name="extracted">Saved “%1$s”</string>
+    <!-- Both apps, said when every page is picked and Delete is tapped: a PDF can't have none. -->
+    <string name="keep_one_page">A document keeps at least one page</string>
 </resources>

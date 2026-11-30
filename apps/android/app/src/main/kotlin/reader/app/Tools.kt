@@ -1,0 +1,228 @@
+package reader.app
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import reader.app.ui.LocalTokens
+import reader.app.ui.Menu
+import reader.pages.PageView
+
+// The reader's tools on a phone (the toolbar design, 2026-11-29: the desktop's commands, by their
+// ids): a dock under the pages with Pages, Highlight, Draw, Sign and Add; Draw swaps it for the
+// drawing pill until Done. Each is complete on its first frame; a tool on is its lit indicator.
+
+/** What the reader's tools are doing: nothing, Highlight on, drawing, or a note or text box waiting for its place. */
+internal const val ON_NONE = 0
+internal const val ON_HIGHLIGHT = 1
+internal const val ON_DRAW = 2
+internal const val ON_NOTE = 3
+internal const val ON_TEXT_BOX = 4
+
+/** The dock's height over the navigation bar: the pages leave it room whether it shows or not. */
+internal val DOCK = 80.dp
+
+/** Drawing's tools in the pill, as the page view knows them. */
+private val DRAW_TOOLS = listOf(
+    Triple(PageView.TOOL_INK, R.drawable.ic_pen, R.string.pen),
+    Triple(PageView.TOOL_SQUARE, R.drawable.ic_square, R.string.rectangle),
+    Triple(PageView.TOOL_ARROW, R.drawable.ic_arrow, R.string.arrow),
+)
+
+/** One of the dock's or the pill's places: its icon in an indicator lit while it's on, its name under it. */
+@Composable
+private fun RowScope.Place(icon: Int, label: String, on: Boolean, role: Role, content: (@Composable () -> Unit)? = null, tint: Color? = null, onClick: () -> Unit) {
+    val t = LocalTokens.current
+    Column(
+        Modifier.weight(1f).heightIn(min = 64.dp).selectable(on, role = role, onClick = onClick).semantics { contentDescription = label },
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(16.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
+            if (content != null) content() else Icon(painterResource(icon), null, Modifier.size(24.dp), tint = if (on) t.text else tint ?: t.icon)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, Modifier.clearAndSetSemantics {}, color = tint ?: t.text, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/**
+ * The dock: Pages (the thumbnails), Highlight (on until tapped again), Draw (the pill), Sign (the
+ * signatures) and Add (a note, a text box, a picture, pages from the camera). [tool] is what's on.
+ */
+@Composable
+internal fun Dock(tool: Int, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+    val t = LocalTokens.current
+    var adding by remember { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().background(t.bgBase)) {
+        HorizontalDivider(color = t.border, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().height(DOCK).widthIn(max = 560.dp).align(Alignment.CenterHorizontally).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Place(R.drawable.ic_r_pages, stringResource(R.string.pages), false, Role.Button, onClick = onPages)
+            Place(R.drawable.ic_r_highlight, stringResource(R.string.highlight), tool == ON_HIGHLIGHT, Role.Switch) { onTool(if (tool == ON_HIGHLIGHT) ON_NONE else ON_HIGHLIGHT) }
+            Place(R.drawable.ic_r_draw, stringResource(R.string.draw), tool == ON_DRAW, Role.Switch) { onTool(ON_DRAW) }
+            Place(R.drawable.ic_r_sign, stringResource(R.string.sign), false, Role.Button, onClick = onSign)
+            Box(Modifier.weight(1f)) {
+                Row { Place(R.drawable.ic_r_add, stringResource(R.string.add), tool == ON_NOTE || tool == ON_TEXT_BOX || adding, Role.Button) { adding = true } }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    Menu(adding, onDismissRequest = { adding = false }) {
+                        val item: @Composable (Int, Int, () -> Unit) -> Unit = { icon, label, f ->
+                            DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(painterResource(icon), null, Modifier.size(22.dp)) }, onClick = {
+                                adding = false
+                                f()
+                            })
+                        }
+                        item(R.drawable.ic_r_note, R.string.note) { onTool(ON_NOTE) }
+                        item(R.drawable.ic_r_text_box, R.string.text_box) { onTool(ON_TEXT_BOX) }
+                        item(R.drawable.ic_r_image, R.string.image, onImage)
+                        item(R.drawable.ic_r_scan, R.string.scan_pages, onScan)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the Pages sheet's selection can do, each one step to undo (Extract changes nothing: it writes a new file). */
+internal class PageActions(val rotate: (List<Int>) -> Unit, val extract: (List<Int>) -> Unit, val delete: (List<Int>) -> Unit, val move: (from: Int, to: Int) -> Unit)
+
+/** Under the Pages sheet's grid while pages are selected: Rotate, Extract, and Delete in red. */
+@Composable
+internal fun PageBar(onRotate: () -> Unit, onExtract: () -> Unit, onDelete: () -> Unit) {
+    val t = LocalTokens.current
+    Column(Modifier.fillMaxWidth().background(t.bgBase)) {
+        HorizontalDivider(color = t.border, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().height(DOCK).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Place(R.drawable.ic_r_rotate_right, stringResource(R.string.rotate), false, Role.Button, onClick = onRotate)
+            Place(R.drawable.ic_r_extract, stringResource(R.string.extract), false, Role.Button, onClick = onExtract)
+            Place(R.drawable.ic_r_delete, stringResource(R.string.delete), false, Role.Button, tint = t.danger, onClick = onDelete)
+        }
+    }
+}
+
+/** "Rome, pages 2–3, 5": the pages (0-based) as the people reading them count, runs joined. */
+internal fun pageRuns(pages: List<Int>): String {
+    val s = pages.sorted().map { it + 1 }
+    val runs = ArrayList<String>()
+    var i = 0
+    while (i < s.size) {
+        var j = i
+        while (j + 1 < s.size && s[j + 1] == s[j] + 1) j++
+        runs += if (j > i) "${s[i]}–${s[j]}" else "${s[i]}"
+        i = j + 1
+    }
+    return runs.joinToString(", ")
+}
+
+/** Drawing's pill over the dock's place: Pen, Rectangle, Arrow, the colour, Undo, and Done (the dock back). */
+@Composable
+internal fun DrawPill(tool: Int, colour: Int, onTool: (Int) -> Unit, onColour: (Int) -> Unit, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    val t = LocalTokens.current
+    var colours by remember { mutableStateOf(false) }
+    Surface(modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = t.layer02, shadowElevation = 3.dp) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            for ((id, icon, label) in DRAW_TOOLS) Place(icon, stringResource(label), tool == id, Role.RadioButton) { onTool(id) }
+            Box(Modifier.weight(1f)) {
+                Row {
+                    Place(0, stringResource(R.string.colour), false, Role.Button, content = { Box(Modifier.size(20.dp).clip(CircleShape).background(SWATCHES[colour].color)) }) { colours = true }
+                }
+                Menu(colours, onDismissRequest = { colours = false }) {
+                    SWATCHES.forEachIndexed { i, s ->
+                        DropdownMenuItem(text = { Text(stringResource(s.name)) }, leadingIcon = { Chip(s.color, 18, i == colour) }, onClick = {
+                            colours = false
+                            onColour(i)
+                        })
+                    }
+                }
+            }
+            Place(R.drawable.ic_undo, stringResource(R.string.undo), false, Role.Button, onClick = onUndo)
+            Box(Modifier.padding(start = 4.dp, end = 2.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(t.contrast).selectable(false, role = Role.Button, onClick = onDone).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.done), color = t.onContrast, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * A picture from the photo picker as a page takes it, with its size in pixels: a PNG, or a JPEG
+ * that's upright, as it is; anything else (HEIC, WebP, a JPEG its camera turned) drawn upright, at
+ * most [IMAGE_SIDE] pixels a side, as a JPEG (a PNG where it's see-through). Off the main thread.
+ */
+internal fun placeable(resolver: ContentResolver, uri: Uri): Triple<ByteArray, Int, Int>? {
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    val turn = if (bounds.outMimeType == "image/jpeg") ExifInterface(ByteArrayInputStream(bytes)).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) else ExifInterface.ORIENTATION_NORMAL
+    val asIs = (bounds.outMimeType == "image/png" || bounds.outMimeType == "image/jpeg") && turn <= ExifInterface.ORIENTATION_NORMAL
+    if (asIs && w > 0 && h > 0 && max(w, h) <= IMAGE_SIDE) return Triple(bytes, w, h)
+    val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
+        val s = min(1f, IMAGE_SIDE.toFloat() / max(info.size.width, info.size.height))
+        if (s < 1f) d.setTargetSize((info.size.width * s).roundToInt().coerceAtLeast(1), (info.size.height * s).roundToInt().coerceAtLeast(1))
+        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    val out = ByteArrayOutputStream()
+    bmp.compress(if (bmp.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, out)
+    return Triple(out.toByteArray(), bmp.width, bmp.height)
+}
+
+/** A picture's longest side, in pixels, when it's drawn anew for a page (about 300 to the inch across half a page). */
+private const val IMAGE_SIDE = 2400
+
+/** A tool's one line of help near the top of the pages (Highlight's, a note's place), said once to a screen reader. */
+@Composable
+internal fun ToolHint(text: String, modifier: Modifier) {
+    val t = LocalTokens.current
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(t.contrast).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp, vertical = 9.dp)) {
+        Text(text, color = t.onContrast, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    }
+}

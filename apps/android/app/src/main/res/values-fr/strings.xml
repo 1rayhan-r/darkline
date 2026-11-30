@@ -135,6 +135,7 @@
     <string name="recovery_banner">Les modifications de la dernière fois n’ont pas été enregistrées</string>
     <string name="restore">Restaurer</string>
     <string name="discard">Ignorer</string>
+    <string name="add">Ajouter</string>
     <string name="sign">Signer</string>
     <string name="signatures">Signatures</string>
     <string name="sign_here">Signez ici</string>
@@ -239,4 +240,35 @@
     <string name="tip_moving">Tenez le téléphone immobile</string>
     <string name="tip_contrast">Essayez une surface plus sombre</string>
     <string name="tip_partial">Reculez un peu</string>
+    <string name="pen">Stylo</string>
+    <string name="highlight_hint">Faites glisser sur le texte pour le surligner</string>
+    <string name="note_hint">Touchez l’endroit où placer la note</string>
+    <string name="text_box_hint">Touchez l’endroit où placer le texte</string>
+    <string name="nothing_to_undo">Rien à annuler</string>
+    <string name="text_not_editable">Ce texte ne peut pas être modifié</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d caractère ne figure pas dans %2$s : il est composé en %3$s</item>
+        <item quantity="many">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
+        <item quantity="other">%1$d caractères ne figurent pas dans %2$s : ils sont composés en %3$s</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d caractère ne peut pas être composé : ni %2$s ni les polices standard ne le contiennent</item>
+        <item quantity="many">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
+        <item quantity="other">%1$d caractères ne peuvent pas être composés : ni %2$s ni les polices standard ne les contiennent</item>
+    </plurals>
+    <string name="select">Sélectionner</string>
+    <string name="select_pages">Sélectionner des pages</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d sélectionnée</item>
+        <item quantity="many">%1$d sélectionnées</item>
+        <item quantity="other">%1$d sélectionnées</item>
+    </plurals>
+    <string name="extract">Extraire</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, page %3$s</item>
+        <item quantity="many">%2$s, pages %3$s</item>
+        <item quantity="other">%2$s, pages %3$s</item>
+    </plurals>
+    <string name="extracted">« %1$s » enregistré</string>
+    <string name="keep_one_page">Un document garde au moins une page</string>
 </resources>

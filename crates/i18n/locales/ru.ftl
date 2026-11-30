@@ -1274,3 +1274,38 @@ agents-restarting-server = Перезапуск сервера OpenCode…
 agents-update-failed = Не удалось обновить OpenCode: { $reason }
 agents-restart-failed = Не удалось перезапустить сервер OpenCode: { $reason }
 
+mobile-pen = Перо
+mobile-highlight-hint = Проведите по тексту, чтобы выделить его
+mobile-note-hint = Коснитесь места для заметки
+mobile-text-box-hint = Коснитесь места для текста
+mobile-nothing-to-undo = Нечего отменять
+mobile-text-not-editable = Этот текст нельзя изменить
+mobile-text-substituted = { $count ->
+    [one] { $count } символ отсутствует в { $font }: он набран шрифтом { $other }
+    [few] { $count } символа отсутствуют в { $font }: они набраны шрифтом { $other }
+    [many] { $count } символов отсутствуют в { $font }: они набраны шрифтом { $other }
+   *[other] { $count } символа отсутствуют в { $font }: они набраны шрифтом { $other }
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } символ нельзя набрать: его нет ни в { $font }, ни в стандартных шрифтах
+    [few] { $count } символа нельзя набрать: их нет ни в { $font }, ни в стандартных шрифтах
+    [many] { $count } символов нельзя набрать: их нет ни в { $font }, ни в стандартных шрифтах
+   *[other] { $count } символа нельзя набрать: их нет ни в { $font }, ни в стандартных шрифтах
+}
+mobile-select = Выбрать
+mobile-select-pages = Выберите страницы
+mobile-pages-selected = { $count ->
+    [one] Выбрана { $count }
+    [few] Выбрано { $count }
+    [many] Выбрано { $count }
+   *[other] Выбрано { $count }
+}
+mobile-extract = Извлечь
+mobile-extracted-name = { $count ->
+    [one] { $name }, стр. { $pages }
+    [few] { $name }, стр. { $pages }
+    [many] { $name }, стр. { $pages }
+   *[other] { $name }, стр. { $pages }
+}
+mobile-extracted = «{ $name }» сохранён
+mobile-keep-one-page = В документе должна остаться хотя бы одна страница

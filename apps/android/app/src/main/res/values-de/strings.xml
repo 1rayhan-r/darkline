@@ -133,6 +133,7 @@
     <string name="recovery_banner">Änderungen vom letzten Mal wurden nicht gesichert</string>
     <string name="restore">Wiederherstellen</string>
     <string name="discard">Verwerfen</string>
+    <string name="add">Hinzufügen</string>
     <string name="sign">Signieren</string>
     <string name="signatures">Signaturen</string>
     <string name="sign_here">Hier unterschreiben</string>
@@ -231,4 +232,31 @@
     <string name="tip_moving">Telefon ruhig halten</string>
     <string name="tip_contrast">Dunkleren Untergrund probieren</string>
     <string name="tip_partial">Etwas zurückgehen</string>
+    <string name="pen">Stift</string>
+    <string name="highlight_hint">Zum Hervorheben über den Text ziehen</string>
+    <string name="note_hint">Tippen, wo die Notiz hin soll</string>
+    <string name="text_box_hint">Tippen, wo der Text hin soll</string>
+    <string name="nothing_to_undo">Nichts zum Widerrufen</string>
+    <string name="text_not_editable">Dieser Text kann nicht bearbeitet werden</string>
+    <plurals name="text_substituted">
+        <item quantity="one">%1$d Zeichen fehlt in %2$s: Es wird in %3$s gesetzt</item>
+        <item quantity="other">%1$d Zeichen fehlen in %2$s: Sie werden in %3$s gesetzt</item>
+    </plurals>
+    <plurals name="text_cant_set">
+        <item quantity="one">%1$d Zeichen kann nicht gesetzt werden: Weder %2$s noch die Standardschriften enthalten es</item>
+        <item quantity="other">%1$d Zeichen können nicht gesetzt werden: Weder %2$s noch die Standardschriften enthalten sie</item>
+    </plurals>
+    <string name="select">Auswählen</string>
+    <string name="select_pages">Seiten auswählen</string>
+    <plurals name="pages_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <string name="extract">Extrahieren</string>
+    <plurals name="extracted_name">
+        <item quantity="one">%2$s, Seite %3$s</item>
+        <item quantity="other">%2$s, Seiten %3$s</item>
+    </plurals>
+    <string name="extracted">„%1$s“ gesichert</string>
+    <string name="keep_one_page">Ein Dokument behält mindestens eine Seite</string>
 </resources>

@@ -1190,3 +1190,30 @@ agents-restarting-server = OpenCode सर्वर रीस्टार्ट 
 agents-update-failed = OpenCode अपडेट नहीं हो सका: { $reason }
 agents-restart-failed = OpenCode सर्वर रीस्टार्ट नहीं हो सका: { $reason }
 
+mobile-pen = पेन
+mobile-highlight-hint = हाइलाइट करने के लिए टेक्स्ट पर खींचें
+mobile-note-hint = जहाँ नोट रखना है, वहाँ टैप करें
+mobile-text-box-hint = जहाँ टेक्स्ट रखना है, वहाँ टैप करें
+mobile-nothing-to-undo = पूर्ववत करने के लिए कुछ नहीं है
+mobile-text-not-editable = यह टेक्स्ट संपादित नहीं किया जा सकता
+mobile-text-substituted = { $count ->
+    [one] { $count } वर्ण { $font } में नहीं है: इसे { $other } में सेट किया गया है
+   *[other] { $count } वर्ण { $font } में नहीं हैं: इन्हें { $other } में सेट किया गया है
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } वर्ण सेट नहीं किया जा सकता: यह न { $font } में है, न मानक फ़ॉन्ट में
+   *[other] { $count } वर्ण सेट नहीं किए जा सकते: ये न { $font } में हैं, न मानक फ़ॉन्ट में
+}
+mobile-select = चुनें
+mobile-select-pages = पृष्ठ चुनें
+mobile-pages-selected = { $count ->
+    [one] { $count } चुना गया
+   *[other] { $count } चुने गए
+}
+mobile-extract = निकालें
+mobile-extracted-name = { $count ->
+    [one] { $name }, पृष्ठ { $pages }
+   *[other] { $name }, पृष्ठ { $pages }
+}
+mobile-extracted = “{ $name }” सहेजा गया
+mobile-keep-one-page = दस्तावेज़ में कम से कम एक पृष्ठ रहता है

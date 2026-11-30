@@ -1359,3 +1359,46 @@ agents-restarting-server = جارٍ إعادة تشغيل خادم OpenCode…
 agents-update-failed = تعذّر تحديث OpenCode: { $reason }
 agents-restart-failed = تعذّرت إعادة تشغيل خادم OpenCode: { $reason }
 
+mobile-pen = قلم
+mobile-highlight-hint = اسحب فوق النص لتمييزه
+mobile-note-hint = انقر حيث تريد وضع الملاحظة
+mobile-text-box-hint = انقر حيث تريد وضع النص
+mobile-nothing-to-undo = لا يوجد ما يمكن التراجع عنه
+mobile-text-not-editable = لا يمكن تعديل هذا النص
+mobile-text-substituted = { $count ->
+    [zero] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }
+    [one] حرف واحد غير موجود في { $font }: يُكتب بخط { $other }
+    [two] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }
+    [few] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }
+    [many] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }
+   *[other] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }
+}
+mobile-text-cant-set = { $count ->
+    [zero] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
+    [one] تعذّرت كتابة حرف واحد: لا يوجد في { $font } ولا في الخطوط القياسية
+    [two] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
+    [few] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
+    [many] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
+   *[other] تعذّرت كتابة { $count } من الأحرف: لا توجد في { $font } ولا في الخطوط القياسية
+}
+mobile-select = تحديد
+mobile-select-pages = حدّد الصفحات
+mobile-pages-selected = { $count ->
+    [zero] { $count } محددة
+    [one] صفحة واحدة محددة
+    [two] { $count } محددة
+    [few] { $count } محددة
+    [many] { $count } محددة
+   *[other] { $count } محددة
+}
+mobile-extract = استخراج
+mobile-extracted-name = { $count ->
+    [zero] { $name }، صفحات { $pages }
+    [one] { $name }، صفحة { $pages }
+    [two] { $name }، صفحات { $pages }
+    [few] { $name }، صفحات { $pages }
+    [many] { $name }، صفحات { $pages }
+   *[other] { $name }، صفحات { $pages }
+}
+mobile-extracted = تم حفظ “{ $name }”
+mobile-keep-one-page = يجب أن يحتفظ المستند بصفحة واحدة على الأقل

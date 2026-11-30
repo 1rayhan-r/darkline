@@ -366,7 +366,7 @@ enum Strings {
     static var strike: String { NSLocalizedString("mobile-strike", comment: "") }
     /// iOS, the text box's text field's placeholder.
     static var text: String { NSLocalizedString("mobile-text", comment: "") }
-    /// iOS, the button that puts a note or text box on the page once its text is typed.
+    /// Both apps: on iOS, the button that puts a note or text box on the page once its text is typed; on Android, the reader's dock's Add, its menu of what can be put on a page.
     static var add: String { NSLocalizedString("mobile-add", comment: "") }
     /// iOS, the banner on a document whose changes weren't saved before the app closed (a crash, the system closing it).
     static var recoveryTitle: String { NSLocalizedString("mobile-recovery-title", comment: "") }
@@ -444,11 +444,11 @@ enum Strings {
     static var newSignature: String { NSLocalizedString("mobile-new-signature", comment: "") }
     /// Android, where a new signature comes from (Draw, Type, Image), as a screen reader names the choice.
     static var signatureFrom: String { NSLocalizedString("mobile-signature-from", comment: "") }
-    /// Android, a new signature drawn with a finger or a stylus (one word).
+    /// Both apps, a new signature drawn with a finger or a stylus (one word); also the reader's dock's Draw, which turns on drawing on the pages (a verb).
     static var draw: String { NSLocalizedString("mobile-draw", comment: "") }
     /// Android, a new signature typed as a name (one word).
     static var type: String { NSLocalizedString("mobile-type", comment: "") }
-    /// Android, a new signature from a picture of it (one word).
+    /// Android, a new signature from a picture of it (one word); also Add ▸ Image in the reader, a picture put on the page.
     static var image: String { NSLocalizedString("mobile-image", comment: "") }
     /// Android, the label of the field a typed signature's name goes in.
     static var signName: String { NSLocalizedString("mobile-sign-name", comment: "") }
@@ -616,4 +616,44 @@ enum Strings {
     static var tipContrast: String { NSLocalizedString("mobile-tip-contrast", comment: "") }
     /// Both apps, the camera's tip when the page runs past the edge of the picture.
     static var tipPartial: String { NSLocalizedString("mobile-tip-partial", comment: "") }
+    /// Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
+    static var pen: String { NSLocalizedString("mobile-pen", comment: "") }
+    /// Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.
+    static var highlightHint: String { NSLocalizedString("mobile-highlight-hint", comment: "") }
+    /// Both apps, the help shown for a moment after Add ▸ Note: a tap on the page places the note there.
+    static var noteHint: String { NSLocalizedString("mobile-note-hint", comment: "") }
+    /// Both apps, the help shown for a moment after Add ▸ Text box: a tap (or a drag, for its size) places the box there.
+    static var textBoxHint: String { NSLocalizedString("mobile-text-box-hint", comment: "") }
+    /// Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
+    static var nothingToUndo: String { NSLocalizedString("mobile-nothing-to-undo", comment: "") }
+    /// Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
+    static var textNotEditable: String { NSLocalizedString("mobile-text-not-editable", comment: "") }
+    /// Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.
+    static func textSubstituted(_ count: Int, _ font: String, _ other: String) -> String {
+        String(format: NSLocalizedString("mobile-text-substituted", comment: ""), locale: locale, count, font, other)
+    }
+    /// Both apps, Edit text's note under the field: characters no font has, so the line can't be changed to it; $font the line's font.
+    static func textCantSet(_ count: Int, _ font: String) -> String {
+        String(format: NSLocalizedString("mobile-text-cant-set", comment: ""), locale: locale, count, font)
+    }
+    /// Both apps, the Pages sheet's button that starts picking pages (Done ends it).
+    static var select: String { NSLocalizedString("mobile-select", comment: "") }
+    /// Both apps, the Pages sheet's title while picking pages, before any is picked.
+    static var selectPages: String { NSLocalizedString("mobile-select-pages", comment: "") }
+    /// Both apps, the Pages sheet's title: how many pages are picked.
+    static func pagesSelected(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-pages-selected", comment: ""), locale: locale, count)
+    }
+    /// Both apps, the picked pages' action: saves them as a new PDF (the document stays as it is).
+    static var extract: String { NSLocalizedString("mobile-extract", comment: "") }
+    /// Both apps, the suggested name of the PDF Extract makes; $name the document's (without .pdf), $pages the pages ("2–3, 5").
+    static func extractedName(_ count: Int, _ name: String, _ pages: String) -> String {
+        String(format: NSLocalizedString("mobile-extracted-name", comment: ""), locale: locale, count, name, pages)
+    }
+    /// Both apps, said for a moment after Extract wrote its file; $name the file's.
+    static func extracted(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-extracted", comment: ""), locale: locale, name)
+    }
+    /// Both apps, said when every page is picked and Delete is tapped: a PDF can't have none.
+    static var keepOnePage: String { NSLocalizedString("mobile-keep-one-page", comment: "") }
 }

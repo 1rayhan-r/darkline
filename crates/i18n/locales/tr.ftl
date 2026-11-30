@@ -1190,3 +1190,30 @@ agents-restarting-server = OpenCode sunucusu yeniden başlatılıyor…
 agents-update-failed = OpenCode güncellenemedi: { $reason }
 agents-restart-failed = OpenCode sunucusu yeniden başlatılamadı: { $reason }
 
+mobile-pen = Kalem
+mobile-highlight-hint = Vurgulamak için metnin üzerinde sürükleyin
+mobile-note-hint = Notun gideceği yere dokunun
+mobile-text-box-hint = Metnin gideceği yere dokunun
+mobile-nothing-to-undo = Geri alınacak bir şey yok
+mobile-text-not-editable = Bu metin düzenlenemez
+mobile-text-substituted = { $count ->
+    [one] { $count } karakter { $font } yazı tipinde yok: { $other } ile diziliyor
+   *[other] { $count } karakter { $font } yazı tipinde yok: { $other } ile diziliyor
+}
+mobile-text-cant-set = { $count ->
+    [one] { $count } karakter dizilemiyor: ne { $font } ne de standart yazı tiplerinde var
+   *[other] { $count } karakter dizilemiyor: ne { $font } ne de standart yazı tiplerinde var
+}
+mobile-select = Seç
+mobile-select-pages = Sayfaları seçin
+mobile-pages-selected = { $count ->
+    [one] { $count } seçildi
+   *[other] { $count } seçildi
+}
+mobile-extract = Ayıkla
+mobile-extracted-name = { $count ->
+    [one] { $name }, sayfa { $pages }
+   *[other] { $name }, sayfa { $pages }
+}
+mobile-extracted = “{ $name }” kaydedildi
+mobile-keep-one-page = Bir belgede en az bir sayfa kalır
