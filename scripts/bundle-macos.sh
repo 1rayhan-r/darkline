@@ -49,6 +49,8 @@ if [ "${BUNDLE_OCR_MODELS:-0}" = 1 ]; then
 fi
 # The languages the app speaks (crates/i18n/locales), so macOS treats it as localised: the
 # per-app language in System Settings lists them, and NSLocale.preferredLanguages follows it.
+# Scanner discovery browses eSCL's services through Bonjour (crates/scan/src/escl/dnssd_macos.rs):
+# macOS asks once whether the app may find devices on the local network, saying why.
 LOCALIZATIONS=$(for f in "$ROOT"/crates/i18n/locales/*.ftl; do printf '<string>%s</string>' "$(basename "$f" .ftl)"; done)
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -67,6 +69,8 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array>$LOCALIZATIONS</array>
+  <key>NSLocalNetworkUsageDescription</key><string>$NAME looks for scanners on your network, to scan pages into a PDF.</string>
+  <key>NSBonjourServices</key><array><string>_uscan._tcp</string><string>_uscans._tcp</string></array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
