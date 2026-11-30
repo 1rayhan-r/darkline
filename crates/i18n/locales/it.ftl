@@ -1555,3 +1555,4 @@ shortcuts-altgr = Ctrl+Alt digita caratteri su molte tastiere (AltGr): usa Ctrl+
 shortcuts-option-types = ⌥ da solo digita un carattere: aggiungi ⌘ o ⌃.
 shortcuts-set-by-windows = Impostata da Windows
 swap-shortcuts = Scambia scorciatoie
+selection-menu = Mostra il menu della selezione

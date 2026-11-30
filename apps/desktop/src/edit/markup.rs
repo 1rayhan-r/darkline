@@ -74,11 +74,9 @@ pub struct State {
     /// The colours in use (indices into the six): marks, notes and text boxes; and drawings.
     pub color: usize,
     pub ink: usize,
-    /// The selection's or picked annotation's colours, or the drawing pill's, are showing.
+    /// The picked annotation's colours, or the drawing pill's, are showing.
     color_open: bool,
     ink_open: bool,
-    /// A text selection is being dragged: its strip waits for the release.
-    pub selecting: bool,
     /// What's being drawn: its page and its points (page space).
     drawing: Option<(usize, Vec<[f64; 2]>)>,
     /// The picked annotation: its page and object.
@@ -106,7 +104,6 @@ impl Default for State {
             ink: BLACK,
             color_open: false,
             ink_open: false,
-            selecting: false,
             drawing: None,
             picked: None,
             moving: None,
@@ -287,7 +284,6 @@ fn edit_selection(s: &mut App) {
 
 /// After the text selection's drag (the viewer's): a text mark that's on marks what was selected.
 pub fn after_select(s: &mut App, phase: Phase) {
-    s.edit.mk.selecting = phase != Phase::Up;
     if phase == Phase::Up && s.edit.mk.tool.marks() {
         let tool = s.edit.mk.tool;
         mark_selection(s, tool);
@@ -678,40 +674,6 @@ fn current_color(s: &App) -> usize {
     (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
 }
 
-/// Selected text's strip: everything that can be done with it.
-fn text_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
-    let mk = &s.edit.mk;
-    if mk.selecting || mk.tool != Tool::Select || s.edit.te.open.is_some() {
-        return None;
-    }
-    let (page, rects) = selection_rects(s).into_iter().next()?;
-    if page != i {
-        return None;
-    }
-    let r = rects.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |a, r| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]);
-    let key = |id: &str| crate::keymap::label(id);
-    let b = |glyph: &'static Icon, label: &'static str, id: &'static str, tool: Tool| {
-        strip_button(k, Some(glyph), label, false).help(label.to_string()).shortcut(key(id)).on_press(move |s: &mut App| command(s, tool)).build(k).key(format!("strip-{id}")).preserve_focus_on_press(true)
-    };
-    let labels = [t::markup_highlight(), t::colour(), t::markup_underline(), t::markup_strike_through(), t::markup_note(), t::copy(), t::markup_redact(), t::markup_edit_text()];
-    let w = strip_w(&labels, 3);
-    let (x, y) = strip_at(s, i, r, z, w);
-    let items = vec![
-        b(&HIGHLIGHT, t::markup_highlight(), "highlight", Tool::Highlight),
-        colours(s, k, false).build(k, &mut Vec::new()),
-        strip_rule(k),
-        b(&UNDERLINE, t::markup_underline(), "underline", Tool::Underline),
-        b(&STRIKE, t::markup_strike_through(), "strike-through", Tool::StrikeOut),
-        strip_rule(k),
-        b(&ic::COMMENT, t::markup_note(), "note", Tool::Note),
-        strip_button(k, Some(&ic::COPY), t::copy(), false).shortcut(key("copy")).on_press(|s: &mut App| s.copy()).build(k).key("strip-copy").preserve_focus_on_press(true),
-        strip_rule(k),
-        b(&REDACT, t::markup_redact(), "redact", Tool::Redact),
-        b(&super::text_edit::ICON, t::markup_edit_text(), "edit-text", Tool::Text),
-    ];
-    Some(strip("text-strip", k, items).absolute(x, y))
-}
-
 /// The picked annotation's strip: Colour and Edit text for markup, Delete for anything.
 fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
     let mk = &s.edit.mk;
@@ -872,7 +834,33 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     // What an agent is working on, over everything on the page but the strips.
     e = crate::agents::view::pointers(s, i, z, k, e);
     e = crate::reading::view::page_mark(s, i, z, k, e);
-    e.children(text_strip(s, i, z, k)).children(annot_strip(s, i, z, k))
+    e.children(annot_strip(s, i, z, k))
+}
+
+/// Scrolls the selection's last line into view, as a form field's is, and gives the window point
+/// under its start: where the selection's menu opens from the keyboard (`chrome::selection_menu`).
+pub fn reveal_selection(s: &mut App) -> Option<(f32, f32)> {
+    let (p, r) = selection_rects(s).pop().and_then(|(p, rects)| rects.last().map(|r| (p, *r)))?;
+    let (viewport, scale, canvas) = (s.viewport, s.scale, s.canvas_at);
+    let tab = s.tab_mut()?;
+    let l = &tab.view.layout;
+    if p >= l.len() {
+        return None;
+    }
+    let z = l.zoom;
+    let (top, bottom) = (l.tops[p] + r[1] as f32 * z, l.tops[p] + r[3] as f32 * z);
+    if top < tab.view.scroll[1] || bottom > tab.view.scroll[1] + viewport[1] {
+        tab.view.scroll[1] = top - viewport[1] * 0.35;
+    }
+    let x0 = l.lefts[p] + r[0] as f32 * z;
+    if x0 < tab.view.scroll[0] || x0 > tab.view.scroll[0] + viewport[0] {
+        tab.view.scroll[0] = x0 - viewport[0] * 0.1;
+    }
+    tab.view.apply_scroll(viewport, scale);
+    let (page, scroll) = (tab.view.layout.page_rect(p), tab.view.scroll);
+    let at = (canvas[0] + page.x0 + r[0] as f32 * z - scroll[0], canvas[1] + page.y0 + r[3] as f32 * z - scroll[1] + 4.0);
+    crate::tiles::sync(s);
+    Some(at)
 }
 
 /// Whether the toolbar shows tool `id` as on.

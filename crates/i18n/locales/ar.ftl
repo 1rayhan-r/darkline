@@ -1701,3 +1701,4 @@ shortcuts-altgr = يكتب Ctrl+Alt أحرفًا في كثير من لوحات �
 shortcuts-option-types = ⌥ وحده يكتب حرفًا: أضف ⌘ أو ⌃.
 shortcuts-set-by-windows = يحدده Windows
 swap-shortcuts = تبديل الاختصارين
+selection-menu = إظهار قائمة التحديد

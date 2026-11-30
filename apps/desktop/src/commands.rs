@@ -44,6 +44,9 @@ pub struct Command {
     always: bool,
     /// It runs when its key is let go, not pressed (Space, which pans while held).
     release: bool,
+    /// It's the window's menu for what's selected, so it answers the system's menu keys
+    /// (Shift+F10, the Menu key), which the reserved list keeps from every other command.
+    menu_key: bool,
     /// In the palette: every command in a menu, and those that say so.
     palette: bool,
     /// In a submenu of `menu` (File ▸ Export): its title. Neighbouring entries with the same
@@ -82,6 +85,7 @@ fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Comma
         instead_of: &[],
         always: false,
         release: false,
+        menu_key: false,
         palette: !menu.is_empty(),
         sub: None,
         long: None,
@@ -155,6 +159,12 @@ impl Command {
     /// In the palette too, though in no menu.
     fn listed(self) -> Self {
         Self { palette: true, ..self }
+    }
+    fn menu_key(self) -> Self {
+        Self { menu_key: true, ..self }
+    }
+    pub fn is_menu_key(&self) -> bool {
+        self.menu_key
     }
     fn on_release_(self) -> Self {
         Self { release: true, ..self }
@@ -636,6 +646,9 @@ fn table() -> Vec<Command> {
         key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
         key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
         key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages"),
+        // The selection's menu from the keyboard, under its last line: the system's menu keys on
+        // Windows and Linux (macOS has none for a window's content; the palette has it).
+        key(TextSelection, msg::SELECTION_MENU, per("", "shift+f10, contextmenu", "shift+f10, contextmenu"), crate::chrome::selection_menu).when(crate::export::has_selection).listed().menu_key().id_("selection-menu"),
         // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
         // Reading mode's image viewer: the document's pictures in reading order (← and → as they
         // lie, mirrored right to left; Space and Shift+Space onward and back), zoom, save, copy.

@@ -506,42 +506,89 @@ fn zoom_menu(s: &mut App, _tx: &mut Tx) {
     });
 }
 
-/// The page's right-click menu.
+/// The selection's menu, in groups: what's done with the text, then each a registry command
+/// (its words, icon and keys from there, left out when it can't run now). Desktop has no bar over
+/// the selection; this is where its actions are, from a right-click or the keyboard.
+const SELECTION: [&[&str]; 4] = [&["copy", "copy-as-markdown"], &["highlight", "underline", "strike-through", "note"], &["redact", "edit-text"], &["select-all"]];
+
+/// The page's right-click menu: a link's Open in split view, then with text selected the
+/// selection's commands (`SELECTION`, Highlight's colours beside it), else Select all and the fits.
 pub fn page_menu(s: &mut App, p: PointerPress, _tx: &mut Tx) {
+    open_page_menu(s, p.into());
+}
+
+/// The selection's menu from the keyboard (the menu key, Shift+F10): under its last line,
+/// scrolled into view.
+pub fn selection_menu(s: &mut App, _tx: &mut Tx) {
+    if let Some((x, y)) = crate::edit::markup::reveal_selection(s) {
+        open_page_menu(s, crate::own_menu::At::Point(x, y));
+    }
+}
+
+fn open_page_menu(s: &mut App, at: crate::own_menu::At) {
     use crate::own_menu::{Item, Rows};
     let Some(tab) = s.tab() else { return };
     if tab.doc.is_none() {
         return;
     }
-    let selected = tab.view.selection.as_ref().is_some_and(|sel| !sel.is_empty());
+    let selected = crate::export::has_selection(s);
     // A link to a page under the pointer: it can open in the other pane.
-    let link = match &tab.view.nav.over_link {
-        Some(reader_core::LinkTarget::Page { page, top }) => Some((*page, *top)),
+    let link = match (&at, &tab.view.nav.over_link) {
+        (crate::own_menu::At::Point(..), Some(reader_core::LinkTarget::Page { page, top })) => Some((*page, *top)),
         _ => None,
     };
-    // Copying only with text selected (no greyed rows).
-    let rows = Rows::new()
-        .item_if(link.is_some(), Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT))
-        .group()
-        .item_if(selected, Item::new("copy", t::copy()).icon(&ic::OUTLINE_COPY).shortcut_of("copy"))
-        .item_if(selected, Item::new("copy-md", t::copy_as_markdown()).icon(&ic::CODE).shortcut_of("copy-as-markdown"))
-        .item(Item::new("all", t::select_all()).shortcut_of("select-all"))
-        .group()
-        .item(Item::new("width", t::fit_width()).checked(tab.view.fit == Fit::Width).shortcut_of("fit-width"))
-        .item(Item::new("page", t::fit_page()).checked(tab.view.fit == Fit::Page).shortcut_of("fit-page"))
-        .done();
-    crate::own_menu::open(s, t::copy(), rows, p, move |s, picked, _| match picked {
+    let fit = tab.view.fit;
+    let mut rows = Rows::new().item_if(link.is_some(), Item::new("split", t::open_in_split_view()).icon(&ic::SPLIT));
+    if selected {
+        let color = s.edit.mk.color;
+        for group in SELECTION {
+            rows = rows.group();
+            for id in group {
+                let Some(c) = crate::commands::by_id(id).filter(|c| c.is_enabled(s)) else { continue };
+                let icon = match *id {
+                    "copy" => Some(&ic::OUTLINE_COPY),
+                    "copy-as-markdown" => Some(&ic::CODE),
+                    _ => c.tool.map(|(_, i)| i),
+                };
+                let item = Item::new(*id, c.name()).shortcut_of(id);
+                rows = rows.item(match icon {
+                    Some(i) => item.icon(i),
+                    None => item,
+                });
+                // Highlight's colour, picked and applied at once, as the toolbar's ▾ does.
+                if *id == "highlight" {
+                    let swatches = crate::edit::markup::COLORS.iter().enumerate().map(|(i, (name, _))| crate::own_menu::Row::Item(Item::new(format!("colour-{i}"), name.text()).swatch(crate::edit::markup::color(i, true)).checked(i == color))).collect();
+                    rows = rows.item(Item::new("colours", t::colour()).swatch(crate::edit::markup::color(color, true)).sub(swatches));
+                }
+            }
+        }
+    } else {
+        rows = rows
+            .group()
+            .item(Item::new("select-all", t::select_all()).shortcut_of("select-all"))
+            .group()
+            .item(Item::new("width", t::fit_width()).checked(fit == Fit::Width).shortcut_of("fit-width"))
+            .item(Item::new("page", t::fit_page()).checked(fit == Fit::Page).shortcut_of("fit-page"));
+    }
+    crate::own_menu::open(s, t::copy(), rows.done(), at, move |s, picked, tx| match picked {
         "split" => {
             if let Some((page, top)) = link {
                 crate::split::open_link(s, page, top);
             }
         }
-        "copy" => s.copy(),
-        "copy-md" => s.copy_markdown(),
-        "all" => s.select_all(),
         "width" => s.fit(Fit::Width),
         "page" => s.fit(Fit::Page),
-        _ => {}
+        c if c.starts_with("colour-") => {
+            if let Ok(i) = c["colour-".len()..].parse::<usize>() {
+                s.edit.mk.color = i;
+                crate::edit::markup::command(s, crate::edit::markup::Tool::Highlight);
+            }
+        }
+        id => {
+            if let Some(c) = crate::commands::by_id(id) {
+                c.run(s, tx);
+            }
+        }
     });
 }
 

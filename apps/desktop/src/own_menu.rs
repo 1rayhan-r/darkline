@@ -22,12 +22,14 @@ pub struct Item {
     icon: Option<&'static Icon>,
     shortcut: String,
     checked: Option<bool>,
+    /// A colour's swatch in the icon's place (a highlight colour).
+    swatch: Option<rune::Color>,
     sub: Vec<Row>,
 }
 
 impl Item {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Item { id: id.into(), label: label.into(), icon: None, shortcut: String::new(), checked: None, sub: Vec::new() }
+        Item { id: id.into(), label: label.into(), icon: None, shortcut: String::new(), checked: None, swatch: None, sub: Vec::new() }
     }
     pub fn icon(mut self, i: &'static Icon) -> Self {
         self.icon = Some(i);
@@ -36,6 +38,10 @@ impl Item {
     /// Command `id`'s chord, as the menu bar writes it (the person's own, if changed).
     pub fn shortcut_of(mut self, id: &str) -> Self {
         self.shortcut = crate::keymap::label(id);
+        self
+    }
+    pub fn swatch(mut self, c: rune::Color) -> Self {
+        self.swatch = Some(c);
         self
     }
     pub fn checked(mut self, on: bool) -> Self {
@@ -176,10 +182,11 @@ fn item(it: &Item, pad: bool, path: Vec<usize>, open: &[usize], pick: &Pick) -> 
 /// A row's look: label, icon (or room for one, `pad`), shortcut and check.
 fn base(it: &Item, pad: bool) -> MenuItem {
     let mut m = MenuItem::new(it.label.clone()).key(format!("own-menu-{}", it.id));
-    match it.icon {
-        Some(i) => m = m.icon(i),
-        None if pad => m = m.icon(&BLANK),
-        None => {}
+    match (it.swatch, it.icon) {
+        (Some(c), _) => m = m.lead(crate::edit::markup::swatch(c, 14.0, crate::chrome::kit(false))),
+        (None, Some(i)) => m = m.icon(i),
+        (None, None) if pad => m = m.icon(&BLANK),
+        (None, None) => {}
     }
     if !it.shortcut.is_empty() {
         m = m.shortcut(it.shortcut.clone());

@@ -1426,3 +1426,4 @@ shortcuts-altgr = Ctrl+Alt 在許多鍵盤上會輸入字元（AltGr）：請使
 shortcuts-option-types = 只按 ⌥ 會輸入字元：請加上 ⌘ 或 ⌃。
 shortcuts-set-by-windows = 由 Windows 設定
 swap-shortcuts = 交換快速鍵
+selection-menu = 顯示所選內容的選單

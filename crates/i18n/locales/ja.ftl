@@ -1426,3 +1426,4 @@ shortcuts-altgr = Ctrl+Altは多くのキーボードで文字を入力します
 shortcuts-option-types = ⌥だけでは文字が入力されます。⌘か⌃を加えてください。
 shortcuts-set-by-windows = Windowsが設定
 swap-shortcuts = ショートカットを入れ替える
+selection-menu = 選択範囲のメニューを表示

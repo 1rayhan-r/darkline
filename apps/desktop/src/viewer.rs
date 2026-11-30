@@ -221,7 +221,6 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
             // A click picks the annotation there (a highlight is pressed through to the text, so
             // dragging on it selects), else follows a link.
             if click && d.clicks <= 1 && (crate::edit::markup::click(s, p, [pt.x as f64, pt.y as f64]) || crate::nav::follow(s, d.x, d.y)) {
-                s.edit.mk.selecting = false;
                 return;
             }
         }

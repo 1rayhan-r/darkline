@@ -1555,3 +1555,4 @@ shortcuts-altgr = Ctrl+Alt tape des caractères sur de nombreux claviers (AltGr)
 shortcuts-option-types = ⌥ seul tape un caractère : ajoutez ⌘ ou ⌃.
 shortcuts-set-by-windows = Défini par Windows
 swap-shortcuts = Permuter les raccourcis
+selection-menu = Afficher le menu de la sélection

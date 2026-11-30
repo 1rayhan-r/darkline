@@ -1555,3 +1555,4 @@ shortcuts-altgr = Ctrl+Alt digita caracteres em muitos teclados (AltGr): use Ctr
 shortcuts-option-types = ⌥ sozinho digita um caractere: adicione ⌘ ou ⌃.
 shortcuts-set-by-windows = Definido pelo Windows
 swap-shortcuts = Trocar atalhos
+selection-menu = Mostrar o menu da seleção

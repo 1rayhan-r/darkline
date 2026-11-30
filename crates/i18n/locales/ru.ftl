@@ -1606,3 +1606,4 @@ shortcuts-altgr = Ctrl+Alt на многих клавиатурах вводит
 shortcuts-option-types = Одна ⌥ вводит символ: добавьте ⌘ или ⌃.
 shortcuts-set-by-windows = Задано Windows
 swap-shortcuts = Поменять сочетания
+selection-menu = Показать меню выделения

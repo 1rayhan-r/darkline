@@ -1426,3 +1426,4 @@ shortcuts-altgr = Ctrl+Alt는 여러 키보드에서 문자를 입력합니다(A
 shortcuts-option-types = ⌥만 누르면 문자가 입력됩니다. ⌘ 또는 ⌃를 추가하세요.
 shortcuts-set-by-windows = Windows에서 지정
 swap-shortcuts = 단축키 교환
+selection-menu = 선택 항목 메뉴 보기

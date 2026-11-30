@@ -1,4 +1,4 @@
-//! Editing text: the Edit text tool (Edit ▸ Mark up, the selection's strip). The page's lines of text are outlined; a click
+//! Editing text: the Edit text tool (Edit ▸ Mark up, the selection's menu). The page's lines of text are outlined; a click
 //! on one opens it for typing where it stands, with what its font can do said under it: the font
 //! kept, or which characters it lacks and the standard font that will set them instead, before
 //! anything is changed. Return (or a click elsewhere) changes the line as one edit; Esc leaves it

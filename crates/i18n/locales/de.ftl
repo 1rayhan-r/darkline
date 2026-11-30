@@ -1506,3 +1506,4 @@ shortcuts-altgr = Strg+Alt tippt auf vielen Tastaturen Zeichen (AltGr): nimm Str
 shortcuts-option-types = ⌥ allein tippt ein Zeichen: füge ⌘ oder ⌃ hinzu.
 shortcuts-set-by-windows = Von Windows festgelegt
 swap-shortcuts = Kurzbefehle tauschen
+selection-menu = Menü der Auswahl zeigen
