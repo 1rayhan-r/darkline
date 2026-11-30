@@ -90,6 +90,8 @@ pub enum Closing {
 #[derive(Default)]
 pub struct Edit {
     pub panel: Panel,
+    /// The page menu, while it's open (`pages::menu`).
+    pub page_menu: Option<pages::PageMenu>,
     /// Thumbnails shown in the sidebar.
     pub thumbs: HashMap<TileKey, Shown>,
     /// The sidebar's visible rows.
