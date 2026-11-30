@@ -792,6 +792,18 @@ fn label_and_value_drawn_apart_read_as_pairs() {
     }
 }
 
+/// An OCR layer's word whose box took in the word before it ("things" drawn over "more", as an
+/// iPhone's Vision boxes did on the owner's book page) reads in the order drawn, not interleaved by
+/// place ("tmohreings"): an invisible line is the recogniser's, in reading order.
+#[test]
+fn an_ocr_layer_word_over_its_neighbour_reads_in_order() {
+    let d = tmp("ocr-overlap");
+    let head = "BT 3 Tr /F1 10 Tf 100 740 Td (There are more) Tj ET\nBT 3 Tr /F1 20 Tf 50 Tz 150 740 Td (things) Tj ET\nBT 3 Tr /F1 10 Tf 100 Tz 180 740 Td (I could do) Tj ET\n";
+    let f = heading_page(&d, head, "", "", &[]);
+    let out = ok(&["text", s(&f)]);
+    assert!(out.contains("There are more things I could do"), "{out}");
+}
+
 /// A page that's a form to fill in (five fields or more) says it doesn't reflow, for apps to show
 /// it as the page; one with a field or two doesn't.
 #[test]

@@ -261,6 +261,8 @@ struct G {
     across: f32,
     end: f32,
     style: u16,
+    /// Drawn invisibly (an OCR layer's text).
+    hidden: bool,
 }
 
 fn project(q: &Quad, dir: Point) -> (f32, f32, f32) {
@@ -340,7 +342,7 @@ impl TextPage {
             for (c, q) in chars.into_iter().zip(parts) {
                 let (along, across, end) = project(&q, cur_dir);
                 let size = g.size.max(0.1);
-                let ng = G { c, quad: q, size, along, across, end, style };
+                let ng = G { c, quad: q, size, along, across, end, style, hidden: g.invisible };
                 let breaks = match last {
                     None => false,
                     Some(p) => {
@@ -397,10 +399,16 @@ impl TextPage {
                 continue;
             }
             prev = Some(run.clone());
-            run.sort_by(|a, b| a.along.total_cmp(&b.along));
+            // An OCR layer's line (all drawn invisibly, left to right) is in reading order as drawn:
+            // kept so, a word whose box took in its neighbour's ("things" from where "more" starts)
+            // can't interleave their letters ("tmohreings"); sorted by place, everything else.
+            let ocr = run.iter().all(|g| g.hidden) && !run.iter().any(|g| is_rtl(g.c));
+            if !ocr {
+                run.sort_by(|a, b| a.along.total_cmp(&b.along));
+            }
             // Drop exact duplicates (fake bold drawn twice).
             run.dedup_by(|b, a| a.c == b.c && (a.along - b.along).abs() < 0.05 * a.size && (a.across - b.across).abs() < 0.05 * a.size);
-            tp.push_line(run);
+            tp.push_line(run, ocr);
         }
         for (s, (sum, n)) in styles.iter_mut().zip(inks) {
             s.ink = if n > 0 { sum / n as f32 } else { 0.0 };
@@ -409,7 +417,8 @@ impl TextPage {
         tp
     }
 
-    fn push_line(&mut self, visual: Vec<G>) {
+    /// `drawn`: in drawn order (an OCR layer's), a step back is the next word.
+    fn push_line(&mut self, visual: Vec<G>, drawn: bool) {
         // The gaps between letters (or digits) no space separates, and whether the line draws spaces.
         let (mut gaps, mut spaced, mut apart, mut last) = (Vec::new(), false, false, None::<&G>);
         for g in &visual {
@@ -443,7 +452,9 @@ impl TextPage {
                 // its words (treated as CJK, it lost its spaces and scored 0.764 against the
                 // generated ground truth).
                 let threshold = if is_cjk(p.c) || is_cjk(g.c) { 0.8 } else { WORD_GAP + track };
-                if pending_space || gap > threshold * p.size.max(g.size) {
+                // In an OCR layer's drawn order, a step back is the next word.
+                let next_word = drawn && gap < -0.3 * p.size.max(g.size);
+                if pending_space || gap > threshold * p.size.max(g.size) || next_word {
                     let [_, ptr, pbr, _] = p.quad.points;
                     let [gtl, _, _, gbl] = g.quad.points;
                     cells.push((' ', Quad { points: [ptr, gtl, gbl, pbr] }, p.size, true, 0));
