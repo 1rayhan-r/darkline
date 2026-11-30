@@ -337,6 +337,8 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
     }
     r.loading = Some((w, Instant::now()));
     let (tx, doc, pass, cancel) = (r.tx.clone().expect("tx"), doc.clone(), r.pass.clone(), r.cancel.clone());
+    // The page the reader lands on: its figures first.
+    let near = r.want.map_or(w * WINDOW, |s| s.page);
     let need_contents = !r.contents_asked && !r.outline;
     r.contents_asked |= need_contents;
     let _ = std::thread::Builder::new().name("reading".into()).spawn(move || {
@@ -358,7 +360,12 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
         };
         let pages: Vec<usize> = (w * WINDOW..((w + 1) * WINDOW).min(doc.page_count())).collect();
         let flow = reader_export::flow(&doc, &pages, &pass, &cancel).map_err(|e| e.to_string());
-        let regions: Vec<(String, usize, reader_core::Rect)> = flow.as_ref().map(|f| f.blocks.iter().enumerate().filter_map(|(i, b)| b.region.map(|(p, rect)| (format!("r{w}.{i}"), p, rect))).collect()).unwrap_or_default();
+        let mut regions: Vec<(String, usize, reader_core::Rect)> = flow.as_ref().map(|f| f.blocks.iter().enumerate().filter_map(|(i, b)| b.region.map(|(p, rect)| (format!("r{w}.{i}"), p, rect))).collect()).unwrap_or_default();
+        regions.sort_by_key(|(_, p, _)| p.abs_diff(near));
+        // Each region on the rasteriser's threads (as print's renders): a heavy figure on the
+        // calling thread alone took seconds, and the one landed on waited behind the window's
+        // others, a white box meanwhile (Figure 5 of attention.pdf: 5-7 s, the CLI 0.18 s).
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).max(1)) as u16;
         let _ = tx.send(Done::Window(w, flow));
         wake();
         // The regions after the text: each drawn at the column's width, sharp on a 2× screen.
@@ -367,7 +374,7 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
                 return;
             }
             let scale = (1400.0 / rect.width().max(1.0)).clamp(1.0, 4.0);
-            let mut req = RenderRequest::page(page, scale);
+            let mut req = RenderRequest::page(page, scale).threads(threads);
             let px = |v: f32| (v * scale).round().max(0.0) as u32;
             req.region = Some(reader_core::PixelRect { x: px(rect.x0), y: px(rect.y0), w: px(rect.width()).max(1), h: px(rect.height()).max(1) });
             if let Ok(b) = doc.render(&req, &cancel) {
