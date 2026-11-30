@@ -80,28 +80,23 @@ pub const STEPS: std::ops::RangeInclusive<i8> = -3..=8;
 fn size_of(step: i8) -> f32 {
     (17.0 * 1.1f32.powi(step.into())).round()
 }
-const PREF_STEP: &str = "reading-step";
-const PREF_SANS: &str = "reading-sans";
-const PREF_THEME: &str = "reading-theme";
-
 impl Style {
+    /// As the settings file has it (`[reading]`): each the default unless set.
     fn load() -> Style {
-        let p = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
-        let theme: String = p.get(PREF_THEME).unwrap_or_default();
-        let step = p.get::<i8>(PREF_STEP).unwrap_or(0).clamp(*STEPS.start(), *STEPS.end());
+        let theme = crate::config::string("reading.theme").unwrap_or_default();
+        let step = crate::config::integer("reading.size").unwrap_or(0).clamp((*STEPS.start()).into(), (*STEPS.end()).into()) as i8;
         Style {
             step,
             size: size_of(step),
-            sans: p.get(PREF_SANS).unwrap_or(false),
+            sans: crate::config::switch("reading.sans").unwrap_or(false),
             theme: Theme::ALL.into_iter().find(|t| t.id() == theme).unwrap_or_default(),
         }
     }
+    /// Only what differs from the defaults goes in the file.
     fn save(self) {
-        let mut p = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
-        let ok = p.set(PREF_STEP, &self.step).and_then(|_| p.set(PREF_SANS, &self.sans)).and_then(|_| p.set(PREF_THEME, &self.theme.id().to_string()));
-        if let Err(e) = ok {
-            tracing::warn!("couldn't keep the reading style: {e:?}");
-        }
+        crate::config::set("reading.size", (self.step != 0).then_some(i64::from(self.step)));
+        crate::config::set("reading.sans", self.sans.then_some(true));
+        crate::config::set("reading.theme", (self.theme != Theme::default()).then_some(self.theme.id()));
     }
 }
 
@@ -695,6 +690,13 @@ pub fn show_on_page(s: &mut App, key: &str) {
 }
 
 // ---- Type ----
+
+/// The settings file changed on disk: its reading style, if one is in use.
+pub fn reread(s: &mut App) {
+    if s.style.is_some() {
+        s.style = Some(Style::load());
+    }
+}
 
 pub fn style(s: &App) -> Style {
     s.style.unwrap_or(Style { step: 0, size: size_of(0), sans: false, theme: Theme::Auto })

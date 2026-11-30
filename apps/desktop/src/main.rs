@@ -15,6 +15,7 @@ mod boot;
 mod brand;
 mod chrome;
 mod compare;
+mod config;
 mod default_app;
 mod edit;
 mod export;
@@ -232,6 +233,8 @@ fn main() {
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_focus(|s: &mut App, focused: bool, _tx: &mut Tx| {
             if focused {
+                // The settings file again, if it was edited while the window was away.
+                app::reload_config(s);
                 default_app::focused(s);
             }
         })

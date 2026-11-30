@@ -10,8 +10,8 @@ use reader_i18n::{Language, t};
 use rune::{Direction, Label, Tx};
 use std::sync::atomic::{AtomicU8, Ordering};
 
-/// Settings' choice in Rune's prefs: a language's tag; none follows the system.
-const PREF: &str = "language";
+/// Settings' choice in the settings file: a language's tag; none follows the system.
+const KEY: &str = "language";
 
 /// Settings' choice: 0 follows the system, else 1 + the language's place in `Language::all`.
 static CHOSEN: AtomicU8 = AtomicU8::new(0);
@@ -23,8 +23,7 @@ static PENDING: std::sync::Mutex<Option<std::thread::JoinHandle<Picked>>> = std:
 type Picked = (Option<Language>, Language);
 
 fn pick_now() -> Picked {
-    let saved: Option<String> = rune::prefs::Prefs::open(brand::BUNDLE_ID).get(PREF);
-    let chosen = saved.as_deref().and_then(Language::from_tag);
+    let chosen = crate::config::string(KEY).as_deref().and_then(Language::from_tag);
     (chosen, resolve(chosen))
 }
 
@@ -73,20 +72,27 @@ pub fn direction() -> Direction {
 
 /// Settings picked `chosen` (`None`: the system's language): saved, and in use from the next view.
 pub fn choose(chosen: Option<Language>) {
+    crate::config::set(KEY, chosen.map(|l| l.tag()));
+    use_chosen(chosen);
+}
+
+/// `chosen` in use from the next view, as the settings file has it now (`choose`, or the file
+/// edited while the app ran).
+pub fn use_chosen(chosen: Option<Language>) {
     CHOSEN.store(chosen.map_or(0, place), Ordering::Relaxed);
-    let mut prefs = rune::prefs::Prefs::open(brand::BUNDLE_ID);
-    let saved = match chosen {
-        Some(l) => prefs.set(PREF, l.tag()),
-        None => prefs.remove(PREF),
-    };
-    if let Err(e) = saved {
-        tracing::warn!("can't save the language: {e}");
-    }
     let l = resolve(chosen);
     tracing::info!("interface language {}", l.tag());
     apply(l);
     // macOS: the menu bar again, in the new language.
     crate::menu::refresh();
+}
+
+/// The language the settings file names now (`config::reload`).
+pub fn reread() {
+    let chosen = crate::config::string(KEY).as_deref().and_then(Language::from_tag);
+    if chosen != self::chosen() {
+        use_chosen(chosen);
+    }
 }
 
 /// What Settings' Language button says.

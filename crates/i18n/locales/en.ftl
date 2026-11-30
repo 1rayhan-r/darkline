@@ -2249,3 +2249,35 @@ mobile-export-failed = Couldn’t export: { $error }
 mobile-export-cant-write = Couldn’t export: the file couldn’t be written.
 # Both apps, the Export sheet when an Excel export found no tables (the report's count), said under Excel; no file is made.
 mobile-export-no-tables = No tables found in this document.
+
+## Settings ▸ General ▸ Settings file: the person's settings and shortcuts in one file, and what in it is ignored.
+
+# Settings ▸ General: the row for the file that holds the person's settings and shortcuts.
+settings-file = Settings file
+settings-file-about = Your settings and shortcuts, in a file you can edit, back up or copy to another computer.
+# Button: replace the settings with a file the person picks.
+settings-file-import = Import…
+# Button: save a copy of the settings file.
+settings-file-export = Export…
+# Title of the file dialog Import opens.
+settings-file-import-title = Import settings
+# Title of the save dialog Export opens.
+settings-file-export-title = Export settings
+# $file is the picked file's name, $why the reason (technical, in English).
+settings-file-import-failed = { $file } doesn’t read ({ $why }), so nothing was imported.
+settings-file-export-failed = Can’t export the settings: { $why }
+settings-file-no-folder = This computer has no folder for settings.
+# $file is the settings file's name (settings.toml), $why where and why it doesn't read.
+settings-file-broken = { $file } doesn’t read ({ $why }). Until it’s fixed, the defaults apply and changes aren’t saved.
+# $version is the number the file states.
+settings-file-version = { $file } says version { $version }; this version of the app reads version 1.
+# $key is an entry's name in the file (reading.size); keep it as is. The next ones too.
+settings-file-unknown = { $key } isn’t a setting; it’s left as it is.
+settings-file-not-number = { $key } should be a whole number; it’s ignored.
+settings-file-not-text = { $key } should be text in quotes; it’s ignored.
+# Keep true and false as they are: they're what the file must say.
+settings-file-not-switch = { $key } should be true or false; it’s ignored.
+settings-file-not-list = { $key } should be a list of text in quotes; it’s ignored.
+# $keys is what the file says for it (cmd+shift+k).
+settings-file-not-shortcut = { $key }: “{ $keys }” isn’t a shortcut; it’s ignored.
+settings-file-not-command = { $key } isn’t a command; it’s left as it is.

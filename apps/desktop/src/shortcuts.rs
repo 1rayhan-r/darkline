@@ -1,6 +1,6 @@
 //! Keyboard shortcuts. Each command's default on macOS,
 //! Windows and Linux lives with the command in `menu.rs`'s table; this module holds the user's
-//! overrides (Settings, saved per platform, only what differs), the chords the system keeps for
+//! overrides (Settings, saved in the settings file's `[shortcuts]`, only what differs), the chords the system keeps for
 //! itself, the few fixed keys that aren't commands, and the matching of a key press to a
 //! command. Menus, the ≡ menu, tooltips and `keys::on_key` all ask here, so they always agree.
 //!
@@ -130,16 +130,17 @@ pub fn parse(k: &str, p: KeyPlatform) -> Option<Shortcut> {
     if k.is_empty() { None } else { Shortcut::parse_on(k, p).ok() }
 }
 
-/// The user's changes on this platform: a command's id, and its chord ("" when cleared).
-/// Saved under `shortcuts.<platform>` with the other settings, read the first time a shortcut
-/// is asked for; only ids whose chord differs from the default are kept.
+/// The user's changes on this platform: a command's id, and its chord ("" or "none" when
+/// cleared). The settings file's `[shortcuts]` (every platform) under `[shortcuts.<platform>]`
+/// (this one), read the first time a shortcut is asked for; only what differs is kept.
 struct State {
     overrides: HashMap<String, String>,
     /// Each command's chord now, by id: the overrides over the defaults.
     current: HashMap<&'static str, Option<Shortcut>>,
 }
 
-fn key() -> String {
+/// This platform's table in the settings file.
+fn table() -> String {
     format!("shortcuts.{}", match KeyPlatform::current() {
         KeyPlatform::Mac => "macos",
         KeyPlatform::Windows => "windows",
@@ -147,12 +148,24 @@ fn key() -> String {
     })
 }
 
+fn read() -> State {
+    let platforms = ["macos", "windows", "linux"];
+    let mut overrides: HashMap<String, String> = crate::config::entries("shortcuts").into_iter().filter(|(id, _)| !platforms.contains(&id.as_str())).collect();
+    overrides.extend(crate::config::entries(&table()));
+    State { current: resolve(&overrides), overrides }
+}
+
 fn state() -> &'static RwLock<State> {
     static STATE: OnceLock<RwLock<State>> = OnceLock::new();
-    STATE.get_or_init(|| {
-        let overrides = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(&key()).unwrap_or_default();
-        RwLock::new(State { current: resolve(&overrides), overrides })
-    })
+    STATE.get_or_init(|| RwLock::new(read()))
+}
+
+/// The settings file changed on disk: its shortcuts, in use and in the menu bar.
+pub fn reread() {
+    if let Ok(mut st) = state().write() {
+        *st = read();
+    }
+    menu::refresh();
 }
 
 fn resolve(overrides: &HashMap<String, String>) -> HashMap<&'static str, Option<Shortcut>> {
@@ -161,7 +174,8 @@ fn resolve(overrides: &HashMap<String, String>) -> HashMap<&'static str, Option<
         .iter()
         .filter(|e| e.is_command())
         .map(|e| (e.id(), match overrides.get(e.id()) {
-            Some(k) => parse(k, p),
+            Some(k) if k == "none" => None,
+        Some(k) => parse(k, p),
             None => parse(e.default_keys().on(p), p),
         }))
         .collect()
@@ -203,36 +217,49 @@ pub fn set(id: &str, sc: Option<&Shortcut>) {
     let p = KeyPlatform::current();
     let Some(e) = menu::entries().iter().find(|e| e.id() == id) else { return };
     let default = parse(e.default_keys().on(p), p);
-    {
-        let Ok(mut st) = state().write() else { return };
-        if sc == default.as_ref() {
-            st.overrides.remove(id);
-        } else {
-            st.overrides.insert(id.to_string(), sc.map(|s| s.to_string()).unwrap_or_default());
-        }
-        let current = resolve(&st.overrides);
-        st.current = current;
-    }
-    save();
+    // This platform's table: the default again where `[shortcuts]` changes it for every platform.
+    let shared = crate::config::entries("shortcuts").into_iter().any(|(k, _)| k == id);
+    let spec = match sc {
+        _ if sc == default.as_ref() && !shared => None,
+        _ if sc == default.as_ref() => Some(e.default_keys().on(p).to_string()).filter(|k| !k.is_empty()).or(Some("none".into())),
+        Some(sc) => Some(sc.to_string()),
+        None => Some("none".into()),
+    };
+    crate::config::set(&format!("{}.{id}", table()), spec.as_deref());
+    reread();
 }
 
-/// Every command back to its default.
+/// Every command back to its default here: this platform's table, and what `[shortcuts]`
+/// changes for every platform (the other platforms' tables stay).
 pub fn reset_all() {
-    if let Ok(mut st) = state().write() {
-        st.overrides.clear();
-        st.current = resolve(&st.overrides);
+    for (id, _) in crate::config::entries("shortcuts") {
+        crate::config::set(&format!("shortcuts.{id}"), None::<&str>);
     }
-    save();
+    crate::config::set(&table(), None::<&str>);
+    reread();
 }
 
-fn save() {
-    let overrides = state().read().map(|s| s.overrides.clone()).unwrap_or_default();
-    let mut prefs = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID);
-    let saved = if overrides.is_empty() { prefs.remove(&key()) } else { prefs.set(&key(), &overrides) };
-    if let Err(e) = saved {
-        tracing::warn!("can't save the keyboard shortcuts: {e:?}");
-    }
-    menu::refresh();
+/// The shortcuts in the settings file that are ignored, in words: an id that isn't a command,
+/// a chord that doesn't read.
+pub fn problems() -> Vec<String> {
+    let p = KeyPlatform::current();
+    let mut out = Vec::new();
+    let mut check = |table: &str| {
+        for (id, k) in crate::config::entries(table) {
+            if ["macos", "windows", "linux"].contains(&id.as_str()) && table == "shortcuts" {
+                continue;
+            }
+            let key = format!("{table}.{id}");
+            if menu::by_id(&id).is_none() {
+                out.push(t::settings_file_not_command(&key));
+            } else if !(k.is_empty() || k == "none" || parse(&k, p).is_some()) {
+                out.push(t::settings_file_not_shortcut(&key, &k));
+            }
+        }
+    };
+    check("shortcuts");
+    check(&table());
+    out
 }
 
 /// What `sc` is taken by now, other than command `except`: a command (its id and name), a

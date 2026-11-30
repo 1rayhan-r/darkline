@@ -133,18 +133,16 @@ pub(crate) fn submit(r: live::Request) {
     crate::ocr::wake();
 }
 
-/// Kept in Rune's prefs: OpenCode connected, the local server on.
-pub(crate) const PREF_OPENCODE: &str = "agents-opencode";
-pub(crate) const PREF_LOCAL: &str = "agents-local";
+/// In the settings file: OpenCode connected, the local server on (both off unless set).
+pub(crate) const PREF_OPENCODE: &str = "agents.opencode";
+pub(crate) const PREF_LOCAL: &str = "agents.local";
 
 pub fn pref(key: &str) -> bool {
-    rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(key).unwrap_or(false)
+    crate::config::switch(key).unwrap_or(false)
 }
 
 pub fn set_pref(key: &str, on: bool) {
-    if let Err(e) = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).set(key, &on) {
-        tracing::warn!("couldn't keep {key}: {e:?}");
-    }
+    crate::config::set(key, on.then_some(true));
 }
 
 /// After the first frame: what the person switched on last time, on its own thread (reading

@@ -96,7 +96,7 @@ impl Default for Remembered {
     }
 }
 
-/// What the scan row keeps between launches (prefs, under `scan`): the last scanner, scanners
+/// What the scan row keeps between launches (the machine's state, `scan`): the last scanner, scanners
 /// added by address, and each scanner's settings.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Memory {
@@ -108,11 +108,11 @@ struct Memory {
 const PREFS: &str = "scan";
 
 fn load() -> Memory {
-    rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).get(PREFS).unwrap_or_default()
+    crate::config::state().get(PREFS).unwrap_or_default()
 }
 
 fn remember(m: &Memory) {
-    let _ = rune::prefs::Prefs::open(crate::brand::BUNDLE_ID).set(PREFS, m);
+    let _ = crate::config::state().set(PREFS, m);
 }
 
 /// A scanned page waiting for its document to open (a new scan's first pages).

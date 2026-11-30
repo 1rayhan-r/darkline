@@ -37,6 +37,18 @@ pub static INTERLEAVE: Icon = Icon { name: "interleave", view: 16.0, body: r#"<p
 pub static DEINTERLEAVE: Icon = Icon { name: "deinterleave", view: 16.0, body: r#"<path d="M8 2.5V6.5M8 6.5L3.5 10V13.5M8 6.5L12.5 10V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static INSERT: Icon = Icon { name: "insert-pages", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5M8 8V12M6 10H10" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
+/// The toolbar as the settings file has it (`[toolbar]`): its own tools, and their words.
+pub fn load(s: &mut App) {
+    s.tool_ids = crate::config::list("toolbar.tools");
+    s.hide_labels = crate::config::switch("toolbar.labels") == Some(false);
+}
+
+/// The toolbar into the settings file: only what differs from the default.
+fn keep(s: &App) {
+    crate::config::set("toolbar.tools", s.tool_ids.as_ref().map(|v| crate::config::array(v.iter().map(String::as_str))));
+    crate::config::set("toolbar.labels", s.hide_labels.then_some(false));
+}
+
 /// The group's tools in order: the user's list or the default, ids no entry has skipped.
 fn items(s: &App) -> Vec<&'static Entry> {
     let own = s.tool_ids.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>());
@@ -293,7 +305,7 @@ pub fn context(s: &mut App, p: PointerPress, _tx: &mut Tx) {
         "customize" => customize(s),
         "labels" => {
             s.hide_labels = !s.hide_labels;
-            s.mark_dirty();
+            keep(s);
         }
         _ => {}
     });
@@ -390,11 +402,11 @@ fn base(s: &App, d: &Dragging) -> Vec<&'static str> {
     ids
 }
 
-/// The ids for the session: the default's unless changed.
+/// The ids for the settings file: none while they're the default's.
 fn save(s: &mut App, ids: Vec<&'static str>) {
     let ids: Vec<String> = ids.into_iter().map(String::from).collect();
     s.tool_ids = if ids.iter().map(String::as_str).eq(DEFAULT.iter().copied()) { None } else { Some(ids) };
-    s.mark_dirty();
+    keep(s);
 }
 
 fn inside(r: [f32; 4], p: [f32; 2], pad: [f32; 2]) -> bool {
@@ -616,10 +628,13 @@ pub fn grid_el(s: &App, k: &Kit) -> Option<El> {
         .gap(8.0)
         .center_y()
         .child(text(t::tools_customize_note()).font(k.ty.ui).color(c.text_muted).grow(1.0).truncate())
-        .child(Checkbox::new(!s.hide_labels).label(t::show_tool_labels()).on_toggle(|s: &mut App| s.hide_labels = !s.hide_labels).build(k).key("tools-labels"))
+        .child(Checkbox::new(!s.hide_labels).label(t::show_tool_labels()).on_toggle(|s: &mut App| {
+            s.hide_labels = !s.hide_labels;
+            keep(s);
+        }).build(k).key("tools-labels"))
         .children(s.tool_ids.is_some().then(|| Button::new(t::reset_to_default()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| {
             s.tool_ids = None;
-            s.mark_dirty();
+            keep(s);
         }).build(k).key("tools-reset").preserve_focus_on_press(true)))
         .child(Button::new(t::done()).variant(ButtonVariant::Submit).on_press(close).build(k).key("tools-done").preserve_focus_on_press(true));
     let panel = col()

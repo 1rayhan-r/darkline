@@ -1,9 +1,9 @@
 //! The app's log: started first thing in `main`, with the debug switch
-//! Settings shows (saved in Rune's prefs) and the file Settings reveals.
+//! Settings shows (saved with the machine's state, `config::state`) and the file Settings reveals.
 
 use crate::brand;
 
-/// The debug switch's key in Rune's prefs.
+/// The debug switch's key in the machine's state.
 const DEBUG: &str = "debug_logs";
 
 /// The log file's name in the app's log folder (Rune's `AppDirs::logs`).
@@ -27,14 +27,14 @@ pub fn init() {
         eager: true,
         // On until the owner says otherwise.
         debug: true,
-        saved: Some(|| rune::prefs::Prefs::open(brand::BUNDLE_ID).get(DEBUG)),
+        saved: Some(|| crate::config::state().get(DEBUG)),
     });
 }
 
 /// Settings' switch: on or off at once, and saved for the next launch.
 pub fn set_debug(on: bool) {
     reader_log::set_debug(on);
-    if let Err(e) = rune::prefs::Prefs::open(brand::BUNDLE_ID).set(DEBUG, &on) {
+    if let Err(e) = crate::config::state().set(DEBUG, &on) {
         tracing::warn!("can't save the debug logs switch: {e}");
     }
 }

@@ -44,6 +44,9 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "d259ea3a8ecc040b2
 rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "d259ea3a8ecc040b20374b1d108060cb8328a51c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The settings file (src/config.rs): edits keep the person's comments and entries this version
+# doesn't know.
+toml_edit = "0.25"
 # Agents' page images (src/agents/live.rs), and the base64 they go in.
 png = "0.18"
 base64 = "0.22"

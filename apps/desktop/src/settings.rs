@@ -52,6 +52,8 @@ pub struct Settings {
     recording: Option<&'static str>,
     /// Under that command: why a chord was refused, or whose it is (to swap).
     notice: Option<Notice>,
+    /// Under the settings file: why an import or export failed.
+    pub(crate) file_note: Option<String>,
 }
 
 struct Notice {
