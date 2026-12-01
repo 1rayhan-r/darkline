@@ -1530,10 +1530,14 @@ final class TableGrid: UIScrollView {
 
     nonisolated static func size(_ b: FlowBlock, font: UIFont, width: CGFloat) -> CGSize { layout(b, font: font, width: width).size }
 
+    private var rtl = false
+    private var started = false
+
     init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors, width: CGFloat) {
         super.init(frame: .zero)
         showsHorizontalScrollIndicator = true
         let layout = Self.layout(b, font: font, width: width)
+        rtl = layout.rtl
         let bold = Self.bold(font)
         for cell in layout.cells {
             let t = cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : ""
@@ -1558,6 +1562,15 @@ final class TableGrid: UIScrollView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // Sideways, a right-to-left table starts at its first column, at the right.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if rtl, !started, bounds.width > 0 {
+            started = true
+            contentOffset.x = max(0, contentSize.width - bounds.width)
+        }
+    }
 }
 
 /// A footnote by its mark, in a popover: the note as the flow sets it.
