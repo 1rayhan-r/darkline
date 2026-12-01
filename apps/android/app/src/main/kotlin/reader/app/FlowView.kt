@@ -53,6 +53,7 @@ import reader.engine.Document
 import reader.engine.FlowBlock
 import reader.engine.flow
 import reader.engine.flowCopyWithHtml
+import reader.ffi.Native
 
 /**
  * Reading mode: the document's text flowed to the screen's width, the core's blocks in reading order
@@ -419,45 +420,29 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private fun closeGap(sz: Float) = (0.2f * sz).roundToInt()
 
     /**
-     * Runs of figures with no words between them (each with its caption, or one caption under them all) as one row of tiles,
-     * as the desktop's: a page's marker inside a run comes after it. Within a window, as [tighten] (a run across two windows
-     * is two). On the flow's thread.
+     * The core's runs of figures (each with its caption, or one caption under them all) as one row of tiles, as the
+     * desktop's: a page's marker inside a run comes after it. A run is in one window. On the flow's thread.
      */
     private fun group(made: List<Row>, s: ReadingStyle, c: ReadingStyle.Colors, sz: Float, w: Int): List<Row> {
-        fun at(k: Int) = made.getOrNull(k)?.block
-        fun figure(k: Int) = at(k)?.let { it.kind == FlowBlock.Kind.FIGURE && it.region != null } == true
-        fun caption(k: Int) = at(k)?.kind == FlowBlock.Kind.CAPTION
-        fun page(k: Int) = at(k)?.kind == FlowBlock.Kind.PAGE
+        // Each row by its block's window and place in it, as a run names them (every window's rows when set again).
+        val at = HashMap<Long, Int>(made.size * 2)
+        made.forEachIndexed { k, r -> at[(r.block.firstPage.toLong() shl 32) or r.block.index.toLong()] = k }
+        val taken = BooleanArray(made.size)
         val out = ArrayList<Row>(made.size)
-        var i = 0
-        while (i < made.size) {
-            if (!figure(i)) {
-                out += made[i++]
+        for ((k, r) in made.withIndex()) {
+            if (taken[k]) continue
+            val run = r.block.run
+            fun row(i: Int) = at[(r.block.firstPage.toLong() shl 32) or i.toLong()]
+            // Its figures' rows and their captions' (-1: named but not here), and its caption under them all.
+            val figures = run?.figures?.map { (f, own) -> row(f) to own?.let { row(it) ?: -1 } }
+            val shared = run?.shared?.let { row(it) ?: -1 }
+            if (run == null || figures == null || shared == -1 || figures.any { (f, own) -> f == null || own == -1 || made[f].block.kind != FlowBlock.Kind.FIGURE }) {
+                out += r
                 continue
             }
-            // The desktop's images::run_from: a caption between two figures is the first's; one after the last is the
-            // last's when another had its own, else theirs together.
-            val figures = ArrayList<Pair<Int, Int?>>()
-            val markers = ArrayList<Int>()
-            var j = i
-            while (true) {
-                if (figures.isNotEmpty() && page(j) && figure(j + 1)) markers += j++
-                if (!figure(j)) break
-                val f = j++
-                if (caption(j) && figure(j + 1)) figures += f to j++ else figures += f to null
-            }
-            var shared: Int? = null
-            if (caption(j)) {
-                if (figures.any { it.second != null }) figures[figures.size - 1] = figures.last().first to j else shared = j
-                j++
-            }
-            if (figures.size < 2) {
-                out.addAll(made.subList(i, j))
-            } else {
-                out += tiles(figures.map { (f, own) -> made[f].block to own?.let { made[it].block } }, shared?.let { made[it].block }, rtl(made, i), s, c, sz, w)
-                markers.forEach { out += made[it] }
-            }
-            i = j
+            out += tiles(figures.map { (f, own) -> made[f!!].block to own?.let { made[it].block } }, shared?.let { made[it].block }, run.rtl, s, c, sz, w)
+            figures.forEach { (f, own) -> taken[f!!] = true; own?.let { taken[it] = true } }
+            shared?.let { taken[it] = true }
         }
         underPictures(out, s, sz, w)
         return out
@@ -483,7 +468,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         }
     }
 
-    /** Whether the document reads right to left around row [i]: the words after it, else before (a figure's own text is its alt). */
+    /** Whether the document reads right to left around row [i] (a lone figure's, for the image viewer): the words after it, else before (a figure's own text is its alt). */
     private fun rtl(made: List<Row>, i: Int): Boolean {
         fun words(r: Row) = r.block.kind != FlowBlock.Kind.FIGURE && r.block.kind != FlowBlock.Kind.PAGE && r.block.text.isNotBlank()
         val near = made.drop(i).firstOrNull(::words) ?: made.take(i).lastOrNull(::words) ?: return false
@@ -495,7 +480,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     }
 
     /**
-     * A run's row of tiles at width [w]: rows about nine lines tall across the text's width ([justify]), 6 dp apart, each
+     * A run's row of tiles at width [w]: rows about nine lines tall across the text's width (the core's reader_justify), 6 dp apart, each
      * tile its figure's shape; a last row that doesn't fill as tall as its tallest figure would be alone, at least the
      * row's height, never wider than the column. Right to left when the document reads so. Captions set and measured.
      */
@@ -511,7 +496,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         }
         val placed = ArrayList<Tile>()
         var y = 0
-        for ((range, fills) in justify(aspects, width.toFloat(), target, gap.toFloat())) {
+        val packed = Native.justify(aspects.toFloatArray(), width.toFloat(), target, gap.toFloat()) ?: IntArray(0)
+        for ((range, fills) in (0 until packed.size / 3).map { (packed[it * 3] until packed[it * 3 + 1]) to (packed[it * 3 + 2] != 0) }) {
             val room = width - gap * (range.count() - 1)
             val sum = range.sumOf { aspects[it].toDouble() }.toFloat()
             val most = room / max(sum, 1e-3f)
@@ -545,42 +531,6 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val l = StaticLayout.Builder.obtain(pre, 0, pre.length, p.textPaint, max(1, tw))
             .setBreakStrategy(p.breakStrategy).setHyphenationFrequency(p.hyphenationFrequency).setIncludePad(false).setTextDirection(p.textDirection).build()
         return pre to l.height
-    }
-
-    /**
-     * The desktop's images::justify: rows of tiles for these shapes (width over height), each filling [width] (less [gap]
-     * between tiles) near [height], broken where its height comes closest; the last fills too unless that takes it past
-     * half again [height]. Each row's figures, and whether it fills.
-     */
-    private fun justify(aspects: List<Float>, width: Float, height: Float, gap: Float): List<Pair<IntRange, Boolean>> {
-        fun tall(sum: Float, n: Int) = (width - gap * max(0, n - 1)) / max(sum, 1e-3f)
-        val out = ArrayList<Pair<IntRange, Boolean>>()
-        var start = 0
-        var sum = 0f
-        for ((k, a) in aspects.withIndex()) {
-            val n = k + 1 - start
-            if ((sum + a) * height + gap * (n - 1) < width) {
-                sum += a
-                continue
-            }
-            // Full with it: the row ends with it, or before it when that comes nearer the height.
-            if (n > 1 && tall(sum, n - 1) / height < height / tall(sum + a, n)) {
-                out += (start until k) to true
-                start = k
-                sum = a
-                if (a * height >= width) {
-                    out += (k..k) to true
-                    start = k + 1
-                    sum = 0f
-                }
-            } else {
-                out += (start..k) to true
-                start = k + 1
-                sum = 0f
-            }
-        }
-        if (start < aspects.size) out += (start until aspects.size) to (tall(sum, aspects.size - start) <= height * 1.5f)
-        return out
     }
 
     /** A caption beside row [i]'s figure or table (a figure's under it, a table's usually over it),
@@ -1829,36 +1779,21 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = font; typeface = Typeface.DEFAULT }
         val bold = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
         val n = b.rows.size
-        val cols = b.rows.maxOfOrNull { it.size } ?: 0
-        // Each cell's rows and columns: 1 by 1, a merged cell's more, a cell under one 0.
-        val down = Array(n) { IntArray(cols) { 1 } }
-        val across = Array(n) { IntArray(cols) { 1 } }
-        for (m in b.merged) {
-            val (r0, c0) = m[0] to m[1]
-            if (r0 !in 0 until n || c0 !in 0 until cols) continue
-            val r1 = min(n, r0 + max(1, m[2]))
-            val c1 = min(cols, c0 + max(1, m[3]))
-            for (r in r0 until r1) for (c in c0 until c1) { down[r][c] = 0; across[r][c] = 0 }
-            down[r0][c0] = r1 - r0
-            across[r0][c0] = c1 - c0
-        }
-        fun text(r: Int, c: Int) = b.rows[r].getOrNull(c)?.trim().orEmpty()
+        // The core's cells (a merged one where it starts, over its rows and kept columns), each within the table.
+        val kept = b.kept.size
+        val cells = b.cells.filter { it.row in 0 until n && it.rows > 0 && it.at in 0 until kept && it.cols > 0 }
+            .map { FlowBlock.Cell(it.row, min(it.rows, n - it.row), it.at, min(it.cols, kept - it.at), it.text.trim()) }
         fun paint(r: Int) = if (r < b.headerRows) bold else paint
-        val kept = (0 until cols).filter { c -> (0 until n).any { r -> across[r][c] > 0 && text(r, c).isNotEmpty() } }
-        val at = IntArray(cols) { -1 }.also { a -> kept.forEachIndexed { k, c -> a[c] = k } }
-        // A cell's kept columns: the first, and how many.
-        fun place(r: Int, c: Int): Pair<Int, Int>? = (c until c + across[r][c]).map { at[it] }.filter { it >= 0 }.takeIf { it.isNotEmpty() }?.let { it.first() to it.size }
         val pad = (12 * dp).roundToInt()
         val vpad = (5 * dp).roundToInt()
-        val least = FloatArray(kept.size) { 28 * dp }
-        val share = FloatArray(kept.size) { 4f }
+        val least = FloatArray(kept) { 28 * dp }
+        val share = FloatArray(kept) { 4f }
         // A merged cell's over its columns: its share split between them, its longest word in their least widths together.
         val wide = ArrayList<Triple<Int, Int, Float>>()
-        for (r in 0 until n) for (c in 0 until cols) {
-            if (across[r][c] == 0) continue
-            val (k, w) = place(r, c) ?: continue
-            val t = text(r, c)
-            val word = min(t.split(WHITESPACE).maxOf { paint(r).measureText(it) }, 160 * dp)
+        for (cell in cells) {
+            val (k, w) = cell.at to cell.cols
+            val t = cell.text
+            val word = min(t.split(WHITESPACE).maxOf { paint(cell.row).measureText(it) }, 160 * dp)
             for (j in k until k + w) share[j] = max(share[j], min(t.length, 40).toFloat() / w)
             if (w == 1) least[k] = max(least[k], word) else wide += Triple(k, w, word)
         }
@@ -1871,28 +1806,27 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val widths = least.copyOf()
         if (least.sum() <= room) {
             // A share of the room by how much each holds; one that would be under its least keeps its least, the rest shared again.
-            val held = BooleanArray(kept.size)
+            val held = BooleanArray(kept)
             while (true) {
-                val left = room - kept.indices.filter { held[it] }.sumOf { least[it].toDouble() }
-                val shares = kept.indices.filter { !held[it] }.sumOf { share[it].toDouble() }
-                val short = kept.indices.filter { !held[it] && left * share[it] / shares < least[it] }
+                val left = room - (0 until kept).filter { held[it] }.sumOf { least[it].toDouble() }
+                val shares = (0 until kept).filter { !held[it] }.sumOf { share[it].toDouble() }
+                val short = (0 until kept).filter { !held[it] && left * share[it] / shares < least[it] }
                 if (short.isNotEmpty()) { short.forEach { held[it] = true }; continue }
-                for (k in kept.indices) if (!held[k]) widths[k] = (left * share[k] / shares).toFloat()
+                for (k in 0 until kept) if (!held[k]) widths[k] = (left * share[k] / shares).toFloat()
                 break
             }
         }
-        val xs = IntArray(kept.size + 1).also { x -> var sum = 0f; for (k in kept.indices) { sum += widths[k]; x[k + 1] = sum.roundToInt() } }
+        val xs = IntArray(kept + 1).also { x -> var sum = 0f; for (k in 0 until kept) { sum += widths[k]; x[k + 1] = sum.roundToInt() } }
         class Placed(val r: Int, val k: Int, val rows: Int, val cols: Int, val text: String, val h: Int)
         val placed = ArrayList<Placed>()
-        for (r in 0 until n) for (c in 0 until cols) {
-            if (across[r][c] == 0) continue
-            val (k, w) = place(r, c) ?: continue
-            val t = text(r, c)
+        for (cell in cells) {
+            val (k, w) = cell.at to cell.cols
+            val t = cell.text
             // Set as its TextView sets it.
-            val h = StaticLayout.Builder.obtain(t, 0, t.length, paint(r), max(1, xs[k + w] - xs[k] - pad))
+            val h = StaticLayout.Builder.obtain(t, 0, t.length, paint(cell.row), max(1, xs[k + w] - xs[k] - pad))
                 .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
                 .setUseLineSpacingFromFallbacks(true).build().height
-            placed += Placed(r, k, down[r][c], w, t, h + 2 * vpad)
+            placed += Placed(cell.row, k, cell.rows, w, t, h + 2 * vpad)
         }
         val line = max(1, (dp / 2).roundToInt())
         // Each row as tall as its tallest cell; a merged cell taller than its rows shares what more it needs among them (as
@@ -1908,7 +1842,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val rtl = b.rows.flatten().joinToString(" ").firstOrNull { Character.getDirectionality(it).let { d -> d == Character.DIRECTIONALITY_LEFT_TO_RIGHT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
             ?.let { Character.getDirectionality(it) != Character.DIRECTIONALITY_LEFT_TO_RIGHT } ?: false
         val x = { k: Int, w: Int -> if (rtl) xs.last() - xs[k + w] else xs[k] }
-        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, x(it.k, it.cols), ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size, rtl)
+        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, x(it.k, it.cols), ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept, rtl)
     }
 
     /**
