@@ -51,13 +51,8 @@ pub(crate) fn changed_outside(before: &EditDoc, after: &EditDoc, page: usize, ar
     if (a.width, a.height) != (b.width, b.height) {
         return Ok(Some((a.width * a.height) as usize));
     }
-    // The area in the bitmap's pixels: every corner mapped (a page turned maps x to y).
-    let t = a.page_to_pixel;
-    let corners = [(area[0], area[1]), (area[2], area[1]), (area[0], area[3]), (area[2], area[3])].map(|(x, y)| t.apply(Point::new(x as f32, y as f32)));
-    let (x0, x1) = corners.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.x), hi.max(p.x)));
-    let (y0, y1) = corners.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
     let (w, h) = (a.width as usize, a.height as usize);
-    let inside = |x: usize, y: usize| (x as f32 + 1.0) > x0 && (x as f32) < x1 && (y as f32 + 1.0) > y0 && (y as f32) < y1;
+    let inside = within(&a, area);
     let mut n = 0;
     for y in 0..h {
         for x in 0..w {
@@ -68,4 +63,42 @@ pub(crate) fn changed_outside(before: &EditDoc, after: &EditDoc, page: usize, ar
         }
     }
     Ok(Some(n))
+}
+
+/// Whether a bitmap's pixel (x, y) is in `area` (page space): every corner mapped (a page turned
+/// maps x to y).
+fn within(a: &reader_core::Bitmap, area: [f64; 4]) -> impl Fn(usize, usize) -> bool + use<> {
+    let t = a.page_to_pixel;
+    let corners = [(area[0], area[1]), (area[2], area[1]), (area[0], area[3]), (area[2], area[3])].map(|(x, y)| t.apply(Point::new(x as f32, y as f32)));
+    let (x0, x1) = corners.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.x), hi.max(p.x)));
+    let (y0, y1) = corners.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+    move |x: usize, y: usize| (x as f32 + 1.0) > x0 && (x as f32) < x1 && (y as f32 + 1.0) > y0 && (y as f32) < y1
+}
+
+/// Whether `area` of page `page` (page space, as [`changed_outside`] takes it) is blank, one colour
+/// throughout and on the page, drawn at 72 dpi.
+pub(crate) fn blank(d: &EditDoc, page: usize, area: [f64; 4]) -> Result<bool> {
+    let base = Document::from_engine(d.source(0).pdf.clone())?;
+    let doc = if d.history().is_empty() { base } else { base.with_overlay(d.overlay()?)? };
+    let a = doc.render(&RenderRequest::page(page, 1.0), &CancelToken::new())?;
+    let inside = within(&a, area);
+    let (w, h) = (a.width as usize, a.height as usize);
+    let t = a.page_to_pixel;
+    let far = t.apply(Point::new(area[2] as f32, area[3] as f32));
+    if far.x > w as f32 || far.y > h as f32 {
+        return Ok(false);
+    }
+    let mut first: Option<&[u8]> = None;
+    for y in 0..h {
+        for x in 0..w {
+            if inside(x, y) {
+                let i = (y * w + x) * 4;
+                let px = &a.data[i..i + 4];
+                if *first.get_or_insert(px) != px {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(true)
 }

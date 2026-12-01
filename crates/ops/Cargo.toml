@@ -28,6 +28,8 @@ skrifa = "0.49"
 # fontique uses), in reading order, and embedded as a subset.
 harfrust = "0.12"
 unicode-bidi = "0.3"
+# Paragraph edits break lines where Unicode allows (UAX #14; edit/text/block.rs).
+unicode-linebreak = "0.1"
 subsetter = { version = "0.2", default-features = false }
 flate2 = { version = "1", features = ["zlib-rs"] }
 jpeg-encoder = "0.6"
