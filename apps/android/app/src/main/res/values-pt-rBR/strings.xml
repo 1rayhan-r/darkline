@@ -88,6 +88,9 @@
     <string name="all_pdfs_about">Veja todos os PDFs deste dispositivo ou só os de uma pasta que você escolher.</string>
     <string name="all_pdfs_list_all">Listar todos os PDFs</string>
     <string name="all_pdfs_add_folder">Adicionar pasta</string>
+    <string name="all_pdfs_folders">Pastas…</string>
+    <string name="all_pdfs_folders_title">Pastas</string>
+    <string name="all_pdfs_folders_about">Os PDFs delas aparecem aqui. Remover uma pasta a tira desta lista; os arquivos continuam onde estão.</string>
     <string name="all_pdfs_search">Pesquisar PDFs</string>
     <string name="all_pdfs_sort">Classificar</string>
     <string name="sort_name">Nome</string>

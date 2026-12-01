@@ -86,6 +86,9 @@
     <string name="all_pdfs_about">Bu cihazdaki tüm PDF\'leri veya yalnızca seçtiğiniz bir klasördekileri görün.</string>
     <string name="all_pdfs_list_all">Tüm PDF\'leri listele</string>
     <string name="all_pdfs_add_folder">Klasör ekle</string>
+    <string name="all_pdfs_folders">Klasörler…</string>
+    <string name="all_pdfs_folders_title">Klasörler</string>
+    <string name="all_pdfs_folders_about">Bu klasörlerdeki PDF\'ler burada listelenir. Bir klasörü kaldırmak onu yalnızca bu listeden çıkarır; dosyaları oldukları yerde kalır.</string>
     <string name="all_pdfs_search">PDF\'lerde ara</string>
     <string name="all_pdfs_sort">Sırala</string>
     <string name="sort_name">Ad</string>

@@ -84,6 +84,9 @@
     <string name="all_pdfs_about">查看此设备上的所有 PDF，或仅查看您所选文件夹中的 PDF。</string>
     <string name="all_pdfs_list_all">列出所有 PDF</string>
     <string name="all_pdfs_add_folder">添加文件夹</string>
+    <string name="all_pdfs_folders">文件夹…</string>
+    <string name="all_pdfs_folders_title">文件夹</string>
+    <string name="all_pdfs_folders_about">这些文件夹中的 PDF 会列在这里。移除文件夹只会将其从此列表中删除，其中的文件仍保留在原位置。</string>
     <string name="all_pdfs_search">搜索 PDF</string>
     <string name="all_pdfs_sort">排序</string>
     <string name="sort_name">名称</string>

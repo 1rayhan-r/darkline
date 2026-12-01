@@ -84,6 +84,9 @@
     <string name="all_pdfs_about">Lihat semua PDF di perangkat ini, atau hanya yang ada di folder pilihan Anda.</string>
     <string name="all_pdfs_list_all">Tampilkan semua PDF</string>
     <string name="all_pdfs_add_folder">Tambahkan folder</string>
+    <string name="all_pdfs_folders">Folder…</string>
+    <string name="all_pdfs_folders_title">Folder</string>
+    <string name="all_pdfs_folders_about">PDF di dalamnya tercantum di sini. Menghapus folder hanya mengeluarkannya dari daftar ini; filenya tetap di tempatnya.</string>
     <string name="all_pdfs_search">Cari PDF</string>
     <string name="all_pdfs_sort">Urutkan</string>
     <string name="sort_name">Nama</string>

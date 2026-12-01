@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,7 +84,7 @@ import reader.app.ui.NeutralButton
 import reader.app.ui.tabularDigits
 
 /** A PDF on the device: where the reader opens it, its name, its folder, size and when it changed. */
-internal class Pdf(val uri: Uri, val name: String, val folder: String, val size: Long, val modified: Long)
+internal data class Pdf(val uri: Uri, val name: String, val folder: String, val size: Long, val modified: Long)
 
 /**
  * Every PDF on the device, for Home's All PDFs: with All files access the system's index (MediaStore: PDFs by
@@ -93,8 +94,6 @@ internal class Pdf(val uri: Uri, val name: String, val folder: String, val size:
 internal object AllPdfs {
     private const val TAG = "allpdfs"
     @Volatile private var last: List<Pdf>? = null
-    /** The folders crawled in this run (a folder's PDFs as they were). */
-    private val crawled = HashMap<Uri, List<Pdf>>()
 
     /** Whether every PDF may be listed: All files access (Android 11 and later; Android 10 has none, only picked folders). */
     fun granted() = canListAll && Environment.isExternalStorageManager()
@@ -106,11 +105,18 @@ internal object AllPdfs {
     /** The folders picked (their trees), in the order they were. */
     fun folders(context: Context): List<Uri> = prefs(context).getString("folders", null)?.let { s -> JSONArray(s).let { a -> List(a.length()) { Uri.parse(a.getString(it)) } } }.orEmpty()
 
-    fun addFolder(context: Context, tree: Uri) {
-        val l = (folders(context) - tree) + tree
-        prefs(context).edit { putString("folders", JSONArray(l.map { it.toString() }).toString()) }
-        synchronized(crawled) { crawled.remove(tree) }
+    fun addFolder(context: Context, tree: Uri) = setFolders(context, (folders(context) - tree) + tree)
+
+    /** [tree] no longer listed, and the app's access to it given back. */
+    fun removeFolder(context: Context, tree: Uri) {
+        setFolders(context, folders(context) - tree)
+        runCatching { context.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
+
+    private fun setFolders(context: Context, l: List<Uri>) = prefs(context).edit { putString("folders", JSONArray(l.map { it.toString() }).toString()) }
+
+    /** A folder as it's named in the list of them: its path on its storage ("Download/many"). */
+    fun folderName(tree: Uri): String = runCatching { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifEmpty { tree.lastPathSegment } }.getOrNull() ?: tree.toString()
 
     /** The list as it was last time (this run's, else the one kept on disk), or null. Off the main thread for the disk. */
     fun cached(context: Context): List<Pdf>? = last ?: runCatching { read(File(context.cacheDir, "all-pdfs.json")) }.getOrNull()?.also { last = it }
@@ -119,9 +125,11 @@ internal object AllPdfs {
     fun list(context: Context): List<Pdf> {
         val t = SystemClock.elapsedRealtime()
         val all = if (granted()) indexed(context) else picked(context) + Scans.list(context).map { Pdf(it.uri, it.name, Scans.folder(context).trimEnd('/'), -1, it.modified) }
+        // Kept again only when it changed.
+        val changed = all != last
         last = all
-        Log.i(TAG, "listed " + all.size + " in " + (SystemClock.elapsedRealtime() - t) + " ms")
-        runCatching { write(File(context.cacheDir, "all-pdfs.json"), all) }
+        Log.i(TAG, "listed " + all.size + " in " + (SystemClock.elapsedRealtime() - t) + " ms" + if (changed) "" else ", unchanged")
+        if (changed) runCatching { write(File(context.cacheDir, "all-pdfs.json"), all) }
         return all
     }
 
@@ -137,15 +145,8 @@ internal object AllPdfs {
         }.orEmpty()
     }
 
-    /** The picked folders' PDFs: each crawled once this run (or taken from the disk's list), its subfolders too. */
-    private fun picked(context: Context): List<Pdf> {
-        val kept = last.orEmpty().groupBy { tree(it.uri) }
-        return folders(context).flatMap { tree ->
-            synchronized(crawled) { crawled[tree] } ?: (kept[tree] ?: crawl(context, tree)).also { synchronized(crawled) { crawled[tree] = it } }
-        }
-    }
-
-    private fun tree(uri: Uri): Uri? = runCatching { DocumentsContract.buildTreeDocumentUri(uri.authority, DocumentsContract.getTreeDocumentId(uri)) }.getOrNull()
+    /** The picked folders' PDFs, their subfolders too: read again each time (as the tab shows, as the app comes back). */
+    private fun picked(context: Context): List<Pdf> = folders(context).flatMap { crawl(context, it) }
 
     private fun crawl(context: Context, tree: Uri): List<Pdf> {
         val r = context.contentResolver
@@ -224,7 +225,8 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
             folders = f
             if (g || f.isNotEmpty()) {
                 if (pdfs == null) pdfs = withContext(Dispatchers.IO) { AllPdfs.cached(context) }
-                pdfs = withContext(Dispatchers.IO) { AllPdfs.list(context) }
+                val now = withContext(Dispatchers.IO) { AllPdfs.list(context) }
+                if (now != pdfs) pdfs = now
             } else {
                 pdfs = null
             }
@@ -279,6 +281,34 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
         }
         return
     }
+    // The picked folders, each with Remove (its PDFs leave the list; the files stay).
+    var showFolders by remember { mutableStateOf(false) }
+    if (showFolders) {
+        AlertDialog(
+            onDismissRequest = { showFolders = false },
+            containerColor = t.bgBase,
+            title = { Text(stringResource(R.string.all_pdfs_folders_title), color = t.text) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.all_pdfs_folders_about), style = MaterialTheme.typography.bodyMedium, color = t.textMuted)
+                    Spacer(Modifier.heightIn(min = 8.dp))
+                    for (f in folders) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(AllPdfs.folderName(f), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { AllPdfs.removeFolder(context, f) }
+                                    if (folders.size <= 1) showFolders = false
+                                    refresh()
+                                }
+                            }) { Text(stringResource(R.string.remove), color = t.danger) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFolders = false }) { Text(stringResource(R.string.done)) } },
+        )
+    }
     val search = remember { FocusRequester() }
     LaunchedEffect(focusSearch) { if (focusSearch > 0) runCatching { search.requestFocus() } }
     val collator = remember { Collator.getInstance().apply { strength = Collator.PRIMARY } }
@@ -305,7 +335,7 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             )
-            SortButton(sort, descending) { s, d ->
+            SortButton(sort, descending, onFolders = if (!granted && folders.isNotEmpty()) ({ showFolders = true }) else null) { s, d ->
                 sort = s
                 descending = d
                 scope.launch(Dispatchers.IO) { AllPdfs.setSort(context, s, d) }
@@ -332,9 +362,9 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
     }
 }
 
-/** Sort: by what, and which way (each a row with a check while it's chosen). */
+/** Sort: by what, and which way (each a row with a check while it's chosen); and the picked folders, when they're what's listed. */
 @Composable
-private fun SortButton(sort: AllPdfs.Sort, descending: Boolean, onSort: (AllPdfs.Sort, Boolean) -> Unit) {
+private fun SortButton(sort: AllPdfs.Sort, descending: Boolean, onFolders: (() -> Unit)?, onSort: (AllPdfs.Sort, Boolean) -> Unit) {
     val t = LocalTokens.current
     var open by remember { mutableStateOf(false) }
     val names = mapOf(
@@ -361,6 +391,10 @@ private fun SortButton(sort: AllPdfs.Sort, descending: Boolean, onSort: (AllPdfs
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = t.border)
             item(stringResource(R.string.sort_ascending), !descending) { onSort(sort, false) }
             item(stringResource(R.string.sort_descending), descending) { onSort(sort, true) }
+            if (onFolders != null) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = t.border)
+                item(stringResource(R.string.all_pdfs_folders), false, onFolders)
+            }
         }
     }
 }

@@ -84,6 +84,9 @@
     <string name="all_pdfs_about">이 기기의 모든 PDF를 보거나 선택한 폴더의 PDF만 볼 수 있습니다.</string>
     <string name="all_pdfs_list_all">모든 PDF 표시</string>
     <string name="all_pdfs_add_folder">폴더 추가</string>
+    <string name="all_pdfs_folders">폴더…</string>
+    <string name="all_pdfs_folders_title">폴더</string>
+    <string name="all_pdfs_folders_about">이 폴더들의 PDF가 여기에 표시됩니다. 폴더를 제거하면 이 목록에서만 빠지며, 파일은 그대로 유지됩니다.</string>
     <string name="all_pdfs_search">PDF 검색</string>
     <string name="all_pdfs_sort">정렬</string>
     <string name="sort_name">이름</string>

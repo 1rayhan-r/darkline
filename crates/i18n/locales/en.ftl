@@ -1621,6 +1621,12 @@ mobile-all-pdfs-about = See every PDF on this device, or only the ones in a fold
 mobile-all-pdfs-list-all = List all PDFs
 # Both apps, the button picking a folder whose PDFs are listed.
 mobile-all-pdfs-add-folder = Add folder
+# Both apps, All PDFs' menu item listing the picked folders (to remove one).
+mobile-all-pdfs-folders = Folders…
+# Both apps, the title of that list of picked folders.
+mobile-all-pdfs-folders-title = Folders
+# Both apps, that list's note: removing a folder only stops listing it.
+mobile-all-pdfs-folders-about = Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.
 # Both apps, the placeholder of All PDFs' search box (filters by name as you type).
 mobile-all-pdfs-search = Search PDFs
 # Both apps, All PDFs' button choosing the order.

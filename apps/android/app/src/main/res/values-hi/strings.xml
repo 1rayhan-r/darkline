@@ -86,6 +86,9 @@
     <string name="all_pdfs_about">इस डिवाइस पर मौजूद सभी PDF देखें या सिर्फ़ अपने चुने गए फ़ोल्डर के PDF देखें.</string>
     <string name="all_pdfs_list_all">सभी PDF दिखाएँ</string>
     <string name="all_pdfs_add_folder">फ़ोल्डर जोड़ें</string>
+    <string name="all_pdfs_folders">फ़ोल्डर…</string>
+    <string name="all_pdfs_folders_title">फ़ोल्डर</string>
+    <string name="all_pdfs_folders_about">इनकी PDF यहाँ दिखाई जाती हैं। फ़ोल्डर हटाने पर वह इस सूची से हट जाता है; उसकी फ़ाइलें अपनी जगह पर ही रहती हैं।</string>
     <string name="all_pdfs_search">PDF खोजें</string>
     <string name="all_pdfs_sort">क्रम से लगाएँ</string>
     <string name="sort_name">नाम</string>
