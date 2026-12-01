@@ -977,7 +977,8 @@ mod imp {
             // the ends moves them away from the edge they reached): the target shows them as
             // they are, moved, instead of drawing the scenes again.
             let shift = if again || drawn == eng.drawn { None } else { moved_only(&eng.drawn, &drawn, (w, h)) };
-            if drawn != eng.drawn && shift.is_none() || again {
+            let rendered = drawn != eng.drawn && shift.is_none() || again;
+            if rendered {
                 let t = std::time::Instant::now();
                 let placements: Vec<Placement<'_>> = sites
                     .iter()
@@ -1111,6 +1112,11 @@ mod imp {
             let clear = f.rt.clear_color();
             f.ui.set_fade_stops(f.rt.fade_stops());
             f.ui.prepare(f.device, f.queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
+            // The pages show what they showed last frame (the target wasn't drawn again, nor moved):
+            // Rune redraws only what else changed, the agent's grid say, not the whole window.
+            if !rendered && shift.is_none() {
+                f.effects_unchanged();
+            }
             let device = &eng.gpu.device;
             let presenter = &mut eng.presenter;
             f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site| {
@@ -1122,6 +1128,12 @@ mod imp {
                     presenter.draw(device, pass, site.format, n);
                 }
             });
+        }
+
+        /// Everything it paints goes through `draw_with`, and the presenter keeps inside the
+        /// scissor Rune sets: a frame whose pages are as they were redraws only what changed.
+        fn partial_frames(&self) -> bool {
+            true
         }
 
         fn release_gpu(&mut self) {
