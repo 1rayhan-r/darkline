@@ -13,6 +13,7 @@ mod figures;
 mod header;
 mod notes;
 mod scan;
+mod stamps;
 
 use reader::*;
 use std::ptr;

@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 23
+    const val ABI = 24
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -304,4 +304,49 @@ object Native {
      * for an encrypted one (null: none). Kept with the edits as its bytes.
      */
     external fun editInsertFile(edit: Long, path: String?, fd: Int, password: ByteArray?, at: Int): Int
+
+    // Stamps (crates/ffi/src/edit/stamps.rs): the library, kept in a folder of the app's own, and
+    // stamps placed through the edit session. A stamp's key: a standard one's id (approved,
+    // rejected, draft, final, confidential, received, reviewed, for-comment) or a library stamp's.
+    // fill: the standard stamp's word, the person's name and the date, in the app's language.
+    const val STAMP_WORDS = 1
+    const val STAMP_IMAGE = 2
+    const val STAMP_BORDER_NONE = 0
+    const val STAMP_BORDER_BOX = 1
+    const val STAMP_BORDER_DOUBLE = 2
+    /** A library handle (0: lastStatus); free it with stampsFree. */
+    external fun stampsOpen(dir: String): Long
+    external fun stampsFree(stamps: Long)
+    external fun stampsCount(stamps: Long): Int
+    /** Stamp index's id (what stampsRender and editPlaceStamp take), or null. */
+    external fun stampsId(stamps: Long, index: Int): String?
+    external fun stampsLabel(stamps: Long, index: Int): String?
+    /** STAMP_WORDS or STAMP_IMAGE; 0: none. */
+    external fun stampsKind(stamps: Long, index: Int): Int
+    /** The name standard stamps carry. */
+    external fun stampsName(stamps: Long): String
+    external fun stampsSetName(stamps: Long, name: String?): Int
+    /** {date}, {name}, {page}, {pages} filled in when placed; color: r, g, b 0..1; border: STAMP_BORDER_*. */
+    external fun stampsAddWords(stamps: Long, label: String?, text: String, color: FloatArray, border: Int): Int
+    /** data: a direct buffer of a PNG, JPEG or PDF file; paperOut takes the paper out of a photo. */
+    external fun stampsAddImage(stamps: Long, label: String?, data: ByteBuffer, paperOut: Boolean, opacity: Float): Int
+    external fun stampsRemove(stamps: Long, id: String): Int
+    external fun stampsExport(stamps: Long, path: String): Int
+    /** How many were added (those already here skipped), or -1 (lastStatus). */
+    external fun stampsImport(stamps: Long, path: String): Int
+    /**
+     * Stamp key drawn height pixels tall (at most maxWidth wide) into pixels, a direct buffer of
+     * premultiplied RGBA (null: only its size); size gets its width and height.
+     */
+    external fun stampsRender(stamps: Long, key: String, fill: Array<String?>, height: Int, maxWidth: Int, pixels: ByteBuffer?, stride: Int, size: IntArray): Int
+    /** Save to my stamps: a placed stamp whose editStampInfo says it's keepable. */
+    external fun stampsAddPlaced(stamps: Long, edit: Long, page: Int, id: Long, label: String?): Int
+    /** Centred on x, y (page space), width points wide before it's turned angle degrees clockwise; editLastAdded then names it. */
+    external fun editPlaceStamp(edit: Long, stamps: Long, key: String, fill: Array<String?>, page: Int, x: Float, y: Float, width: Float, angle: Float): Int
+    /** A placed stamp (READER_ANNOT_TURNABLE 8) to angle degrees clockwise, about its centre. */
+    external fun editTurnStamp(edit: Long, page: Int, id: Long, angle: Float): Int
+    /** 0.05 to 1. */
+    external fun editStampOpacity(edit: Long, page: Int, id: Long, opacity: Float): Int
+    /** info: angle, width and height before it's turned (its shape), opacity, keepable (1 or 0); false: not a stamp placed here. */
+    external fun editStampInfo(edit: Long, page: Int, id: Long, info: FloatArray): Boolean
 }

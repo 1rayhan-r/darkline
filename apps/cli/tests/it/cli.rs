@@ -114,6 +114,33 @@ fn render_formats() {
 }
 
 #[test]
+fn stamp_annotations() {
+    let d = tmp("stamp-annot");
+    let f = fixture(&d);
+    let f = s(&f);
+    let (a, b, c) = (d.join("a.pdf"), d.join("b.pdf"), d.join("c.pdf"));
+    // A standard stamp, its word and fields filled in.
+    let r = json(&["stamp", f, "-o", s(&a), "--standard", "approved", "--name", "Ada", "--date", "1 Dec 2026", "--at", "300,300", "--pages", "1"]);
+    assert_eq!(r["details"]["stamps"][0]["words"], "Approved, Ada · 1 Dec 2026");
+    // Words of one's own, turned, on every page: each page's own number.
+    ok(&["stamp", s(&a), "-o", s(&b), "--annotation", "--text", "Paid {date}\\nPage {page} of {pages}", "--border", "double", "--date", "2026-12-01", "--rotate", "15"]);
+    let j = json(&["annotations", s(&b)]);
+    let stamps: Vec<_> = j["annotations"].as_array().unwrap().iter().filter(|x| x["subtype"] == "Stamp").collect();
+    assert_eq!(stamps.len(), 4, "one approved, one on each of three pages");
+    assert_eq!(stamps[0]["raw"]["Name"], "/Approved");
+    assert!(stamps.iter().any(|x| x["contents"] == "Paid 2026-12-01, Page 3 of 3"));
+    assert!(stamps.iter().all(|x| x["appearance"] == true));
+    // An image stamp, its own transparency kept.
+    let png = d.join("seal.png");
+    ok(&["render", f, "-p", "1", "--thumbnail", "60", "-o", s(&png)]);
+    ok(&["stamp", s(&b), "-o", s(&c), "--image", s(&png), "--width", "80", "--pages", "2"]);
+    qpdf_check(s(&c));
+    // Refused: an unknown standard stamp, and a stamp off the page.
+    assert!(!run(&["stamp", f, "-o", s(&d.join("x.pdf")), "--standard", "nope"]).status.success());
+    assert!(!run(&["stamp", f, "-o", s(&d.join("x.pdf")), "--standard", "draft", "--at", "5000,5000"]).status.success());
+}
+
+#[test]
 fn security_and_metadata() {
     let d = tmp("sec");
     let f = fixture(&d);

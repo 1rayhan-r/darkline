@@ -259,7 +259,7 @@ fn paper_shade(rgba: &[u8], lum: &[f32], w: usize, h: usize) -> Vec<[f32; 3]> {
     out
 }
 
-fn decode_png(png_bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
+pub(crate) fn decode_png(png_bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(png_bytes));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut r = dec.read_info().map_err(|e| invalid(e.to_string()))?;
@@ -280,7 +280,7 @@ fn num(v: f32) -> String {
 }
 
 /// The appearance's content, in its box (PDF y up), and the image it draws, if any.
-fn content(sig: &Signature) -> Result<(String, Option<Obj>)> {
+pub(crate) fn content(sig: &Signature) -> Result<(String, Option<Obj>)> {
     let h = sig.size[1];
     let p = |q: [f32; 2]| format!("{} {}", num(q[0]), num(h - q[1]));
     let [r, g, b] = sig.color.map(|c| num(c.clamp(0.0, 1.0)));

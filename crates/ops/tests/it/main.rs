@@ -13,4 +13,5 @@ mod redact;
 mod redact_leaks;
 mod repair;
 mod scan;
+mod stamps;
 mod text;
