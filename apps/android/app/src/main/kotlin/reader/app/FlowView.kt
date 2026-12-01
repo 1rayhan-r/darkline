@@ -226,6 +226,14 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         regions.evictAll()
     }
 
+    /**
+     * [task] on this thread, unless the flow's been taken off the window (its threads shut down): a start posted for once it
+     * had its size can come after that, when the app's rebuilt at once (a language changed as a document opens).
+     */
+    private fun java.util.concurrent.ExecutorService.later(task: Runnable) {
+        if (!isShutdown) execute(task)
+    }
+
     // ---- Style
 
     /** The text's width: the view's less its margins, at most a comfortable line's. */
@@ -264,7 +272,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val sz = size
         params(true, s, sz)
         params(false, s, sz)
-        flowing.execute {
+        flowing.later {
             // Each table as it was shown (its cells or its region), measured that way.
             val made = group(blocks.mapIndexed { i, b -> make(b, s, c, sz, w, asText[i]) }.also { tighten(it, s, sz) }, s, c, sz, w)
             main.post {
@@ -577,7 +585,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val ph = max(1, (r.height * scale).roundToInt())
         val cancel = Cancel()
         rendering[key] = cancel
-        drawing.execute {
+        drawing.later {
             val bmp = runCatching { createBitmap(pw, ph) }.getOrNull()
             val ok = bmp != null && runCatching { doc.renderInto(r.page, scale, x, y, pw, ph, bmp, cancel) }.getOrDefault(-1) == 0
             main.post {
@@ -623,7 +631,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val w = width
         params(true, s, sz)
         params(false, s, sz)
-        flowing.execute {
+        flowing.later {
             val t0 = SystemClock.uptimeMillis()
             val blocks = doc.flow(from, count, cancel)
             val ms = SystemClock.uptimeMillis() - t0
@@ -699,8 +707,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val c = colors
         val sz = size
         val w = width
-        flowing.execute {
-            if (gen != generation) return@execute
+        flowing.later {
+            if (gen != generation) return@later
             val blocks = doc.flow(first, count, cancel)
             val made = blocks?.map { make(it, s, c, sz, w) }?.also { tighten(it, s, sz) }?.let { group(it, s, c, sz, w) }
             main.post {
