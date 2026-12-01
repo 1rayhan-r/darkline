@@ -1732,7 +1732,12 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             opens(picture, if (table) host.strings.showOnPage else host.strings.openImage)
             grid.removeAllViews()
             grid.visibility = if (asGrid) VISIBLE else GONE
-            if (asGrid) grid.addView(cellsView(cells(b, size, textWidth()), c))
+            if (asGrid) {
+                val t = cells(b, size, textWidth())
+                grid.addView(cellsView(t, c))
+                // Sideways, a right-to-left table starts at its first column, at the right.
+                grid.post { grid.scrollTo(if (t.rtl) t.width else 0, 0) }
+            }
             buttons.visibility = if (table) VISIBLE else GONE
             if (table) {
                 asText.text = underlined(if (cells) host.strings.asOnPage else host.strings.asText)
@@ -1757,7 +1762,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private fun underlined(s: String) = SpannableString(s).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
 
     /** A table's cells laid out at a width: each cell's box and words, [width] past the column's when it scrolls sideways. */
-    private class Cells(val width: Int, val height: Int, val line: Int, val pad: Int, val vpad: Int, val font: Float, val cells: List<Cell>, val rows: Int, val cols: Int)
+    private class Cells(val width: Int, val height: Int, val line: Int, val pad: Int, val vpad: Int, val font: Float, val cells: List<Cell>, val rows: Int, val cols: Int, val rtl: Boolean)
 
     /** A cell's text and box, and its place in the grid for TalkBack: its row and column (the columns kept), and how many each it spans. */
     private class Cell(val text: String, val header: Boolean, val x: Int, val y: Int, val w: Int, val h: Int, val row: Int, val col: Int, val rowSpan: Int, val colSpan: Int)
@@ -1852,7 +1857,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         val rtl = b.rows.flatten().joinToString(" ").firstOrNull { Character.getDirectionality(it).let { d -> d == Character.DIRECTIONALITY_LEFT_TO_RIGHT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC } }
             ?.let { Character.getDirectionality(it) != Character.DIRECTIONALITY_LEFT_TO_RIGHT } ?: false
         val x = { k: Int, w: Int -> if (rtl) xs.last() - xs[k + w] else xs[k] }
-        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, x(it.k, it.cols), ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size)
+        return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, x(it.k, it.cols), ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size, rtl)
     }
 
     /**
