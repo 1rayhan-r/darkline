@@ -16,6 +16,7 @@
 //! in it ([`lay`]) is all a keystroke's preview does, and an edit writes what that set.
 
 use super::*;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 /// A soft hyphen: where a word broken at a line's end was joined again (drawn as a hyphen where a
@@ -31,8 +32,10 @@ struct Old {
     left: f64,
     right: f64,
     text: String,
-    /// Each character of its text's run (a place among [`Prep::shows`]).
+    /// Each character of its text's run (a place among [`Prep::shows`]), and where along the line
+    /// it's drawn (page x, from its start to where the next starts).
     by: Vec<usize>,
+    xs: Vec<[f64; 2]>,
 }
 
 /// A style the block's text is set in: a font (its name on the page, resource entry, dictionary,
@@ -62,6 +65,9 @@ struct Seg {
     spaces: usize,
     space_style: usize,
     end: usize,
+    /// Where each character it draws is in the text (a soft hyphen's where its hyphen is drawn).
+    bytes: Vec<usize>,
+    soft: Option<usize>,
     /// Its text as drawn mid-line (no soft hyphen), and how far past a margin it may end: some of
     /// its last glyph, when that's punctuation (TeX's microtype hangs it out into the margin).
     text: String,
@@ -131,6 +137,10 @@ pub(super) struct Prep {
     /// The page's annotations, and its user space per page space (for moving them).
     annots: Vec<Anchor>,
     to_user: Affine,
+    /// The annotations on its own lines, by what they mark, and each character of the old text
+    /// drawn ([`joined`]'s).
+    inside: Vec<Inside>,
+    at_char: Vec<Placed>,
 }
 
 /// An annotation on the page, by what it's anchored to: its object, its popup's, its box and the
@@ -140,6 +150,36 @@ struct Anchor {
     popup: Option<Obj>,
     rect: [f64; 4],
     points: Vec<[f64; 2]>,
+    /// Its quads (page space; its box where it has none), its kind, what it is as a markup the
+    /// editor makes (a highlight's, an underline's), and when it was last changed.
+    quads: Vec<[f64; 4]>,
+    quadded: bool,
+    subtype: Vec<u8>,
+    markup: Option<super::super::annots::Markup>,
+    changed: Option<String>,
+}
+
+/// An annotation on the block's own lines: which it is (a place among [`Prep::annots`]), the lines
+/// it's on, the characters it marks (a range of the old text's bytes, or why that can't be told:
+/// the edit is refused), how its quads sit about their baseline (page y, top and bottom), and how far
+/// past its characters they reach (page x: its first quad before them, its last after).
+/// One that marks no text (a note's icon) marks the character under it, and moves with it.
+struct Inside {
+    anchor: usize,
+    lines: Vec<usize>,
+    marks: std::result::Result<Range<usize>, String>,
+    band: [f64; 2],
+    pad: [f64; 2],
+    quadded: bool,
+}
+
+/// What an edit does to an annotation on the lines it sets anew: rebuilds its quads (page space)
+/// where its characters went, moves it as its character moved (page space), or removes it with
+/// its characters.
+enum Remark {
+    Quads(usize, Vec<[f64; 4]>),
+    Moved(usize, [f64; 2]),
+    Gone(usize),
 }
 
 /// A line as [`lay`] set it: which line it is, its baseline and where it starts (page space), how
@@ -152,6 +192,8 @@ struct Line {
     tc: f64,
     tw: f64,
     text: String,
+    /// Where each character of its text is in the new text.
+    bytes: Vec<usize>,
     set: bool,
     segs: Vec<(usize, Set, Vec<Piece>)>,
 }
@@ -198,28 +240,36 @@ fn old_lines(w: &Walk, b: &Block) -> (Vec<Show>, Vec<Old>) {
             let first = shows.len();
             shows.extend(by_op.iter().map(|&i| w.shows[i].clone()));
             let copy = |i: usize| first + by_op.iter().position(|&j| j == i).unwrap_or(0);
-            let (text, by) = line_text(&shows, &l.runs.iter().map(|&i| copy(i)).collect::<Vec<_>>());
-            Old { runs: (first..shows.len()).collect(), baseline: l.baseline, left: l.left, right: l.right, text, by }
+            let (text, by, xs) = line_text(&shows, &l.runs.iter().map(|&i| copy(i)).collect::<Vec<_>>());
+            Old { runs: (first..shows.len()).collect(), baseline: l.baseline, left: l.left, right: l.right, text, by, xs }
         })
         .collect();
     (shows, old)
 }
 
 /// A line's text from its `runs`' pieces (places among `shows`), as its characters read along it,
-/// trimmed, spaces in a row as one; and each character's run.
-fn line_text(shows: &[Show], runs: &[usize]) -> (String, Vec<usize>) {
-    let chars: Vec<(char, usize)> = line_pieces(shows, runs).iter().flat_map(|(p, _, s)| p.ch.chars().map(move |c| (c, *s))).collect();
+/// trimmed, spaces in a row as one; each character's run, and where along the line it's drawn
+/// (a ligature's characters share its glyph evenly).
+fn line_text(shows: &[Show], runs: &[usize]) -> (String, Vec<usize>, Vec<[f64; 2]>) {
+    let chars: Vec<(char, usize, [f64; 2])> = line_pieces(shows, runs)
+        .iter()
+        .flat_map(|(p, end, s)| {
+            let w = (end - p.x) / p.ch.chars().count().max(1) as f64;
+            p.ch.chars().enumerate().map(move |(i, c)| (c, *s, [p.x + w * i as f64, p.x + w * (i + 1) as f64]))
+        })
+        .collect();
     let start = chars.iter().position(|c| !c.0.is_whitespace()).unwrap_or(chars.len());
     let end = chars.iter().rposition(|c| !c.0.is_whitespace()).map_or(start, |e| e + 1);
-    let (mut text, mut by) = (String::new(), Vec::new());
-    for &(c, s) in &chars[start..end] {
+    let (mut text, mut by, mut xs) = (String::new(), Vec::new(), Vec::new());
+    for &(c, s, x) in &chars[start..end] {
         if c == ' ' && text.ends_with(' ') {
             continue;
         }
         text.push(c);
         by.push(s);
+        xs.push(x);
     }
-    (text, by)
+    (text, by, xs)
 }
 
 /// A line's pieces (its `runs`' among `shows`), in order along it, with where each ends (page
@@ -277,12 +327,18 @@ fn compounds(w: &Walk) -> HashSet<String> {
     out
 }
 
+/// A character of a block's old text drawn: where it starts in the text, its line, and where along
+/// that it's drawn (page x, from its start to where the next starts).
+type Placed = (usize, usize, [f64; 2]);
+
 /// The lines' text joined (see [`block_text`]; `compounds`: as [`compounds`] gives them), where each
-/// line starts in it, and each of its bytes' run.
-fn joined(old: &[Old], compounds: &HashSet<String>) -> (String, Vec<usize>, Vec<usize>) {
+/// line starts in it, each of its bytes' run, and each character drawn: where it starts in it, its
+/// line, and where along that it's drawn.
+fn joined(old: &[Old], compounds: &HashSet<String>) -> (String, Vec<usize>, Vec<usize>, Vec<Placed>) {
     let mut s = String::new();
     let mut starts = Vec::new();
     let mut by: Vec<usize> = Vec::new();
+    let mut at: Vec<Placed> = Vec::new();
     for (k, l) in old.iter().enumerate() {
         if k > 0 {
             let next = l.text.chars().next().unwrap_or(' ');
@@ -295,6 +351,10 @@ fn joined(old: &[Old], compounds: &HashSet<String>) -> (String, Vec<usize>, Vec<
             if hyphen && !compounds.contains(&left.to_lowercase()) {
                 let h = s.pop().map_or(0, char::len_utf8);
                 by.truncate(by.len() - h);
+                // (Where the hyphen's drawn, the letter before's: what marks it marks that.)
+                if let (Some(hy), Some(c)) = (at.pop(), at.last_mut()) {
+                    c.2[1] = hy.2[1];
+                }
                 s.push(SOFT);
             } else if !hyphen {
                 s.push(' ');
@@ -302,17 +362,18 @@ fn joined(old: &[Old], compounds: &HashSet<String>) -> (String, Vec<usize>, Vec<
             by.resize(s.len(), run);
         }
         starts.push(s.len());
-        for (c, &r) in l.text.chars().zip(&l.by) {
+        for ((c, &r), &x) in l.text.chars().zip(&l.by).zip(&l.xs) {
+            at.push((s.len(), k, x));
             s.push(c);
             by.resize(s.len(), r);
         }
     }
-    (s, starts, by)
+    (s, starts, by, at)
 }
 
 impl Prep {
     /// Block `b` of a page (walked: `w`), as an edit of it starts.
-    fn new(d: &EditDoc, w: &Walk, b: &Block) -> Result<Prep> {
+    fn new(d: &EditDoc, page: usize, w: &Walk, b: &Block) -> Result<Prep> {
         let (shows, old) = old_lines(w, b);
         // Its styles: each font and fill colour its runs set, its first line's first run's first.
         let mut styles: Vec<Style> = Vec::new();
@@ -395,7 +456,7 @@ impl Prep {
         // Each old word where it was in the old text (the same word drawn on different lines can
         // differ, a producer adjusting its letters to fit each): text an edit keeps sets its words
         // as they were there, each its own.
-        let (old_text, starts, by_run) = joined(&old, &compounds(w));
+        let (old_text, starts, by_run, at_char) = joined(&old, &compounds(w));
         let by_old = by_run.iter().map(|&r| style_of[r]).collect();
         let mut at_old: HashMap<usize, Drawn> = HashMap::new();
         let mut words_in = order.into_iter();
@@ -449,7 +510,7 @@ impl Prep {
             })
             .collect();
         let align = b.align.unwrap_or(Align::Left);
-        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY };
+        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY, inside: Vec::new(), at_char };
         // The column: from its lines' left to where they end; the runs below it there.
         let tol = (0.12 * em).max(1.0);
         p.column = [p.old.iter().map(|l| l.left).fold(f64::MAX, f64::min) - tol, p.edge() + tol];
@@ -457,11 +518,11 @@ impl Prep {
         p.height = PageGeom::of(d, w.pid).size().1;
         let mine: HashSet<usize> = p.shows.iter().map(|s| s.op).collect();
         let span = [p.shows.iter().map(|s| s.rect[1]).fold(f64::MAX, f64::min), p.bottom];
-        let page = PageGeom::of(d, w.pid).size().0;
+        let wide = PageGeom::of(d, w.pid).size().0;
         let beside: Vec<&Show> = w.shows.iter().filter(|s| !mine.contains(&s.op) && s.pieces.iter().any(|x| !x.ch.trim().is_empty()) && s.rect[1] < span[1] && s.rect[3] > span[0]).collect();
         p.reach = [
             beside.iter().filter(|s| s.rect[2] <= p.column[0]).map(|s| s.rect[2]).fold(0.0, f64::max),
-            beside.iter().filter(|s| s.rect[0] >= p.column[1]).map(|s| s.rect[0]).fold(page, f64::min),
+            beside.iter().filter(|s| s.rect[0] >= p.column[1]).map(|s| s.rect[0]).fold(wide, f64::min),
         ];
         p.top = w.shows.iter().filter(|s| s.pieces.iter().any(|x| !x.ch.trim().is_empty())).map(|s| s.rect[1]).fold(f64::MAX, f64::min).min(p.height);
         p.under = w
@@ -476,6 +537,7 @@ impl Prep {
         let to_page = g.to_page();
         p.to_user = to_page.inverse();
         let list = d.get_dict(w.pid).and_then(|pd| d.dget(&pd, b"Annots")).and_then(|a| a.as_array().cloned()).unwrap_or_default();
+        let marks: HashMap<Ref, super::super::annots::Markup> = super::super::annots::list(d, page).unwrap_or_default().into_iter().filter_map(|a| a.markup.map(|m| (a.annot, m))).collect();
         for a in list {
             let Some(ad) = d.resolve(&a).as_dict().cloned() else { continue };
             let nums = |k: &[u8]| -> Vec<f64> { d.dget(&ad, k).and_then(|o| o.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| d.resolve(x).as_f64()).collect() };
@@ -494,9 +556,110 @@ impl Prep {
                 vec![[(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0]]
             };
             let popup = ad.get(b"Popup").filter(|o| o.as_ref().is_some()).cloned();
-            p.annots.push(Anchor { annot: a, popup, rect, points });
+            let quads: Vec<[f64; 4]> = if q.len() >= 8 {
+                q.chunks(8).filter(|c| c.len() == 8).map(|c| {
+                    let ps = [(c[0], c[1]), (c[2], c[3]), (c[4], c[5]), (c[6], c[7])].map(|(x, y)| to_page * Point::new(x, y));
+                    [ps.iter().map(|p| p.x).fold(f64::MAX, f64::min), ps.iter().map(|p| p.y).fold(f64::MAX, f64::min), ps.iter().map(|p| p.x).fold(f64::MIN, f64::max), ps.iter().map(|p| p.y).fold(f64::MIN, f64::max)]
+                }).collect()
+            } else {
+                vec![rect]
+            };
+            let subtype = ad.name(b"Subtype").unwrap_or(b"").to_vec();
+            let markup = a.as_ref().and_then(|r| marks.get(&r).cloned());
+            let changed = match d.dget(&ad, b"M") {
+                Some(Obj::Str(b)) => Some(String::from_utf8_lossy(&b).into_owned()),
+                _ => None,
+            };
+            p.annots.push(Anchor { annot: a, popup, rect, points, quads, quadded: q.len() >= 8, subtype, markup, changed });
         }
+        let inside = p.marked(&p.at_char);
+        p.inside = inside;
         Ok(p)
+    }
+
+    /// The annotations on the block's own lines ([`Inside`]), from where the old text's characters
+    /// are drawn (`at`: as [`joined`] gives them).
+    fn marked(&self, at: &[Placed]) -> Vec<Inside> {
+        let em = self.slot().page_size;
+        let tol = (0.12 * em).max(1.0);
+        let n = self.old.len();
+        let band = |k: usize| {
+            let rs = self.old[k].runs.iter().map(|&i| self.shows[i].rect);
+            let (y0, y1) = rs.fold((f64::MAX, f64::MIN), |(a, b), r| (a.min(r[1]), b.max(r[3])));
+            [self.old[k].left - tol, y0, self.old[k].right + tol, y1]
+        };
+        let bands: Vec<[f64; 4]> = (0..n).map(band).collect();
+        let within = |pt: &[f64; 2], r: &[f64; 4]| pt[0] >= r[0] && pt[0] <= r[2] && pt[1] >= r[1] && pt[1] <= r[3];
+        let text_marks = |t: &[u8]| matches!(t, b"Link" | b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly");
+        let mut out = Vec::new();
+        for (ai, a) in self.annots.iter().enumerate() {
+            let lines: Vec<usize> = (0..n).filter(|&k| a.points.iter().any(|pt| within(pt, &bands[k]))).collect();
+            if lines.is_empty() {
+                continue;
+            }
+            let quadded = a.quadded;
+            if !text_marks(&a.subtype) {
+                // (A note's icon and the like: the character under it, else its line's nearest.)
+                let pt = a.points[0];
+                let k = lines[0];
+                let near = at.iter().filter(|c| c.1 == k).min_by(|x, y| (((x.2[0] + x.2[1]) / 2.0) - pt[0]).abs().total_cmp(&(((y.2[0] + y.2[1]) / 2.0) - pt[0]).abs()));
+                let marks = near.map(|c| c.0..c.0 + self.old_text[c.0..].chars().next().map_or(1, char::len_utf8)).ok_or_else(|| "An annotation on it marks no character it can tell.".to_string());
+                out.push(Inside { anchor: ai, lines, marks, band: [0.0; 2], pad: [0.0; 2], quadded });
+                continue;
+            }
+            // Each character it marks: its line's baseline in a quad, more than half its width too
+            // (producers' boxes overhang their text by a third of a glyph); one about half in can't
+            // be told.
+            let mut covered: Vec<usize> = Vec::new();
+            let mut why: Option<&str> = None;
+            let mut spans: Vec<[f64; 2]> = Vec::new();
+            for q in &a.quads {
+                let mut any = false;
+                let mut span = [f64::MAX, f64::MIN];
+                for (ci, c) in at.iter().enumerate() {
+                    let base = self.old[c.1].baseline;
+                    if base < q[1] - 1.0 || base > q[3] + 0.3 * em {
+                        continue;
+                    }
+                    let w = (c.2[1] - c.2[0]).max(1e-6);
+                    let part = (c.2[1].min(q[2]) - c.2[0].max(q[0])).max(0.0) / w;
+                    let blank = self.old_text[c.0..].starts_with(char::is_whitespace);
+                    if (part - 0.5).abs() < 0.05 && !blank {
+                        why = Some("An annotation on it marks half a character: which characters it marks can't be told.");
+                    } else if part > 0.5 {
+                        covered.push(ci);
+                        any = true;
+                        span = [span[0].min(c.2[0]), span[1].max(c.2[1])];
+                    }
+                }
+                spans.push(span);
+                if !any {
+                    why = why.or(Some("An annotation on it marks no character it can tell."));
+                }
+            }
+            if a.quads.iter().any(|q| !bands.iter().any(|b| within(&[(q[0] + q[2]) / 2.0, (q[1] + q[3]) / 2.0], b))) {
+                why = why.or(Some("An annotation marks this paragraph's text and text outside it."));
+            }
+            covered.sort_unstable();
+            covered.dedup();
+            // Contiguous in the text, but for spaces it leaves out.
+            if let (Some(&f), Some(&l)) = (covered.first(), covered.last())
+                && (f..=l).any(|ci| !covered.contains(&ci) && !self.old_text[at[ci].0..].starts_with(char::is_whitespace))
+            {
+                why = why.or(Some("An annotation on it marks characters apart from each other: which it marks can't be told."));
+            }
+            let marks = match (why, covered.first(), covered.last()) {
+                (Some(w), _, _) => Err(w.to_string()),
+                (None, Some(&f), Some(&l)) => Ok(at[f].0..at[l].0 + self.old_text[at[l].0..].chars().next().map_or(1, char::len_utf8)),
+                _ => Err("An annotation on it marks no character it can tell.".to_string()),
+            };
+            let first = covered.first().map_or(lines[0], |&ci| at[ci].1);
+            let base = self.old[first].baseline;
+            let (q0, q1) = (a.quads[0], a.quads[a.quads.len() - 1]);
+            let pad = [q0[0] - spans[0][0], q1[2] - spans[spans.len() - 1][1]];
+            out.push(Inside { anchor: ai, lines, marks, band: [q0[1] - base, q0[3] - base], pad, quadded });
+        }
+        out
     }
 
     /// The annotations that mark runs `moved` (places among `under`), and so move with them: each
@@ -577,7 +740,7 @@ impl Prep {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
-        Prep::new(d, &w, &b)
+        Prep::new(d, page, &w, &b)
     }
 
     /// The text an edit of the block starts from ([`block_text`]).
@@ -806,7 +969,9 @@ fn lay(p: &Prep, d: &EditDoc, faces: &[Face], sources: &mut [Sources], text: &st
             _ => 0.0,
         };
         let space_style = if spaces > 0 { by[at - spaces] } else { last_style };
-        segs.push(Seg { glyphs, width, count, hyphen, spaces, space_style, end: at, text: drawn, hang });
+        let bytes = (from..at - spaces).filter(|&i| text.is_char_boundary(i) && !text[i..].starts_with(SOFT)).collect();
+        let soft = soft.then(|| at - spaces - SOFT.len_utf8());
+        segs.push(Seg { glyphs, width, count, hyphen, spaces, space_style, end: at, bytes, soft, text: drawn, hang });
         from = at;
     }
     if !impossible.is_empty() {
@@ -1010,7 +1175,15 @@ fn lay(p: &Prep, d: &EditDoc, faces: &[Face], sources: &mut [Sources], text: &st
                 }
             }
         }
-        lines.push(Line { k, baseline, x: *x, tc: *tc, tw: *tw, text: drawn(r), set, segs: grouped });
+        let mut bytes = Vec::new();
+        for (q, seg) in segs[r.clone()].iter().enumerate() {
+            bytes.extend(&seg.bytes);
+            if r.start + q + 1 < r.end && seg.spaces > 0 {
+                bytes.push(seg.end - seg.spaces);
+            }
+        }
+        bytes.extend(segs[r.end - 1].hyphen.as_ref().and(segs[r.end - 1].soft));
+        lines.push(Line { k, baseline, x: *x, tc: *tc, tw: *tw, text: drawn(r), bytes, set, segs: grouped });
     }
     let gone = (first..stop).filter(|&k| k >= new.len() && k < n).collect();
     let below = new.len().saturating_sub(n) as f64 * p.leading;
@@ -1042,6 +1215,8 @@ struct Done {
     /// object, and where it now is.
     moved: Vec<(String, [f64; 4])>,
     annots: Vec<(Ref, [f64; 4])>,
+    /// The annotations on the lines it set anew: each one's quads now, or none (gone).
+    marks: Vec<(Ref, Option<Vec<[f64; 4]>>)>,
 }
 
 /// Set block `lines` (its lines' boxes, [`super::blocks`]) on page `page` to `text` as a paragraph,
@@ -1049,8 +1224,8 @@ struct Done {
 /// doesn't read back as typed, draws a glyph its font hasn't, or changes the page outside it.
 pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) -> Result<Setting> {
     let before = d.clone();
-    let Done { setting, expect, area, moved, annots } = edit_block_with(d, page, lines, text, Search::Full)?;
-    if let Err(e) = check_block(&before, d, page, &expect, area, &moved, &annots) {
+    let Done { setting, expect, area, moved, annots, marks } = edit_block_with(d, page, lines, text, Search::Full)?;
+    if let Err(e) = check_block(&before, d, page, &expect, area, &moved, &annots, &marks) {
         *d = before;
         return Err(e);
     }
@@ -1065,13 +1240,14 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
-        let mut p = Prep::new(d, &w, &b)?;
+        let mut p = Prep::new(d, page, &w, &b)?;
         let faces = p.faces(d, &cache);
         let by = p.styles_of(&text);
         let mut sources = p.sources_for(d, page, &cache, &faces, &text, &by, search);
         let (lay, below) = lay(&p, d, &faces, &mut sources, &text)?;
         let pushed = p.make_room(d, page, below)?;
         let carried = p.anchored(&pushed)?;
+        let remarked = remarks(&p, &faces, &mut sources, &lay, &text)?;
         let mut edits = emit(&p, &w, &faces, &mut sources, &lay)?;
         edits.extend(push_edits(&w, &p, &pushed, below)?);
         edits.sort_by_key(|(r, _)| (r.start, r.end));
@@ -1096,22 +1272,71 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         }
         let popups: Vec<Obj> = carried.iter().filter_map(|&k| p.annots[k].popup.clone()).collect();
         let carry: Vec<Obj> = carried.iter().map(|&k| p.annots[k].annot.clone()).chain(popups).collect();
-        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, (moved, annots, carry, shift))
+        // The annotations on the lines set anew: where each will be (its quads, or gone).
+        let mut marks: Vec<(Ref, Option<Vec<[f64; 4]>>)> = Vec::new();
+        for rm in &remarked {
+            let (k, q) = match rm {
+                Remark::Quads(k, q) => (*k, Some(q.clone())),
+                Remark::Gone(k) => (*k, None),
+                Remark::Moved(k, dv) => {
+                    let r = p.annots[*k].rect;
+                    (*k, Some(vec![[r[0] + dv[0], r[1] + dv[1], r[2] + dv[0], r[3] + dv[1]]]))
+                }
+            };
+            // (Its old place and its new one may draw differently: an appearance moves or goes.)
+            let was = p.annots[k].rect;
+            for b in q.iter().flatten().chain([&was]) {
+                area = [area[0].min(b[0]), area[1].min(b[1]), area[2].max(b[2]), area[3].max(b[3])];
+            }
+            if let Some(r) = p.annots[k].annot.as_ref() {
+                marks.push((r, q));
+            }
+        }
+        let plan: Vec<(Remark, Anchor, bool)> = remarked
+            .into_iter()
+            .map(|rm| {
+                let k = match &rm {
+                    Remark::Quads(k, _) | Remark::Gone(k) | Remark::Moved(k, _) => *k,
+                };
+                let quadded = p.inside.iter().find(|i| i.anchor == k).is_some_and(|i| i.quadded);
+                let a = &p.annots[k];
+                (rm, Anchor { annot: a.annot.clone(), popup: a.popup.clone(), rect: a.rect, points: Vec::new(), quads: Vec::new(), quadded, subtype: a.subtype.clone(), markup: a.markup.clone(), changed: a.changed.clone() }, quadded)
+            })
+            .collect();
+        let to_user = p.to_user;
+        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, (moved, annots, carry, shift, marks, plan, p, to_user))
     };
-    let (moved, annots, carry, shift) = moved;
+    let (moved, annots, carry, shift, marks, plan, p, to_user) = moved;
     // Nothing to set (the text as it was): nothing written.
     if edits.is_empty() {
         let mut setting = Setting::default();
         for t in takens {
             setting.fallbacks.extend(t.setting.fallbacks);
         }
-        return Ok(Done { setting, expect, area, moved, annots });
+        return Ok(Done { setting, expect, area, moved, annots, marks });
     }
     let setting = write_set(d, content, pid, takens, edits)?;
     for a in &carry {
         super::super::crop::move_annot(d, a, &shift);
     }
-    Ok(Done { setting, expect, area, moved, annots })
+    for (rm, a, quadded) in &plan {
+        match rm {
+            Remark::Quads(_, q) => requad(d, page, &p, a, q, *quadded)?,
+            Remark::Gone(_) => {
+                if let Some(r) = a.annot.as_ref() {
+                    super::super::annots::delete(d, &[(page, r)])?;
+                }
+            }
+            Remark::Moved(_, dv) => {
+                let by = Affine::translate((to_user * Point::new(dv[0], dv[1])) - (to_user * Point::ZERO));
+                super::super::crop::move_annot(d, &a.annot, &by);
+                if let Some(pp) = &a.popup {
+                    super::super::crop::move_annot(d, pp, &by);
+                }
+            }
+        }
+    }
+    Ok(Done { setting, expect, area, moved, annots, marks })
 }
 
 /// A line's segments by style: stretches of one style, each its segments by what they're set in.
@@ -1214,6 +1439,178 @@ fn emit(p: &Prep, w: &Walk, faces: &[Face], sources: &mut [Sources], lay: &Lay) 
     Ok(edits)
 }
 
+/// Where each character of line `l` (as [`lay`] set it) is drawn along it (page x, from where it
+/// starts to where the next does): as the operators written for it draw it, or as it was.
+fn char_xs(p: &Prep, faces: &[Face], sources: &mut [Sources], l: &Line) -> Result<Vec<[f64; 2]>> {
+    if !l.set {
+        return Ok(p.old[l.k].xs.clone());
+    }
+    let n = p.old.len();
+    let s = if l.k < n { &p.shows[p.old[l.k].runs[0]] } else { &p.shows[p.after()] };
+    let mut pen = Pen::of(s, l.x, l.baseline);
+    (pen.along, pen.tc, pen.tw) = (p.scales[l.k.min(n - 1)], l.tc, l.tw);
+    let hinting = hayro_font::HintingCache::new();
+    let (mut glyphs, mut at) = (Vec::new(), Vec::new());
+    for (st, segs) in by_style(&l.segs) {
+        pen.x = place(&pen, &segs, &faces[st], &mut sources[st], 0.0, &hinting, &mut glyphs, &mut at)?;
+    }
+    if at.len() != l.text.chars().count() {
+        return Err(invalid("Where an annotation's characters went can't be told."));
+    }
+    Ok((0..at.len()).map(|i| [at[i].1, at.get(i + 1).map_or(pen.x, |n| n.1)]).collect())
+}
+
+/// Which characters of `old` an edit to `new` keeps, and where each went (a byte of each to a byte
+/// of the other): a shortest edit script (Myers's), so text kept between two changes counts as
+/// kept. None where it'd take more than a thousand insertions and deletions to tell.
+fn kept(old: &str, new: &str) -> Option<BTreeMap<usize, usize>> {
+    let a: Vec<(usize, char)> = old.char_indices().collect();
+    let b: Vec<(usize, char)> = new.char_indices().collect();
+    let head = a.iter().zip(&b).take_while(|(x, y)| x.1 == y.1).count();
+    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x.1 == y.1).count();
+    let (x, y) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let mut out: BTreeMap<usize, usize> = a[..head].iter().zip(&b[..head]).chain(a[a.len() - tail..].iter().zip(&b[b.len() - tail..])).map(|(p, q)| (p.0, q.0)).collect();
+    let (n, m) = (x.len() as i32, y.len() as i32);
+    // The furthest x reached on each diagonal k (x - y) with d edits, kept for each d (k in -d..=d).
+    let mut v = vec![0i32; 2];
+    let mut trace: Vec<Vec<i32>> = Vec::new();
+    let end = 'search: {
+        for d in 0..=(n + m).min(1000) {
+            let at = |v: &[i32], k: i32| v[(k + d) as usize];
+            let mut next = vec![0i32; 2 * d as usize + 1];
+            for k in (-d..=d).step_by(2) {
+                let down = k == -d || (k != d && at(&v, k - 1) < at(&v, k + 1));
+                let mut i = if d == 0 { 0 } else if down { at(&v, k + 1) } else { at(&v, k - 1) + 1 };
+                while i < n && i - k < m && x[i as usize].1 == y[(i - k) as usize].1 {
+                    i += 1;
+                }
+                next[(k + d) as usize] = i;
+                if i >= n && i - k >= m {
+                    trace.push(next);
+                    break 'search Some(d);
+                }
+            }
+            trace.push(next.clone());
+            // (Padded a place each side, for the next d's -d - 1 and d + 1.)
+            v = std::iter::once(0).chain(next).chain(std::iter::once(0)).collect();
+        }
+        None
+    }?;
+    // Back from the end, the characters on each run of the diagonal kept.
+    let (mut i, mut j) = (n, m);
+    for d in (0..=end).rev() {
+        let k = i - j;
+        let (pi, pj) = if d == 0 {
+            (0, 0)
+        } else {
+            let prev = &trace[d as usize - 1];
+            let at = |k: i32| prev[(k + d - 1) as usize];
+            let down = k == -d || (k != d && at(k - 1) < at(k + 1));
+            let pk = if down { k + 1 } else { k - 1 };
+            (at(pk), at(pk) - pk)
+        };
+        while i > pi && j > pj {
+            (i, j) = (i - 1, j - 1);
+            out.insert(x[i as usize].0, y[j as usize].0);
+        }
+        (i, j) = (pi, pj);
+    }
+    Some(out)
+}
+
+/// What edit `lay` (of block `p` to `text`) does to the annotations on the lines it sets anew
+/// ([`Remark`]): each keeps the characters of its it kept, and what's typed strictly within it (not
+/// at its ends); rebuilt one quad a line over them, or gone with them. Refused where what one marks
+/// can't be told.
+fn remarks(p: &Prep, faces: &[Face], sources: &mut [Sources], lay: &Lay, text: &str) -> Result<Vec<Remark>> {
+    let n = p.old.len();
+    let touched: HashSet<usize> = lay.lines.iter().filter(|l| l.set && l.k < n).map(|l| l.k).chain(lay.gone.iter().copied()).collect();
+    let mine: Vec<&Inside> = p.inside.iter().filter(|i| i.lines.iter().any(|k| touched.contains(k))).collect();
+    if mine.is_empty() {
+        return Ok(Vec::new());
+    }
+    let old = &p.old_text;
+    let to_new = kept(old, text).ok_or_else(|| invalid("So much of it changed that where its annotations' text went can't be told."))?;
+    let xs: Vec<Vec<[f64; 2]>> = lay.lines.iter().map(|l| char_xs(p, faces, sources, l)).collect::<Result<_>>()?;
+    let text_mark = |t: &[u8]| matches!(t, b"Link" | b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly");
+    let mut out = Vec::new();
+    for ins in mine {
+        let r = ins.marks.clone().map_err(invalid)?;
+        // From the first of its characters kept to the last: what's typed between them too.
+        let mut at = to_new.range(r.clone()).map(|(_, &b)| b);
+        let (start, end) = match at.next() {
+            Some(f) => {
+                let l = at.next_back().unwrap_or(f);
+                (f, l + text[l..].chars().next().map_or(1, char::len_utf8))
+            }
+            None => (text.len(), text.len()),
+        };
+        let a = &p.annots[ins.anchor];
+        if !text_mark(&a.subtype) {
+            // Moved as the character it's on moved (the nearest kept, that one gone).
+            let Some(&(_, k0, x0)) = p.at_char.iter().find(|c| c.0 == r.start) else { continue };
+            let goal = start.min(text.len().saturating_sub(1));
+            let found = lay.lines.iter().enumerate().flat_map(|(li, l)| l.bytes.iter().enumerate().map(move |(ci, &b)| (li, ci, b))).find(|c| c.2 >= goal);
+            if let Some((li, ci, _)) = found {
+                out.push(Remark::Moved(ins.anchor, [xs[li][ci][0] - x0[0], lay.lines[li].baseline - p.old[k0].baseline]));
+            }
+            continue;
+        }
+        let mut quads = Vec::new();
+        if start < end {
+            for (li, l) in lay.lines.iter().enumerate() {
+                // (A hyphen breaking a word drawn, its letter before's, as the producer had it.)
+                let on = |b: usize| (b >= start && b < end && !text[b..].starts_with(char::is_whitespace)) || (b == end && text[b..].starts_with(SOFT));
+                let span = l.bytes.iter().enumerate().filter(|(_, b)| on(**b)).map(|(ci, _)| xs[li][ci]).reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])]);
+                if let Some(v) = span {
+                    quads.push([v[0] + ins.pad[0], l.baseline + ins.band[0], v[1] + ins.pad[1], l.baseline + ins.band[1]]);
+                }
+            }
+        }
+        out.push(if quads.is_empty() { Remark::Gone(ins.anchor) } else { Remark::Quads(ins.anchor, quads) });
+    }
+    Ok(out)
+}
+
+/// Annotation `a` of block `p` (on page `page` of `d`) rebuilt over `quads` (page space): a text
+/// mark the editor makes through it (its appearance drawn again), any other its box and quads set.
+fn requad(d: &mut EditDoc, page: usize, p: &Prep, a: &Anchor, quads: &[[f64; 4]], quadded: bool) -> Result<()> {
+    use super::super::annots::{Markup, Shape};
+    let Some(r) = a.annot.as_ref() else { return Err(invalid("An annotation on it can't be changed.")) };
+    if let Some(m) = &a.markup {
+        let shape = match &m.shape {
+            Shape::Highlight(_) => Some(Shape::Highlight(quads.to_vec())),
+            Shape::Underline(_) => Some(Shape::Underline(quads.to_vec())),
+            Shape::StrikeOut(_) => Some(Shape::StrikeOut(quads.to_vec())),
+            _ => None,
+        };
+        if let Some(shape) = shape {
+            let date = a.changed.clone().unwrap_or_else(|| super::super::annots::stamp().1);
+            return super::super::annots::edit(d, page, r, &Markup { shape, ..m.clone() }, &date);
+        }
+    }
+    let user = |x: f64, y: f64| {
+        let q = p.to_user * Point::new(x, y);
+        [q.x, q.y]
+    };
+    let mut ad = d.get_dict(r).ok_or_else(|| invalid("annotation object missing"))?;
+    let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+    let mut points = Vec::new();
+    for q in quads {
+        // Upper left, upper right, lower left, lower right, as producers write them.
+        for c in [user(q[0], q[1]), user(q[2], q[1]), user(q[0], q[3]), user(q[2], q[3])] {
+            (lo, hi) = ([lo[0].min(c[0]), lo[1].min(c[1])], [hi[0].max(c[0]), hi[1].max(c[1])]);
+            points.extend([super::super::real(c[0]), super::super::real(c[1])]);
+        }
+    }
+    ad.set("Rect", Obj::Array([lo[0], lo[1], hi[0], hi[1]].map(super::super::real).to_vec()));
+    if quadded || quads.len() > 1 {
+        ad.set("QuadPoints", Obj::Array(points));
+    }
+    d.set(r, Obj::Dict(ad));
+    Ok(())
+}
+
 /// The operators moving runs below block `p` (`moved`: places among its `under`; walked: `w`) down
 /// by `dy` (page space): each stretch of the content between two places text is positioned that
 /// draws them, moved there and back (a Td pair). Refused where such a stretch draws text that
@@ -1260,6 +1657,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
     let (lay, below) = lay(p, d, &faces, &mut sources, &set_text)?;
     let pushed = p.make_room(d, page, below)?;
     p.anchored(&pushed)?;
+    remarks(p, &faces, &mut sources, &lay, &set_text)?;
     let hinting = hayro_font::HintingCache::new();
     let n = p.old.len();
     let (mut glyphs, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new());
@@ -1317,7 +1715,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
 /// text), in glyphs their fonts draw, the page's marked content as it was, and nothing changed
 /// outside `area` (padded a quarter of a line up and down and half of one each side).
 #[allow(clippy::too_many_arguments)]
-fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])], annots: &[(Ref, [f64; 4])]) -> Result<()> {
+fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])], annots: &[(Ref, [f64; 4])], marks: &[(Ref, Option<Vec<[f64; 4]>>)]) -> Result<()> {
     let undone = |why: String| Error::new(ErrorKind::Unsupported, format!("the edit was undone: {why}"));
     let (ca, cb) = (FontCache::new(), FontCache::new());
     let (mut fa, mut fb) = (HashMap::new(), HashMap::new());
@@ -1365,6 +1763,29 @@ fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, S
         let ok = at.filter(|v| v.len() == 4).map(|v| super::super::annots::page_rect(&g, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])).is_some_and(|got| (0..4).all(|k| (got[k] - want[k]).abs() < 0.05));
         if !ok {
             return Err(undone("an annotation marking text below it wouldn't move with it".into()));
+        }
+    }
+    // The annotations on its lines over their characters where they went, or gone with them.
+    let on_page = super::super::annots::list(after, page)?;
+    for (r, want) in marks {
+        let here = on_page.iter().any(|a| a.annot == *r);
+        let ok = match want {
+            None => !here,
+            Some(q) => here && {
+                let a = after.get_dict(*r).unwrap_or_default();
+                let nums = |k: &[u8]| -> Vec<f64> { after.dget(&a, k).and_then(|o| o.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| after.resolve(x).as_f64()).collect() };
+                let qp = nums(b"QuadPoints");
+                let got: Vec<[f64; 4]> = if qp.len() >= 8 {
+                    qp.chunks(8).filter(|c| c.len() == 8).map(|c| super::super::annots::page_rect(&g, [c[0].min(c[6]), c[1].min(c[7]), c[0].max(c[6]), c[1].max(c[7])])).collect()
+                } else {
+                    let r = nums(b"Rect");
+                    if r.len() == 4 { vec![super::super::annots::page_rect(&g, [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])])] } else { Vec::new() }
+                };
+                got.len() == q.len() && got.iter().zip(q).all(|(x, y)| (0..4).all(|k| (x[k] - y[k]).abs() < 0.05))
+            },
+        };
+        if !ok {
+            return Err(undone("an annotation on it wouldn't be over its text".into()));
         }
     }
     if super::super::verify::structure(&wa.ops) != super::super::verify::structure(&wb.ops) {

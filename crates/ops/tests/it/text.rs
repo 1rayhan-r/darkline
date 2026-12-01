@@ -239,12 +239,14 @@ fn a_page_whose_content_breaks_off_is_not_edited() {
 /// a measure of 110 pt, each line breaking where the next word wouldn't fit: its words, and the
 /// boxes of its lines (page space from the top).
 fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
-    paragraph_doc_with(words, None)
+    paragraph_doc_with(words, None, &[])
 }
 
 /// [`paragraph_doc`], and `next` as a line of its own a line and a third below it: a link and
-/// a highlight on it (objects 8 and 9), and a link far from both (10).
-fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64; 4]>) {
+/// a highlight on it (objects 8 and 9), and a link far from both (10); then an annotation of each
+/// kind `on` names over the words it lists (one quad a line; a link's a point past them each side,
+/// as LaTeX's are).
+fn paragraph_doc_with(words: &[&str], next: Option<&str>, on: &[(&str, &[usize])]) -> (Vec<u8>, Vec<[f64; 4]>) {
     let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
     let (space, measure) = (w(" "), 110.0);
     let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
@@ -259,8 +261,14 @@ fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64;
     }
     let mut content = String::from("BT /F1 12 Tf 20 150 Td");
     let mut rects = Vec::new();
+    // Each word's line, and where along it it starts and ends.
+    let mut spots = Vec::new();
     for (k, l) in lines.iter().enumerate() {
         let text = l.join(" ");
+        for j in 0..l.len() {
+            let x0 = 20.0 + w(&l[..j].join(" ")) + if j > 0 { space } else { 0.0 };
+            spots.push((k, x0, x0 + w(l[j])));
+        }
         if k > 0 {
             content.push_str(" 0 -14 Td");
         }
@@ -276,7 +284,7 @@ fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64;
     let mut objs = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>{} >>", if next.is_some() { " /Annots [8 0 R 9 0 R 10 0 R]" } else { "" }).into_bytes(),
+        Vec::new(),
         stream("", content.as_bytes()),
         format!("<< /Type /Font /Subtype /TrueType /BaseFont /DancingScript /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 98 /Widths [{}] /FontDescriptor 6 0 R >>", widths.join(" ")).into_bytes(),
         b"<< /Type /FontDescriptor /FontName /DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
@@ -288,6 +296,25 @@ fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64;
         objs.push(format!("<< /Type /Annot /Subtype /Highlight /Rect [20 {} {x1} {}] /QuadPoints [20 {} {x1} {} 20 {} {x1} {}] /C [1 1 0] >>", y - 3.0, y + 10.0, y + 10.0, y + 10.0, y - 3.0, y - 3.0).into_bytes());
         objs.push(b"<< /Type /Annot /Subtype /Link /Rect [250 180 290 195] /Border [0 0 0] /A << /S /URI /URI (https://example.org) >> >>".to_vec());
     }
+    for (kind, which) in on {
+        let mut quads: Vec<[f64; 4]> = Vec::new();
+        for &i in *which {
+            let (k, x0, x1) = spots[i];
+            let base = 150.0 - 14.0 * k as f64;
+            match quads.last_mut() {
+                Some(q) if q[1] == base - 3.0 => q[2] = x1,
+                _ => quads.push([x0, base - 3.0, x1, base + 10.0]),
+            }
+        }
+        let out = if *kind == "Link" { 1.0 } else { 0.0 };
+        let quads: Vec<[f64; 4]> = quads.iter().map(|q| [q[0] - out, q[1], q[2] + out, q[3]]).collect();
+        let rect = quads.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, q| [r[0].min(q[0]), r[1].min(q[1]), r[2].max(q[2]), r[3].max(q[3])]);
+        let points: Vec<String> = quads.iter().map(|q| format!("{} {} {} {} {} {} {} {}", q[0], q[3], q[2], q[3], q[0], q[1], q[2], q[1])).collect();
+        let extra = if *kind == "Link" { " /Border [0 0 0] /A << /S /URI /URI (https://example.org) >>" } else { " /C [1 1 0]" };
+        objs.push(format!("<< /Type /Annot /Subtype /{kind} /Rect [{} {} {} {}] /QuadPoints [{}]{extra} >>", rect[0], rect[1], rect[2], rect[3], points.join(" ")).into_bytes());
+    }
+    let annots: Vec<String> = (8..=objs.len()).map(|n| format!("{n} 0 R")).collect();
+    objs[2] = format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>{} >>", if annots.is_empty() { String::new() } else { format!(" /Annots [{}]", annots.join(" ")) }).into_bytes();
     (pdf(&objs), rects)
 }
 
@@ -332,7 +359,7 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
 fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
     let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
-    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"));
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[]);
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
     let marks = |d: &EditDoc| reader_ops::edit::annots::list(d, 0).unwrap().into_iter().map(|a| a.rect).collect::<Vec<_>>();
@@ -353,6 +380,62 @@ fn a_growing_paragraph_pushes_the_text_below_it_down() {
     assert_eq!(marked_now[2], marked[2], "the link far from it moved");
 }
 
+#[test]
+fn annotations_on_a_paragraph_follow_their_characters_as_it_is_set_anew() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
+    let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
+    // A link on a word, a highlight over the first line's last word and the next's first, a link
+    // on a word the edit deletes, and a link on two words of a line the edit sets on two.
+    let lines = paragraph_doc(&words).1;
+    let first = (1..words.len()).find(|&n| (20.0 + w(&words[..n].join(" ")) - lines[0][2]).abs() < 0.01).unwrap();
+    assert!(first + 1 < 10, "the first line holds {first} words");
+    let (bytes, lines) = paragraph_doc_with(&words, None, &[("Link", &[13]), ("Highlight", &[first - 1, first]), ("Link", &[10]), ("Link", &[11, 12])]);
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    // Each word of the paragraph as drawn: its box.
+    let spots = |d: &EditDoc| -> Vec<[f64; 4]> {
+        text::runs(d, 0).unwrap().iter().flat_map(|r| {
+            let mut x = r.rect[0];
+            r.text.split(' ').map(|t| {
+                let at = [x, r.rect[1], x + w(t), r.rect[3]];
+                x += w(t) + w(" ");
+                at
+            }).collect::<Vec<_>>()
+        }).collect()
+    };
+    let annots = |d: &EditDoc| reader_ops::edit::annots::list(d, 0).unwrap();
+    let was = (spots(&d), annots(&d));
+    // Two words typed at its start and one deleted in its middle.
+    let mut now: Vec<&str> = words.to_vec();
+    now.remove(10);
+    let now = [vec!["abab", "abab"], now].concat();
+    text::edit_block(&mut d, 0, &lines, &now.join(" ")).unwrap();
+    let is = (spots(&d), annots(&d));
+    assert_eq!(is.1.len(), 3, "the link on the deleted word stayed");
+    // The link over its word where it went, as far past it each way as it was.
+    let (link, word) = (is.1[0].rect, is.0[14]);
+    let (old, old_word) = (was.1[0].rect, was.0[13]);
+    assert!((link[0] - word[0] + 1.0).abs() < 0.05 && (link[2] - word[2] - 1.0).abs() < 0.05, "the link is at {link:?}, its word at {word:?}");
+    assert!((link[1] - word[1] - (old[1] - old_word[1])).abs() < 0.05 && (link[3] - word[3] - (old[3] - old_word[3])).abs() < 0.05, "the link is at {link:?}, its word at {word:?}");
+    // The highlight one quad a line over its words.
+    let Some(reader_ops::edit::annots::Markup { shape: reader_ops::edit::annots::Shape::Highlight(quads), .. }) = is.1.iter().find(|a| a.subtype == "Highlight").unwrap().markup.clone() else { panic!("the highlight isn't one") };
+    let (a, b) = (is.0[first + 1], is.0[first + 2]);
+    let want = if (a[1] - b[1]).abs() < 0.01 { vec![[a[0], b[2]]] } else { vec![[a[0], a[2]], [b[0], b[2]]] };
+    assert_eq!(quads.len(), want.len(), "{quads:?} over {a:?} and {b:?}");
+    for (q, x) in quads.iter().zip(&want) {
+        assert!((q[0] - x[0]).abs() < 0.05 && (q[2] - x[1]).abs() < 0.05, "{quads:?} over {a:?} and {b:?}");
+    }
+    // The link on two words now on two lines: a quad on each, over its word.
+    let (a, b) = (is.0[12], is.0[13]);
+    assert!(a[1] < b[1], "its words share a line");
+    let link = d.get_dict(is.1[2].annot).unwrap();
+    let points: Vec<f64> = d.resolve(link.get(b"QuadPoints").unwrap()).as_array().unwrap().iter().filter_map(|x| x.as_f64()).collect();
+    let quads: Vec<[f64; 4]> = points.chunks(8).map(|c| [c[0].min(c[6]), 200.0 - c[1].max(c[7]), c[0].max(c[6]), 200.0 - c[1].min(c[7])]).collect();
+    assert_eq!(quads.len(), 2, "{quads:?} over {a:?} and {b:?}");
+    for (q, x) in quads.iter().zip([a, b]) {
+        assert!((q[0] - x[0] + 1.0).abs() < 0.05 && (q[2] - x[2] - 1.0).abs() < 0.05 && q[1] < x[3] && q[3] > x[1], "{quads:?} over {a:?} and {b:?}");
+    }
+}
 
 #[test]
 fn saving_after_page_text_edits_rewrites_the_file_so_the_old_text_is_gone() {
