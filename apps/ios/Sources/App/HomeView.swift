@@ -287,7 +287,7 @@ private struct RecentRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .foregroundStyle(.primary)
-                Text("\(Strings.recentMeta(entry.page + 1, entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named)))")
+                Text("\(Strings.recentMeta(entry.page + 1, entry.pages)) · \(entry.opened.formatted(.relative(presentation: .named).locale(Strings.locale)))")
                     .monospacedDigit()
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

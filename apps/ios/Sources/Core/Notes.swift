@@ -52,7 +52,7 @@ struct PageNote: Sendable, Identifiable, Equatable {
         let day = ISO8601DateFormatter()
         day.formatOptions = [.withFullDate]
         guard let d = ISO8601DateFormatter().date(from: iso) ?? day.date(from: String(iso.prefix(10))) else { return "" }
-        return d.formatted(date: .abbreviated, time: .omitted)
+        return d.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Strings.locale))
     }
 
     /// About `n` characters of `s`, cut at a word.

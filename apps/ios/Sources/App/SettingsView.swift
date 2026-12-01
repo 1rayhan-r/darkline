@@ -237,7 +237,7 @@ private struct SavedSignatures: View {
                     .frame(height: 56)
                     .frame(maxWidth: 240, alignment: .leading)
                     .accessibilityElement()
-                    .accessibilityLabel(Strings.signatureN((i + 1).formatted()))
+                    .accessibilityLabel(Strings.signatureN((i + 1).formatted(.number.locale(Strings.locale))))
                     .swipeActions {
                         Button(Strings.delete, role: .destructive) { library.delete(s) }
                     }
