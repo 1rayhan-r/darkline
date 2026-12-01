@@ -89,12 +89,44 @@ impl Look {
 pub struct StampArgs {
     #[command(flatten)]
     pub files: EditFiles,
-    /// The text; `{page}`, `{pages}` and `{file}` are filled in.
-    #[arg(long, short = 't', required = true)]
-    pub text: String,
+    /// The text; `{page}`, `{pages}` and `{file}` are filled in (with --annotation, `{date}`,
+    /// `{name}`, `{page}` and `{pages}`; a newline starts a smaller line).
+    #[arg(long, short = 't', required_unless_present_any = ["standard", "image"])]
+    pub text: Option<String>,
     /// A diagonal watermark across the page centre (large, light, 45 degrees).
     #[arg(long)]
     pub diagonal: bool,
+    /// A stamp annotation (movable in any reader, its words as outlines) instead of text in the page.
+    #[arg(long)]
+    pub annotation: bool,
+    /// A standard stamp annotation: approved, rejected, draft, final, confidential, received,
+    /// reviewed or for-comment.
+    #[arg(long, value_name = "NAME")]
+    pub standard: Option<String>,
+    /// The standard stamp's word (default its English one).
+    #[arg(long, value_name = "WORD")]
+    pub word: Option<String>,
+    /// An image stamp annotation from a PNG, a JPEG or a PDF's first page, its paper taken out.
+    #[arg(long, value_name = "FILE")]
+    pub image: Option<String>,
+    /// Keep the image's background (its own transparency) instead of taking the paper out.
+    #[arg(long)]
+    pub keep_background: bool,
+    /// The name a standard stamp carries (and the stamp's author).
+    #[arg(long, default_value = "")]
+    pub name: String,
+    /// The date a stamp carries, as written (default today, YYYY-MM-DD).
+    #[arg(long)]
+    pub date: Option<String>,
+    /// A stamp annotation's frame: none, box or double.
+    #[arg(long, default_value = "box")]
+    pub border: String,
+    /// A stamp annotation's width in points, before it's turned.
+    #[arg(long, default_value_t = 140.0)]
+    pub width: f64,
+    /// A stamp annotation's centre, `x,y` in points from the page's top left (default the middle).
+    #[arg(long, value_name = "X,Y")]
+    pub at: Option<String>,
     #[command(flatten)]
     pub look: Look,
 }
@@ -104,17 +136,91 @@ fn report_boxes(boxes: &[[f64; 4]], items: &[(usize, String)]) -> serde_json::Va
 }
 
 pub fn stamp(a: &StampArgs, g: &Global) -> Result<(), Fail> {
+    if a.annotation || a.standard.is_some() || a.image.is_some() {
+        return stamp_annotation(a, g);
+    }
+    let text = a.text.clone().unwrap_or_default();
     let spec = if a.diagonal { a.look.spec(Anchor::Center, 72.0, "gray", 0.25, 45.0)? } else { a.look.spec(Anchor::Center, 36.0, "red", 0.5, 0.0)? };
     edit_each("stamp", &a.files, g, |input, doc| {
         let n = doc.page_count();
         let pages = parse_pages(&a.look.pages, n, false)?;
-        let items = edit::stamp_labels(&a.text, &pages, n, &crate::cmd::edit::stem(&input.name));
+        let items = edit::stamp_labels(&text, &pages, n, &crate::cmd::edit::stem(&input.name));
         let boxes = match doc.apply(edit::Op::Stamp { items: items.clone(), spec: spec.clone() }).map_err(Fail::from)? {
             edit::OpResult::Boxes(b) => b,
             _ => vec![],
         };
         Ok((edit::SaveOptions::default(), report_boxes(&boxes, &items), vec![]))
     })
+}
+
+/// `stamp --annotation`, `--standard` or `--image`: a stamp annotation on each page asked for.
+fn stamp_annotation(a: &StampArgs, g: &Global) -> Result<(), Fail> {
+    use reader_ops::edit::stamps::{self, Border, Design, Fill, Standard};
+    let design = if let Some(s) = &a.standard {
+        Design::Standard(Standard::from_id(s).ok_or_else(|| Fail::usage(format!("--standard `{s}` is not one of approved, rejected, draft, final, confidential, received, reviewed, for-comment")))?)
+    } else if let Some(path) = &a.image {
+        let bytes = std::fs::read(path).map_err(|e| Fail::usage(format!("couldn't read {path}: {e}")))?;
+        stamps::image_design(path, &bytes, !a.keep_background, a.look.opacity.unwrap_or(1.0) as f32).map_err(Fail::from)?
+    } else {
+        let border = match a.border.as_str() {
+            "none" => Border::None,
+            "box" => Border::Box,
+            "double" => Border::Double,
+            b => return Err(Fail::usage(format!("--border `{b}` is not one of none, box, double"))),
+        };
+        let c = crate::cmd::render::parse_color(a.look.color.as_deref().unwrap_or("#2e8a3d"))?;
+        Design::Words { text: a.text.clone().unwrap_or_default().replace("\\n", "\n"), color: [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0], border }
+    };
+    // An image stamp is called by its file's name, for screen readers.
+    let label = a.image.as_deref().map(|p| std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
+    let at = match &a.at {
+        Some(s) => {
+            let v: Vec<f64> = s.split(',').map(|x| x.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| Fail::usage("--at takes x,y"))?;
+            match v[..] {
+                [x, y] => Some([x, y]),
+                _ => return Err(Fail::usage("--at takes x,y")),
+            }
+        }
+        None => None,
+    };
+    let date = a.date.clone().unwrap_or_else(stamps::today);
+    let angle = -a.look.rotate.unwrap_or(0.0);
+    edit_each("stamp", &a.files, g, |_, doc| {
+        let n = doc.page_count();
+        let pages = parse_pages(&a.look.pages, n, false)?;
+        let mut placed = Vec::new();
+        for p in pages {
+            let word = match &design {
+                Design::Standard(s) => a.word.clone().unwrap_or_else(|| english(*s).into()),
+                _ => String::new(),
+            };
+            let look = stamps::resolve(&design, &Fill { word, name: a.name.clone(), date: date.clone(), page: p + 1, pages: n }).labelled(&label);
+            let size = stamps::page_size(doc, p).map_err(Fail::from)?;
+            let center = at.unwrap_or([size[0] / 2.0, size[1] / 2.0]);
+            if !(0.0..=size[0]).contains(&center[0]) || !(0.0..=size[1]).contains(&center[1]) {
+                return Err(Fail::usage(format!("--at {},{} is off page {} ({} x {} points)", center[0], center[1], p + 1, size[0].round(), size[1].round())));
+            }
+            let (id, when) = edit::annots::stamp();
+            doc.apply(edit::Op::AddStamp { page: p, center, width: a.width, angle, look: look.clone(), author: a.name.clone(), id, date: when }).map_err(Fail::from)?;
+            placed.push(serde_json::json!({"page": p + 1, "words": look.words()}));
+        }
+        Ok((edit::SaveOptions::default(), serde_json::json!({ "stamps": placed }), vec![]))
+    })
+}
+
+/// A standard stamp's English word.
+fn english(s: reader_ops::edit::stamps::Standard) -> &'static str {
+    use reader_ops::edit::stamps::Standard::*;
+    match s {
+        Approved => "Approved",
+        Rejected => "Rejected",
+        Draft => "Draft",
+        Final => "Final",
+        Confidential => "Confidential",
+        Received => "Received",
+        Reviewed => "Reviewed",
+        ForComment => "For comment",
+    }
 }
 
 #[derive(Args, Debug)]

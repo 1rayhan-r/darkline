@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 23
+#define READER_ABI_VERSION 24
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -233,6 +233,12 @@
 #define READER_MARKUP_SIGNATURE 9
 
 /**
+ * A stamp placed here (reader_edit_place_stamp): moved, resized, turned and deleted; its text
+ * is its words, for a screen reader.
+ */
+#define READER_MARKUP_STAMP 10
+
+/**
  * What can be done to an annotation (`ReaderAnnot::abilities`): move it, resize it (its
  * rectangle stretched to another), restyle it (colour, opacity, width, a note's or text box's
  * text). Text marks belong to their text: restyled only. Any annotation can be deleted.
@@ -242,6 +248,11 @@
 #define READER_ANNOT_RESIZABLE 2
 
 #define READER_ANNOT_RESTYLABLE 4
+
+/**
+ * Turned to any angle about its centre (reader_edit_turn_stamp).
+ */
+#define READER_ANNOT_TURNABLE 8
 
 /**
  * Stamp positions (reader_edit_add_stamp), the desktop's Stamp: at an edge or a corner of the
@@ -310,6 +321,22 @@
 #define READER_FIELD_EDITABLE 32
 
 #define READER_FIELD_MULTI_SELECT 64
+
+/**
+ * A library stamp's kind (reader_stamps_kind).
+ */
+#define READER_STAMP_WORDS 1
+
+#define READER_STAMP_IMAGE 2
+
+/**
+ * A text stamp's frame (reader_stamps_add_words).
+ */
+#define READER_STAMP_BORDER_NONE 0
+
+#define READER_STAMP_BORDER_BOX 1
+
+#define READER_STAMP_BORDER_DOUBLE 2
 
 /**
  * ANDROID_BITMAP_FORMAT_RGBA_8888: `Bitmap.Config.ARGB_8888`, R, G, B, A in memory.
@@ -474,6 +501,11 @@ typedef struct ReaderSearch ReaderSearch;
  * (one at a time is what a gesture makes; they're serialised anyway).
  */
 typedef struct ReaderSelection ReaderSelection;
+
+/**
+ * The stamps one has made, and the name standard stamps carry: reader_stamps_open. Opaque.
+ */
+typedef struct ReaderStamps ReaderStamps;
 
 /**
  * A string a call made (a selection's text). Opaque.
@@ -867,6 +899,41 @@ typedef struct ReaderFieldOption {
   uint32_t text_len;
   uint32_t selected;
 } ReaderFieldOption;
+
+/**
+ * What a stamp's fields hold, in the app's language (each UTF-8, may be null: empty): a
+ * standard stamp's word ("Approved", "Genehmigt"), the person's name, the date as the language
+ * writes it.
+ */
+typedef struct ReaderStampFill {
+  const char *word;
+  const char *name;
+  const char *date;
+} ReaderStampFill;
+
+/**
+ * A stamp placed here (reader_edit_stamp_info).
+ */
+typedef struct ReaderStampInfo {
+  /**
+   * Degrees clockwise.
+   */
+  float angle;
+  /**
+   * Its size before it's scaled and turned, in its own points: its shape, to keep when resized.
+   */
+  float width;
+  float height;
+  /**
+   * 0.05 to 1.
+   */
+  float opacity;
+  /**
+   * Whether reader_stamps_add_placed keeps it (words of one's own or an image, not a standard
+   * stamp).
+   */
+  bool keepable;
+} ReaderStampInfo;
 
 /**
  * A page of a scan.
@@ -1972,6 +2039,160 @@ enum ReaderStatus reader_edit_add_signature_image(struct ReaderEdit *edit,
                                                   uint32_t width,
                                                   uint32_t height,
                                                   struct ReaderEditState *state);
+
+/**
+ * Open the library in `dir` (UTF-8: a folder of the app's own; made when a stamp is first
+ * kept). Free it with reader_stamps_free.
+ */
+enum ReaderStatus reader_stamps_open(const char *dir, struct ReaderStamps **stamps);
+
+void reader_stamps_free(struct ReaderStamps *stamps);
+
+/**
+ * How many stamps the library has.
+ */
+size_t reader_stamps_count(const struct ReaderStamps *stamps);
+
+/**
+ * Stamp `index`'s id (what reader_stamps_render and reader_edit_place_stamp take), UTF-8 into
+ * `buf` up to `capacity` bytes; its whole length (0: no such stamp).
+ */
+size_t reader_stamps_id(const struct ReaderStamps *stamps,
+                        size_t index,
+                        uint8_t *buf,
+                        size_t capacity);
+
+/**
+ * Stamp `index`'s label (what the person called it), as reader_stamps_id.
+ */
+size_t reader_stamps_label(const struct ReaderStamps *stamps,
+                           size_t index,
+                           uint8_t *buf,
+                           size_t capacity);
+
+/**
+ * Stamp `index`'s kind: READER_STAMP_WORDS or IMAGE (0: no such stamp).
+ */
+uint32_t reader_stamps_kind(const struct ReaderStamps *stamps, size_t index);
+
+/**
+ * The name standard stamps carry (Settings), as reader_stamps_id.
+ */
+size_t reader_stamps_name(const struct ReaderStamps *stamps, uint8_t *buf, size_t capacity);
+
+enum ReaderStatus reader_stamps_set_name(const struct ReaderStamps *stamps, const char *name);
+
+/**
+ * Keep a stamp of words: `text` (UTF-8; `{date}`, `{name}`, `{page}` and `{pages}` filled in
+ * when placed, lines after the first smaller), `color` RGB 0..1, `border` READER_STAMP_BORDER_*,
+ * called `label` (may be null: its first words). It goes last.
+ */
+enum ReaderStatus reader_stamps_add_words(const struct ReaderStamps *stamps,
+                                          const char *label,
+                                          const char *text,
+                                          const float *color,
+                                          uint32_t border);
+
+/**
+ * Keep an image stamp from `len` bytes at `data`: a PNG, a JPEG or a PDF (its first page);
+ * `paper_out` takes the paper out (a photo or scan of a seal), else its own transparency is kept;
+ * drawn at `opacity` (0.05..1); called `label`. It goes last.
+ */
+enum ReaderStatus reader_stamps_add_image(const struct ReaderStamps *stamps,
+                                          const char *label,
+                                          const uint8_t *data,
+                                          size_t len,
+                                          bool paper_out,
+                                          float opacity);
+
+/**
+ * Forget library stamp `id` (UTF-8).
+ */
+enum ReaderStatus reader_stamps_remove(const struct ReaderStamps *stamps, const char *id);
+
+/**
+ * Write the library's stamps into one file at `path` (UTF-8), to import on another device.
+ */
+enum ReaderStatus reader_stamps_export(const struct ReaderStamps *stamps, const char *path);
+
+/**
+ * Add the stamps in an exported file at `path` (those already here skipped); `added` (may be
+ * null) gets how many.
+ */
+enum ReaderStatus reader_stamps_import(const struct ReaderStamps *stamps,
+                                       const char *path,
+                                       uint32_t *added);
+
+/**
+ * Stamp `key` with its fields filled in, drawn `height` pixels tall into `pixels` (RGBA,
+ * premultiplied, transparent around it; rows `stride` bytes apart, `capacity` bytes in all, at
+ * most `max_width` pixels wide: scaled down to fit). `width` and `out_height` get its size.
+ * `pixels` null: just the size.
+ */
+enum ReaderStatus reader_stamps_render(const struct ReaderStamps *stamps,
+                                       const char *key,
+                                       const struct ReaderStampFill *fill,
+                                       uint32_t height,
+                                       uint32_t max_width,
+                                       uint8_t *pixels,
+                                       size_t stride,
+                                       size_t capacity,
+                                       uint32_t *width,
+                                       uint32_t *out_height);
+
+/**
+ * Place stamp `key` on page `page`, centred on `x, y` (page space), `width` points wide
+ * before it's turned `angle` degrees clockwise, its fields filled in from `fill` (its page and
+ * the page count from where it goes); its author the fill's name. One undo step; the annotation
+ * is reader_edit_last_added's.
+ */
+enum ReaderStatus reader_edit_place_stamp(struct ReaderEdit *edit,
+                                          const struct ReaderStamps *stamps,
+                                          const char *key,
+                                          const struct ReaderStampFill *fill,
+                                          uint32_t page,
+                                          float x,
+                                          float y,
+                                          float width,
+                                          float angle,
+                                          struct ReaderEditState *state);
+
+/**
+ * Turn stamp `id` of page `page` (READER_ANNOT_TURNABLE) to `angle` degrees clockwise, about
+ * its centre, its size kept. One undo step.
+ */
+enum ReaderStatus reader_edit_turn_stamp(struct ReaderEdit *edit,
+                                         uint32_t page,
+                                         uint64_t id,
+                                         float angle,
+                                         struct ReaderEditState *state);
+
+/**
+ * What stamp `id` of page `page` is now, into `info`: false when it isn't a stamp placed here.
+ */
+bool reader_edit_stamp_info(const struct ReaderEdit *edit,
+                            uint32_t page,
+                            uint64_t id,
+                            struct ReaderStampInfo *info);
+
+/**
+ * Draw stamp `id` of page `page` at `opacity` (0.05 to 1). One undo step.
+ */
+enum ReaderStatus reader_edit_stamp_opacity(struct ReaderEdit *edit,
+                                            uint32_t page,
+                                            uint64_t id,
+                                            float opacity,
+                                            struct ReaderEditState *state);
+
+/**
+ * Keep stamp `id` of page `page` in the library (Save to my stamps; reader_edit_stamp_info's
+ * `keepable`), called `label` (may be null: its first words). It goes last.
+ */
+enum ReaderStatus reader_stamps_add_placed(const struct ReaderStamps *stamps,
+                                           const struct ReaderEdit *edit,
+                                           uint32_t page,
+                                           uint64_t id,
+                                           const char *label);
 
 /**
  * Open the scan whose draft is the folder `dir` (UTF-8), made if it isn't there, its pages read

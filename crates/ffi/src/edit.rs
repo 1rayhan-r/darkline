@@ -32,8 +32,10 @@ use zeroize::Zeroizing;
 
 mod content;
 mod forms;
+mod stamps;
 pub use content::*;
 pub use forms::*;
+pub use stamps::*;
 
 /// Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
 /// reader_edit_add_shape make). OTHER: one this interface doesn't edit (a link, a form widget, a
@@ -50,6 +52,9 @@ pub const READER_MARKUP_TEXT_BOX: u32 = 8;
 /// A signature placed here (reader_edit_add_signature_*): moved, resized and deleted, not
 /// restyled.
 pub const READER_MARKUP_SIGNATURE: u32 = 9;
+/// A stamp placed here (reader_edit_place_stamp): moved, resized, turned and deleted; its text
+/// is its words, for a screen reader.
+pub const READER_MARKUP_STAMP: u32 = 10;
 
 /// What can be done to an annotation (`ReaderAnnot::abilities`): move it, resize it (its
 /// rectangle stretched to another), restyle it (colour, opacity, width, a note's or text box's
@@ -57,6 +62,8 @@ pub const READER_MARKUP_SIGNATURE: u32 = 9;
 pub const READER_ANNOT_MOVABLE: u32 = 1;
 pub const READER_ANNOT_RESIZABLE: u32 = 2;
 pub const READER_ANNOT_RESTYLABLE: u32 = 4;
+/// Turned to any angle about its centre (reader_edit_turn_stamp).
+pub const READER_ANNOT_TURNABLE: u32 = 8;
 
 /// An edit session. Opaque; its calls are serialised (one at a time, from any thread), each may
 /// block (it writes the journal): off the main thread.
@@ -201,6 +208,7 @@ fn id_of(r: Ref) -> u64 {
 /// Whether annotation `a` is a signature placed here: a stamp named by `annots::stamp`.
 fn our_signature(d: &EditDoc, a: &PageAnnot) -> bool {
     a.subtype == "Stamp"
+        && reader_ops::edit::stamps::placed(d, a.annot).is_none()
         && d.get_dict(a.annot).and_then(|x| x.get(b"NM").cloned()).is_some_and(|n| matches!(n, reader_ops::pdf::Obj::Str(s) if s.starts_with(b"reader-")))
 }
 
@@ -367,7 +375,10 @@ impl Session {
     pub(crate) fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
         // The first annotation added: the page's ids before, to tell it from them after.
         let ids = |s: &Self, page: usize| annots::list(&s.doc, page).map(|l| l.iter().map(|a| id_of(a.annot)).collect::<Vec<_>>()).unwrap_or_default();
-        let adds = ops.iter().find_map(|o| if let Op::AddMarkup { page, .. } = o { Some(*page) } else { None });
+        let adds = ops.iter().find_map(|o| match o {
+            Op::AddMarkup { page, .. } | Op::AddStamp { page, .. } | Op::AddSignature { page, .. } => Some(*page),
+            _ => None,
+        });
         let before = adds.map(|p| ids(self, p));
         let mut damage = Vec::new();
         for (i, op) in ops.iter().enumerate() {
@@ -872,15 +883,33 @@ pub unsafe extern "C" fn reader_edit_annots(edit: *const ReaderEdit, page: u32, 
             let page = s.page(page)?;
             let list = annots::list(&s.doc, page)?;
             let sigs: Vec<Ref> = list.iter().filter(|a| our_signature(&s.doc, a)).map(|a| a.annot).collect();
-            Ok((list, sigs))
+            // Stamps placed here, with their words.
+            let stamps: Vec<(Ref, String)> = list
+                .iter()
+                .filter(|a| reader_ops::edit::stamps::placed(&s.doc, a.annot).is_some())
+                .map(|a| (a.annot, reader_ops::edit::stamps::words_of(&s.doc, a.annot)))
+                .collect();
+            Ok((list, (sigs, stamps)))
         })?;
+        let (sigs, stamps) = sigs;
         let mut strings = Vec::new();
         let items = list
             .iter()
             .map(|a| {
-                let (kind, abilities) = if sigs.contains(&a.annot) { (READER_MARKUP_SIGNATURE, READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE) } else { kind_of(&a.markup) };
+                let stamp = stamps.iter().find(|(r, _)| *r == a.annot);
+                let (kind, abilities) = if stamp.is_some() {
+                    (READER_MARKUP_STAMP, READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE | READER_ANNOT_TURNABLE)
+                } else if sigs.contains(&a.annot) {
+                    (READER_MARKUP_SIGNATURE, READER_ANNOT_MOVABLE | READER_ANNOT_RESIZABLE)
+                } else {
+                    kind_of(&a.markup)
+                };
                 let r = a.rect;
                 let mut item = ReaderAnnot { id: id_of(a.annot), kind, abilities, rect: ReaderRect { x0: r[0] as f32, y0: r[1] as f32, x1: r[2] as f32, y1: r[3] as f32 }, ..Default::default() };
+                if let Some((_, words)) = stamp {
+                    (item.text_offset, item.text_len) = (strings.len() as u32, words.len() as u32);
+                    strings.extend_from_slice(words.as_bytes());
+                }
                 if let Some(m) = &a.markup {
                     let width = if let Shape::FreeText { size, .. } = m.shape { size } else { m.width };
                     item.style = ReaderMarkupStyle { color: m.color.map(|c| c as f32), opacity: m.opacity as f32, width: width as f32 };

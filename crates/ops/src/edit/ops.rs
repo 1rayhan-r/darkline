@@ -55,6 +55,13 @@ pub enum Op {
     DeleteAnnots { items: Vec<(usize, Ref)> },
     /// Put a signature on a page (see [`super::sign`]): `rect` in page space.
     AddSignature { page: usize, rect: [f64; 4], sig: super::sign::Signature, id: String, date: String },
+    /// Put a stamp on a page (see [`super::stamps`]): centred on `center` (page space), `width`
+    /// points wide before it's turned `angle` degrees clockwise; `author` its `/T`.
+    AddStamp { page: usize, center: [f64; 2], width: f64, angle: f64, look: super::stamps::Look, author: String, id: String, date: String },
+    /// Turn a stamp placed here to `angle` degrees clockwise, about its centre.
+    TurnStamp { page: usize, annot: Ref, angle: f64, date: String },
+    /// Draw a stamp placed here at `opacity` (0.05 to 1).
+    StampOpacity { page: usize, annot: Ref, opacity: f64, date: String },
     /// Move or resize an annotation (a signature, any stamp): `rect` in page space.
     SetAnnotRect { page: usize, annot: Ref, rect: [f64; 4], date: String },
     /// Add an image to a page, filling `rect` (page space), marked `id` (see [`super::picture`]).
@@ -166,6 +173,9 @@ impl Op {
             Op::CloseUp { page, lines, by, leading } => super::text::close_up(d, *page, lines, *by, *leading).map(|_| OpResult::None),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),
+            Op::AddStamp { page, center, width, angle, look, author, id, date } => super::stamps::add(d, *page, *center, *width, *angle, look, author, id, date).map(OpResult::Annot),
+            Op::TurnStamp { page, annot, angle, date } => super::stamps::turn(d, *page, *annot, *angle, date).map(|_| OpResult::None),
+            Op::StampOpacity { page, annot, opacity, date } => super::stamps::set_opacity(d, *page, *annot, *opacity, date).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {
                 for r in list {
                     let old = d.get_dict(r.image).unwrap_or_default();

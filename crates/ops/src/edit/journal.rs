@@ -98,6 +98,7 @@ fn ser_ops<S: serde::Serializer>(ops: &[Op], s: S) -> std::result::Result<S::Ok,
                 Ink::Image { png } => Some(crate::util::b64::encode(png)),
                 _ => None,
             },
+            Op::AddStamp { look: super::stamps::Look::Image { png, .. }, .. } => Some(crate::util::b64::encode(png)),
             _ => None,
         };
         seq.serialize_element(&Entry { op: op.clone(), png })?;
@@ -114,6 +115,9 @@ fn de_ops<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<Op>
                 && let Ink::Image { png } = &mut sig.ink
             {
                 *png = crate::util::b64::decode(p).ok_or_else(|| serde::de::Error::custom("a signature's image isn't base64"))?;
+            }
+            if let (Some(p), Op::AddStamp { look: super::stamps::Look::Image { png, .. }, .. }) = (&e.png, &mut e.op) {
+                *png = crate::util::b64::decode(p).ok_or_else(|| serde::de::Error::custom("a stamp's image isn't base64"))?;
             }
             Ok(e.op)
         })

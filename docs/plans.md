@@ -275,7 +275,7 @@ their entries.
 - **Ready when:** a layered map or drawing hides a layer in one re-render of the visible pages and prints as shown; add, save and extract gives back the same bytes; an attachment's name can't write outside the chosen folder (the security test stays).
 
 #### Image and custom stamps
-- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
+- **Scheduled 2026-12-01 by the owner** ("build it and bring it in", with everything on the stamps design page). In: the core (`edit/stamps.rs`: eight standard stamps, words of one's own shaped in any script, image stamps, turning, the library and its export file), `derringer stamp --annotation|--standard|--image`, the C interface (ABI 24). Next: the desktop's Stamp tool, then iOS and Android.
 - **Goal:** Approved, Received and Draft stamps, image stamps (a company seal) and one's own, from a small library, on every platform.
 - **Have:** visual signatures are /Stamp annotations with their own appearance (`edit/sign.rs`: strokes, text as glyph outlines, images with the paper taken out), moved and resized like any stamp, saved per device and in the C interface; text stamps in the content (`edit/stamp.rs`) stay for watermarks and headers.
 - **Approach:** stamps on sign.rs's appearances: built-in ones (Approved, Draft, Confidential, Received…) drawn as vectors, with a date and name filled in when placed; image stamps; text stamps of one's own (colour, border); a library kept as signatures are; flattening bakes them in.

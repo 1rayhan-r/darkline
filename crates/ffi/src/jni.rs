@@ -138,6 +138,8 @@
 //!     // content: editTextRuns, runs*, editCheckText, editSetText, editPageImages, editImageAt,
 //!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages,
 //!     // editAddStamp, editInsertBlankPage, editInsertFile
+//!     // stamps (edit/stamps.rs): stamps*, editPlaceStamp, editTurnStamp, editStampOpacity,
+//!     // editStampInfo (Native.kt)
 //! }
 //! ```
 //!
@@ -1527,6 +1529,183 @@ extern "system" fn edit_extract_pages(env: *mut JNIEnv, _: jclass, e: jlong, pag
     })
 }
 
+// ---- Stamps (edit/stamps.rs) ----
+
+fn lb(l: jlong) -> *mut ReaderStamps {
+    l as *mut ReaderStamps
+}
+
+/// A stamp's fields from a Java array of word, name and date (each may be null), as C strings.
+unsafe fn stamp_fill(env: *mut JNIEnv, a: jobjectArray) -> [Option<CString>; 3] {
+    let mut out = [None, None, None];
+    // SAFETY: a local array, read within its length.
+    unsafe {
+        for (i, o) in out.iter_mut().enumerate().take(len(env, a)) {
+            let s = (**env).GetObjectArrayElement.unwrap()(env, a, i as jint);
+            *o = string(env, s).map(|s| c_string(&s));
+            (**env).DeleteLocalRef.unwrap()(env, s);
+        }
+    }
+    out
+}
+
+fn fill_ref(f: &[Option<CString>; 3]) -> ReaderStampFill {
+    ReaderStampFill { word: opt_ptr(&f[0]), name: opt_ptr(&f[1]), date: opt_ptr(&f[2]) }
+}
+
+/// A library text call's answer as a Java string (null: none).
+unsafe fn lib_text(env: *mut JNIEnv, f: impl Fn(*mut u8, usize) -> usize) -> jstring {
+    let n = f(ptr::null_mut(), 0);
+    if n == 0 {
+        return ptr::null_mut();
+    }
+    let mut b = vec![0u8; n];
+    let n = f(b.as_mut_ptr(), b.len()).min(b.len());
+    // SAFETY: the caller's env.
+    unsafe { new_string(env, &String::from_utf8_lossy(&b[..n])) }
+}
+
+extern "system" fn stamps_open(env: *mut JNIEnv, _: jclass, dir: jstring) -> jlong {
+    guard(0, || unsafe {
+        let d = opt_c(env, dir);
+        let mut l = ptr::null_mut();
+        handle(reader_stamps_open(opt_ptr(&d), &mut l), l)
+    })
+}
+
+extern "system" fn stamps_free(_: *mut JNIEnv, _: jclass, l: jlong) {
+    guard((), || unsafe { reader_stamps_free(lb(l)) })
+}
+
+extern "system" fn stamps_count(_: *mut JNIEnv, _: jclass, l: jlong) -> jint {
+    guard(0, || unsafe { reader_stamps_count(lb(l)).min(i32::MAX as usize) as jint })
+}
+
+extern "system" fn stamps_id(env: *mut JNIEnv, _: jclass, l: jlong, i: jint) -> jstring {
+    guard(ptr::null_mut(), || unsafe { lib_text(env, |b, n| reader_stamps_id(lb(l), i.max(0) as usize, b, n)) })
+}
+
+extern "system" fn stamps_label(env: *mut JNIEnv, _: jclass, l: jlong, i: jint) -> jstring {
+    guard(ptr::null_mut(), || unsafe { lib_text(env, |b, n| reader_stamps_label(lb(l), i.max(0) as usize, b, n)) })
+}
+
+extern "system" fn stamps_kind(_: *mut JNIEnv, _: jclass, l: jlong, i: jint) -> jint {
+    guard(0, || unsafe { if i < 0 { 0 } else { reader_stamps_kind(lb(l), i as usize) as jint } })
+}
+
+extern "system" fn stamps_name(env: *mut JNIEnv, _: jclass, l: jlong) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let s = lib_text(env, |b, n| reader_stamps_name(lb(l), b, n));
+        if s.is_null() { new_string(env, "") } else { s }
+    })
+}
+
+extern "system" fn stamps_set_name(env: *mut JNIEnv, _: jclass, l: jlong, name: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let n = opt_c(env, name);
+        status(reader_stamps_set_name(lb(l), opt_ptr(&n)))
+    })
+}
+
+extern "system" fn stamps_add_words(env: *mut JNIEnv, _: jclass, l: jlong, label: jstring, text: jstring, color: jfloatArray, border: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (lab, t, c) = (opt_c(env, label), opt_c(env, text), floats(env, color));
+        if c.len() < 3 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_stamps_add_words(lb(l), opt_ptr(&lab), opt_ptr(&t), c.as_ptr(), border.max(0) as u32))
+    })
+}
+
+extern "system" fn stamps_add_image(env: *mut JNIEnv, _: jclass, l: jlong, label: jstring, data: jobject, paper_out: jboolean, opacity: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, data) else { return status(ReaderStatus::InvalidArgument) };
+        let lab = opt_c(env, label);
+        status(reader_stamps_add_image(lb(l), opt_ptr(&lab), p, n, paper_out != 0, opacity))
+    })
+}
+
+extern "system" fn stamps_remove(env: *mut JNIEnv, _: jclass, l: jlong, id: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let i = opt_c(env, id);
+        status(reader_stamps_remove(lb(l), opt_ptr(&i)))
+    })
+}
+
+extern "system" fn stamps_export(env: *mut JNIEnv, _: jclass, l: jlong, path: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let p = opt_c(env, path);
+        status(reader_stamps_export(lb(l), opt_ptr(&p)))
+    })
+}
+
+extern "system" fn stamps_import(env: *mut JNIEnv, _: jclass, l: jlong, path: jstring) -> jint {
+    guard(-1, || unsafe {
+        let p = opt_c(env, path);
+        let mut added = 0u32;
+        let s = reader_stamps_import(lb(l), opt_ptr(&p), &mut added);
+        status(s);
+        if s == ReaderStatus::Ok { added.min(i32::MAX as u32) as jint } else { -1 }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn stamps_render(env: *mut JNIEnv, _: jclass, l: jlong, key: jstring, fill: jobjectArray, height: jint, max_width: jint, pixels: jobject, stride: jint, size: jintArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (k, f) = (opt_c(env, key), stamp_fill(env, fill));
+        let (p, n) = if pixels.is_null() { (ptr::null_mut(), 0) } else { direct(env, pixels).unwrap_or((ptr::null_mut(), 0)) };
+        if (!pixels.is_null() && p.is_null()) || height < 0 || max_width < 0 || stride < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let (mut w, mut h) = (0u32, 0u32);
+        let s = reader_stamps_render(lb(l), opt_ptr(&k), &fill_ref(&f), height as u32, max_width as u32, p, stride as usize, n, &mut w, &mut h);
+        if s == ReaderStatus::Ok && len(env, size) >= 2 {
+            let v = [w as jint, h as jint];
+            (**env).SetIntArrayRegion.unwrap()(env, size, 0, 2, v.as_ptr());
+        }
+        status(s)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_place_stamp(env: *mut JNIEnv, _: jclass, e: jlong, l: jlong, key: jstring, fill: jobjectArray, page: jint, x: jfloat, y: jfloat, width: jfloat, angle: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (k, f) = (opt_c(env, key), stamp_fill(env, fill));
+        status(reader_edit_place_stamp(ed(e), lb(l), opt_ptr(&k), &fill_ref(&f), page as u32, x, y, width, angle, ptr::null_mut()))
+    })
+}
+
+extern "system" fn edit_turn_stamp(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, angle: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_turn_stamp(ed(e), page as u32, id as u64, angle, ptr::null_mut())) })
+}
+
+extern "system" fn edit_stamp_opacity(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, opacity: jfloat) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_stamp_opacity(ed(e), page as u32, id as u64, opacity, ptr::null_mut())) })
+}
+
+/// A placed stamp into `info` (angle, width, height, opacity, keepable 1 or 0); false: not one.
+extern "system" fn edit_stamp_info(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, info: jfloatArray) -> jboolean {
+    guard(0, || unsafe {
+        let mut i = ReaderStampInfo::default();
+        if !reader_edit_stamp_info(ed(e), page as u32, id as u64, &mut i) {
+            return 0;
+        }
+        let v = [i.angle, i.width, i.height, i.opacity, if i.keepable { 1.0 } else { 0.0 }];
+        let n = len(env, info).min(v.len());
+        if n > 0 {
+            (**env).SetFloatArrayRegion.unwrap()(env, info, 0, n as jint, v.as_ptr());
+        }
+        1
+    })
+}
+
+extern "system" fn stamps_add_placed(env: *mut JNIEnv, _: jclass, l: jlong, e: jlong, page: jint, id: jlong, label: jstring) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let lab = opt_c(env, label);
+        status(reader_stamps_add_placed(lb(l), ed(e), page as u32, id as u64, opt_ptr(&lab)))
+    })
+}
+
 fn method(name: &'static CStr, sig: &'static CStr, f: *mut c_void) -> JNINativeMethod {
     JNINativeMethod { name: name.as_ptr().cast_mut(), signature: sig.as_ptr().cast_mut(), fnPtr: f }
 }
@@ -1681,6 +1860,25 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editAddStamp", c"(J[ILjava/lang/String;I[F)I", edit_add_stamp as *mut c_void),
             method(c"editInsertBlankPage", c"(JIFF)I", edit_insert_blank_page as *mut c_void),
             method(c"editInsertFile", c"(JLjava/lang/String;I[BI)I", edit_insert_file as *mut c_void),
+            method(c"stampsOpen", c"(Ljava/lang/String;)J", stamps_open as *mut c_void),
+            method(c"stampsFree", c"(J)V", stamps_free as *mut c_void),
+            method(c"stampsCount", c"(J)I", stamps_count as *mut c_void),
+            method(c"stampsId", c"(JI)Ljava/lang/String;", stamps_id as *mut c_void),
+            method(c"stampsLabel", c"(JI)Ljava/lang/String;", stamps_label as *mut c_void),
+            method(c"stampsKind", c"(JI)I", stamps_kind as *mut c_void),
+            method(c"stampsName", c"(J)Ljava/lang/String;", stamps_name as *mut c_void),
+            method(c"stampsSetName", c"(JLjava/lang/String;)I", stamps_set_name as *mut c_void),
+            method(c"stampsAddWords", c"(JLjava/lang/String;Ljava/lang/String;[FI)I", stamps_add_words as *mut c_void),
+            method(c"stampsAddImage", c"(JLjava/lang/String;Ljava/nio/ByteBuffer;ZF)I", stamps_add_image as *mut c_void),
+            method(c"stampsRemove", c"(JLjava/lang/String;)I", stamps_remove as *mut c_void),
+            method(c"stampsExport", c"(JLjava/lang/String;)I", stamps_export as *mut c_void),
+            method(c"stampsImport", c"(JLjava/lang/String;)I", stamps_import as *mut c_void),
+            method(c"stampsRender", c"(JLjava/lang/String;[Ljava/lang/String;IILjava/nio/ByteBuffer;I[I)I", stamps_render as *mut c_void),
+            method(c"stampsAddPlaced", c"(JJIJLjava/lang/String;)I", stamps_add_placed as *mut c_void),
+            method(c"editPlaceStamp", c"(JJLjava/lang/String;[Ljava/lang/String;IFFFF)I", edit_place_stamp as *mut c_void),
+            method(c"editTurnStamp", c"(JIJF)I", edit_turn_stamp as *mut c_void),
+            method(c"editStampOpacity", c"(JIJF)I", edit_stamp_opacity as *mut c_void),
+            method(c"editStampInfo", c"(JIJ[F)Z", edit_stamp_info as *mut c_void),
         ];
         #[cfg(target_os = "android")]
         let methods = {

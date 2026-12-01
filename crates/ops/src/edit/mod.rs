@@ -32,6 +32,7 @@ pub mod page_images;
 pub mod picture;
 pub(crate) mod scripts;
 pub mod sign;
+pub mod stamps;
 pub mod text;
 mod chain;
 mod verify;
