@@ -34,6 +34,14 @@ pub fn kit(dark: bool) -> &'static Kit {
             (c.bg_icon_button_contrast, c.submit_fg, c.submit_icon) = (fill, ink, ink);
             c.submit_highlight = Color::WHITE.alpha(0.2);
         }
+        // The focus ring in Rune's accent (v2-blue-600, light #3b5cf6: 5.19:1 on the page, 4.97:1 on
+        // a surface, 4.47:1 on layer 03), a step darker than the theme's border-focus (v2-blue-500,
+        // #7698fd: 2.73:1 and 2.62:1, under the 3:1 a focus indicator needs). Dark's are the same
+        // (#a2bcff, 9.63:1 on the page). The mobile apps' focus is the same token (mobile-theme.sh).
+        k.c.border_focus = k.c.text_accent;
+        // Segments sized to their labels when an equal share would cut one (a long translation),
+        // and popovers that close on Escape wherever focus is.
+        (k.segments_fit_labels, k.popover_escape) = (true, true);
         // A theme colour's accent in place of Rune's blue (msg-bot's --accent: 5.5:1 or more on
         // every surface), so the selection, focus rings and the current page's ring are the
         // colour's too.
@@ -1206,4 +1214,24 @@ pub fn failed(tab: &crate::tab::Tab, error: &str, k: &Kit) -> El {
 /// better over the band, as OpenCode judges it.
 pub fn caption(k: &Kit) -> Color {
     if k.c.bg_deep.luminance() < 0.179 { Color::WHITE } else { Color::BLACK }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Derringer's focus ring, not the theme's border-focus, meets the 3:1 a focus indicator needs
+    /// on every surface, in light and dark.
+    #[test]
+    fn focus_rings_meet_three_to_one() {
+        let ratio = |a: rune::Color, b: rune::Color| {
+            let (a, b) = (a.luminance() + 0.05, b.luminance() + 0.05);
+            a.max(b) / a.min(b)
+        };
+        for dark in [false, true] {
+            let c = &super::kit(dark).c;
+            for (name, ground) in [("bg_base", c.bg_base), ("bg_deep", c.bg_deep), ("layer_01", c.layer_01), ("layer_02", c.layer_02), ("layer_03", c.layer_03)] {
+                let r = ratio(c.border_focus, ground);
+                assert!(r >= 3.0, "focus {} on {name} {} is {r:.2}:1 (dark: {dark})", c.border_focus.hex(), ground.hex());
+            }
+        }
+    }
 }

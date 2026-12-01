@@ -117,7 +117,7 @@ fn settings_file(s: &App, k: &Kit) -> El {
     let mut about = rune::col().w_full().gap(4.0).child(text(t::settings_file_about()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
     if let Some(p) = crate::config::path() {
         // A path reads left to right in every language (right to left its "~/" landed at the end).
-        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap().selectable(true).selection_copy(copied).w_full().dir(rune::Direction::Ltr));
+        about = about.child(text(shown(&p)).font(k.ty.small).color(k.c.text_muted).wrap().selectable(true).selection_copy(copied).selection_copy_html(|_| None).w_full().dir(rune::Direction::Ltr));
     }
     for p in s.settings.file_note.iter().cloned().chain(crate::config::problems()).chain(crate::keymap::problems()) {
         about = about.child(text(p).font(k.ty.small).color(k.c.danger.fg).wrap().w_full());
