@@ -3600,6 +3600,7 @@ dependencies = [
  "cbindgen",
  "jni-sys 0.3.0",
  "jpeg-encoder",
+ "kurbo 0.13.1",
  "png 0.18.1",
  "reader-core",
  "reader-export",

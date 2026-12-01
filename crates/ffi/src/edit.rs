@@ -33,9 +33,11 @@ use zeroize::Zeroizing;
 mod content;
 mod forms;
 mod stamps;
+mod text_box;
 pub use content::*;
 pub use forms::*;
 pub use stamps::*;
+pub use text_box::*;
 
 /// Annotation kinds (`ReaderAnnot::kind`, and what reader_edit_mark_selection and
 /// reader_edit_add_shape make). OTHER: one this interface doesn't edit (a link, a form widget, a

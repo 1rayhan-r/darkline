@@ -11,7 +11,7 @@ const RED: ReaderMarkupStyle = ReaderMarkupStyle { color: [1.0, 0.0, 0.0], opaci
 const YELLOW: ReaderMarkupStyle = ReaderMarkupStyle { color: [1.0, 0.85, 0.0], opacity: 0.4, width: 1.0 };
 
 /// Two pages of text in a fresh folder: the file and a journal folder beside it.
-fn setup(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+pub(super) fn setup(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("reader-edit-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -35,20 +35,20 @@ fn c(p: &std::path::Path) -> CString {
     CString::new(p.to_str().unwrap()).unwrap()
 }
 
-unsafe fn open(file: &std::path::Path) -> *mut ReaderDocument {
+pub(super) unsafe fn open(file: &std::path::Path) -> *mut ReaderDocument {
     let mut d = ptr::null_mut();
     assert_eq!(unsafe { reader_open_path(c(file).as_ptr(), ptr::null(), 0, &mut d) }, ReaderStatus::Ok);
     d
 }
 
-unsafe fn begin(d: *const ReaderDocument, journals: &std::path::Path) -> *mut ReaderEdit {
+pub(super) unsafe fn begin(d: *const ReaderDocument, journals: &std::path::Path) -> *mut ReaderEdit {
     let mut e = ptr::null_mut();
     assert_eq!(unsafe { reader_edit_begin(d, ptr::null(), 0, c(journals).as_ptr(), ptr::null(), &mut e) }, ReaderStatus::Ok);
     e
 }
 
 /// Page `page`'s annotations: (id, kind, rect, text).
-unsafe fn annots(e: *const ReaderEdit, page: u32) -> Vec<(u64, u32, ReaderRect, String)> {
+pub(super) unsafe fn annots(e: *const ReaderEdit, page: u32) -> Vec<(u64, u32, ReaderRect, String)> {
     let mut a = ptr::null_mut();
     assert_eq!(unsafe { reader_edit_annots(e, page, &mut a) }, ReaderStatus::Ok);
     let (mut n, mut sl) = (0, 0);

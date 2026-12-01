@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 27
+    const val ABI = 28
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -71,6 +71,8 @@ object Native {
     external fun render(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, pixels: ByteBuffer, stride: Int, cancel: Long, flags: Int): Int
     /** As [render], straight into an ARGB_8888 [bitmap]'s pixels at its top-left (locked for the call): no copy. */
     external fun renderBitmap(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, bitmap: Bitmap, cancel: Long, flags: Int): Int
+    /** As [render], with the annotation at place [hidden] of the page's /Annots left out. */
+    external fun renderHiding(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, pixels: ByteBuffer, stride: Int, cancel: Long, flags: Int, hidden: Int): Int
     external fun thumbnail(doc: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer, stride: Int, cancel: Long, size: IntArray): Int
     external fun textOpen(doc: Long, page: Int): Long
     external fun textChars(text: Long): ByteBuffer
@@ -174,6 +176,19 @@ object Native {
     external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
     /** style's width is the text's size. */
     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+    /** A text box's text, rectangle, size (style's width) and colour, one step to undo. */
+    external fun editSetTextBox(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+    /** A text box's text as it's set (free with [textBoxFree]): its lines, carets, extent and glyphs. */
+    external fun textBoxLayout(text: String, x0: Float, y0: Float, x1: Float, y1: Float, size: Float): Long
+    /** ReaderTextBoxLine records: start, end (UTF-16 units), top, bottom, carets offset. */
+    external fun textBoxLines(layout: Long): ByteArray?
+    /** The carets the lines' offsets are into, 32-bit floats. */
+    external fun textBoxCarets(layout: Long): ByteArray?
+    /** Width and height into [extent]. */
+    external fun textBoxExtent(layout: Long, extent: FloatArray)
+    /** The glyphs in [color] (r, g, b) at [scale] into premultiplied RGBA [pixels] whose top-left is page point x, y. */
+    external fun textBoxDraw(layout: Long, color: FloatArray, scale: Float, x: Float, y: Float, width: Int, height: Int, pixels: ByteBuffer, stride: Int): Int
+    external fun textBoxFree(layout: Long)
     external fun editAnnots(edit: Long, page: Int): Long
     /** ReaderAnnot records. */
     external fun annotsItems(annots: Long): ByteBuffer
