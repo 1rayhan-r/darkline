@@ -735,7 +735,23 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     let mut table_first: Vec<Option<usize>> = vec![None; found.len()];
     let mut lines: Vec<Line> = Vec::new();
     let mut left = Vec::new();
+    // Lines painted over by a fill drawn after them, all their letters but two at most (a badge over
+    // its placeholder text, its rounded corner short of the first): left out. Not one a word drawn
+    // on top shares (ISO 32000's "Comment" over the article its pop-up hides).
+    // A character is its glyph's (the same box), not whatever's under it: text drawn on a pop-up
+    // sits on the words the pop-up hides.
+    let key = |r: Rect| ((r.x0 * 10.0).round() as i64, (r.y0 * 10.0).round() as i64, (r.x1 * 10.0).round() as i64);
+    let covered: std::collections::HashSet<(i64, i64, i64)> = content.glyphs.iter().filter(|g| g.covered).map(|g| key(g.quad.bbox())).collect();
+    let painted_over = |li: usize| {
+        let cs: Vec<&reader_core::TextChar> = tp.chars[tp.lines[li].chars.clone()].iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).collect();
+        let shown = cs.iter().filter(|c| !covered.contains(&key(c.quad.bbox()))).count();
+        !covered.is_empty() && cs.len() > shown && shown <= 2 && shown * 5 <= cs.len()
+    };
     for li in 0..tp.lines.len() {
+        if painted_over(li) {
+            left.push(tp.lines[li].chars.clone());
+            continue;
+        }
         if vertical(&tp, li) {
             if owner.get(li).copied().flatten().is_none() {
                 left.push(tp.lines[li].chars.clone());
@@ -1029,6 +1045,15 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         let rects: Vec<(Rect, usize)> = raws.iter().map(|r| (r.1, r.3)).collect();
         let mut idx: Vec<usize> = (0..raws.len()).collect();
         xy_cut(&rects, &mut idx, line_h, &mut order);
+    }
+    // What sits above all the page's other content is read first, wherever the stream draws it: a
+    // masthead over the columns (PLOS ONE's name, drawn after the paper's column and before its
+    // sidebar).
+    if let Some(&top) = order.iter().find(|&&i| order.iter().all(|&j| j == i || raws[j].1.y0 >= raws[i].1.y1 - 1.0))
+        && order.first() != Some(&top)
+    {
+        order.retain(|&j| j != top);
+        order.insert(0, top);
     }
     let saved = match how.images {
         Some(w) if !figures.is_empty() => w.page_images(page).into_iter().map(|(r, p)| (turn.rect(r), p)).collect(),
