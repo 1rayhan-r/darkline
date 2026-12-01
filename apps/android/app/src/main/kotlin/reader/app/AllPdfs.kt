@@ -145,14 +145,37 @@ internal object AllPdfs {
         }.orEmpty()
     }
 
-    /** The picked folders' PDFs, their subfolders too: read again each time (as the tab shows, as the app comes back). */
-    private fun picked(context: Context): List<Pdf> = folders(context).flatMap { crawl(context, it) }
+    /** A picked folder as last read this run: its PDFs, each folder's date in it (its id's), and when it was read. */
+    private class Read(val pdfs: List<Pdf>, val dates: Map<String, Long>, val at: Long)
+    private val read = HashMap<Uri, Read>()
 
-    private fun crawl(context: Context, tree: Uri): List<Pdf> {
+    /**
+     * The picked folders' PDFs, their subfolders too, each folder read again only when it changed: first only its
+     * folders' dates (a row each), as the provider keeps them; a provider that keeps none, read again at most once a
+     * minute.
+     */
+    private fun picked(context: Context): List<Pdf> = folders(context).flatMap { tree ->
+        val was = synchronized(read) { read[tree] }
+        val now = SystemClock.elapsedRealtime()
+        val same = was != null && if (was.dates.values.all { it > 0 }) dated(context, tree, was.dates) else now - was.at < UNDATED
+        if (same) was.pdfs else crawl(context, tree).also { synchronized(read) { read[tree] = it } }.pdfs
+    }
+
+    /** Whether each of [dates]' folders still has its date (one row each, no listing). */
+    private fun dated(context: Context, tree: Uri, dates: Map<String, Long>): Boolean = dates.all { (id, date) ->
+        runCatching {
+            context.contentResolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, id), arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c -> c.moveToFirst() && c.getLong(0) == date }
+        }.getOrNull() == true
+    }
+
+    private fun crawl(context: Context, tree: Uri): Read {
         val r = context.contentResolver
         val out = ArrayList<Pdf>()
+        val dates = HashMap<String, Long>()
         val root = DocumentsContract.getTreeDocumentId(tree)
-        val name = r.query(DocumentsContract.buildDocumentUriUsingTree(tree, root), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: ""
+        val name = r.query(DocumentsContract.buildDocumentUriUsingTree(tree, root), arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0).also { dates[root] = c.getLong(1) } else null
+        } ?: ""
         val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         val queue = ArrayDeque(listOf(root to name))
         while (queue.isNotEmpty() && out.size < MAX_CRAWL) {
@@ -163,13 +186,16 @@ internal object AllPdfs {
                         val id = c.getString(0)
                         val n = c.getString(1) ?: continue
                         val mime = c.getString(2)
-                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) queue.add(id to "$path/$n")
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            queue.add(id to "$path/$n")
+                            dates[id] = c.getLong(4)
+                        }
                         else if (mime == "application/pdf" || n.endsWith(".pdf", ignoreCase = true)) out += Pdf(DocumentsContract.buildDocumentUriUsingTree(tree, id), n, path, c.getLong(3), c.getLong(4))
                     }
                 }
             }
         }
-        return out
+        return Read(out, dates, SystemClock.elapsedRealtime())
     }
 
     private fun write(f: File, l: List<Pdf>) {
@@ -192,6 +218,9 @@ internal object AllPdfs {
     fun sort(context: Context) = runCatching { Sort.valueOf(prefs(context).getString("sort", null) ?: "DATE") }.getOrDefault(Sort.DATE)
     fun descending(context: Context) = prefs(context).getBoolean("descending", true)
     fun setSort(context: Context, s: Sort, descending: Boolean) = prefs(context).edit { putString("sort", s.name); putBoolean("descending", descending) }
+
+    /** How often a folder whose provider keeps no folder dates may be read again whole. */
+    private const val UNDATED = 60_000L
 
     /** A crawl stops at this many PDFs (a folder of a whole drive). */
     private const val MAX_CRAWL = 20_000
