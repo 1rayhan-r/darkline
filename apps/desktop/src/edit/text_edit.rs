@@ -1,7 +1,7 @@
 //! Editing text: the Edit text tool (Edit ▸ Mark up, the selection's menu). The page's lines of text are outlined; a click
 //! on one opens it for typing where it stands, with what its font can do said under it: the font
-//! kept, or which characters it lacks and the standard font that will set them instead, before
-//! anything is changed. Return (or a click elsewhere) changes the line as one edit; Esc leaves it
+//! kept, or which characters it lacks and the font that will set them instead (the engine's font
+//! chain), before anything is changed. Return (or a click elsewhere) changes the line as one edit; Esc leaves it
 //! as it was. Within a line only: PDF text doesn't reflow.
 //!
 //! The line being typed is drawn as the edit will draw it (`engine::preview`: the edit made on a
@@ -29,11 +29,22 @@ pub struct Open {
     page: usize,
     run: Run,
     cov: Coverage,
-    /// Characters typed that the line's font lacks, once looked for in the document's other
-    /// subsets of its face: those found there (so far: the index of them is built on a worker,
-    /// `prepare`, and when it has more this is looked at again).
-    sibling: RefCell<HashMap<char, bool>>,
+    /// Characters typed that the line's font lacks, once looked for in the rest of its face (the
+    /// document's other subsets of it: the index of them is built on a worker, `prepare`, and
+    /// when it has more this is looked at again) and down the font chain.
+    seen: RefCell<HashMap<char, Seen>>,
     generation: Cell<u64>,
+}
+
+/// Where a character the line's font lacks is set.
+#[derive(Clone, PartialEq)]
+enum Seen {
+    /// In its face after all.
+    Face,
+    /// In another font (its name).
+    Other(String),
+    /// Nowhere: the edit is refused.
+    Nowhere,
 }
 
 /// Each page's runs, for the document shown (keyed by its id: an edit shows a new one).
@@ -140,31 +151,46 @@ fn active(s: &App) -> bool {
     s.edit.mk.tool == Tool::Text
 }
 
-/// The characters typed that neither the line's font nor another subset of its face in the
-/// document has (set in the substitute), and those no standard font has either (refused). Until
-/// the index of the document's fonts is ready, what it hasn't found yet is neither: nothing is
-/// said that it may yet take back.
-fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<char>, Vec<char>) {
+/// The characters typed that the line's face lacks (set in another font: the first such font's
+/// name), and those no font has (refused). Until the index of the document's fonts is ready, what
+/// it hasn't found yet is neither: nothing is said that it may yet take back.
+fn lacking(o: &Open, doc: Option<&reader_ops::pdf::EditDoc>, t: &str) -> (Vec<char>, Option<String>, Vec<char>) {
     let pending = doc.is_some_and(|d| !engine::fonts_ready(d, o.page));
     if let Some(g) = doc.map(engine::fonts_generation)
         && o.generation.replace(g) != g
     {
-        o.sibling.borrow_mut().clear();
+        o.seen.borrow_mut().clear();
     }
-    let new: String = t.chars().filter(|c| !o.cov.chars.contains(c) && !o.sibling.borrow().contains_key(c)).collect();
-    if let (false, Some(d)) = (new.is_empty(), doc) {
-        let found = engine::coverage_for(d, o.page, o.run.index, &new, engine::Search::Indexed).map(|c| c.chars).unwrap_or_default();
-        o.sibling.borrow_mut().extend(new.chars().map(|c| (c, found.contains(&c))));
+    let new: String = t.chars().filter(|c| !o.cov.chars.contains(c) && !o.seen.borrow().contains_key(c)).collect();
+    if let (false, Some(d)) = (new.is_empty(), doc)
+        && let Ok(c) = engine::coverage_for(d, o.page, o.run.index, &new, engine::Search::Indexed)
+    {
+        let mut seen = o.seen.borrow_mut();
+        for ch in new.chars() {
+            let s = if c.refused.contains(&ch) {
+                Seen::Nowhere
+            } else {
+                c.fallbacks.iter().find(|f| f.chars.contains(&ch)).map_or(Seen::Face, |f| Seen::Other(f.font.clone()))
+            };
+            seen.insert(ch, s);
+        }
     }
-    let mut sub: Vec<char> = Vec::new();
-    let mut none: Vec<char> = Vec::new();
+    let (mut sub, mut font, mut none) = (Vec::new(), None, Vec::new());
+    let seen = o.seen.borrow();
     for c in t.chars() {
-        if pending || o.cov.chars.contains(&c) || o.sibling.borrow().get(&c) == Some(&true) || sub.contains(&c) || none.contains(&c) {
+        if pending || o.cov.chars.contains(&c) || sub.contains(&c) || none.contains(&c) {
             continue;
         }
-        if reader_ops::edit::stamp_encodes(c) { sub.push(c) } else { none.push(c) }
+        match seen.get(&c) {
+            Some(Seen::Other(f)) => {
+                sub.push(c);
+                font.get_or_insert_with(|| f.clone());
+            }
+            Some(Seen::Nowhere) => none.push(c),
+            _ => {}
+        }
     }
-    (sub, none)
+    (sub, font, none)
 }
 
 // ---- Acting ----
@@ -203,7 +229,7 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     }
     s.edit.te.text = t;
     *s.edit.te.drawn.borrow_mut() = None;
-    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, sibling: RefCell::default(), generation: Cell::default() });
+    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, seen: RefCell::default(), generation: Cell::default() });
 }
 
 /// The document's font index has more than the open line was last worked out with (the worker
@@ -370,12 +396,12 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     e = e.child(input);
     // What the font can do with what's typed, under the line.
     let doc = s.tab().filter(|t| t.id == o.tab).and_then(|t| t.edit.editor.as_ref()).map(|e| &e.doc);
-    let (sub, none) = lacking(o, doc, &s.edit.te.text.text);
+    let (sub, font, none) = lacking(o, doc, &s.edit.te.text.text);
     let quote = |cs: &[char]| cs.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(" ");
     let (msg, warn) = match (&s.edit.error, none.is_empty(), sub.is_empty()) {
         (Some(e), _, _) => (e.clone(), true),
         (None, false, _) => (t::text_cant_set(quote(&none), &o.cov.font), true),
-        (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, o.cov.substitute), true),
+        (None, true, false) => (t::text_substituted(quote(&sub), &o.cov.font, font.as_deref().unwrap_or_default()), true),
         (None, true, true) if o.cov.embedded => (t::text_embedded(&o.cov.font), false),
         (None, true, true) => (t::text_not_embedded(&o.cov.font), false),
     };

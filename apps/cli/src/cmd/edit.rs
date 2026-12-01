@@ -1025,3 +1025,33 @@ pub struct FromImagesArgs {
 pub fn from_images(a: &FromImagesArgs, g: &Global) -> Result<(), Fail> {
     write_images("from-images", image_files(&a.images)?, &a.output, edit::PageSize::Natural, a.dry_run, g)
 }
+
+#[derive(Args, Debug)]
+pub struct EditTextArgs {
+    #[command(flatten)]
+    pub files: EditFiles,
+    /// The page (1-based).
+    #[arg(short, long)]
+    pub page: usize,
+    /// The run of text: its place among the page's runs, 1-based, as `runs` lists them.
+    #[arg(short, long)]
+    pub run: usize,
+    /// What it says after.
+    #[arg(long, allow_hyphen_values = true)]
+    pub text: String,
+}
+
+pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
+    edit_each("edit-text", &a.files, g, |_, doc| {
+        let page = a.page.checked_sub(1).filter(|p| *p < doc.page_count()).ok_or_else(|| Fail::usage(format!("page {} is not in the document ({} pages)", a.page, doc.page_count())))?;
+        let runs = reader_ops::edit::text::runs(doc, page).map_err(Fail::from)?;
+        let run = a.run.checked_sub(1).and_then(|i| runs.get(i)).ok_or_else(|| Fail::usage(format!("page {} has {} runs; there's no run {}", a.page, runs.len(), a.run)))?;
+        let from = run.text.clone();
+        let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditText { page, index: run.index, text: a.text.clone() }).map_err(Fail::from)? else {
+            return Err(Fail::usage("not a text edit"));
+        };
+        let warnings: Vec<String> = s.fallbacks.iter().map(|f| format!("{} set in {} (the run's font lacks {})", f.chars.iter().collect::<String>(), f.font, if f.chars.len() == 1 { "it" } else { "them" })).collect();
+        let details = serde_json::json!({"page": a.page, "run": a.run, "from": from, "to": a.text, "fallbacks": s.fallbacks});
+        Ok((SaveOptions::default(), details, warnings))
+    })
+}

@@ -66,15 +66,16 @@ fn content_edits_are_undo_steps_and_hostile_ones_are_refused() {
         assert_eq!(reader_edit_begin(d, ptr::null(), 0, c(&journals).as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);
         let mut st = ReaderEditState::default();
 
-        // Text: the run under a tap; what a text would need; one no font has refused, unchanged.
+        // Text: the run under a tap; what a text would need; one no font has (U+FDD0, a
+        // noncharacter) refused, unchanged.
         let r = runs(e, 0, at(100.0, 85.0));
         assert_eq!(r.len(), 1, "{r:?}");
         let (run, text) = (r[0].0, r[0].1.clone());
         assert!(text == "Hello mobile reader" && run.editable == 1, "{run:?} {text}");
         let mut set = ReaderTextSetting::default();
-        assert_eq!(reader_edit_check_text(e, 0, run.index, c"Hello Ärger \u{65e5}\u{672c}".as_ptr(), &mut set), ReaderStatus::Ok);
+        assert_eq!(reader_edit_check_text(e, 0, run.index, c"Hello Ärger \u{fdd0}\u{fdd1}".as_ptr(), &mut set), ReaderStatus::Ok);
         assert_eq!((set.substituted, set.refused), (0, 2), "{set:?}");
-        assert_eq!(reader_edit_set_text(e, 0, run.index, c"Hello \u{65e5}\u{672c}".as_ptr(), &mut set, &mut st), ReaderStatus::Unsupported);
+        assert_eq!(reader_edit_set_text(e, 0, run.index, c"Hello \u{fdd0}\u{fdd1}".as_ptr(), &mut set, &mut st), ReaderStatus::Unsupported);
         assert_eq!(runs(e, 0, at(100.0, 85.0))[0].1, "Hello mobile reader");
         assert_eq!(reader_edit_set_text(e, 0, run.index, c"Hello edited reader".as_ptr(), &mut set, &mut st), ReaderStatus::Ok);
         assert_eq!((runs(e, 0, at(100.0, 85.0))[0].1.as_str(), st.can_undo), ("Hello edited reader", 1));

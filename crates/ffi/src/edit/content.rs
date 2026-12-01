@@ -47,13 +47,14 @@ pub struct ReaderRuns {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReaderTextSetting {
-    /// The standard font that sets the characters the run's font lacks (`Helvetica-Bold`),
-    /// NUL-terminated; empty when it has them all.
+    /// The font that sets the characters the run's font lacks (`Liberation Sans`: one drawn to
+    /// its widths, or of its kind, or the system's for their script), NUL-terminated; empty when
+    /// the run's face has them all (the system's copy of it counts as its own).
     pub substitute: [c_char; 32],
-    /// The distinct characters set in it: say so, as the desktop does.
+    /// The distinct characters set in another font: say so, as the desktop does.
     pub substituted: u32,
-    /// The distinct characters no font has (in neither the run's font nor the standard fonts):
-    /// reader_edit_set_text refuses such a text (READER_STATUS_UNSUPPORTED).
+    /// The distinct characters no font has: reader_edit_set_text refuses such a text
+    /// (READER_STATUS_UNSUPPORTED).
     pub refused: u32,
 }
 
@@ -144,16 +145,15 @@ pub unsafe extern "C" fn reader_runs_free(runs: *mut ReaderRuns) {
 /// How run `index` of page `p` would be set to `t`.
 fn check(s: &Session, p: usize, index: u32, t: &str) -> Result<ReaderTextSetting, Fail> {
     let cov = text::coverage_for(&s.doc, p, index as usize, t, text::Search::Full)?;
-    let (mut sub, mut none) = (Vec::new(), Vec::new());
-    for c in t.chars() {
-        if cov.chars.contains(&c) || sub.contains(&c) || none.contains(&c) {
-            continue;
+    let substituted = cov.fallbacks.iter().map(|f| f.chars.len()).sum::<usize>();
+    let mut out = ReaderTextSetting { substituted: substituted as u32, refused: cov.refused.len() as u32, ..Default::default() };
+    if let Some(f) = cov.fallbacks.first() {
+        // Whole characters only, within the field (its last byte the terminator).
+        let mut end = f.font.len().min(31);
+        while !f.font.is_char_boundary(end) {
+            end -= 1;
         }
-        if reader_ops::edit::stamp_encodes(c) { sub.push(c) } else { none.push(c) }
-    }
-    let mut out = ReaderTextSetting { substituted: sub.len() as u32, refused: none.len() as u32, ..Default::default() };
-    if !sub.is_empty() {
-        for (o, b) in out.substitute.iter_mut().zip(cov.substitute.bytes().take(31)) {
+        for (o, b) in out.substitute.iter_mut().zip(f.font[..end].bytes()) {
             *o = b as c_char;
         }
     }
@@ -190,7 +190,7 @@ pub unsafe extern "C" fn reader_edit_set_text(edit: *mut ReaderEdit, page: u32, 
             let p = s.page(page)?;
             let c = check(s, p, index, &t)?;
             if c.refused > 0 {
-                return Err(Fail(ReaderStatus::Unsupported, "the text has characters in neither its font nor the standard fonts".into()));
+                return Err(Fail(ReaderStatus::Unsupported, "the text has characters no font the editor has can set".into()));
             }
             s.apply(vec![Op::EditText { page: p, index: index as usize, text: t }])?;
             Ok(c)

@@ -33,6 +33,7 @@ pub mod picture;
 pub(crate) mod scripts;
 pub mod sign;
 pub mod text;
+mod chain;
 pub(crate) mod stamp;
 pub mod xmp;
 

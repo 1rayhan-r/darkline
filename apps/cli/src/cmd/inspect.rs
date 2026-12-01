@@ -440,3 +440,63 @@ pub fn layers(a: &LayersArgs, g: &Global) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+// ---- runs ----
+
+#[derive(Args, Debug)]
+pub struct RunsArgs {
+    #[command(flatten)]
+    pub common: Common,
+}
+
+/// `reader.runs/1`
+#[derive(Serialize, JsonSchema)]
+pub struct RunsDoc {
+    schema: String,
+    file: String,
+    pages: Vec<PageRuns>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PageRuns {
+    page: usize,
+    runs: Vec<RunItem>,
+}
+
+/// A run of page text, as `edit-text` changes it: one text showing operator.
+#[derive(Serialize, JsonSchema)]
+pub struct RunItem {
+    /// Its place among the page's runs, 1-based (what `edit-text --run` takes).
+    index: usize,
+    text: String,
+    /// Page points from the displayed top-left: x0, y0, x1, y1.
+    rect: [f64; 4],
+    font: String,
+    size: f64,
+    /// Why it can't be edited, when it can't.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
+}
+
+pub fn runs(a: &RunsArgs, g: &Global) -> Result<(), Fail> {
+    a.common.each(g.json, |input| {
+        let pages = a.common.pages(input)?;
+        let doc = crate::cmd::edit::open(input, a.common.password.get()?)?;
+        let round = |v: f64| (v * 100.0).round() / 100.0;
+        let mut out = Vec::new();
+        for p in pages {
+            let runs = reader_ops::edit::text::runs(&doc, p).map_err(|e| Fail::from(e).file(&input.name))?;
+            let runs = runs.into_iter().map(|r| RunItem { index: r.index + 1, text: r.text, rect: r.rect.map(round), font: r.font, size: round(r.size), blocked: r.blocked }).collect();
+            out.push(PageRuns { page: p + 1, runs });
+        }
+        if g.json {
+            return print_json(&RunsDoc { schema: schema("runs"), file: input.name.clone(), pages: out });
+        }
+        for p in &out {
+            for r in &p.runs {
+                line(format!("{}:{:<5} {:<24} {:>6.2} {}{}", p.page, r.index, r.font, r.size, r.text, r.blocked.as_ref().map(|b| format!("  [{b}]")).unwrap_or_default()))?;
+            }
+        }
+        Ok(())
+    })
+}

@@ -740,17 +740,18 @@ typedef struct ReaderTextRun {
  */
 typedef struct ReaderTextSetting {
   /**
-   * The standard font that sets the characters the run's font lacks (`Helvetica-Bold`),
-   * NUL-terminated; empty when it has them all.
+   * The font that sets the characters the run's font lacks (`Liberation Sans`: one drawn to
+   * its widths, or of its kind, or the system's for their script), NUL-terminated; empty when
+   * the run's face has them all (the system's copy of it counts as its own).
    */
   char substitute[32];
   /**
-   * The distinct characters set in it: say so, as the desktop does.
+   * The distinct characters set in another font: say so, as the desktop does.
    */
   uint32_t substituted;
   /**
-   * The distinct characters no font has (in neither the run's font nor the standard fonts):
-   * reader_edit_set_text refuses such a text (READER_STATUS_UNSUPPORTED).
+   * The distinct characters no font has: reader_edit_set_text refuses such a text
+   * (READER_STATUS_UNSUPPORTED).
    */
   uint32_t refused;
 } ReaderTextSetting;

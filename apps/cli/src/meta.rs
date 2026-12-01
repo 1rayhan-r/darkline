@@ -32,6 +32,7 @@ pub const META: &[CmdMeta] = &[
     m("forms", "inspect", false, false, &["forms"]),
     m("attachments", "inspect", true, false, &["attachments"]),
     m("fonts", "inspect", false, false, &["fonts"]),
+    m("runs", "inspect", false, false, &["runs"]),
     m("images", "inspect", true, false, &["images"]),
     m("layers", "inspect", false, false, &["layers"]),
     m("text", "text", false, true, &["text"]),
@@ -60,6 +61,7 @@ pub const META: &[CmdMeta] = &[
     m("number", "transform", true, false, &["write"]),
     m("images-to-pdf", "transform", true, false, &["write"]),
     m("edit-image", "transform", true, false, &["write"]),
+    m("edit-text", "transform", true, false, &["write"]),
     m("from-images", "transform", true, false, &["write"]),
     m("print", "render", true, false, &["write"]),
     m("scan", "transform", true, true, &["scan-event", "scan-devices", "scan-status"]),
@@ -96,6 +98,7 @@ pub fn schema_of(name: &str) -> Option<Schema> {
         "forms" => schema_for!(cmd::inspect::FormsDoc),
         "attachments" => schema_for!(cmd::inspect::AttachmentsDoc),
         "fonts" => schema_for!(cmd::inspect::FontsDoc),
+        "runs" => schema_for!(cmd::inspect::RunsDoc),
         "layers" => schema_for!(cmd::inspect::LayersDoc),
         "images" => schema_for!(cmd::images::ImagesDoc),
         "text" => schema_for!(cmd::text::PageText),
@@ -132,7 +135,7 @@ fn extra_schema(short: &str, version: Option<&str>) -> Option<Schema> {
 
 /// Every schema name the CLI emits.
 pub const SCHEMAS: &[&str] = &[
-    "info", "outline", "links", "annotations", "forms", "attachments", "fonts", "layers", "images", "text", "export", "words", "chars", "search", "grep", "ocr", "render", "diff",
+    "info", "outline", "links", "annotations", "forms", "attachments", "fonts", "runs", "layers", "images", "text", "export", "words", "chars", "search", "grep", "ocr", "render", "diff",
     "textdiff", "write", "repair", "metadata", "bookmarks", "scan-event", "scan-devices", "scan-status", "batch", "commands", "error",
 ];
 

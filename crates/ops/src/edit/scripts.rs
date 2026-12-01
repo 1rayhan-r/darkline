@@ -56,6 +56,10 @@ impl Face {
     fn same(&self, data: &Arc<dyn AsRef<[u8]> + Send + Sync>, index: u32) -> bool {
         std::ptr::eq(self.bytes().as_ptr(), (**data).as_ref().as_ptr()) && self.index == index
     }
+
+    pub fn data(&self) -> (&Arc<dyn AsRef<[u8]> + Send + Sync>, u32) {
+        (&self.data, self.index)
+    }
 }
 
 /// The faces a piece of text is set in, as it needs them: `find` gives the one for a character.
@@ -80,6 +84,18 @@ impl Faces {
         Faces { list: Vec::new(), embed, lang }
     }
 
+    /// Offer a face ahead of the system's (an edit's font chain, in order): false when it can't
+    /// be used (not embeddable, or no outlines).
+    pub fn seed(&mut self, data: Arc<dyn AsRef<[u8]> + Send + Sync>, index: u32) -> bool {
+        match Face::new(data, index, self.embed) {
+            Some(f) => {
+                self.list.push(f);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// A face for `c`: one already in use that has it, else the system's for its script.
     pub fn find(&mut self, c: char) -> Option<usize> {
         if let Some(i) = self.list.iter().position(|f| f.has(c)) {
@@ -92,6 +108,13 @@ impl Faces {
         self.list.push(Face::new(data, index, self.embed)?);
         Some(self.list.len() - 1)
     }
+}
+
+/// The family of the system's (embeddable) font for `c`'s script, if one has it.
+pub(crate) fn covering_family(c: char) -> Option<String> {
+    let (data, index) = reader_core::fonts::covering(c, script_of(c), None)?;
+    Face::new(data.clone(), index, true)?;
+    Some(super::chain::family_name(&data, index))
 }
 
 /// The script `c` is written in, as ISO 15924 (`Zyyy` for punctuation and the like).
@@ -219,11 +242,33 @@ pub(crate) struct Setter<'a> {
     used: Vec<Used>,
     picks: HashMap<char, Option<Option<usize>>>,
     words: HashMap<String, f64>,
+    /// CFF faces embedded whole, as FontFile3 /OpenType, rather than as their bare CFF table:
+    /// page text edits read the fonts they wrote back through their program (`text`).
+    pub opentype: bool,
 }
 
 impl<'a> Setter<'a> {
     pub fn new(text: &str, encode: &'a dyn Fn(char) -> Option<u8>, width: &'a dyn Fn(u8) -> f64, missing: Option<u8>) -> Setter<'a> {
-        Setter { encode, width, missing, faces: Faces::new(text, true), used: Vec::new(), picks: HashMap::new(), words: HashMap::new() }
+        Setter { encode, width, missing, faces: Faces::new(text, true), used: Vec::new(), picks: HashMap::new(), words: HashMap::new(), opentype: false }
+    }
+
+    /// Offer a face ahead of the system's ([`Faces::seed`]).
+    pub fn seed(&mut self, data: Arc<dyn AsRef<[u8]> + Send + Sync>, index: u32) -> bool {
+        self.faces.seed(data, index)
+    }
+
+    /// Whether `c` can be set (in the standard font or a face).
+    pub fn can(&mut self, c: char) -> bool {
+        self.pick(c).is_some()
+    }
+
+    /// The face `c` is set in (none: the standard font, or not picked yet).
+    pub fn face_of(&self, c: char) -> Option<usize> {
+        self.picks.get(&c).copied().flatten().flatten()
+    }
+
+    pub fn face(&self, i: usize) -> Option<&Face> {
+        self.faces.list.get(i)
     }
 
     /// Where `c` is set: the standard font (none), a face, or nowhere (outer none).
@@ -352,7 +397,7 @@ impl<'a> Setter<'a> {
                 for (k, r) in type3(d, face, used) {
                     out.push((format!("{}c{k}", name(i)).into_bytes(), r));
                 }
-            } else if let Some(r) = type0(d, face, used) {
+            } else if let Some(r) = type0(d, face, used, self.opentype) {
                 out.push((name(i).into_bytes(), r));
             }
         }
@@ -438,7 +483,7 @@ fn stream(d: &mut EditDoc, mut dict: Dict, data: Vec<u8>) -> Ref {
 
 /// `face`'s subset of the glyphs `used` as a Type0 font (Identity-H, the subset's glyph ids its
 /// CIDs), with its ToUnicode map.
-fn type0(d: &mut EditDoc, face: &Face, used: &Used) -> Option<Ref> {
+fn type0(d: &mut EditDoc, face: &Face, used: &Used, opentype: bool) -> Option<Ref> {
     let font = face.font()?;
     let sub = subsetter::subset(face.bytes(), face.index, &used.remap).ok()?;
     let k = 1000.0 / face.upem;
@@ -456,7 +501,11 @@ fn type0(d: &mut EditDoc, face: &Face, used: &Used) -> Option<Ref> {
     }
     let tag: String = (0..6).map(|i| (b'A' + ((h >> (i * 5)) % 26) as u8) as char).collect();
     let base = format!("{tag}+{ps}");
-    let file = if cff {
+    let file = if cff && opentype {
+        let mut fd = Dict::new();
+        fd.set("Subtype", Obj::name(b"OpenType"));
+        stream(d, fd, sub)
+    } else if cff {
         // The subset's CFF table, as FontFile3 /CIDFontType0C (subsetter makes it CID-keyed).
         let table = table(&sub, b"CFF ")?.to_vec();
         let mut fd = Dict::new();
@@ -629,7 +678,7 @@ fn table<'a>(font: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
 }
 
 /// A ToUnicode CMap: each code's text (codes of `bytes` bytes), as UTF-16.
-fn to_unicode(text: &BTreeMap<u16, String>, bytes: usize) -> String {
+pub(crate) fn to_unicode(text: &BTreeMap<u16, String>, bytes: usize) -> String {
     let range = if bytes == 1 { "<00> <FF>" } else { "<0000> <FFFF>" };
     let mut s = format!("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n{range}\nendcodespacerange\n");
     let all: Vec<_> = text.iter().collect();
