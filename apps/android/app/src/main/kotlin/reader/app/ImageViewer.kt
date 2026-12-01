@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -250,8 +252,10 @@ private fun Viewer(doc: Document, shown: List<Figure>, start: Int, rtl: Boolean,
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             note?.let { Text(it, color = if (it == failed) t.danger else t.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp)) }
-            Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onShowPage(f.page, f.y0) }) { Text(stringResource(R.string.show_on_page), color = t.text) }
+            // A label never broken (German's "Bild sichern …" left its "…" alone on a line): a button that doesn't fit goes
+            // whole to a second line.
+            FlowRow(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = { onShowPage(f.page, f.y0) }) { Text(stringResource(R.string.show_on_page), color = t.text, maxLines = 1, softWrap = false) }
                 TextButton(onClick = {
                     note = null
                     scope.launch {
@@ -269,7 +273,7 @@ private fun Viewer(doc: Document, shown: List<Figure>, start: Int, rtl: Boolean,
                             if (note == copied) note = null
                         }
                     }
-                }) { Text(stringResource(R.string.image_copy), color = t.text) }
+                }) { Text(stringResource(R.string.image_copy), color = t.text, maxLines = 1, softWrap = false) }
                 TextButton(onClick = {
                     note = null
                     scope.launch {
@@ -283,7 +287,7 @@ private fun Viewer(doc: Document, shown: List<Figure>, start: Int, rtl: Boolean,
                         send.clipData = ClipData.newRawUri(file.first.name, u)
                         runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { note = failed }
                     }
-                }) { Text(stringResource(R.string.image_save), color = t.text) }
+                }) { Text(stringResource(R.string.image_save), color = t.text, maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -308,8 +312,9 @@ private fun Picture(doc: Document, f: Figure, drawn: LruCache<String, ImageBitma
             cancel.close()
         }
     }
-    // Its place kept from its shape before its pixels: the paper's white, dimmed as the flow's figures are in the dark.
-    Box(modifier.background(t.layer02)) {
+    // Its place kept from its shape before its pixels, on white paper (as iOS's, and the flow's figures): a transparent
+    // diagram's black lines and words were lost on the dark ground.
+    Box(modifier.background(Color.White)) {
         bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
     }
 }
