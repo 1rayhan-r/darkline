@@ -3,7 +3,8 @@
 # (divided by SCALE into logical points). Positions are reached by parking the pointer in the
 # top-left corner and moving relatively, so no ScreenCast stream is needed. Keys go to the window
 # with keyboard focus, and the headless shell doesn't focus a newly opened window: click into it
-# first (`at X Y click`), or keys reach nothing.
+# first (`at X Y click`), or keys reach nothing. Each run's input session blurs the window when it
+# stops, which ends an input method's composition: screenshot a preedit before the run exits.
 #   mouse.py SCALE at X Y | click | dbl | right | middle | back | forward | down | up | drag DX DY | wheel N | hwheel N
 #                  | shiftwheel N | altwheel N | type TEXT | key NAME | shift NAME | ctrl NAME | alt NAME | super NAME
 #                  | chord MODS NAME (MODS like shift+alt) | rel DX DY (from where it is) | sleep S ...
