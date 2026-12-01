@@ -24,6 +24,18 @@ const NAME: TextStyle = TextStyle::new(13.0, 600.0).lh(20.0);
 /// Tabular figures: a scan's page number counts up in place.
 const WORDS: TextStyle = TextStyle { features: "'tnum' 1", ..TextStyle::new(13.0, 500.0).lh(20.0) };
 const BUTTON: TextStyle = TextStyle::new(12.5, 500.0).lh(16.0);
+/// OpenCode's mark as its own UI draws it (`Mark`, 16 × 20, in anomalyco/opencode's
+/// packages/ui/src/components/logo.tsx), at the left of a square icon: the O in the colour it's
+/// given, its inner square at the 0.2 OpenCode's app gives it (packages/app's opencode-logo.tsx),
+/// as its --icon-weak-base sits under --icon-strong-base in both themes.
+static OPENCODE_MARK: rune::Icon = rune::Icon {
+    name: "opencode-mark",
+    view: 20.0,
+    body: r#"<path d="M12 16H4V8H12V16Z" fill="currentColor" fill-opacity="0.2"/><path d="M12 4H4V16H12V4ZM16 20H0V0H16V20Z" fill="currentColor"/>"#,
+};
+/// Its height beside OpenCode's name: 1.5 pt a unit of its 20, so its edges land on whole pixels
+/// at 1× and 2×.
+const MARK: f32 = 30.0;
 const STOP: TextStyle = TextStyle::new(12.5, 600.0).lh(16.0);
 
 /// What the pill says: who, the step in a few words (none: its name alone), and the moment.
@@ -311,11 +323,16 @@ pub(super) fn page(s: &App, k: &Kit) -> El {
         _ => {}
     }
     // Beta beside the name, as OpenCode desktop tags a provider (`widgets::badge`): the client MCP
-    // it uses is still experimental in OpenCode.
-    let title = row().gap(8.0).center_y().child(text(t::agents_opencode().to_string()).font(k.ty.ui_medium).color(c.text_strong)).child(Badge::new(t::agents_beta()).build(k));
+    // it uses is still experimental in OpenCode. OpenCode's row comes first and stands out a
+    // little from the other apps' below: its mark before it, its name a step larger. The mark is
+    // decorative, the name already saying OpenCode.
+    let title = row().gap(8.0).center_y().child(text(t::agents_opencode().to_string()).font(k.ty.body_medium).color(c.text_strong)).child(Badge::new(t::agents_beta()).build(k));
     let about = if failed { warn(about) } else { words(about) };
     let control = action.map(|(label, f)| if running { running_button(k, label) } else { button(label, "agents-opencode-button", f) });
-    let opencode = crate::settings::setting_titled("agents-opencode", title, Some(about), control);
+    // In a box as wide as the mark (its icon's square overhangs it, empty), so its O starts where
+    // the words of the rows below do.
+    let mark = el().key("agents-opencode-mark").size(MARK * 0.8, MARK).a11y_hidden().child(rune::icon(&OPENCODE_MARK, MARK).color(c.text_strong));
+    let opencode = crate::settings::setting_marked("agents-opencode", Some(mark), title, Some(about), control);
     page = page.child(section(k, "agents-opencode", None, vec![opencode]));
     let on = super::local::enabled();
     let switch = Switch::new(on).label(t::agents_local_switch(crate::brand::NAME)).hide_label().on_toggle(|_: &mut App| super::set_local(!super::local::enabled())).build(crate::chrome::switch_kit(k.dark)).key("agents-local-switch");
