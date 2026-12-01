@@ -35,7 +35,6 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.withSave
 import androidx.core.util.forEach
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -625,12 +624,9 @@ class PageView(context: Context) : View(context) {
         var complete = true
         updateVisible()
         askFields()
-        // The surround everywhere but the pages, which are opaque: every pixel is drawn once. A
-        // rectangle, not drawColor: Compose doesn't clip the view, and a pane may be beside it.
-        canvas.withSave {
-            for (i in visFirst..visLast) clipOutRect(pageRect(i))
-            drawRect(0f, 0f, width.toFloat(), height.toFloat(), surroundPaint)
-        }
+        // The surround everywhere but the pages, which are opaque: non-overlapping rectangles
+        // instead of clipOutRect (which forces a stencil/difference clip pass on Skia every frame).
+        drawSurround(canvas)
         for (i in visFirst..visLast) {
             val left = pageLeft(i)
             val top = pageTop(i)
@@ -670,12 +666,60 @@ class PageView(context: Context) : View(context) {
     }
 
     private val pageR = RectF()
+    private val solidPaint = Paint()
 
     private fun pageRect(i: Int): RectF {
         val left = pageLeft(i)
         val top = pageTop(i)
         pageR.set(left, top, left + sizes[i].width * scale, top + sizes[i].height * scale)
         return pageR
+    }
+
+    /** Fills everything outside visible page rects with [surroundPaint] using axis-aligned strips. */
+    private fun drawSurround(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (visFirst > visLast) {
+            canvas.drawRect(0f, 0f, w, h, surroundPaint)
+            return
+        }
+        var y = 0f
+        var i = rowFirst[visFirst]
+        while (i <= visLast) {
+            val end = rowLast[i]
+            val rt = max(0f, padTop + rowTops[i] * scale - sy)
+            val rb = min(h, padTop + rowBottoms[i] * scale - sy)
+            if (rt > y) canvas.drawRect(0f, y, w, rt, surroundPaint)
+            if (rb > rt) {
+                if (i == end) {
+                    val l = pageLeft(i)
+                    val r = l + sizes[i].width * scale
+                    if (l > 0f) canvas.drawRect(0f, rt, min(l, w), rb, surroundPaint)
+                    if (r < w) canvas.drawRect(max(r, 0f), rt, w, rb, surroundPaint)
+                } else {
+                    val a = if (pageLeft(i) <= pageLeft(end)) i else end
+                    val b = if (a == i) end else i
+                    val al = pageLeft(a)
+                    val ar = al + sizes[a].width * scale
+                    val at = pageTop(a)
+                    val ab = at + sizes[a].height * scale
+                    val bl = pageLeft(b)
+                    val br = bl + sizes[b].width * scale
+                    val bt = pageTop(b)
+                    val bb = bt + sizes[b].height * scale
+                    if (al > 0f) canvas.drawRect(0f, rt, min(al, w), rb, surroundPaint)
+                    if (bl > ar) canvas.drawRect(max(ar, 0f), rt, min(bl, w), rb, surroundPaint)
+                    if (br < w) canvas.drawRect(max(br, 0f), rt, w, rb, surroundPaint)
+                    if (at > rt) canvas.drawRect(max(al, 0f), rt, min(ar, w), min(at, rb), surroundPaint)
+                    if (ab < rb) canvas.drawRect(max(al, 0f), max(ab, rt), min(ar, w), rb, surroundPaint)
+                    if (bt > rt) canvas.drawRect(max(bl, 0f), rt, min(br, w), min(bt, rb), surroundPaint)
+                    if (bb < rb) canvas.drawRect(max(bl, 0f), max(bb, rt), min(br, w), rb, surroundPaint)
+                }
+            }
+            if (rb > y) y = rb
+            i = end + 1
+        }
+        if (y < h) canvas.drawRect(0f, y, w, h, surroundPaint)
     }
 
     /** The tiles this frame missed and the previews around it, for the workers ([want] holds what onDraw found). */
@@ -739,9 +783,17 @@ class PageView(context: Context) : View(context) {
     private class Found {
         val bitmaps = ArrayList<Bitmap>()
         var cells = IntArray(64) // column, row
+        var solidCount = 0
+        var solidCells = IntArray(32) // col, row, w, h
+        var solidColors = IntArray(8)
         var k = 1f
         var left = 0f
         var top = 0f
+
+        fun clear() {
+            bitmaps.clear()
+            solidCount = 0
+        }
 
         fun add(b: Bitmap, col: Int, row: Int) {
             val n = bitmaps.size
@@ -749,6 +801,18 @@ class PageView(context: Context) : View(context) {
             cells[2 * n] = col
             cells[2 * n + 1] = row
             bitmaps += b
+        }
+
+        fun addSolid(color: Int, col: Int, row: Int, w: Int, h: Int) {
+            val n = solidCount
+            if (solidCells.size < 4 * n + 4) solidCells = solidCells.copyOf(solidCells.size * 2)
+            if (solidColors.size < n + 1) solidColors = solidColors.copyOf(solidColors.size * 2)
+            solidCells[4 * n] = col
+            solidCells[4 * n + 1] = row
+            solidCells[4 * n + 2] = w
+            solidCells[4 * n + 3] = h
+            solidColors[n] = color
+            solidCount = n + 1
         }
     }
 
@@ -758,7 +822,7 @@ class PageView(context: Context) : View(context) {
 
     /** Finds level [q]'s tiles of [page] on screen into [into]; true when none is missing (those go in [want]). */
     private fun gather(p: Pages, page: Int, q: Int, left: Float, top: Float, want: MutableList<TileKey>?, into: Found): Boolean {
-        into.bitmaps.clear()
+        into.clear()
         val rs = q / 1000f
         val k = scale / rs
         into.k = k
@@ -766,6 +830,8 @@ class PageView(context: Context) : View(context) {
         into.top = top
         val pw = ceil(sizes[page].width * rs)
         val ph = ceil(sizes[page].height * rs)
+        val pwi = pw.toInt()
+        val phi = ph.toInt()
         val x0 = max(0f, -left / k)
         val y0 = max(0f, -top / k)
         val x1 = min(pw, (width - left) / k)
@@ -775,15 +841,24 @@ class PageView(context: Context) : View(context) {
         for (row in floor(y0 / TILE).toInt()..floor((y1 - 1) / TILE).toInt()) {
             for (col in floor(x0 / TILE).toInt()..floor((x1 - 1) / TILE).toInt()) {
                 val bmp = p.tile(probe.set(page, q, col, row))
-                if (bmp == null) {
-                    all = false
-                    want?.add(probe.copy())
-                } else {
+                if (bmp != null) {
                     into.add(bmp, col, row)
                     // Drawn before an edit touched it: shown until its new pixels replace it.
                     if (p.isStale(probe)) {
                         want?.add(probe.copy())
                         staleShown.set(page)
+                    }
+                } else {
+                    val solid = p.solidTile(probe)
+                    if (solid != null) {
+                        into.addSolid(solid, col, row, min(TILE, pwi - col * TILE), min(TILE, phi - row * TILE))
+                        if (p.isStale(probe)) {
+                            want?.add(probe.copy())
+                            staleShown.set(page)
+                        }
+                    } else {
+                        all = false
+                        want?.add(probe.copy())
                     }
                 }
             }
@@ -805,6 +880,18 @@ class PageView(context: Context) : View(context) {
                 (f.left + (col * TILE + bmp.width) * k).roundToInt(), (f.top + (row * TILE + bmp.height) * k).roundToInt(),
             )
             canvas.drawBitmap(bmp, null, r, paint)
+        }
+        for (n in 0 until f.solidCount) {
+            val col = f.solidCells[4 * n]
+            val row = f.solidCells[4 * n + 1]
+            val w = f.solidCells[4 * n + 2]
+            val h = f.solidCells[4 * n + 3]
+            solidPaint.color = f.solidColors[n]
+            r.set(
+                (f.left + col * TILE * k).roundToInt(), (f.top + row * TILE * k).roundToInt(),
+                (f.left + (col * TILE + w) * k).roundToInt(), (f.top + (row * TILE + h) * k).roundToInt(),
+            )
+            canvas.drawRect(r, solidPaint)
         }
     }
 
