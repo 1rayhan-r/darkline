@@ -153,6 +153,8 @@ struct ReaderScreen: View {
             VStack(spacing: 8) {
                 if session.typing != nil {
                     FieldBar(session: session)
+                } else if let b = session.textBox, b.selected {
+                    TextBoxBar(session: session, state: b).frame(maxWidth: 640)
                 } else if let e = session.textEdit {
                     TextEditBar(entry: e, session: session).frame(maxWidth: 640)
                 } else {

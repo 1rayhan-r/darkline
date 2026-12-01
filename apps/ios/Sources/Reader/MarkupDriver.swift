@@ -52,6 +52,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         frame.onDrag = { [weak self] in self?.dragged($0, $1, $2) }
         frame.onTurn = { [weak self] in self?.turned($0, $1) }
         frame.onAction = { [weak self] in self?.act($0) ?? false }
+        frame.onTap = { [weak self] in self?.tappedPicked($0) }
         view.addSubview(frame)
         menu = UIEditMenuInteraction(delegate: self)
         frame.addInteraction(menu)
@@ -160,12 +161,10 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .rectangle: change = { try $0.addShape(page: page, .rectangle, from: a, to: b, style: colour.style(.rectangle)) }
         case .arrow: change = { try $0.addShape(page: page, .arrow, from: a, to: b, style: colour.style(.arrow)) }
         case .textBox:
+            // Typed where it sits: the width dragged (a short drag is a tap's box, growing).
             layer.removeFromSuperlayer()
-            var r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
-            if r.width < 40 || r.height < 16 { r = CGRect(x: a.x, y: a.y, width: 200, height: 40) }
-            r = r.intersection(pageBounds(page))
             session.tool = nil
-            session.textEntry = TextEntry(.textBox(page: page, rect: r))
+            host.textBox.begin(page: page, at: a, toX: abs(b.x - a.x) >= 12 ? b.x : nil)
             return
         case .note: return
         }
@@ -202,17 +201,46 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     /// An image covering this much of its page or more is the page's backdrop (a scan): not picked by a tap.
     nonisolated private static let backdrop: CGFloat = 0.8
 
-    /// Add's note or text box where the tap is (a text box of a usual size, its top left there),
-    /// its text typed next; the pages go back to reading.
+    /// Add's note where the tap is, its text typed next; or a text box typed where it sits, the
+    /// caret there. The pages go back to reading.
     func place(_ tool: MarkupTool, at inView: CGPoint) {
         session.tool = nil
         guard let (page, p) = host.pagePoint(nearest: inView) else { return }
         if tool == .note {
             session.textEntry = TextEntry(.note(page: page, at: p))
         } else {
-            let r = CGRect(x: p.x, y: p.y, width: 200, height: 40).intersection(pageBounds(page))
-            session.textEntry = TextEntry(.textBox(page: page, rect: r))
+            host.textBox.begin(page: page, at: p, toX: nil)
         }
+    }
+
+    /// Annotation `id` of `page` picked (a text box just typed in), as it is now.
+    func pick(page: Int, id: UInt64) {
+        guard let editing = session.editing else { return }
+        editing.run({ $0.annotations(page: page).first { $0.id == id } }) { [weak self] r in
+            guard let self, case let .success(a?) = r else { return }
+            self.pick(page, .annotation(a))
+        }
+    }
+
+    /// The picked annotation tapped again at `inView`: a text box is typed in, the caret there.
+    private func tappedPicked(_ inView: CGPoint) {
+        guard let (page, item) = picked, case let .annotation(a) = item, a.kind == .textBox, a.restylable,
+              let (_, p) = host.pagePoint(nearest: inView) else { return }
+        unpick()
+        host.textBox.begin(editing: a, page: page, at: p)
+    }
+
+    /// A picked text box set again at its width in `size` and `color` (as tall as its lines; one its
+    /// text wraps nowhere in growing with it, up to the page's edge), one step to undo.
+    private func restyleBox(_ a: DocumentEdit.Annotation, page: Int, size: CGFloat, color: (Float, Float, Float)) {
+        let pageW = pageBounds(page).width, text = a.text, rect = a.rect, old = CGFloat(a.style.width), id = a.id
+        let style = DocumentEdit.Style(red: color.0, green: color.1, blue: color.2, opacity: a.style.opacity, width: Float(size))
+        session.edit({ e in
+            let grows = TextBoxSet.make(text: text, rect: rect, size: old, color: color, scale: 0)?.wrapsNowhere ?? false
+            let room = grows ? CGRect(x: rect.minX, y: rect.minY, width: max(pageW - 8 - rect.minX, size * 2), height: rect.height) : rect
+            let r = TextBoxSet.make(text: text, rect: room, size: size, color: color, scale: 0)?.fitted(room, grows: grows, size: size) ?? rect
+            return try e.setTextBox(page: page, id: id, rect: r, text: text, style: style)
+        }) { [weak self] _ in self?.refresh() }
     }
 
     /// The topmost annotation of `kind` on `page` picked (a signature just placed), and brought into view.
@@ -396,12 +424,14 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             let index = i.index
             delete = { try $0.deleteImage(page: page, index: index) }
         case let .annotation(a):
+            let box = a.kind == .textBox
             if a.restylable {
                 let colours = Palette.Markup.allCases.map { c in
                     UIAction(title: c.name, image: Self.swatch(c.color)) { [weak self] _ in
                         var st = c.style(a.kind == .other ? .ink : a.kind, width: a.style.width)
                         st.opacity = a.style.opacity
                         let style = st
+                        if box { return self?.restyleBox(a, page: page, size: CGFloat(a.style.width), color: (st.red, st.green, st.blue)) ?? () }
                         self?.session.edit({ try $0.restyle(page: page, id: a.id, style: style, text: nil) }) { _ in self?.refresh() }
                     }
                 }
@@ -420,9 +450,25 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
                     items.append(UIAction(title: Strings.stampsSaveMine, image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in self?.keep() })
                 }
             }
-            if a.kind == .note || a.kind == .textBox {
+            // A text box's size, the box set again at it.
+            if box, a.restylable {
+                let sizes = TextBoxEditor.sizes.map { v in
+                    UIAction(title: "\(Int(v))", state: abs(CGFloat(a.style.width) - v) < 0.01 ? .on : .off) { [weak self] _ in
+                        self?.session.textBoxSize = v
+                        self?.restyleBox(a, page: page, size: v, color: (a.style.red, a.style.green, a.style.blue))
+                    }
+                }
+                items.append(UIMenu(title: Strings.textSize, image: UIImage(systemName: "textformat.size"), children: sizes))
+            }
+            if a.kind == .note || box {
                 items.append(UIAction(title: Strings.editText, image: UIImage(systemName: "pencil")) { [weak self] _ in
-                    self?.session.textEntry = TextEntry(.change(page: page, annotation: a), text: a.text)
+                    guard let self else { return }
+                    if box {
+                        self.unpick()
+                        self.host.textBox.begin(editing: a, page: page, at: nil)
+                    } else {
+                        self.session.textEntry = TextEntry(.change(page: page, annotation: a), text: a.text)
+                    }
                 })
             }
             let id = a.id
@@ -626,6 +672,8 @@ final class AnnotationFrame: UIView {
     /// The round handle turned this many degrees clockwise; ended when let go.
     var onTurn: ((CGFloat, Bool) -> Void)?
     var onAction: ((Action) -> Bool)?
+    /// A tap on what's framed, in the window's coordinates of the frame's superview.
+    var onTap: ((CGPoint) -> Void)?
     var movable = true
     var resizable = true {
         didSet { for k in knobs { k.isHidden = !resizable } }
@@ -686,10 +734,15 @@ final class AnnotationFrame: UIView {
             for k in knobs { k.layer.borderColor = Palette.handle.cgColor }
         }
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap(_:))))
         isAccessibilityElement = false
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func tap(_ g: UITapGestureRecognizer) {
+        onTap?(g.location(in: superview))
+    }
 
     /// Around `r` (in the superview), with 22 points to grab outside it (and room for the round
     /// handle below a stamp).

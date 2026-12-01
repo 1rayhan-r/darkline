@@ -177,6 +177,19 @@ final class DocumentEdit: @unchecked Sendable {
         return try change { s in reader_edit_add_text_box(handle, UInt32(page), Self.ffi(rect), text, &st, &s) }
     }
 
+    /// Text box `id`'s text, rectangle, size (the style's width) and colour, one step to undo
+    /// (READER_STATUS_UNSUPPORTED as addTextBox's).
+    func setTextBox(page: Int, id: UInt64, rect: CGRect, text: String, style: Style) throws -> Change {
+        var st = style.ffi
+        return try change { s in reader_edit_set_text_box(handle, UInt32(page), id, Self.ffi(rect), text, &st, &s) }
+    }
+
+    /// Where annotation `id` is in page `page`'s `/Annots`: what `PdfDocument.render(hiding:)` leaves out.
+    func annotPlace(page: Int, id: UInt64) -> Int? {
+        var i: UInt32 = 0
+        return reader_edit_annot_place(handle, UInt32(page), id, &i) == READER_STATUS_OK ? Int(i) : nil
+    }
+
     func move(page: Int, id: UInt64, to rect: CGRect) throws -> Change {
         try change { s in reader_edit_move_annot(handle, UInt32(page), id, Self.ffi(rect), &s) }
     }

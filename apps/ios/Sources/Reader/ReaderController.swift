@@ -45,6 +45,8 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private let fieldTap = UITapGestureRecognizer()
     private lazy var fieldEditor = FieldEditor(host: self)
     private lazy var textEditor = TextEditor(host: self)
+    /// Text boxes typed where they sit.
+    lazy var textBox = TextBoxEditor(host: self)
     private var firstPixels = false
     private var firstSharp = false
     private var initialPage: Int?
@@ -463,6 +465,9 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// The topmost annotation of `kind` on `page` (one just placed) picked.
     func pickNewest(page: Int, kind: DocumentEdit.Kind) { markup.pickNewest(page: page, kind: kind) }
 
+    /// Annotation `id` of `page` picked (a text box just typed in).
+    func pickAnnotation(page: Int, id: UInt64) { markup.pick(page: page, id: id) }
+
     /// The image just put on `page` picked, to move.
     func pickNewestImage(page: Int) { markup.pickNewestImage(page: page) }
 
@@ -477,6 +482,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         v.dropOverlays(through: rev)
         fieldEditor.settled(page: i, revision: rev)
         textEditor.settled(page: i, revision: rev)
+        textBox.settled(page: i, revision: rev)
         if !firstSharp, !needed.isEmpty {
             firstSharp = true
             Perf.firstPage(sharp: true, opened: session.opened, pages: frames.count)
@@ -796,6 +802,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         keyboardTop = f.minY < view.bounds.maxY ? f.minY : nil
         if session.typing != nil { fieldEditor.bringIntoView() }
         if textEditor.isEditing { textEditor.bringIntoView() }
+        if textBox.isEditing { textBox.bringIntoView() }
     }
 
     /// Scrolls so `rect` (page points) of `page` is in view above the keyboard and the input bar.
@@ -820,6 +827,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         markup.place()
         fieldEditor.place()
         textEditor.place()
+        textBox.place()
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -828,6 +836,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         markup.place()
         fieldEditor.place()
         textEditor.place()
+        textBox.place()
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
@@ -840,6 +849,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         level = levelFor(zoom: scale)
         update()
         fieldEditor.zoomEnded()
+        textBox.zoomEnded()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -887,8 +897,10 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     @objc private func singleTap(_ g: UITapGestureRecognizer) {
-        // A line being changed is set (or its message dismissed) first.
+        // A line being changed is set (or its message dismissed) first; a text box typed in is kept
+        // (and the tap goes on: it picks what's there, or a tool puts down another).
         if textEditor.isEditing { return textEditor.finish() }
+        if textBox.isEditing { textBox.end() }
         // Add's note or text box goes where the tap is.
         if let t = session.tool, !t.isDrawing { return markup.place(t, at: g.location(in: view)) }
         // A picked annotation (a signature just placed) lets go first.
@@ -930,7 +942,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard g is UITapGestureRecognizer, g.view === scroll else { return true }
         // A touch in the field typed in is its own (the cursor, a selection).
-        if let t = touch.view, fieldEditor.owns(t) { return false }
+        if let t = touch.view, fieldEditor.owns(t) || textBox.owns(t) { return false }
         let onField = fillable(at: touch.location(in: scroll)) != nil
         return g === fieldTap ? onField : !onField
     }
