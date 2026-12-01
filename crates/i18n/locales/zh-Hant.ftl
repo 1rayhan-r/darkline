@@ -1432,3 +1432,16 @@ outline-none-kept = 未勾選任何項目。
 keep-all-entries = 勾選所有項目
 outline-replaced = 大綱已取代。
 outline-added = 大綱已加入。
+notes = 註記
+next-note = 下一則註記
+previous-note = 上一則註記
+show-notes = 顯示註記
+search-notes = 搜尋註記
+notes-empty = 你加入的註記會顯示在這裡。
+notes-no-match = 沒有符合「{ $query }」的註記。
+clear-search = 清除搜尋
+note-replies = { $count ->
+   *[other] { $count } 則回覆
+}
+note-marker = 註記：{ $text }
+comment-marker = 對「{ $quote }」的評論：{ $text }

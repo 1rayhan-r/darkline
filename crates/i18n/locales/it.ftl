@@ -1555,3 +1555,17 @@ outline-none-kept = Nessuna voce selezionata.
 keep-all-entries = Seleziona tutte le voci
 outline-replaced = Struttura sostituita.
 outline-added = Struttura aggiunta.
+notes = Note
+next-note = Nota successiva
+previous-note = Nota precedente
+show-notes = Mostra note
+search-notes = Cerca nelle note
+notes-empty = Le note che aggiungi compaiono qui.
+notes-no-match = Nessuna nota corrisponde a «{ $query }».
+clear-search = Cancella ricerca
+note-replies = { $count ->
+    [one] { $count } risposta
+   *[other] { $count } risposte
+}
+note-marker = Nota: { $text }
+comment-marker = Commento su «{ $quote }»: { $text }

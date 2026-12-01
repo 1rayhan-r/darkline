@@ -252,6 +252,15 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Command]) -> Menu {
         });
         m = m.item(if keys.is_empty() { i } else { i.shortcut(keys) }).separator();
     }
+    // Show notes, checked while markers show (the menu bar can't check an item).
+    if s.tab().is_some_and(|t| t.doc.is_some()) {
+        let keys = crate::keymap::label("show-notes");
+        let i = MenuItem::new(t::show_notes()).key("more-show-notes").icon(&ic::COMMENT).checked(crate::edit::notes::markers_on()).on_select(|s: &mut App| {
+            s.custom.menu = None;
+            crate::edit::notes::toggle_markers(s);
+        });
+        m = m.item(if keys.is_empty() { i } else { i.shortcut(keys) }).separator();
+    }
     for e in rest {
         m = m.item(item(e));
     }

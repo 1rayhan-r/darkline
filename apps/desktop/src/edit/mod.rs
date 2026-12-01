@@ -9,6 +9,7 @@ pub mod document;
 pub mod forms;
 pub mod image_pages;
 pub mod markup;
+pub mod notes;
 pub mod page_commands;
 pub mod pages;
 pub mod picture;
@@ -126,6 +127,8 @@ pub struct Edit {
     pub error: Option<String>,
     /// Marking up: the tool armed, the colours, the picked annotation.
     pub mk: markup::State,
+    /// The notes sidebar, its search, a note pointed at.
+    pub nt: notes::State,
     /// Areas marked for redaction.
     pub rd: redact::State,
     /// The form field being filled.
@@ -177,6 +180,10 @@ pub fn shows_outline(s: &App) -> bool {
 
 pub fn toggle_sidebar(s: &mut App) {
     s.sidebar = !s.sidebar;
+    // A narrow window has room for one sidebar.
+    if s.sidebar && notes::cramped(s) {
+        s.edit.nt.open = false;
+    }
     s.mark_dirty();
     crate::tiles::sync(s);
 }

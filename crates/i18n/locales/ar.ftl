@@ -1692,3 +1692,21 @@ outline-none-kept = لم يُحدَّد أي إدخال.
 keep-all-entries = تحديد كل الإدخالات
 outline-replaced = استُبدل المخطط.
 outline-added = أُضيف المخطط.
+notes = الملاحظات
+next-note = الملاحظة التالية
+previous-note = الملاحظة السابقة
+show-notes = إظهار الملاحظات
+search-notes = البحث في الملاحظات
+notes-empty = تظهر هنا الملاحظات التي تضيفها.
+notes-no-match = لا توجد ملاحظات تطابق "{ $query }".
+clear-search = مسح البحث
+note-replies = { $count ->
+    [zero] لا ردود
+    [one] رد واحد
+    [two] ردّان
+    [few] { $count } ردود
+    [many] { $count } ردًا
+   *[other] { $count } رد
+}
+note-marker = ملاحظة: { $text }
+comment-marker = تعليق على "{ $quote }": { $text }

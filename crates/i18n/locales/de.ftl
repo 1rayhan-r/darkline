@@ -1509,3 +1509,17 @@ outline-none-kept = Keine Einträge ausgewählt.
 keep-all-entries = Alle Einträge auswählen
 outline-replaced = Gliederung ersetzt.
 outline-added = Gliederung hinzugefügt.
+notes = Notizen
+next-note = Nächste Notiz
+previous-note = Vorherige Notiz
+show-notes = Notizen einblenden
+search-notes = Notizen durchsuchen
+notes-empty = Notizen, die du hinzufügst, erscheinen hier.
+notes-no-match = Keine Notiz passt zu „{ $query }“.
+clear-search = Suche leeren
+note-replies = { $count ->
+    [one] { $count } Antwort
+   *[other] { $count } Antworten
+}
+note-marker = Notiz: { $text }
+comment-marker = Kommentar zu „{ $quote }“: { $text }

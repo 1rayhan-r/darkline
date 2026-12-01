@@ -12,7 +12,22 @@ const PDF_DOC_HIGH: [char; 33] = [
 
 /// Decode a PDF text string: UTF-16BE or UTF-8 with a byte-order mark, else PDFDocEncoding.
 pub(crate) fn decode_text_string(b: &[u8]) -> String {
-    let s = if let Some(rest) = b.strip_prefix(&[0xFE, 0xFF]) {
+    clean(&decode(b))
+}
+
+/// A text string of paragraphs, as an annotation's `/Contents`: the spec breaks them with
+/// carriage returns (ISO 32000-2 12.5.6.2), other writers with line feeds or both; each is one
+/// line break here.
+pub(crate) fn decode_text_lines(b: &[u8]) -> String {
+    clean(&decode(b).replace("\r\n", "\n").replace('\r', "\n"))
+}
+
+fn clean(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control() || *c == '\n').collect::<String>().trim().to_string()
+}
+
+fn decode(b: &[u8]) -> String {
+    if let Some(rest) = b.strip_prefix(&[0xFE, 0xFF]) {
         let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
         String::from_utf16_lossy(&units)
     } else if let Some(rest) = b.strip_prefix(&[0xFF, 0xFE]) {
@@ -22,8 +37,33 @@ pub(crate) fn decode_text_string(b: &[u8]) -> String {
         String::from_utf8_lossy(rest).into_owned()
     } else {
         b.iter().map(|&c| if (0x80..=0xA0).contains(&c) { PDF_DOC_HIGH[(c - 0x80) as usize] } else { c as char }).collect()
-    };
-    s.chars().filter(|c| !c.is_control() || *c == '\n').collect::<String>().trim().to_string()
+    }
+}
+
+/// A PDF date (`D:YYYYMMDDHHmmSSOHH'mm'`, everything after the year optional) as ISO 8601, as
+/// [`format_date`] writes it; a time zone only when the date gives one.
+pub(crate) fn pdf_date(b: &[u8]) -> Option<String> {
+    let s = decode_text_string(b);
+    let s = s.strip_prefix("D:").unwrap_or(&s);
+    let digits = s.bytes().take_while(u8::is_ascii_digit).count();
+    let n = |i: usize, default: u32| s.get(i..i + 2).filter(|_| i + 2 <= digits).and_then(|v| v.parse::<u32>().ok()).unwrap_or(default);
+    let year = s.get(..4).filter(|_| digits >= 4)?.parse::<u32>().ok()?;
+    let (month, day, hour, minute, second) = (n(4, 1), n(6, 1), n(8, 0), n(10, 0), n(12, 0));
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut out = format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}");
+    let zone = &s[digits..];
+    match zone.chars().next() {
+        Some('Z') => out.push('Z'),
+        Some(sign @ ('+' | '-')) => {
+            let z: String = zone[1..].chars().filter(char::is_ascii_digit).collect();
+            let (h, m) = (z.get(..2).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0), z.get(2..4).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0));
+            out.push_str(&format!("{sign}{h:02}:{m:02}"));
+        }
+        _ => {}
+    }
+    Some(out)
 }
 
 pub(crate) fn format_date(d: &DateTime) -> String {

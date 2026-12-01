@@ -1432,3 +1432,16 @@ outline-none-kept = 未勾选任何条目。
 keep-all-entries = 勾选所有条目
 outline-replaced = 大纲已替换。
 outline-added = 大纲已添加。
+notes = 备注
+next-note = 下一条备注
+previous-note = 上一条备注
+show-notes = 显示备注
+search-notes = 搜索备注
+notes-empty = 你添加的备注会显示在这里。
+notes-no-match = 没有与“{ $query }”匹配的备注。
+clear-search = 清除搜索
+note-replies = { $count ->
+   *[other] { $count } 条回复
+}
+note-marker = 备注：{ $text }
+comment-marker = 对“{ $quote }”的评论：{ $text }

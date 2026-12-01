@@ -1432,3 +1432,16 @@ outline-none-kept = 선택한 항목이 없습니다.
 keep-all-entries = 모든 항목 선택
 outline-replaced = 개요를 대체했습니다.
 outline-added = 개요를 추가했습니다.
+notes = 메모
+next-note = 다음 메모
+previous-note = 이전 메모
+show-notes = 메모 보기
+search-notes = 메모 검색
+notes-empty = 추가한 메모가 여기에 표시됩니다.
+notes-no-match = ‘{ $query }’와(과) 일치하는 메모가 없습니다.
+clear-search = 검색 지우기
+note-replies = { $count ->
+   *[other] 답글 { $count }개
+}
+note-marker = 메모: { $text }
+comment-marker = ‘{ $quote }’에 대한 댓글: { $text }

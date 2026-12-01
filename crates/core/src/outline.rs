@@ -24,10 +24,11 @@ pub struct PageLink {
     pub target: LinkTarget,
 }
 
-/// An annotation a click could pick (not a link, form field or popup, nor a hidden one): what it
-/// is, where it is, and its place in the page's `/Annots`, which the editor finds it by (an
-/// edit shows the editor's list in its order, so the place holds where object numbers don't).
-#[derive(Clone, Debug, PartialEq)]
+/// An annotation a click could pick (not a link, form field or popup, nor a hidden one), or a
+/// reply to one: what it is, where it is, what it says, and its place in the page's `/Annots`,
+/// which the editor finds it by (an edit shows the editor's list in its order, so the place
+/// holds where object numbers don't).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PageAnnot {
     /// Its `/Subtype` (`Highlight`, `FreeText`, `Stamp` …).
     pub subtype: String,
@@ -37,6 +38,20 @@ pub struct PageAnnot {
     /// A text mark's lines (highlight, underline, strike-through, squiggly), page space; empty
     /// for anything else.
     pub lines: Vec<[f32; 4]>,
+    /// `/Contents`: a note's text, a markup's comment.
+    pub contents: Option<String>,
+    /// `/T`: who wrote it.
+    pub author: Option<String>,
+    /// `/M`, when it last changed, as ISO 8601 (`2026-03-03T14:05:00+01:00`).
+    pub modified: Option<String>,
+    /// `/C` as RGB, 0..1 (grey and CMYK turned into it): the colour it was given.
+    pub color: Option<[f32; 3]>,
+    /// `/IRT`: the place in this page's `/Annots` of the annotation this one replies to. A
+    /// reply is listed even when hidden (a review state always is), and never picked on the page.
+    pub reply_to: Option<usize>,
+    /// `/State`, a reviewer's verdict on what it replies to: `Accepted`, `Rejected`,
+    /// `Cancelled`, `Completed`, `None` (the Review model) or `Marked`, `Unmarked`.
+    pub state: Option<String>,
 }
 
 impl PageAnnot {
@@ -45,11 +60,17 @@ impl PageAnnot {
         matches!(self.subtype.as_str(), "Highlight" | "Underline" | "StrikeOut" | "Squiggly")
     }
 
+    /// A note (`/Text`): an icon of one size at any zoom, its text in `contents`.
+    pub fn note(&self) -> bool {
+        self.subtype == "Text"
+    }
+
     /// The topmost of `list` under page point `pt`: a text mark by its lines, anything else by
     /// its rectangle, with a little slack (the editor's pick, `reader_ops::edit::annots::pick`).
+    /// Replies aren't on the page: they're read with what they reply to.
     pub fn under(list: &[PageAnnot], pt: [f32; 2]) -> Option<&PageAnnot> {
         let inside = |r: &[f32; 4], pad: f32| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
-        list.iter().rev().find(|a| if a.text_mark() && !a.lines.is_empty() { a.lines.iter().any(|r| inside(r, 1.0)) } else { inside(&a.rect, 2.0) })
+        list.iter().rev().filter(|a| a.reply_to.is_none()).find(|a| if a.text_mark() && !a.lines.is_empty() { a.lines.iter().any(|r| inside(r, 1.0)) } else { inside(&a.rect, 2.0) })
     }
 }
 

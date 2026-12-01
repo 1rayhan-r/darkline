@@ -48,6 +48,8 @@ impl TileKey {
     fn request(&self) -> RenderRequest {
         let mut req = RenderRequest::page(self.page as usize, self.scale());
         req.provisional_ok = true;
+        // The viewer draws notes itself, as markers of one size at any zoom.
+        req.no_zoom = false;
         match self.kind {
             TileKind::Preview => req,
             TileKind::Tile { col, row } => req.region(PixelRect::new(col as u32 * TILE, row as u32 * TILE, TILE, TILE)),

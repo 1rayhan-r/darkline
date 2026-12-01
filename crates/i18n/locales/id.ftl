@@ -1432,3 +1432,16 @@ outline-none-kept = Tidak ada entri yang dicentang.
 keep-all-entries = Centang semua entri
 outline-replaced = Kerangka diganti.
 outline-added = Kerangka ditambahkan.
+notes = Catatan
+next-note = Catatan berikutnya
+previous-note = Catatan sebelumnya
+show-notes = Tampilkan catatan
+search-notes = Cari catatan
+notes-empty = Catatan yang Anda tambahkan muncul di sini.
+notes-no-match = Tidak ada catatan yang cocok dengan “{ $query }”.
+clear-search = Bersihkan pencarian
+note-replies = { $count ->
+   *[other] { $count } balasan
+}
+note-marker = Catatan: { $text }
+comment-marker = Komentar pada “{ $quote }”: { $text }
