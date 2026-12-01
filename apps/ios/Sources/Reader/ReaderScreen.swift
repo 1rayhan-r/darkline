@@ -75,11 +75,8 @@ struct ReaderScreen: View {
         .background(Color(Palette.canvas).ignoresSafeArea())
         // The page number is read only by this small view, so a page change while scrolling
         // re-evaluates it and not this whole screen.
-        .background { if !ownTitle { PageSubtitle(session: session) } }
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
-        // A tap (or a long press) on the title: Rename….
-        .toolbarTitleMenu { renameItem }
         // In dark mode the bar's glass tinted dark: over a white page its words keep their contrast
         // (on hardware the glass lightens there); elsewhere the system's own.
         .toolbarBackground(Color.black.opacity(Surface.barTint), for: .navigationBar)
@@ -87,6 +84,17 @@ struct ReaderScreen: View {
         .toolbar(session.chromeHidden ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(session.chromeHidden)
         .toolbar {
+            // The title, a menu: a tap or a long press offers Rename…. Drawn here (not the system's title
+            // menu, which keeps its width and pushed Search and ⋯ into the overflow on a 390-point
+            // phone): it's cut short as the plain title was.
+            if !ownTitle {
+                ToolbarItem(placement: .principal) {
+                    Menu { renameItem } label: { BarTitle(session: session) }
+                        .menuStyle(.button)
+                        .buttonStyle(.plain)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             if regular {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(sidebarShown ? Strings.hideSidebar : Strings.showSidebar, systemImage: "sidebar.leading") {
@@ -510,12 +518,23 @@ private struct HintPill: View {
     }
 }
 
-/// "Page 12 of 340" under the title, set from below the screen's body.
-private struct PageSubtitle: View {
+/// The bar's title: the document's name over "Page 12 of 340", a view of its own so a page change
+/// while scrolling re-evaluates it and not the whole screen.
+private struct BarTitle: View {
     let session: ReaderSession
 
     var body: some View {
-        Color.clear.navigationSubtitle(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
+        let page = Strings.pageOfCount(session.currentPage + 1, session.document.pageCount)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(session.title).font(.headline).lineLimit(1).truncationMode(.middle)
+            Text(page).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+        }
+        .foregroundStyle(.primary)
+        // Read as the document's name and the page it's at, a heading; its menu is its action.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(session.title)
+        .accessibilityValue(page)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
