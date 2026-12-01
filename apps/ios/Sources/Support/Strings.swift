@@ -5,10 +5,11 @@ import Foundation
 
 enum Strings {
     /// The language the app shows (its per-app setting, else the system's): plurals and numbers
-    /// follow it, not the region's locale. Its numbers in CLDR's default digits for each of the
-    /// apps' languages, Latin (Arabic's too, since CLDR 46), as the desktop and Android write them;
-    /// Apple's data still gives Arabic Arabic-Indic digits.
-    private static let locale = Locale(identifier: (Bundle.main.preferredLocalizations.first ?? "en") + "@numbers=latn")
+    /// follow it, not the region's locale. Its digits: the numbering system the person chose
+    /// (Language & Region ▸ Numbers, the current locale's own numbers keyword), else CLDR's default
+    /// for each of the apps' languages, Latin (Arabic's too, since CLDR 46, as the desktop and
+    /// Android write them; Apple's data still gives Arabic Arabic-Indic digits).
+    static let locale = Locale(identifier: (Bundle.main.preferredLocalizations.first ?? "en") + "@numbers=" + (Locale.Components(locale: .current).numberingSystem?.identifier ?? "latn"))
 
     /// Android, the home screen's button that opens the system's file picker.
     static var openFile: String { NSLocalizedString("mobile-open-file", comment: "") }

@@ -272,7 +272,7 @@ final class ImageViewerController: UIViewController, UICollectionViewDataSource,
     /// "Image 3 of 17 · page 5" (just "Page 5" until the document's whole list is in).
     private func position(_ i: Int) -> String {
         let f = figures[i]
-        return complete ? Strings.imagePosition(String(i + 1), figures.count, f.page + 1) : Strings.page(f.page + 1)
+        return complete ? Strings.imagePosition(String(format: "%lld", locale: Strings.locale, i + 1), figures.count, f.page + 1) : Strings.page(f.page + 1)
     }
 
     /// The picture as VoiceOver names it: its place and its caption, else its alt text.

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
@@ -177,11 +178,15 @@ private fun Viewer(doc: Document, shown: List<Figure>, start: Int, rtl: Boolean,
         val my = box.height * (zoom - 1f) / 2f
         return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
     }
-    // Numbers in CLDR's default digits for the language, Latin (Arabic's too, since CLDR 46), as
-    // the desktop and the iPhone write them; Android 15 and older still write Arabic's Arabic-Indic.
+    // Its digits, as the iPhone's: the numbering system the person chose (a -u-nu- in the app's or
+    // the system's locale preferences, Android 14's regional preferences), else CLDR's default for
+    // the language, Latin (Arabic's too, since CLDR 46, which Android 15 and older don't follow).
     val locale = LocalConfiguration.current.locales[0]
-    val digits = remember(locale) { Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", "latn").build() }
-    val title = if (known) String.format(digits, stringResource(R.string.image_position), "${i + 1}", shown.size, f.page + 1) else String.format(digits, stringResource(R.string.page), f.page + 1)
+    val digits = remember(locale) {
+        val chosen = locale.getUnicodeLocaleType("nu") ?: Resources.getSystem().configuration.locales[0].getUnicodeLocaleType("nu")
+        Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("nu", chosen ?: "latn").build()
+    }
+    val title = if (known) String.format(digits, stringResource(R.string.image_position), String.format(digits, "%d", i + 1), shown.size, f.page + 1) else String.format(digits, stringResource(R.string.page), f.page + 1)
     val described = f.caption ?: f.alt.takeIf { it.isNotBlank() && it != "Figure" }
     val next = stringResource(R.string.image_next)
     val previous = stringResource(R.string.image_previous)
