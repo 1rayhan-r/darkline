@@ -8,30 +8,31 @@ import UIKit
 struct PagesSheet: View {
     @Bindable var session: ReaderSession
     @Environment(\.dismiss) private var dismiss
-    @SceneStorage("sheet-outline") private var outlineShown = false
+    @SceneStorage("sheet-tab") private var tab = SideTab.pages
     /// Insert ▸ Scan pages…: the scanner opens once this sheet is gone.
     @State private var scanWhenClosed = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !session.outline.isEmpty, !session.selectingPages {
-                    Picker(selection: $outlineShown) {
-                        Text(Strings.pages).tag(false)
-                        Text(Strings.outline).tag(true)
-                    } label: { EmptyView() }
-                        .pickerStyle(.segmented)
+                if !session.selectingPages {
+                    SideTabPicker(tab: $tab, outline: !session.outline.isEmpty)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                 }
-                if outlineShown, !session.outline.isEmpty, !session.selectingPages {
+                if tab == .outline, !session.outline.isEmpty, !session.selectingPages {
                     OutlineList(session: session, pick: {
                         session.go(to: $0)
                         dismiss()
                     }, select: { pages in
-                        outlineShown = false
+                        tab = .pages
                         session.pick(section: pages)
                     })
+                } else if tab == .notes, !session.selectingPages {
+                    NotesList(session: session) { n in
+                        dismiss()
+                        session.surface?.notes.reveal(n)
+                    }
                 } else {
                     ThumbnailGrid(session: session, current: session.currentPage, selecting: session.selectingPages, picked: session.selectedPages, line: session.insertLine) { page in
                         session.go(to: .page(page, nil))
