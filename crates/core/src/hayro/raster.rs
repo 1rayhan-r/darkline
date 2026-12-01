@@ -214,6 +214,7 @@ struct ListKey {
     page: usize,
     scale: u32,
     annotations: bool,
+    no_zoom: bool,
     /// Glyphs as outlines (lists for other rasterisers, `crate::display`).
     vector: bool,
 }
@@ -312,8 +313,12 @@ pub(crate) fn page_list(b: &HayroBackend, page: usize, scale: f32, opts: crate::
     if !opts.annotations {
         settings.render_content.remove(hayro_interpret::RenderContent::ANNOTATIONS);
     }
+    if !opts.no_zoom {
+        settings.render_content.remove(hayro_interpret::RenderContent::NO_ZOOM);
+    }
     let mut req = RenderRequest::page(page, scale);
     req.annotations = opts.annotations;
+    req.no_zoom = opts.no_zoom;
     req.provisional_ok = false;
     match list_source(b, &req, &settings, opts.vector_glyphs) {
         Source::Exact(l) => Some(l),
@@ -327,7 +332,7 @@ fn serving(l: &mut Lists, key: ListKey, scale: f32) -> Option<(f32, Arc<DisplayL
     let (k, from, list) = l
         .map
         .iter()
-        .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && !k.vector)
+        .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && k.no_zoom == key.no_zoom && !k.vector)
         .filter_map(|(k, e)| Some((*k, f32::from_bits(k.scale), e.cell.get()?.clone()?)))
         .filter(|(_, from, list)| list.serves(*from, scale))
         .max_by(|a, b| a.1.total_cmp(&b.1))?;
@@ -341,7 +346,7 @@ fn serving(l: &mut Lists, key: ListKey, scale: f32) -> Option<(f32, Arc<DisplayL
 
 fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret::InterpreterSettings, vector: bool) -> Source {
     let _tag = crate::memtag::scope(crate::memtag::Tag::Record);
-    let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector };
+    let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, no_zoom: req.no_zoom, vector };
     let cell = {
         let mut l = lists().lock().unwrap();
         // Zoomed in on a page whose list doesn't depend on its scale: that list, no new one.
@@ -365,7 +370,7 @@ fn list_source(b: &HayroBackend, req: &RenderRequest, settings: &hayro_interpret
             let nearest = l
                 .map
                 .iter()
-                .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && k.vector == key.vector && **k != key)
+                .filter(|(k, _)| k.doc == key.doc && k.page == key.page && k.annotations == key.annotations && k.no_zoom == key.no_zoom && k.vector == key.vector && **k != key)
                 .filter_map(|(k, e)| e.cell.get().and_then(|v| v.clone()).map(|list| (f32::from_bits(k.scale), list)))
                 .min_by(|a, b| (a.0 / req.scale).ln().abs().total_cmp(&(b.0 / req.scale).ln().abs()));
             if let Some((scale, list)) = nearest {
@@ -553,6 +558,9 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     if !req.annotations {
         settings.render_content.remove(hayro_interpret::RenderContent::ANNOTATIONS);
     }
+    if !req.no_zoom {
+        settings.render_content.remove(hayro_interpret::RenderContent::NO_ZOOM);
+    }
     let (w, h) = (region.w as u16, region.h as u16);
     let (fw, fh) = RenderRequest::full_pixels(size, req.scale);
     let whole = region.x == 0 && region.y == 0 && region.w == fw && region.h == fh;
@@ -564,7 +572,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     // placeholder). A whole page uses a list only if one is there already.
     let reuse = whole && req.display_list && {
         let mut l = lists().lock().unwrap();
-        let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, vector: false };
+        let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, no_zoom: req.no_zoom, vector: false };
         l.map.get(&key).is_some_and(|e| e.cell.get().is_some_and(Option::is_some)) || serving(&mut l, key, req.scale).is_some()
     };
     if (!whole || reuse) && req.display_list {

@@ -7,6 +7,7 @@ mod forms;
 mod inspect;
 mod journal;
 mod limits;
+mod notes;
 mod print;
 mod redact;
 mod redact_leaks;

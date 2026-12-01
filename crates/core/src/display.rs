@@ -19,6 +19,8 @@ use vello_cpu::{PaintType, Tint};
 pub struct ListOptions {
     /// Draw annotation appearances (form fields, stamps).
     pub annotations: bool,
+    /// Draw notes, which keep one size at any zoom (`RenderRequest::no_zoom`).
+    pub no_zoom: bool,
     /// Glyphs as outlines instead of cached bitmaps, so the list stays sharp when drawn at
     /// another scale. The CPU tiles use bitmaps (`false`).
     pub vector_glyphs: bool,
@@ -26,7 +28,7 @@ pub struct ListOptions {
 
 impl Default for ListOptions {
     fn default() -> Self {
-        Self { annotations: true, vector_glyphs: true }
+        Self { annotations: true, no_zoom: true, vector_glyphs: true }
     }
 }
 

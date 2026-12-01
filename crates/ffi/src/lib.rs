@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 20;
+pub const READER_ABI_VERSION: u32 = 21;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1064,16 +1064,28 @@ pub unsafe extern "C" fn reader_outline_free(outline: *mut ReaderOutline) {
     }
 }
 
-/// An annotation a tap could pick: its place in the page's `/Annots` (`reader_edit_annot_id`
-/// gives an edit session's id for it), what it is by its subtype (a READER_MARKUP_ kind; what can
-/// be changed comes from `reader_edit_annots`), and its rectangle.
+/// An annotation a tap could pick, or a reply to one: its place in the page's `/Annots`
+/// (`reader_edit_annot_id` gives an edit session's id for it), what it is by its subtype (a
+/// READER_MARKUP_ kind; what can be changed comes from `reader_edit_annots`), its rectangle, the
+/// colour it was given (`/C`, when `has_color`), and the place of the annotation it replies to
+/// (-1: none). Its words come from `reader_document_annot_text`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReaderPageAnnot {
     pub index: u32,
     pub kind: u32,
     pub rect: ReaderRect,
+    pub has_color: bool,
+    pub color: [f32; 3],
+    pub reply_to: i32,
 }
+
+/// `reader_document_annot_text`'s fields: the text (`/Contents`), who wrote it (`/T`), when
+/// it last changed (`/M`, ISO 8601), and a reply's review state (`/State`: Accepted …).
+pub const READER_ANNOT_CONTENTS: u32 = 0;
+pub const READER_ANNOT_AUTHOR: u32 = 1;
+pub const READER_ANNOT_MODIFIED: u32 = 2;
+pub const READER_ANNOT_STATE: u32 = 3;
 
 fn page_annot(a: &reader_core::outline::PageAnnot) -> ReaderPageAnnot {
     use edit::*;
@@ -1088,7 +1100,15 @@ fn page_annot(a: &reader_core::outline::PageAnnot) -> ReaderPageAnnot {
         _ => READER_MARKUP_OTHER,
     };
     let [x0, y0, x1, y1] = a.rect;
-    ReaderPageAnnot { index: a.index.min(u32::MAX as usize) as u32, kind, rect: ReaderRect { x0, y0, x1, y1 } }
+    let place = |i: usize| i.min(i32::MAX as usize) as i32;
+    ReaderPageAnnot {
+        index: a.index.min(u32::MAX as usize) as u32,
+        kind,
+        rect: ReaderRect { x0, y0, x1, y1 },
+        has_color: a.color.is_some(),
+        color: a.color.unwrap_or_default(),
+        reply_to: a.reply_to.map_or(-1, place),
+    }
 }
 
 /// Page `page`'s annotations a tap could pick (not links, form fields or popups), bottom to top,
@@ -1103,6 +1123,33 @@ pub unsafe extern "C" fn reader_document_annots(document: *const ReaderDocument,
         let list: Vec<ReaderPageAnnot> = d.annots(p).iter().map(page_annot).collect();
         unsafe { edit::copy_out(&list, annots, capacity) };
         list.len()
+    })
+}
+
+/// A READER_ANNOT_ field of the annotation at place `index` of page `page` (as
+/// `reader_document_annots` lists it), UTF-8: written into `buf` up to `capacity` bytes; the
+/// whole length in bytes is returned (0: it has none), so a caller can ask again with room enough.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_document_annot_text(document: *const ReaderDocument, page: u32, index: u32, field: u32, buf: *mut u8, capacity: usize) -> usize {
+    get(0, || {
+        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
+        let Ok(p) = page_of(d, page) else { return 0 };
+        let list = d.annots(p);
+        let Some(a) = list.iter().find(|a| a.index == index as usize) else { return 0 };
+        let s = match field {
+            READER_ANNOT_CONTENTS => &a.contents,
+            READER_ANNOT_AUTHOR => &a.author,
+            READER_ANNOT_MODIFIED => &a.modified,
+            READER_ANNOT_STATE => &a.state,
+            _ => return 0,
+        };
+        let s = s.as_deref().unwrap_or("");
+        if !buf.is_null() {
+            let n = s.len().min(capacity);
+            // SAFETY: `capacity` writable bytes at `buf`, the caller's.
+            unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), buf, n) };
+        }
+        s.len()
     })
 }
 

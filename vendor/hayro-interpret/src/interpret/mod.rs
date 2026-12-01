@@ -15,7 +15,7 @@ use crate::x_object::{FormXObject, ImageXObject, XObject};
 use bitflags::bitflags;
 use hayro_syntax::content::TypedIter;
 use hayro_syntax::content::ops::TypedInstruction;
-use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT};
+use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT, SUBTYPE};
 use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
 use hayro_syntax::page::{Page, Resources};
 use kurbo::{Affine, Point, Shape};
@@ -125,6 +125,9 @@ bitflags! {
         const PAGE = 1 << 0;
         /// The annotations of the page.
         const ANNOTATIONS = 1 << 1;
+        /// The annotations a viewer shows at one size whatever the zoom: notes (`Text`, drawn
+        /// so by ISO 32000-2 12.5.6.4) and their pop-ups. Without it, an app draws its own.
+        const NO_ZOOM = 1 << 2;
     }
 }
 
@@ -172,6 +175,12 @@ fn interpret_annotation<'a>(
     let flags = annot.get::<u32>(F).unwrap_or(0);
 
     if flags & (ANNOTATION_HIDDEN | ANNOTATION_NO_VIEW) != 0 {
+        return;
+    }
+
+    if !context.settings.render_content.contains(RenderContent::NO_ZOOM)
+        && matches!(annot.get::<Name<'_>>(SUBTYPE).as_deref(), Some(b"Text" | b"Popup"))
+    {
         return;
     }
 
