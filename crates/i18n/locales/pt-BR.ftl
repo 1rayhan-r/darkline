@@ -1431,7 +1431,6 @@ reading-page-form = Esta página é um formulário: preencha-o na página
 reading-page-no-text = Nenhum texto nesta página
 reading-as-text = Como texto
 reading-as-on-page = Como na página
-reading-table-on-page = Tabela · página { $page }
 reading-contents = Sumário
 reading-no-headings = Nenhum título encontrado
 reading-finding-headings = Procurando os títulos

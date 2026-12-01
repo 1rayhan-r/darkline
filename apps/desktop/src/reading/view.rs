@@ -257,7 +257,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             if r.rows.iter().position(|x| x.key == rw.key).is_some_and(|n| matches!(super::images::at(&r.rows, n), super::images::At::Inside)) {
                 return el().w_full().a11y_hidden();
             }
-            let mut f = sans(em * 0.78, 400.0);
+            // 0.85 of the text, as on iOS and Android.
+            let mut f = sans(em * 0.85, 400.0);
             f.italic = true;
             para(t_, f, i.muted).mb(em)
         }
@@ -316,7 +317,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             Some(super::images::At::First(run)) => {
                 let caption = |c: usize| match &r.rows[c].block.block {
                     Block::Caption(t_) => {
-                        let mut f = sans(em * 0.78, 400.0);
+                        let mut f = sans(em * 0.85, 400.0);
                         f.italic = true;
                         Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()))
                     }
@@ -544,7 +545,8 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
     let ruled = matches!(method, TableMethod::Lattice | TableMethod::Hybrid);
     let as_text = ruled != r.flipped.contains(key);
     let page = row_.block.region.map_or(0, |(p, _)| p) + 1;
-    let f = sans(st.size * 0.74, 400.0);
+    // Cells at 0.8 of the text, 5 points above and below and 12 at the end, as on iOS and Android.
+    let f = sans(st.size * 0.8, 400.0);
     let shown = if as_text || row_.block.region.is_none() {
         // The columns that hold something, each at least as wide as its longest word and a share
         // of the rest by how much it holds: at a fixed 120 points the W-9's long first column
@@ -552,20 +554,27 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
         // grid: a merged cell takes its columns and rows together (a form's header over several
         // no longer widens the first, a tall one shares its height among its rows, as on iOS),
         // the cells it covers aren't drawn, and each cell rules its own foot.
-        let word = |c: &str| (c.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0) as f32 * f.size * 0.62).clamp(28.0, 160.0) + 10.0;
+        // A cell's longest unbreakable run as measured (CSS's min-content, in the header's weight
+        // so a header fits too), not guessed at 0.62 em a character: Table 3's "2048" came out a
+        // hair over its guess and broke as "204 / 8".
+        let mut bold = f;
+        bold.weight = 650.0;
+        let word = |c: &str| rune::text::content_widths(c, &[], bold).0.ceil().clamp(28.0, 160.0) + 12.0;
         let g = super::grid::lay(rows, spans, &word);
         let least_all: f32 = g.least.iter().sum();
         let tracks: Vec<rune::GridTrack> = g.least.iter().zip(&g.share).map(|(&min, &share)| rune::GridTrack::new(min, share)).collect();
-        let mut grid = col().role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
+        // Left to right whatever the document's direction: the flow gives the columns in the
+        // page's order, left first (Cairo's tables were mirrored); each cell's words in their own.
+        let mut grid = col().dir(rune::Direction::Ltr).role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
         for c in &g.cells {
             let mut cf = f;
             if c.row < header {
                 cf.weight = 650.0;
             }
-            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().selectable(true).key(super::copy::cell_key(key, c.row, c.at)).min_w(0.0);
+            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().selectable(true).key(super::copy::cell_key(key, c.row, c.at)).min_w(0.0).dir(direction(&c.text));
             // A label over several rows sits in their middle, as the page sets it (attention.pdf's
             // Table 3: "(A)" beside its four rows, not atop them with blank rows under it).
-            let cell = if c.rows > 1 { col().justify_center().child(words) } else { words }.min_w(0.0).pr(10.0).py(3.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
+            let cell = if c.rows > 1 { col().justify_center().child(words) } else { words }.min_w(0.0).pr(12.0).py(5.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
             grid = grid.child(cell.grid_place(c.at, c.cols, c.row, c.rows).role(if c.row < header { "columnheader" } else { "cell" }).row_index(c.row + 1).column_index(c.at + 1).row_span(c.rows).column_span(c.cols));
         }
         // Sideways only when the columns' least widths don't fit: in a scroller the grid had only
@@ -578,13 +587,15 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
             col().w_full().scroll_x().pb(8.0).child(grid.w(least_all)).scroll_bar_styled(ScrollBarStyle::native(i.faint, i.muted).horizontal().always_visible())
         }
     } else {
-        row().w_full().child(region(r, key, row_, st, i).label(t::reading_table_page(page).to_string()).role("img"))
+        row().w_full().justify_center().child(region(r, key, row_, st, i).label(t::reading_table_page(page).to_string()).role("img"))
     };
     let link = |words: &str, f2: fn(&mut App, &str), key: String| Button::new(words.to_string()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(move |s: &mut App| f2(s, &key)).build(k);
+    // The way to show it, as the phones have it: in the interface's direction, not the document's.
     let note = row()
+        .w_full()
         .gap(8.0)
         .center_y()
-        .child(text(t::reading_table_on_page(page)).font(f).color(i.faint))
+        .dir(crate::i18n::direction())
         .children(row_.block.region.is_some().then(|| link(if as_text { t::reading_as_on_page() } else { t::reading_as_text() }, flip, key.to_string())))
         .child(link(t::reading_show_on_page(), super::show_on_page, key.to_string()));
     col().w_full().gap(4.0).mb(st.size * 0.9).child(shown).child(note)

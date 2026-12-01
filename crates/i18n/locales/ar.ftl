@@ -1577,7 +1577,6 @@ reading-page-form = هذه الصفحة نموذج: املأه في الصفحة
 reading-page-no-text = لا يوجد نص في هذه الصفحة
 reading-as-text = كنص
 reading-as-on-page = كما في الصفحة
-reading-table-on-page = جدول · صفحة { $page }
 reading-contents = المحتويات
 reading-no-headings = لم يُعثر على عناوين
 reading-finding-headings = جارٍ البحث عن العناوين

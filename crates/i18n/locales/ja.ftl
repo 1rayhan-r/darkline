@@ -1302,7 +1302,6 @@ reading-page-form = このページはフォームです。ページ上で入力
 reading-page-no-text = このページにはテキストがありません
 reading-as-text = テキストで表示
 reading-as-on-page = ページのとおりに表示
-reading-table-on-page = 表 · { $page } ページ
 reading-contents = 目次
 reading-no-headings = 見出しが見つかりません
 reading-finding-headings = 見出しを探しています

@@ -1302,7 +1302,6 @@ reading-page-form = 此页是表单，请在页面中填写
 reading-page-no-text = 此页没有文本
 reading-as-text = 以文本显示
 reading-as-on-page = 按页面显示
-reading-table-on-page = 表格 · 第 { $page } 页
 reading-contents = 目录
 reading-no-headings = 未找到标题
 reading-finding-headings = 正在查找标题
