@@ -97,8 +97,11 @@ pub fn run_current(s: &mut App, tx: &mut Tx) {
     }
 }
 
-/// The palette over the window, while it's open: the query, then the commands. `window`: the
-/// window's size, once laid out; a small window gets a narrower, shorter palette.
+/// The palette over the window, while it's open: the query, then the commands, as OpenCode's
+/// (its large dialog): the window dimmed by the kit's scrim, the card centred across it, 680 wide
+/// and up to 600 tall with 16 to spare at the sides and 48 above and below, its top where a card
+/// that tall would be centred so it grows down as rows come. Nothing animates, as in OpenCode.
+/// `window`: the window's size, once laid out.
 pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     if !s.palette.open {
         return;
@@ -107,10 +110,12 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     let list = listed(s);
     // The shortcuts in one column, as wide as the longest listed (so the places line up too).
     let keys_w = list.iter().map(|e| crate::keymap::label(e.id()).chars().count()).max().map_or(40.0, |n| (n as f32 * 6.5).clamp(40.0, 120.0));
-    let [_, win_h] = window.unwrap_or([0.0, 0.0]);
-    let top = if win_h > 0.0 && win_h < 520.0 { 16.0 } else { 64.0 };
-    // The list as tall as fits under the field, up to its 352.
-    let list_h = if win_h > 0.0 { (win_h - top - 16.0 - 48.0).clamp(96.0, 352.0) } else { 352.0 };
+    let [win_w, win_h] = window.unwrap_or([1280.0, 820.0]);
+    let w = (win_w - 32.0).clamp(0.0, 680.0);
+    let max_h = (win_h - 96.0).clamp(0.0, 600.0);
+    let top = (win_h - max_h) / 2.0;
+    // The list as tall as fits under the field (6, 28, then the hairline's 6 and 2).
+    let list_h = (max_h - 42.0).max(0.0);
     let at = s.palette.at.min(list.len().saturating_sub(1));
     let name = t::all_commands().trim_end_matches('…').trim_end().to_string();
     // An input's 13 on a 16 line, as tall as its line: the row centres it, the glyph, the
@@ -159,11 +164,10 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
         .key("palette")
         .role("dialog")
         .label(name)
-        .w_full()
-        .max_w(600.0)
+        .w(w)
+        .max_h(max_h)
         .radius(12.0)
         .fill(c.bg_base)
-        .border(1.0, c.border_base)
         .clip_rounded(12.0)
         // Modal: the window behind it inert and hidden from a screen reader, a press outside or Esc
         // closes it, and focus goes back where it was (it fell to the window's last control).
@@ -173,6 +177,7 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
         .child(col().key("palette-search").w_full().pt(6.0).px(6.0).child(row().key("palette-field").h(28.0).px(6.0).gap(6.0).center_y().child(icon(&ic::MAGNIFYING_GLASS, 16.0).color(c.icon_muted)).child(input)))
         .child(rune::hairline(c.border_muted).w_full().mt(6.0).mb(2.0))
         .child(body);
-    let backdrop = col().key("palette-backdrop").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).items_center().pt(top).px(16.0).child(k.elevate(card, &k.elevation.floating));
-    layer.push(backdrop);
+    // The scrim under it, as the kit's dialogs have (OpenCode's `overlay-simple-overlay-scrim`).
+    layer.push(el().key("palette-scrim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(c.scrim).a11y_hidden());
+    layer.push(k.elevate(card, &k.elevation.overlay).absolute((win_w - w) / 2.0, top));
 }
