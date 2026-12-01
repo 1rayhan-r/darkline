@@ -4,9 +4,10 @@
 //! chain), before anything is changed. Return (or a click elsewhere) changes the line as one edit; Esc leaves it
 //! as it was. Within a line only: PDF text doesn't reflow.
 //!
-//! The line being typed is drawn as the edit will draw it (`engine::preview`: the edit made on a
-//! copy, its glyphs' outlines in the line's own font, the standard font only for characters the
-//! subset lacks), so nothing changes look when editing starts or ends. A text field under it, its
+//! The line being typed is drawn as the edit will draw it (`engine::Editing`: the page walked once
+//! when the line opens, each keystroke setting only the line, its glyphs' outlines in the line's
+//! own font and the fonts that set what it lacks), so nothing changes look when editing starts or
+//! ends. A text field under it, its
 //! own text unseen, takes the keys; the caret and selection are drawn from the preview.
 
 use reader_i18n::t;
@@ -34,6 +35,9 @@ pub struct Open {
     /// when it has more this is looked at again) and down the font chain.
     seen: RefCell<HashMap<char, Seen>>,
     generation: Cell<u64>,
+    /// The line worked out for drawing as it's typed, and what for (the pixels per point, as bits,
+    /// and what the document's font index knew).
+    editing: RefCell<Option<((u32, u64), engine::Editing)>>,
 }
 
 /// Where a character the line's font lacks is set.
@@ -104,7 +108,11 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
     let t0 = std::time::Instant::now();
     // What's known of the document's fonts: what's typed before the index is ready is drawn in a
     // standard font until it is.
-    let Ok(p) = engine::preview(&ed.doc, o.page, o.run.index, &key.0, px, engine::Search::Indexed) else { return cache.as_ref().map(|c| c.1.clone()) };
+    let mut editing = o.editing.borrow_mut();
+    if editing.as_ref().is_none_or(|(k, _)| *k != (key.1, key.2)) {
+        *editing = engine::Editing::run(&ed.doc, o.page, o.run.index, px).ok().map(|e| ((key.1, key.2), e));
+    }
+    let Some(Ok(p)) = editing.as_mut().map(|(_, e)| e.preview(&key.0, engine::Search::Indexed)) else { return cache.as_ref().map(|c| c.1.clone()) };
     // The area the line takes now and took before (and the caret after it), on whole pixels.
     let end = p.carets.last().copied().unwrap_or(p.rect[2]);
     let r = [p.rect[0].min(o.run.rect[0]), p.rect[1].min(o.run.rect[1]), p.rect[2].max(o.run.rect[2]).max(end + 1.0), p.rect[3].max(o.run.rect[3])];
@@ -229,7 +237,7 @@ pub fn press(s: &mut App, page: usize, pt: [f64; 2]) {
     }
     s.edit.te.text = t;
     *s.edit.te.drawn.borrow_mut() = None;
-    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, seen: RefCell::default(), generation: Cell::default() });
+    s.edit.te.open = Some(Open { tab: tab_id, page, run, cov, seen: RefCell::default(), generation: Cell::default(), editing: RefCell::default() });
 }
 
 /// The document's font index has more than the open line was last worked out with (the worker
