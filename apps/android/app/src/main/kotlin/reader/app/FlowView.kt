@@ -1226,6 +1226,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private inner class TilesRow(context: Context) : FrameLayout(context) {
         private val pictures = ArrayList<Picture>()
 
+        init {
+            placed(this)
+        }
+
         fun show(t: Tiles, c: ReadingStyle.Colors) {
             removeAllViews()
             pictures.clear()
@@ -1239,10 +1243,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 p.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
                 opens(p, host.strings.openImage)
                 p.setOnClickListener { open(tile.block, t.rtl) }
-                addView(p, LayoutParams(tile.w, tile.h).apply { leftMargin = tile.x; topMargin = tile.y })
+                addView(p, at(tile.w, tile.h, tile.x, tile.y))
                 pictures += p
                 p.key?.let { regions.get(it) }?.let { p.bitmap = it } ?: render(tile.block, tile.w)
-                tile.caption?.let { addView(caption(it, tile.captionBlock!!, c), LayoutParams(tile.w, tile.captionH).apply { leftMargin = tile.x; topMargin = tile.y + tile.h + (4 * dp).roundToInt() }) }
+                tile.caption?.let { addView(caption(it, tile.captionBlock!!, c), at(tile.w, tile.captionH, tile.x, tile.y + tile.h + (4 * dp).roundToInt())) }
             }
             t.shared?.let { addView(caption(it, t.sharedBlock!!, c), LayoutParams(LayoutParams.MATCH_PARENT, t.sharedH).apply { topMargin = t.sharedY }) }
             minimumHeight = t.height
@@ -1438,9 +1442,18 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return Cells(xs.last(), ys.last(), line, pad, vpad, font, placed.map { Cell(it.text, it.r < b.headerRows, xs[it.k], ys[it.r], xs[it.k + it.cols] - xs[it.k], ys[it.r + it.rows] - ys[it.r] - line, it.r, it.k, it.rows, it.cols) }, n, kept.size)
     }
 
+    /**
+     * A box at [x], [y] from its parent's top left, in a frame laid out left to right ([placed]): the cells' and tiles'
+     * places are from the left whichever way the app reads (in Arabic a frame's start is its right, and they piled up there).
+     */
+    private fun at(w: Int, h: Int, x: Int, y: Int) = FrameLayout.LayoutParams(w, h).apply { leftMargin = x; topMargin = y }
+
+    /** A frame of boxes [at] places: left to right (its text still in its own direction). */
+    private fun placed(f: FrameLayout) = f.apply { layoutDirection = LAYOUT_DIRECTION_LTR }
+
     /** A table's cells as text: each in its box, a rule under it; header rows bold. To TalkBack a grid, each cell with its row, column and span. */
     @Suppress("DEPRECATION") // CollectionInfo.obtain and CollectionItemInfo.obtain: their builders are API 33's.
-    private fun cellsView(t: Cells, c: ReadingStyle.Colors): View = FrameLayout(context).apply {
+    private fun cellsView(t: Cells, c: ReadingStyle.Colors): View = placed(FrameLayout(context)).apply {
         accessibilityDelegate = object : AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
@@ -1462,8 +1475,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
                 hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
                 setPaddingRelative(0, t.vpad, t.pad, t.vpad)
-            }, FrameLayout.LayoutParams(cell.w, cell.h).apply { leftMargin = cell.x; topMargin = cell.y })
-            addView(View(context).apply { setBackgroundColor(c.line) }, FrameLayout.LayoutParams(cell.w, t.line).apply { leftMargin = cell.x; topMargin = cell.y + cell.h })
+            }, at(cell.w, cell.h, cell.x, cell.y))
+            addView(View(context).apply { setBackgroundColor(c.line) }, at(cell.w, t.line, cell.x, cell.y + cell.h))
         }
     }
 
