@@ -321,7 +321,7 @@ fn edit_selection(s: &mut App) {
     let r = rects[0];
     set_tool(s, Tool::Text);
     clear_selection(s);
-    super::text_edit::press(s, page, [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    super::text_edit::press(s, page, [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], false);
 }
 
 /// After the text selection's drag (the viewer's): a text mark that's on marks what was selected.
@@ -508,7 +508,7 @@ fn page_point(s: &App, page: usize, d: &Drag) -> Option<[f64; 2]> {
 
 /// The viewer's drag: drawing, placing notes and text boxes, picking and moving annotations.
 /// False leaves it to the text selection (the text marks, and a press off anything movable).
-pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
+pub fn on_drag(s: &mut App, d: &mut Drag, alt: bool) -> bool {
     let Some(tab) = s.tab() else { return false };
     if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.pinch != 1.0 || tab.view.layout.arrange.grid() {
         return false;
@@ -545,7 +545,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         Tool::Highlight | Tool::Underline | Tool::StrikeOut => false,
         Tool::Text => {
             if d.phase == Phase::Down {
-                super::text_edit::press(s, page, pt);
+                super::text_edit::press(s, page, pt, alt);
             }
             true
         }

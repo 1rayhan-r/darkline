@@ -122,6 +122,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     settings::screen(s, k, cx.layout_with("root", |r| (r[2], r[3])).unwrap_or_default(), &mut layer);
     // Under every dialog: the offer to be the PDF reader (default_app.rs).
     layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
+    layer.extend(edit::text_edit::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(agents::view::offer(s, k, cx.layout_with("root", |r| r[2])));
     // The toolbar's menus (and the palette, later, over them).
     tools::layers(s, k, &mut layer);

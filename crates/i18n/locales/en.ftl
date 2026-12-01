@@ -1007,6 +1007,21 @@ stamps-turn-right = Turn the stamp 15° clockwise
 stamps-turn-left = Turn the stamp 15° anticlockwise
 stamps-place-middle = Put the stamp in the middle of the page
 
+# Edit Text: the hint (a paragraph or a line), the bar under a paragraph (splitting and joining blocks,
+# when it doesn't fit below, closing up), and the notice after saving a signed file. $why is the
+# editor's reason (in English), $alt a key's name, $size a type size.
+text-click-block-mac = Click a paragraph or line to change its text, ⌥-click for one line
+text-click-block = Click a paragraph or line to change its text, { $alt }-click for one line
+text-line-only = Changed a line at a time: { $why }
+text-split = Split before this line
+text-join = Join with the next
+text-wont-fit = It doesn’t fit in the space below it
+text-fit = Fit ({ $size } pt)
+text-fit-none = A tenth smaller, it still doesn’t fit
+text-overlap = Let it overlap
+text-close-up = Close up the space
+text-saved-signed = Saved as an update
+text-saved-signed-about = The file is signed, so the text you replaced is still in its history.
 ## Recovery of unsaved changes, the window, status pills, keys.
 
 # Button that closes a message.
