@@ -1,10 +1,11 @@
+import ReaderFFI
 import UIKit
 
-/// Reading mode's runs of figures as tiles, as the desktop's: figures with no words between them
-/// (each with its own caption, or one caption under them all; a page's marker between two leaves
-/// the run whole) set as justified rows across the column, the way Google Photos and Flickr lay
-/// out a gallery. Each keeps its shape; a row fills the column near nine lines' height, breaking
-/// where it comes nearest; a last row that would grow past half again that isn't stretched.
+/// Reading mode's runs of figures as tiles, as the desktop's: the core's runs (reader_flow's `runs`:
+/// figures with no words between them, each with its own caption or one under them all) set as the
+/// core packs them (reader_justify), justified rows across the column the way Google Photos and
+/// Flickr lay out a gallery. Each keeps its shape; a row fills the column near nine lines' height;
+/// a last row that would grow past half again that isn't stretched.
 enum FigureTiles {
     /// A run: its figures' rows and their own captions' (offsets from its first figure's row), a
     /// caption under them all, and the offset past it.
@@ -29,79 +30,23 @@ enum FigureTiles {
         var height: CGFloat = 0
     }
 
-    enum Kind { case figure, caption, page, other }
-
     static let gap: CGFloat = 6, captionGap: CGFloat = 4
 
-    /// The runs of two or more figures among a window's rows: each run's first row and the run. A
-    /// caption between two figures is the first's; one after the last is the last's when another
-    /// had its own, else theirs together.
-    static func runs(_ kinds: [Kind]) -> [(start: Int, run: Run)] {
-        func at(_ j: Int) -> Kind { kinds.indices.contains(j) ? kinds[j] : .other }
-        var out: [(Int, Run)] = []
-        var i = 0
-        while i < kinds.count {
-            guard at(i) == .figure else {
-                i += 1
-                continue
-            }
-            var run = Run(), j = i
-            while true {
-                if !run.figures.isEmpty, at(j) == .page, at(j + 1) == .figure { j += 1 }
-                guard at(j) == .figure else { break }
-                run.figures.append(j - i)
-                j += 1
-                if at(j) == .caption, at(j + 1) == .figure {
-                    run.captions.append(j - i)
-                    j += 1
-                } else {
-                    run.captions.append(nil)
-                }
-            }
-            if at(j) == .caption {
-                if run.captions.contains(where: { $0 != nil }) { run.captions[run.captions.count - 1] = j - i } else { run.shared = j - i }
-                j += 1
-            }
-            run.end = j - i
-            if run.figures.count >= 2 {
-                out.append((i, run))
-                i = j
-            } else {
-                i += 1
-            }
-        }
-        return out
-    }
-
-    /// Rows of tiles for pictures of these shapes (width over height): each fills `width` (less
-    /// `gap` between tiles) near `height`, breaking where the row's height comes closest to it.
-    /// The last row fills too unless that would take it past half again `height`. Each range with
-    /// whether it fills (the desktop's justify).
+    /// Rows of tiles for pictures of these shapes (width over height), as the core packs a run
+    /// (reader_justify): each fills `width` (less `gap` between tiles) near `height`; the last row
+    /// fills too unless that would take it past half again `height`. Each range with whether it
+    /// fills.
     static func justify(_ aspects: [CGFloat], width: CGFloat, height: CGFloat, gap: CGFloat) -> [(range: Range<Int>, fills: Bool)] {
-        func tall(_ sum: CGFloat, _ n: Int) -> CGFloat { (width - gap * CGFloat(max(n - 1, 0))) / max(sum, 0.001) }
-        var out: [(range: Range<Int>, fills: Bool)] = []
-        var start = 0, sum: CGFloat = 0
-        for (k, a) in aspects.enumerated() {
-            let n = k + 1 - start
-            if (sum + a) * height + gap * CGFloat(n - 1) < width {
-                sum += a
-                continue
-            }
-            // Full with it: end the row with it, or before it when that comes nearer the height.
-            if n > 1, tall(sum, n - 1) / height < height / tall(sum + a, n) {
-                out.append((start..<k, true))
-                (start, sum) = (k, a)
-                if a * height >= width {
-                    out.append((k..<k + 1, true))
-                    (start, sum) = (k + 1, 0)
-                }
-            } else {
-                out.append((start..<k + 1, true))
-                (start, sum) = (k + 1, 0)
-            }
+        let shapes = aspects.map { Float($0) }
+        var s: OpaquePointer?
+        guard reader_justify(shapes, UInt32(shapes.count), Float(width), Float(height), Float(gap), &s) == READER_STATUS_OK, let s else { return [] }
+        defer { reader_string_free(s) }
+        var len = 0
+        guard let bytes = reader_string_utf8(s, &len), let rows = (try? JSONSerialization.jsonObject(with: Data(bytes: bytes, count: len))) as? [[Any]] else { return [] }
+        return rows.compactMap { r in
+            guard r.count == 3, let first = r[0] as? Int, let end = r[1] as? Int, first <= end, end <= aspects.count else { return nil }
+            return (first..<end, (r[2] as? Bool) ?? ((r[2] as? Int) == 1))
         }
-        if start < aspects.count { out.append((start..<aspects.count, tall(sum, aspects.count - start) <= height * 1.5)) }
-        return out
     }
 
     /// The run set out across `width`: `aspects` its figures' shapes, `alone` the height each
