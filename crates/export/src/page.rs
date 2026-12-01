@@ -350,6 +350,73 @@ fn drawn_figures(tp: &TextPage, in_table: &dyn Fn(&Rect) -> Option<usize>, image
     groups
 }
 
+/// A page's charts drawn with upright labels (census's "Real Median Household Income" chart: its
+/// axes' numbers and legend came out one paragraph each): a column of five or more numbers, right
+/// aligned and evenly spaced (the y axis), meeting at its foot a row of five or more numbers on
+/// one baseline running right of it (the x axis). Not in a table, nor on an image figure, nor
+/// a line `taken` already. Each chart's box (up to a line above its y axis, the x axis's spacing
+/// right of its last number) and the short lines in it, its labels.
+fn axis_figures(tp: &TextPage, in_table: &dyn Fn(&Rect) -> Option<usize>, images: &[Rect], taken: &[usize]) -> Vec<(Rect, Vec<usize>)> {
+    let text = |li: usize| tp.chars[tp.lines[li].chars.clone()].iter().map(|c| c.c).collect::<String>();
+    let free = |li: usize| !vertical(tp, li) && !taken.contains(&li) && in_table(&tp.lines[li].bbox).is_none() && !images.iter().any(|f| f.contains(tp.lines[li].bbox.center()));
+    let number = |li: usize| {
+        let t = text(li);
+        t.chars().any(|c| c.is_ascii_digit()) && t.split_whitespace().count() <= 3 && t.chars().all(|c| c.is_ascii_digit() || " ,.$%-–—".contains(c))
+    };
+    let nums: Vec<usize> = (0..tp.lines.len()).filter(|&li| free(li) && number(li)).collect();
+    let b = |li: usize| tp.lines[li].bbox;
+    // Evenly spaced: every gap within half to two and a half times the middle one (two labels set
+    // as one line, census's "1995 2 000", leave a double gap).
+    let even = |at: &[f32]| {
+        let mut gaps: Vec<f32> = at.windows(2).map(|w| w[1] - w[0]).collect();
+        gaps.sort_by(f32::total_cmp);
+        let m = gaps[gaps.len() / 2];
+        m > 0.0 && gaps.iter().all(|&g| g >= 0.5 * m && g <= 2.5 * m)
+    };
+    let runs = |key: &dyn Fn(usize) -> f32, along: &dyn Fn(usize) -> f32, tol: f32| -> Vec<Vec<usize>> {
+        let mut out: Vec<Vec<usize>> = Vec::new();
+        for &li in &nums {
+            match out.iter_mut().find(|g| (key(g[0]) - key(li)).abs() <= tol) {
+                Some(g) => g.push(li),
+                None => out.push(vec![li]),
+            }
+        }
+        out.retain_mut(|g| {
+            g.sort_by(|&a, &c| along(a).total_cmp(&along(c)));
+            g.len() >= 5 && even(&g.iter().map(|&li| along(li)).collect::<Vec<_>>())
+        });
+        out
+    };
+    let columns = runs(&|li| b(li).x1, &|li| b(li).y0, 3.0);
+    let rows = runs(&|li| b(li).y0, &|li| b(li).x0, 2.0);
+    let mut out = Vec::new();
+    for col in &columns {
+        let (top, foot, left, right) = (b(col[0]).y0, b(*col.last().unwrap()).y1, col.iter().map(|&li| b(li).x0).fold(f32::MAX, f32::min), b(col[0]).x1);
+        let h = b(col[0]).height().max(1.0);
+        let Some(row) = rows.iter().find(|r| {
+            let (y, x0, x1) = (b(r[0]).y0, b(r[0]).x0, b(*r.last().unwrap()).x1);
+            y >= foot - h && y - foot <= 3.0 * h && x0 >= left && x1 - right >= 54.0
+        }) else {
+            continue;
+        };
+        let step = (b(*row.last().unwrap()).x0 - b(row[0]).x0) / (row.len() - 1) as f32;
+        let bottom = row.iter().map(|&li| b(li).y1).fold(0.0, f32::max);
+        let area = Rect::new(left, top - 1.5 * h, b(*row.last().unwrap()).x1 + 1.5 * step, bottom);
+        if area.width() < 54.0 || area.height() < 54.0 {
+            continue;
+        }
+        // Running text in it: not a chart (a magazine's columns beside a run of dates).
+        let on: Vec<usize> = (0..tp.lines.len()).filter(|&li| free(li) && area.contains(b(li).center())).collect();
+        if on.iter().any(|&li| text(li).split_whitespace().count() > 6) {
+            continue;
+        }
+        let labels: Vec<usize> = on.into_iter().filter(|&li| text(li).split_whitespace().count() <= 4).collect();
+        let bbox = labels.iter().fold(area, |r, &li| r.union(&b(li)));
+        out.push((bbox, labels));
+    }
+    out
+}
+
 /// Lines into blocks: a line joins the block whose last line is just above it, overlapping it
 /// or aligned with it, in the same size and kind (code, bold); of two as near, the one it starts
 /// under (a CV's bullets under the job title, not the dates at the right on its line).
@@ -643,7 +710,11 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     // is the figure and the words its labels, where they were text left out. A lone vertical
     // line (an arXiv stamp, spine text) is still left out.
     let images = figures.len();
-    let drawn = if tp.source == TextSource::Pdf && range.is_none() && content.paths > 0 { drawn_figures(&tp, &in_table, &figures) } else { Vec::new() };
+    let mut drawn = if tp.source == TextSource::Pdf && range.is_none() && content.paths > 0 { drawn_figures(&tp, &in_table, &figures) } else { Vec::new() };
+    if tp.source == TextSource::Pdf && range.is_none() && content.paths > 0 {
+        let taken: Vec<usize> = drawn.iter().flat_map(|(_, ls)| ls.iter().copied()).collect();
+        drawn.extend(axis_figures(&tp, &in_table, &figures, &taken));
+    }
     let mut owner: Vec<Option<usize>> = vec![None; tp.lines.len()];
     for (k, (f, ls)) in drawn.iter().enumerate() {
         figures.push(*f);
@@ -778,10 +849,40 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
     let mut labels: Vec<Vec<(Range<usize>, Rect)>> = Vec::new();
     let mut at = 0usize;
     let page_box = Rect::new(0.0, 0.0, size.w, size.h);
+    let middle = {
+        let mut v: Vec<f32> = lines.iter().map(|l| l.size).collect();
+        v.sort_by(f32::total_cmp);
+        v.get(v.len() / 2).copied().unwrap_or(0.0)
+    };
+    let boxes = figures.clone();
     figures.retain_mut(|f| {
         let ours = at.checked_sub(images).map(|k| &drawn[k].1);
         at += 1;
         let mut on: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && f.contains(lines[i].bbox.center())).collect();
+        // A title over it: a short line just above (a line and a half at most, nothing between),
+        // centred on it, not a numbered heading nor a caption. attention.pdf's Figure 2 titles its
+        // two pictures, and the titles came out as body text, one splitting a paragraph.
+        let above = |i: usize| {
+            let (t, b) = (&lines[i].text, lines[i].bbox);
+            // Set like a label, not a heading: no larger than the page's middle line, not bold
+            // (a cover's title, a floor plan's, a section's over its picture).
+            if lines[i].bold || lines[i].size > middle * 1.05 {
+                return false;
+            }
+            let first = t.split_whitespace().next().unwrap_or("");
+            b.y1 <= f.y0 + 0.5
+                && f.y0 - b.y1 <= 1.5 * b.height()
+                && ((b.x0 + b.x1) - (f.x0 + f.x1)).abs() / 2.0 <= 0.15 * f.width().max(b.width())
+                && t.split_whitespace().count() <= 5
+                && !first.starts_with(|c: char| c.is_ascii_digit())
+                && !["Figure", "Fig.", "Table", "Chart"].iter().any(|w| first.starts_with(w))
+                && !(0..lines.len()).any(|j| j != i && lines[j].bbox.y0 >= b.y1 && lines[j].bbox.y1 <= f.y0 && lines[j].bbox.x1.min(b.x1) > lines[j].bbox.x0.max(b.x0))
+                // Standing alone, not a paragraph's last line (a magazine's column over a banner picture).
+                && !(0..lines.len()).any(|j| j != i && lines[j].bbox.y1 <= b.y0 + 0.5 && b.y0 - lines[j].bbox.y1 <= 1.5 * b.height() && lines[j].bbox.x1.min(b.x1) > lines[j].bbox.x0.max(b.x0))
+                // Not just under another picture: its caption (Cairo's photos stacked, each named under it).
+                && !boxes.iter().any(|g| g != &*f && b.y0 >= g.y1 - 0.5 && b.y0 - g.y1 <= 1.5 * b.height() && g.x1.min(b.x1) > g.x0.max(b.x0))
+        };
+        let titles: Vec<usize> = (0..lines.len()).filter(|&i| !drop[i] && !on.contains(&i) && above(i)).collect();
         let prose = on.iter().filter(|&&i| lines[i].text.split_whitespace().count() > 8).count();
         if prose >= 3 {
             // Not a figure after all: a drawn one's words are left out, as before.
@@ -796,6 +897,9 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
             *f = more.iter().fold(grown, |r, &i| r.union(&lines[i].bbox)).intersect(&page_box);
             on.extend(more);
         }
+        // Its titles after: wider than the picture, they'd have widened the box that takes short lines in.
+        *f = titles.iter().fold(*f, |r, &i| r.union(&lines[i].bbox)).intersect(&page_box);
+        on.extend(titles);
         let mut l: Vec<(Range<usize>, Rect)> = on.iter().flat_map(|&i| lines[i].chars.iter().map(|r| (r.clone(), lines[i].bbox)).collect::<Vec<_>>()).collect();
         l.extend(ours.into_iter().flatten().map(|&li| (tp.lines[li].chars.clone(), tp.lines[li].bbox)));
         labels.push(l);
