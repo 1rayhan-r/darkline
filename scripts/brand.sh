@@ -8,6 +8,8 @@
 #            lib<LIB>.so, <LIB>.xcframework
 #   LOWER    NAME in lower case; APP, the desktop binary on Linux and Windows, is <lower>-desktop
 #   VERSION  apps/desktop/Cargo.toml's version, which scripts/set-crate-version.sh stamps
+#   TARGET   where cargo builds: cargo metadata's target_directory (CARGO_TARGET_DIR, a config's
+#            build.target-dir, else target/), as a path this shell takes
 BRAND=$ROOT/apps/desktop/src/brand.rs
 NAME=$(sed -n 's/^pub const NAME: &str = "\(.*\)";/\1/p' "$BRAND")
 ID=$(sed -n 's/^pub const BUNDLE_ID: &str = "\(.*\)";/\1/p' "$BRAND")
@@ -31,3 +33,7 @@ sha256_sums() {
     find . -maxdepth 1 -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do $sum "$f"; done > SHA256SUMS
   )
 }
+# Where cargo puts what it builds, so a release copies what this build made, not a stale target/
+# (a JSON path on Windows has its backslashes doubled; Git Bash takes C:/... as it is).
+TARGET=$(cd "$ROOT" && cargo metadata --format-version 1 --no-deps 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p' | sed 's/\\\\/\//g')
+[ -n "$TARGET" ] || TARGET=${CARGO_TARGET_DIR:-$ROOT/target}

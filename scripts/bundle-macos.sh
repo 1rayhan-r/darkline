@@ -14,14 +14,14 @@ case "${1:-}" in
   "")
     cargo build --locked --profile "$PROFILE" -p reader-desktop
     OUT="target/$PROFILE"
-    BIN="$OUT/reader-desktop"
+    BIN="$TARGET/$PROFILE/reader-desktop"
     ;;
   --universal)
     cargo build --locked --profile "$PROFILE" -p reader-desktop --target aarch64-apple-darwin --target x86_64-apple-darwin
     OUT="target/universal/$PROFILE"
     BIN="$OUT/reader-desktop"
     mkdir -p "$OUT"
-    lipo -create -output "$BIN" "target/aarch64-apple-darwin/$PROFILE/reader-desktop" "target/x86_64-apple-darwin/$PROFILE/reader-desktop"
+    lipo -create -output "$BIN" "$TARGET/aarch64-apple-darwin/$PROFILE/reader-desktop" "$TARGET/x86_64-apple-darwin/$PROFILE/reader-desktop"
     ;;
   *)
     echo "usage: $0 [--universal]" >&2
