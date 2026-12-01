@@ -167,6 +167,16 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     }
     private val rendering = HashMap<String, Cancel>()
 
+    /** The app's accent (its theme colour's, blue in Auto): the selection's colour. */
+    var accent = MARK
+        set(v) {
+            if (field == v) return
+            field = v
+            list.invalidate()
+            startHandle.invalidate()
+            endHandle.invalidate()
+        }
+
     var padTop = 0
         set(v) {
             if (field == v) return
@@ -310,7 +320,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             override fun updateDrawState(ds: TextPaint) {}
         }
 
-        override fun noteName(n: Int): String = resources.getString(R.string.footnote, n.toString())
+        override fun noteName(mark: String): String = resources.getString(R.string.footnote, mark)
 
         override fun page(page: Int, top: Float) = object : ClickableSpan() {
             override fun onClick(v: View) = show(page, if (top.isNaN()) 0f else top)
@@ -1008,12 +1018,14 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     /** The selection drawn under each laid-out row's text it covers. */
     private inner class Highlight : RecyclerView.ItemDecoration() {
         private val path = android.graphics.Path()
-        private val paint = Paint().apply { color = SELECTION }
+        private val paint = Paint()
 
         override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
             val (a, b) = selected() ?: return
             val ra = rowOf(a.key)
             val rb = rowOf(b.key)
+            // The theme's accent (blue in Auto, the theme colour's when one's chosen), light enough under each reading theme's text.
+            paint.color = (accent and 0xFFFFFF) or ((if (style.dark(systemDark)) 0.38f else 0.28f) * 255).roundToInt().shl(24)
             for (j in 0 until parent.childCount) {
                 val v = parent.getChildAt(j)
                 val i = parent.getChildAdapterPosition(v)
@@ -1059,7 +1071,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     /** One of the selection's ends, the system's own handle: dragged, it moves its end (the column scrolls near its edges). */
     private inner class Handle(private val start: Boolean) : View(context) {
-        private val shape = TextView(context).let { if (start) it.textSelectHandleLeft else it.textSelectHandleRight }!!
+        private val shape = TextView(context).let { if (start) it.textSelectHandleLeft else it.textSelectHandleRight }!!.mutate()
         private val hotspot = if (start) shape.intrinsicWidth * 3f / 4f else shape.intrinsicWidth / 4f
         private var grabX = 0f
         private var grabY = 0f
@@ -1090,6 +1102,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(shape.intrinsicWidth, shape.intrinsicHeight)
 
         override fun onDraw(c: Canvas) {
+            // In the theme's accent, as the selection is (the system's handle is its own blue).
+            shape.setTint(accent)
             shape.setBounds(0, 0, width, height)
             shape.draw(c)
         }
@@ -1580,7 +1594,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             banner.minimumHeight = bannerHeight
             addView(banner, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             line.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-            line.isAccessibilityHeading = true
+            // Not a heading: TalkBack's have no levels, and a page's number among the document's headings stopped heading
+            // navigation at every page (the desktop's is a heading of level 6, below the document's own). Go to page goes there.
         }
 
         fun show(b: FlowBlock, c: ReadingStyle.Colors) {
@@ -1940,8 +1955,6 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         private const val REGION = 1
         private const val TEXT = 2
         private const val TILES = 3
-        /** The selection's colour: the accent's blue, a third (as the text rows' own was). */
-        private const val SELECTION = 0x553B5CF6
         private const val COPY = 1
         private const val SHARE = 2
         private const val SELECT_ALL = 3
