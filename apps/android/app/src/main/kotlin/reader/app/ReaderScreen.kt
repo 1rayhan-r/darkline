@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -175,7 +176,7 @@ import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.PageNote
 import reader.engine.Snippet
-import reader.engine.TextRun
+import reader.engine.TextBlock
 import reader.ffi.Native
 import reader.pages.PageView
 import reader.pages.Pages
@@ -333,8 +334,14 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var boxTick by remember { mutableIntStateOf(0) }
     var boxSize by rememberSaveable { mutableFloatStateOf(TEXT_SIZE) }
     // Edit text: the line being changed, or why the text there can't be ("": no text there).
-    var editing by remember { mutableStateOf<TextRun?>(null) }
     var cantEdit by remember { mutableStateOf<String?>(null) }
+    // Edit text: a paragraph (or a line) typed in place and its bar's height; each page's blocks
+    // split and joined by hand (kind, x, y each); what the paragraph just set offers.
+    var para by remember { mutableStateOf<ParaEntry?>(null) }
+    var paraBar by remember { mutableIntStateOf(0) }
+    val manual = remember { HashMap<Int, FloatArray>() }
+    val closeUp by model.closeUp.collectAsStateWithLifecycle()
+    val keptText by model.keptText.collectAsStateWithLifecycle()
     // Filling a form: the field last tapped (ringed; the certification pill), the text field typed
     // in (in place, over the page; a field turned on the page in the bar, with [fillText]), the
     // choice field whose options show, where a signature goes.
@@ -407,6 +414,81 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var fieldBar by remember { mutableIntStateOf(0) }
     var pill by remember { mutableIntStateOf(0) }
     val ime = WindowInsets.ime.getBottom(density)
+    val accent = t.accent.toArgb()
+
+    // Edit text at a page point: its paragraph typed in place, or its line so ([oneLine], or where
+    // its block can't be a paragraph's edit, the bar saying why).
+    fun editTextAt(page: Int, x: Float, y: Float, oneLine: Boolean = false) {
+        val v = view ?: return
+        // One thing typed in at a time: a text box typed in is kept first.
+        if (boxTyping) v.finishTextBox()
+        model.textAt(page, x, y, manual[page], v.pixelScale(), oneLine) { r ->
+            when (r) {
+                is ReaderModel.TextAt.Para -> {
+                    val e = ParaEntry(r.block, r.blocks)
+                    para = e
+                    v.startParagraph(r.block, r.paragraph, floatArrayOf(x, y), accent) { st ->
+                        e.state = st
+                        if (!st.overflow) e.asked = false
+                    }
+                }
+                is ReaderModel.TextAt.Line -> {
+                    val run = r.run
+                    if (run == null || r.paragraph == null) {
+                        cantEdit = if (run == null) r.why.orEmpty() else r.cant
+                        return@textAt
+                    }
+                    val e = ParaEntry(TextBlock(run.page, listOf(run.rect), run.rect, run.size, run.font, null), emptyList(), run, r.why)
+                    para = e
+                    v.startParagraph(e.block, r.paragraph, floatArrayOf(x, y), accent, line = true) { st -> e.state = st }
+                }
+            }
+        }
+    }
+
+    fun closePara() {
+        view?.endParagraph(false)
+        para = null
+    }
+
+    // The paragraph set, its drawing (set smaller: as Fit sets it) kept until its new tiles land;
+    // one let overlap what's below it is marked until saved. A line is set as one.
+    fun setPara(e: ParaEntry, grow: Int, fit: Float) {
+        val v = view ?: return
+        if (grow == Edit.FIT) v.previewParagraphFit(fit)
+        val text = v.paragraphText()
+        val area = v.paragraphArea()
+        v.endParagraph(true)
+        para = null
+        if (e.run != null) return model.setText(e.run, text) {}
+        model.setParagraph(e.block, text, grow, fit) { status -> if (status == 0 && grow == Edit.OVERLAP && area != null) v.markOverlap(e.block.page, area) }
+    }
+
+    // Done: unchanged, it just closes; a character no font has, it stays; too long for the room
+    // below, it asks first.
+    fun finishPara() {
+        val e = para ?: return
+        val st = e.state ?: return
+        when {
+            st.unchanged -> closePara()
+            st.refused -> {}
+            st.overflow -> if (!e.asked) {
+                e.fit = view?.paragraphFit()?.takeIf { it.first < 1f }
+                e.asked = true
+            }
+            else -> setPara(e, Edit.PUSH, 1f)
+        }
+    }
+
+    // The block told wrong, split before the caret's line or joined with the one below: the page's
+    // blocks told again so, and it opened again.
+    fun retell(e: ParaEntry, kind: Int, line: FloatArray) {
+        val page = e.block.page
+        manual[page] = (manual[page] ?: FloatArray(0)) + floatArrayOf(kind.toFloat(), line[0], line[1])
+        closePara()
+        val first = e.block.lines[0]
+        editTextAt(page, first[0] + 1, (first[1] + first[3]) / 2)
+    }
     val count = pages.doc.pageCount
 
     // Where the window is: a phone, a wide window (840 dp and up, and 480 dp tall: the contents beside
@@ -593,6 +675,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     BackHandler(enabled = filling != null) { commitFilling(false) }
     BackHandler(enabled = boxTyping) { view?.finishTextBox() }
+    BackHandler(enabled = para != null) { closePara() }
+    // The paragraph typed in stays above the keyboard and its bar; overlaps' marks go once saved.
+    LaunchedEffect(para, ime, paraBar) { if (para != null) view?.revealParagraph(max(ime, bottom) + paraBar) }
+    LaunchedEffect(edits?.unsaved) { if (edits?.unsaved != true) view?.clearOverlaps() }
     BackHandler(enabled = !searching && (annot != null || mode != ON_NONE)) {
         if (annot != null) model.deselect() else mode = ON_NONE
     }
@@ -705,8 +791,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                     searching = false
                     model.closeSearch()
                 }
-                // The search field and a form's text field type (and undo their own typing); everything else reads.
-                searching || filling != null -> return@handler false
+                e.keyCode == KeyEvent.KEYCODE_ESCAPE && para != null -> closePara()
+                // The search field, a form's text field and the text being edited type (and undo their own typing); everything else reads.
+                searching || filling != null || para != null -> return@handler false
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Z -> if (e.isShiftPressed) model.redo() else model.undo()
                 ctrl && e.keyCode == KeyEvent.KEYCODE_Y -> model.redo()
                 annot != null && (e.keyCode == KeyEvent.KEYCODE_DEL || e.keyCode == KeyEvent.KEYCODE_FORWARD_DEL) -> annot?.let(model::deleteAnnot)
@@ -821,6 +908,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     if (typing && !boxTyping) {
                                         if (mode == ON_TEXT_BOX) mode = ON_NONE
                                         model.deselect()
+                                        // A paragraph being typed: set, as Done would, else (it can't be) left.
+                                        if (para != null) finishPara()
+                                        if (para != null) closePara()
                                     }
                                     boxTyping = typing
                                     boxSelected = selected
@@ -843,13 +933,9 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     if (edits != null) model.pickImage(page, x, y) {}
                                 }
 
-                                override fun onEditText(page: Int, x: Float, y: Float) = model.textRunAt(page, x, y) { run ->
-                                    when {
-                                        run == null -> cantEdit = ""
-                                        run.blocked != null -> cantEdit = run.blocked
-                                        else -> editing = run
-                                    }
-                                }
+                                override fun onEditText(page: Int, x: Float, y: Float) = editTextAt(page, x, y)
+
+                                override fun onParagraphDone() = finishPara()
 
                                 override fun onSearchText(text: String) {
                                     if (text.isEmpty()) return
@@ -891,6 +977,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             addView(pv)
                             addView(pv.fieldEditor)
                             addView(pv.boxEditor.apply { contentDescription = ctx.getString(R.string.text_box) })
+                            addView(pv.paragraphEditor)
                         }
                     },
                     update = { frame ->
@@ -1089,6 +1176,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 val above = if (tabletop) Modifier.padding(bottom = 16.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)
                 val a = annot
                 val f = filling
+                val pe = para
                 when {
                     f != null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)), contentAlignment = Alignment.BottomCenter) {
                         val move: (Int) -> Unit = { step -> view?.nearField(f, step)?.let(fill) }
@@ -1120,6 +1208,22 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 onEditText = {}, onDelete = { view?.discardTextBox() }, onClose = { view?.finishTextBox() }, modifier = Modifier,
                             )
                         }
+                    }
+                    pe != null -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)), contentAlignment = Alignment.BottomCenter) {
+                        ParagraphBar(
+                            pe, onDone = ::finishPara, onFit = { pe.fit?.let { setPara(pe, Edit.FIT, it.first) } }, onOverlap = { setPara(pe, Edit.OVERLAP, 1f) }, onUndo = ::closePara,
+                            onOneLine = {
+                                val line = pe.block.lines[(pe.state?.line ?: 0).coerceIn(pe.block.lines.indices)]
+                                closePara()
+                                editTextAt(pe.block.page, line[0] + 1, (line[1] + line[3]) / 2, oneLine = true)
+                            },
+                            onSplit = { pe.block.lines.getOrNull(pe.state?.line ?: 0)?.let { retell(pe, Edit.SPLIT, it) } },
+                            onJoin = { pe.next?.let { retell(pe, Edit.JOIN, it.lines[0]) } },
+                            modifier = Modifier.onSizeChanged { paraBar = it.height },
+                        )
+                    }
+                    closeUp != null && annot == null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        CloseUpBar(onCloseUp = model::closeUpNow, onDismiss = model::dismissCloseUp, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth())
                     }
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
                         val box = a.kind == Edit.TEXT_BOX
@@ -1226,10 +1330,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             model.restyleAnnot(a, style(Color(a.color[0], a.color[1], a.color[2]), a.width, a.opacity), text)
         }
     }
-    editing?.let { run ->
-        EditTextDialog(run, check = { text, done -> model.checkText(run, text, done) }, onSet = { text, done -> model.setText(run, text, done) }, onDismiss = { editing = null })
-    }
     cantEdit?.let { why -> CantEditText(why) { cantEdit = null } }
+    if (keptText) KeptTextNotice(onDismiss = model::dismissKeptText)
     if (saveError != null) SaveFailed(name, onDismiss = model::dismissSaveError)
     leaveFailed?.let { readOnly ->
         LeaveFailed(name, readOnly, onSaveCopy = {

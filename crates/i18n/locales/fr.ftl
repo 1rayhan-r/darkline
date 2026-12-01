@@ -1401,6 +1401,17 @@ mobile-highlight-hint = Faites glisser sur le texte pour le surligner
 mobile-note-hint = Touchez l’endroit où placer la note
 mobile-text-box-hint = Touchez l’endroit où placer le texte
 mobile-nothing-to-undo = Rien à annuler
+mobile-text-line-only = Modifié ligne par ligne : { $why }
+mobile-text-one-line = Modifier une seule ligne
+mobile-text-split = Scinder avant cette ligne
+mobile-text-join = Joindre au suivant
+mobile-text-wont-fit = Ne tient pas dans l’espace en dessous
+mobile-text-fit = Ajuster ({ $size } pt)
+mobile-text-fit-none = Même un dixième plus petit, ça ne tient pas
+mobile-text-overlap = Laisser chevaucher
+mobile-text-close-up = Refermer l’espace
+mobile-text-saved-signed = Enregistré en mise à jour
+mobile-text-saved-signed-about = Le fichier est signé : le texte remplacé reste donc dans son historique.
 mobile-text-not-editable = Ce texte ne peut pas être modifié
 mobile-text-substituted = { $count ->
     [one] { $count } caractère ne figure pas dans { $font } : il est composé en { $other }

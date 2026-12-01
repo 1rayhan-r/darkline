@@ -1292,6 +1292,17 @@ mobile-highlight-hint = Seret di atas teks untuk menyorotnya
 mobile-note-hint = Ketuk tempat catatan diletakkan
 mobile-text-box-hint = Ketuk tempat teks diletakkan
 mobile-nothing-to-undo = Tidak ada yang bisa diurungkan
+mobile-text-line-only = Diubah per baris: { $why }
+mobile-text-one-line = Ubah satu baris saja
+mobile-text-split = Pisahkan sebelum baris ini
+mobile-text-join = Gabungkan dengan berikutnya
+mobile-text-wont-fit = Tidak muat di ruang di bawahnya
+mobile-text-fit = Paskan ({ $size } pt)
+mobile-text-fit-none = Dikecilkan sepersepuluh pun tidak muat
+mobile-text-overlap = Biarkan bertumpuk
+mobile-text-close-up = Tutup ruang kosong
+mobile-text-saved-signed = Disimpan sebagai pembaruan
+mobile-text-saved-signed-about = Berkas ini bertanda tangan, jadi teks yang diganti masih ada di riwayatnya.
 mobile-text-not-editable = Teks ini tidak dapat diedit
 mobile-text-substituted = { $count ->
    *[other] { $count } karakter tidak ada di { $font }: ditulis dengan { $other }

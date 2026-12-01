@@ -391,6 +391,17 @@
     <string name="note_hint">輕點要放置註記的位置</string>
     <string name="text_box_hint">輕點要放置文字的位置</string>
     <string name="nothing_to_undo">沒有可還原的操作</string>
+    <string name="text_line_only">逐行更改：%1$s</string>
+    <string name="text_one_line">只改一行</string>
+    <string name="text_split">在此行前分割</string>
+    <string name="text_join">與下一段合併</string>
+    <string name="text_wont_fit">下方空間放不下</string>
+    <string name="text_fit">縮小以符合（%1$s pt）</string>
+    <string name="text_fit_none">縮小一成也放不下</string>
+    <string name="text_overlap">允許重疊</string>
+    <string name="text_close_up">去除空白</string>
+    <string name="text_saved_signed">已以更新方式儲存</string>
+    <string name="text_saved_signed_about">檔案已簽署，因此被取代的文字仍留在其歷史記錄中。</string>
     <string name="text_not_editable">此文字無法編輯</string>
     <plurals name="text_substituted">
         <item quantity="other">%2$s 中缺少 %1$d 個字元：將使用 %3$s 排版</item>

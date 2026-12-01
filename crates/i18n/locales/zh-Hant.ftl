@@ -1292,6 +1292,17 @@ mobile-highlight-hint = 在文字上拖曳以螢光標示
 mobile-note-hint = 輕點要放置註記的位置
 mobile-text-box-hint = 輕點要放置文字的位置
 mobile-nothing-to-undo = 沒有可還原的操作
+mobile-text-line-only = 逐行更改：{ $why }
+mobile-text-one-line = 只改一行
+mobile-text-split = 在此行前分割
+mobile-text-join = 與下一段合併
+mobile-text-wont-fit = 下方空間放不下
+mobile-text-fit = 縮小以符合（{ $size } pt）
+mobile-text-fit-none = 縮小一成也放不下
+mobile-text-overlap = 允許重疊
+mobile-text-close-up = 去除空白
+mobile-text-saved-signed = 已以更新方式儲存
+mobile-text-saved-signed-about = 檔案已簽署，因此被取代的文字仍留在其歷史記錄中。
 mobile-text-not-editable = 此文字無法編輯
 mobile-text-substituted = { $count ->
    *[other] { $font } 中缺少 { $count } 個字元：將使用 { $other } 排版

@@ -450,14 +450,32 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     /// Text is selected (the selection's commands are offered).
     var hasSelection: Bool { selection.isActive }
 
-    /// Edit text: the line where the selection starts (`area`, page points, of `page`) changed in place.
-    func editText(page: Int, area: CGRect) { textEditor.begin(page: page, area: area) }
+    /// Edit text: the paragraph or line where the selection starts (`area`, page points, of `page`)
+    /// changed in place; `shown` hears when it's on screen.
+    func editText(page: Int, area: CGRect, shown: (@MainActor () -> Void)? = nil) { textEditor.begin(page: page, area: area, shown: shown) }
 
     /// Edit text with the selection's line, if text is selected (the command).
     func editSelectedText() -> Bool { selection.editText() }
 
     /// Edit text's Done: the line set, or the bar's message dismissed.
     func finishTextEdit() { textEditor.finish() }
+
+    /// Edit text ended for something else to be typed in (TextEditor.end).
+    func endTextEdit() { textEditor.end() }
+
+    /// The bar's other answers while a paragraph is changed.
+    enum TextEditorAction { case fit, overlap, cancel, oneLine, split, join }
+
+    func textEditorAction(_ a: TextEditorAction) {
+        switch a {
+        case .fit: textEditor.fitParagraph()
+        case .overlap: textEditor.overlapParagraph()
+        case .cancel: textEditor.close()
+        case .oneLine: textEditor.oneLine()
+        case .split: textEditor.split()
+        case .join: textEditor.join()
+        }
+    }
 
     /// A note's or text box's text changed: the picked one's frame follows.
     func annotationChanged() { markup.refresh() }
@@ -806,11 +824,11 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     /// Scrolls so `rect` (page points) of `page` is in view above the keyboard and the input bar.
-    func reveal(_ rect: CGRect, page: Int) {
+    func reveal(_ rect: CGRect, page: Int, bar: CGFloat = 72) {
         guard frames.indices.contains(page) else { return }
         let r = rectInView(rect, page: page)
         let top = scroll.adjustedContentInset.top + 8
-        let bottom = (keyboardTop ?? view.bounds.maxY - scroll.adjustedContentInset.bottom) - 72
+        let bottom = (keyboardTop ?? view.bounds.maxY - scroll.adjustedContentInset.bottom) - bar
         var dy: CGFloat = 0
         if r.maxY > bottom { dy = r.maxY - bottom } else if r.minY < top { dy = r.minY - top }
         guard dy != 0 else { return }
@@ -850,6 +868,7 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         update()
         fieldEditor.zoomEnded()
         textBox.zoomEnded()
+        textEditor.zoomEnded()
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {

@@ -989,6 +989,69 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
     v.get(v.len() / 2).copied()
 }
 
+/// A block of a page's text as an editor outlines it ([`page_blocks`]): its lines' boxes (page space,
+/// top to bottom), the box they make, its type's size (page space) and font's name, and why it
+/// changes a line at a time, where it does.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageBlock {
+    pub lines: Vec<[f64; 4]>,
+    pub rect: [f64; 4],
+    pub size: f64,
+    pub font: String,
+    pub why: Option<String>,
+}
+
+/// A block told wrong, split or joined by hand: split before its line whose top-left is the point
+/// (page space), or joined with the one above where its first line's top-left is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Manual {
+    Split([f64; 2]),
+    Join([f64; 2]),
+}
+
+/// Page `page`'s blocks: `found` (reading mode's, each its lines' boxes and why it changes a line at a
+/// time, if it does), as `manual`'s splits and joins change them in turn, each checked as a
+/// paragraph's edit of `d` is ([`blocks`]).
+pub fn page_blocks(d: &EditDoc, page: usize, mut found: Vec<(Vec<[f64; 4]>, Option<String>)>, manual: &[Manual]) -> Result<Vec<PageBlock>> {
+    let here = |l: &[f64; 4], at: [f64; 2]| (l[0] - at[0]).abs() < 2.0 && (l[1] - at[1]).abs() < 1.0;
+    for m in manual {
+        match *m {
+            Manual::Split(p) => {
+                let at = found.iter().enumerate().find_map(|(g, (ls, _))| ls.iter().skip(1).position(|l| here(l, p)).map(|k| (g, k + 1)));
+                if let Some((g, k)) = at {
+                    let tail = found[g].0.split_off(k);
+                    let why = found[g].1.clone();
+                    found.insert(g + 1, (tail, why));
+                }
+            }
+            Manual::Join(p) => {
+                let Some(g) = found.iter().position(|(ls, _)| ls.first().is_some_and(|l| here(l, p))) else { continue };
+                let (top, x) = (found[g].0[0][1], [found[g].0[0][0], found[g].0[0][2]]);
+                // The block above it in its column: its last line's foot nearest above.
+                let foot = |ls: &Vec<[f64; 4]>| ls.last().map_or(f64::MIN, |l| l[3]);
+                let above = found.iter().enumerate().filter(|(h, (ls, _))| *h != g && ls.last().is_some_and(|l| l[3] <= top + 1.0 && l[0] < x[1] && l[2] > x[0])).max_by(|a, b| foot(&a.1.0).total_cmp(&foot(&b.1.0))).map(|(h, _)| h);
+                if let Some(h) = above {
+                    let (ls, why) = found.remove(g);
+                    let h = if h > g { h - 1 } else { h };
+                    found[h].0.extend(ls);
+                    found[h].1 = found[h].1.take().or(why);
+                }
+            }
+        }
+    }
+    let lines: Vec<Vec<[f64; 4]>> = found.iter().map(|g| g.0.clone()).collect();
+    let checked = blocks(d, page, &lines)?;
+    Ok(found
+        .into_iter()
+        .zip(checked)
+        .map(|((lines, why), b)| {
+            let rect = lines.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, l| [r[0].min(l[0]), r[1].min(l[1]), r[2].max(l[2]), r[3].max(l[3])]);
+            let why = why.or(b.line_only).or_else(|| b.align.is_none().then(|| "It can't be told how its lines are set.".to_string()));
+            PageBlock { lines, rect, size: b.size, font: b.font, why }
+        })
+        .collect())
+}
+
 /// The blocks of page `page` the caller found (`candidates`: each block's lines' boxes, page
 /// space from the top, in reading order: `reader_export::text_blocks`), each mapped to the runs
 /// it holds and checked for editing as a paragraph. A block passes only when all of these hold,

@@ -1359,6 +1359,17 @@ mobile-highlight-hint = Vurgulamak için metnin üzerinde sürükleyin
 mobile-note-hint = Notun gideceği yere dokunun
 mobile-text-box-hint = Metnin gideceği yere dokunun
 mobile-nothing-to-undo = Geri alınacak bir şey yok
+mobile-text-line-only = Satır satır değiştirilir: { $why }
+mobile-text-one-line = Yalnızca bir satırı düzenle
+mobile-text-split = Bu satırdan önce böl
+mobile-text-join = Sonrakiyle birleştir
+mobile-text-wont-fit = Alttaki boşluğa sığmıyor
+mobile-text-fit = Sığdır ({ $size } pt)
+mobile-text-fit-none = Onda bir küçültülse de sığmıyor
+mobile-text-overlap = Üst üste binsin
+mobile-text-close-up = Boşluğu kapat
+mobile-text-saved-signed = Güncelleme olarak kaydedildi
+mobile-text-saved-signed-about = Dosya imzalı olduğu için değiştirilen metin geçmişinde duruyor.
 mobile-text-not-editable = Bu metin düzenlenemez
 mobile-text-substituted = { $count ->
     [one] { $count } karakter { $font } yazı tipinde yok: { $other } ile diziliyor

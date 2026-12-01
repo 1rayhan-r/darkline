@@ -401,6 +401,17 @@
     <string name="note_hint">जहाँ नोट रखना है, वहाँ टैप करें</string>
     <string name="text_box_hint">जहाँ टेक्स्ट रखना है, वहाँ टैप करें</string>
     <string name="nothing_to_undo">पूर्ववत करने के लिए कुछ नहीं है</string>
+    <string name="text_line_only">एक-एक पंक्ति करके बदला जाता है: %1$s</string>
+    <string name="text_one_line">केवल एक पंक्ति बदलें</string>
+    <string name="text_split">इस पंक्ति से पहले बाँटें</string>
+    <string name="text_join">अगले से जोड़ें</string>
+    <string name="text_wont_fit">नीचे की जगह में नहीं समाता</string>
+    <string name="text_fit">समाएँ (%1$s pt)</string>
+    <string name="text_fit_none">दसवाँ हिस्सा छोटा करके भी नहीं समाता</string>
+    <string name="text_overlap">ऊपर चढ़ने दें</string>
+    <string name="text_close_up">खाली जगह भरें</string>
+    <string name="text_saved_signed">अपडेट के रूप में सहेजा गया</string>
+    <string name="text_saved_signed_about">फ़ाइल हस्ताक्षरित है, इसलिए बदला गया पाठ उसके इतिहास में बना रहता है।</string>
     <string name="text_not_editable">यह टेक्स्ट संपादित नहीं किया जा सकता</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d वर्ण %2$s में नहीं है: इसे %3$s में सेट किया गया है</item>

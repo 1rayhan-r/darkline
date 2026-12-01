@@ -421,6 +421,17 @@
     <string name="note_hint">Коснитесь места для примечания</string>
     <string name="text_box_hint">Коснитесь места для текста</string>
     <string name="nothing_to_undo">Нечего отменять</string>
+    <string name="text_line_only">Изменяется по строкам: %1$s</string>
+    <string name="text_one_line">Изменить одну строку</string>
+    <string name="text_split">Разделить перед этой строкой</string>
+    <string name="text_join">Объединить со следующим</string>
+    <string name="text_wont_fit">Не помещается в место ниже</string>
+    <string name="text_fit">Уместить (%1$s пт)</string>
+    <string name="text_fit_none">Не помещается, даже если уменьшить на десятую</string>
+    <string name="text_overlap">Разрешить наложение</string>
+    <string name="text_close_up">Убрать пустое место</string>
+    <string name="text_saved_signed">Сохранено как обновление</string>
+    <string name="text_saved_signed_about">Файл подписан, поэтому заменённый текст остаётся в его истории.</string>
     <string name="text_not_editable">Этот текст нельзя изменить</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d символ отсутствует в %2$s: он набран шрифтом %3$s</item>

@@ -146,7 +146,8 @@
 //!     // data: direct; width 0: a PNG or JPEG file, else RGBA pixels
 //!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
 //!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
-//!     // content: editTextRuns, runs*, editCheckText, editSetText, editPageImages, editImageAt,
+//!     // content: editTextRuns, runs*, editCheckText, editSetText, editTextBlocks, textBlocks*,
+//!     // paragraph*, editSetParagraph, editCloseUp, editPageImages, editImageAt,
 //!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages,
 //!     // editAddStamp, editInsertBlankPage, editInsertFile
 //!     // stamps (edit/stamps.rs): stamps*, editPlaceStamp, editTurnStamp, editStampOpacity,
@@ -1131,7 +1132,7 @@ extern "system" fn edit_save(env: *mut JNIEnv, _: jclass, e: jlong, fd: jint, re
     guard(ReaderStatus::Internal as jint, || unsafe {
         let mut r = ReaderSaveReport::default();
         let st = reader_edit_save(ed(e), fd, &mut r, ptr::null_mut());
-        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong]);
+        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong, r.kept_text as jlong]);
         status(st)
     })
 }
@@ -1141,7 +1142,7 @@ extern "system" fn edit_save_as(env: *mut JNIEnv, _: jclass, e: jlong, path: jst
         let (p, k) = (opt_c(env, path), opt_c(env, key));
         let mut r = ReaderSaveReport::default();
         let st = reader_edit_save_as(ed(e), opt_ptr(&p), fd, opt_ptr(&k), &mut r, ptr::null_mut());
-        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong]);
+        set_longs(env, report, &[r.incremental as jlong, r.bytes as jlong, r.kept_text as jlong]);
         status(st)
     })
 }
@@ -1544,6 +1545,162 @@ extern "system" fn edit_set_text(env: *mut JNIEnv, _: jclass, e: jlong, page: ji
         }
         record(env, &s)
     })
+}
+
+// ---- Paragraphs of a page's text (src/edit/paragraph.rs) ----
+
+/// Rectangles from a float array of x0, y0, x1, y1 each.
+fn rects(v: &[f32]) -> Vec<ReaderRect> {
+    v.chunks_exact(4).map(|c| ReaderRect { x0: c[0], y0: c[1], x1: c[2], y1: c[3] }).collect()
+}
+
+extern "system" fn edit_text_blocks(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, manual: jfloatArray) -> jlong {
+    guard(0, || unsafe {
+        let m: Vec<ReaderBlockManual> = if manual.is_null() { Vec::new() } else { floats(env, manual).chunks_exact(3).map(|c| ReaderBlockManual { kind: c[0] as u32, x: c[1], y: c[2] }).collect() };
+        let mut r = ptr::null_mut();
+        let st = reader_edit_text_blocks(ed(e), page as u32, m.as_ptr(), m.len(), ptr::null(), &mut r);
+        handle(st, r)
+    })
+}
+
+extern "system" fn text_blocks_items(env: *mut JNIEnv, _: jclass, b: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_text_blocks_items(b as *const ReaderTextBlocks, &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn text_blocks_lines(env: *mut JNIEnv, _: jclass, b: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_text_blocks_lines(b as *const ReaderTextBlocks, &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn text_blocks_strings(env: *mut JNIEnv, _: jclass, b: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_text_blocks_strings(b as *const ReaderTextBlocks, &mut n);
+        view(env, p, n)
+    })
+}
+
+extern "system" fn text_blocks_free(_: *mut JNIEnv, _: jclass, b: jlong) {
+    guard((), || unsafe { reader_text_blocks_free(b as *mut ReaderTextBlocks) })
+}
+
+extern "system" fn paragraph_open(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, lines: jfloatArray, scale: jfloat) -> jlong {
+    guard(0, || unsafe {
+        let l = rects(&floats(env, lines));
+        let mut p = ptr::null_mut();
+        let st = reader_paragraph_open(ed(e), page as u32, l.as_ptr(), l.len(), scale, &mut p);
+        handle(st, p)
+    })
+}
+
+extern "system" fn paragraph_text(env: *mut JNIEnv, _: jclass, p: jlong) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let p = p as *const ReaderParagraph;
+        let mut b = vec![0u8; reader_paragraph_text(p, ptr::null_mut(), 0)];
+        reader_paragraph_text(p, b.as_mut_ptr(), b.len());
+        let s = c_string(&String::from_utf8_lossy(&b));
+        (**env).NewStringUTF.unwrap()(env, s.as_ptr())
+    })
+}
+
+extern "system" fn paragraph_preview(env: *mut JNIEnv, _: jclass, p: jlong, text: jstring) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let mut i = ReaderParagraphInfo::default();
+        if status(reader_paragraph_preview(p as *mut ReaderParagraph, c_string(&t).as_ptr(), &mut i)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &i)
+    })
+}
+
+extern "system" fn paragraph_preview_fit(env: *mut JNIEnv, _: jclass, p: jlong, text: jstring, fit: jfloat) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let mut i = ReaderParagraphInfo::default();
+        if status(reader_paragraph_preview_fit(p as *mut ReaderParagraph, c_string(&t).as_ptr(), fit, &mut i)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &i)
+    })
+}
+
+extern "system" fn paragraph_open_run(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, run: jint, scale: jfloat) -> jlong {
+    guard(0, || unsafe {
+        let mut p = ptr::null_mut();
+        let st = reader_paragraph_open_run(ed(e), page as u32, run as u32, scale, &mut p);
+        handle(st, p)
+    })
+}
+
+extern "system" fn paragraph_carets(env: *mut JNIEnv, _: jclass, p: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let c = reader_paragraph_carets(p as *const ReaderParagraph, &mut n);
+        view(env, c, n)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn paragraph_draw(env: *mut JNIEnv, _: jclass, p: jlong, scale: jfloat, x: jfloat, y: jfloat, w: jint, h: jint, pixels: jobject, stride: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((px, n)) = direct(env, pixels) else { return status(ReaderStatus::InvalidArgument) };
+        if w < 0 || h < 0 || stride < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_paragraph_draw(p as *const ReaderParagraph, scale, x, y, w as u32, h as u32, px, stride as usize, n))
+    })
+}
+
+extern "system" fn paragraph_fit(env: *mut JNIEnv, _: jclass, p: jlong, text: jstring) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let (mut f, mut s) = (0f32, 0f32);
+        if status(reader_paragraph_fit(p as *mut ReaderParagraph, c_string(&t).as_ptr(), &mut f, &mut s)) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &[f, s])
+    })
+}
+
+extern "system" fn paragraph_free(_: *mut JNIEnv, _: jclass, p: jlong) {
+    guard((), || unsafe { reader_paragraph_free(p as *mut ReaderParagraph) })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_set_paragraph(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, lines: jfloatArray, text: jstring, grow: jint, fit: jfloat) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let Some(t) = string(env, text) else {
+            status(ReaderStatus::InvalidArgument);
+            return ptr::null_mut();
+        };
+        let l = rects(&floats(env, lines));
+        let mut c = ReaderCloseUp::default();
+        if status(reader_edit_set_paragraph(ed(e), page as u32, l.as_ptr(), l.len(), c_string(&t).as_ptr(), grow as u32, fit, &mut c, ptr::null_mut())) != 0 {
+            return ptr::null_mut();
+        }
+        record(env, &c)
+    })
+}
+
+extern "system" fn edit_close_up(_: *mut JNIEnv, _: jclass, e: jlong) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_close_up(ed(e), ptr::null_mut())) })
 }
 
 extern "system" fn edit_page_images(env: *mut JNIEnv, _: jclass, e: jlong, page: jint) -> jobject {
@@ -1965,6 +2122,22 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"runsFree", c"(J)V", runs_free as *mut c_void),
             method(c"editCheckText", c"(JIILjava/lang/String;)[B", edit_check_text as *mut c_void),
             method(c"editSetText", c"(JIILjava/lang/String;)[B", edit_set_text as *mut c_void),
+            method(c"editTextBlocks", c"(JI[F)J", edit_text_blocks as *mut c_void),
+            method(c"textBlocksItems", c"(J)Ljava/nio/ByteBuffer;", text_blocks_items as *mut c_void),
+            method(c"textBlocksLines", c"(J)Ljava/nio/ByteBuffer;", text_blocks_lines as *mut c_void),
+            method(c"textBlocksStrings", c"(J)Ljava/nio/ByteBuffer;", text_blocks_strings as *mut c_void),
+            method(c"textBlocksFree", c"(J)V", text_blocks_free as *mut c_void),
+            method(c"paragraphOpen", c"(JI[FF)J", paragraph_open as *mut c_void),
+            method(c"paragraphText", c"(J)Ljava/lang/String;", paragraph_text as *mut c_void),
+            method(c"paragraphPreview", c"(JLjava/lang/String;)[B", paragraph_preview as *mut c_void),
+            method(c"paragraphPreviewFit", c"(JLjava/lang/String;F)[B", paragraph_preview_fit as *mut c_void),
+            method(c"paragraphOpenRun", c"(JIIF)J", paragraph_open_run as *mut c_void),
+            method(c"paragraphCarets", c"(J)Ljava/nio/ByteBuffer;", paragraph_carets as *mut c_void),
+            method(c"paragraphDraw", c"(JFFFIILjava/nio/ByteBuffer;I)I", paragraph_draw as *mut c_void),
+            method(c"paragraphFit", c"(JLjava/lang/String;)[B", paragraph_fit as *mut c_void),
+            method(c"paragraphFree", c"(J)V", paragraph_free as *mut c_void),
+            method(c"editSetParagraph", c"(JI[FLjava/lang/String;IF)[B", edit_set_paragraph as *mut c_void),
+            method(c"editCloseUp", c"(J)I", edit_close_up as *mut c_void),
             method(c"editPageImages", c"(JI)[B", edit_page_images as *mut c_void),
             method(c"editImageAt", c"(JIFF)I", edit_image_at as *mut c_void),
             method(c"editMoveImage", c"(JIIFFFF)I", edit_move_image as *mut c_void),

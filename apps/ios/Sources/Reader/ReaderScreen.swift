@@ -157,6 +157,8 @@ struct ReaderScreen: View {
                     TextBoxBar(session: session, state: b).frame(maxWidth: 640)
                 } else if let e = session.textEdit {
                     TextEditBar(entry: e, session: session).frame(maxWidth: 640)
+                } else if session.closeUp != nil {
+                    CloseUpBar(session: session).frame(maxWidth: 640)
                 } else {
                     if session.searchShown, session.searched { SearchBar(session: session) }
                     if !session.chromeHidden {
@@ -175,6 +177,11 @@ struct ReaderScreen: View {
             if let n = session.added { AddedPill(count: n) { session.undo() }.padding(.bottom, 96) }
         }
         .sheet(item: $session.textEntry) { TextEntrySheet(entry: $0, session: session) }
+        .alert(Strings.textSavedSigned, isPresented: $session.keptText) {
+            Button(Strings.ok) {}
+        } message: {
+            Text(Strings.textSavedSignedAbout)
+        }
         .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
         .sheet(item: $session.signing) { _ in SignSheet(session: session) }
         .sheet(item: $session.stamping) { StampSheet(entry: $0, session: session) }

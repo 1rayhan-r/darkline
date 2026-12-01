@@ -84,16 +84,8 @@ enum Seen {
     Nowhere,
 }
 
-/// A block of a page's text as the tool outlines it: its lines' boxes (page space, top to bottom),
-/// the box they make, its type's size (page space), and why it changes a line at a time, where it
-/// does.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Para {
-    lines: Vec<[f64; 4]>,
-    rect: [f64; 4],
-    size: f64,
-    why: Option<String>,
-}
+/// A block of a page's text as the tool outlines it.
+type Para = engine::PageBlock;
 
 /// A block split or joined by hand, on a page: split before its line whose top-left is `at`, or
 /// joined with the one above where its first line's top-left is.
@@ -332,46 +324,12 @@ fn paras(s: &App, page: usize) -> Option<Arc<Vec<Para>>> {
 /// joins change them, each checked as a paragraph's edit of `ed` is (`engine::blocks`).
 fn blocks(doc: &reader_core::Document, ed: &reader_ops::pdf::EditDoc, page: usize, pass: &reader_export::Pass, manual: &[Manual]) -> Vec<Para> {
     let Ok(found) = reader_export::text_blocks(doc, page, pass, &reader_core::CancelToken::new()) else { return Vec::new() };
-    let mut groups: Vec<(Vec<[f64; 4]>, Option<String>)> = found
-        .iter()
-        .map(|b| (b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect(), b.line_only().map(str::to_owned)))
-        .collect();
-    let here = |l: &[f64; 4], at: [f64; 2]| (l[0] - at[0]).abs() < 2.0 && (l[1] - at[1]).abs() < 1.0;
-    for m in manual {
-        match *m {
-            Manual::Split { at: p, .. } => {
-                let at = groups.iter().enumerate().find_map(|(g, (ls, _))| ls.iter().skip(1).position(|l| here(l, p)).map(|k| (g, k + 1)));
-                if let Some((g, k)) = at {
-                    let tail = groups[g].0.split_off(k);
-                    let why = groups[g].1.clone();
-                    groups.insert(g + 1, (tail, why));
-                }
-            }
-            Manual::Join { at: p, .. } => {
-                let Some(g) = groups.iter().position(|(ls, _)| ls.first().is_some_and(|l| here(l, p))) else { continue };
-                let (top, x) = (groups[g].0[0][1], [groups[g].0[0][0], groups[g].0[0][2]]);
-                // The block above it in its column: its last line's foot nearest above.
-                let above = groups.iter().enumerate().filter(|(h, (ls, _))| *h != g && ls.last().is_some_and(|l| l[3] <= top + 1.0 && l[0] < x[1] && l[2] > x[0])).max_by(|a, b| a.1.0.last().unwrap()[3].total_cmp(&b.1.0.last().unwrap()[3])).map(|(h, _)| h);
-                if let Some(h) = above {
-                    let (ls, why) = groups.remove(g);
-                    let h = if h > g { h - 1 } else { h };
-                    groups[h].0.extend(ls);
-                    groups[h].1 = groups[h].1.take().or(why);
-                }
-            }
-        }
-    }
-    let lines: Vec<Vec<[f64; 4]>> = groups.iter().map(|g| g.0.clone()).collect();
-    let Ok(checked) = engine::blocks(ed, page, &lines) else { return Vec::new() };
-    groups
-        .into_iter()
-        .zip(checked)
-        .map(|((lines, why), b)| {
-            let rect = lines.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |r, l| [r[0].min(l[0]), r[1].min(l[1]), r[2].max(l[2]), r[3].max(l[3])]);
-            let why = why.or(b.line_only).or_else(|| b.align.is_none().then(|| "It can't be told how its lines are set.".to_string()));
-            Para { lines, rect, size: b.size, why }
-        })
-        .collect()
+    let found = found.iter().map(|b| (b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect(), b.line_only().map(str::to_owned))).collect();
+    let manual: Vec<engine::Manual> = manual.iter().map(|m| match *m {
+        Manual::Split { at, .. } => engine::Manual::Split(at),
+        Manual::Join { at, .. } => engine::Manual::Join(at),
+    }).collect();
+    engine::page_blocks(ed, page, found, &manual).unwrap_or_default()
 }
 
 fn active(s: &App) -> bool {

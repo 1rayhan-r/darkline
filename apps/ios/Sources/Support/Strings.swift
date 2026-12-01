@@ -975,6 +975,32 @@ enum Strings {
     static var textBoxHint: String { NSLocalizedString("mobile-text-box-hint", comment: "") }
     /// Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
     static var nothingToUndo: String { NSLocalizedString("mobile-nothing-to-undo", comment: "") }
+    /// Both apps, Edit text's note on a line of a block that can't be changed as a paragraph; $why is the editor's reason (in English).
+    static func textLineOnly(_ why: String) -> String {
+        String(format: NSLocalizedString("mobile-text-line-only", comment: ""), locale: locale, why)
+    }
+    /// Both apps, the bar's button while a paragraph is being changed: change only the line the caret is on (the desktop's Option-click).
+    static var textOneLine: String { NSLocalizedString("mobile-text-one-line", comment: "") }
+    /// Both apps, the bar's button for a paragraph told wrong: split it in two before the caret's line.
+    static var textSplit: String { NSLocalizedString("mobile-text-split", comment: "") }
+    /// Both apps, the bar's button for a paragraph told wrong: join it with the block below it.
+    static var textJoin: String { NSLocalizedString("mobile-text-join", comment: "") }
+    /// Both apps, the bar's note when a paragraph as typed is too long for the space below it.
+    static var textWontFit: String { NSLocalizedString("mobile-text-wont-fit", comment: "") }
+    /// Both apps, the bar's button that sets the paragraph smaller to fit; $size is the type size it'd be, in points.
+    static func textFit(_ size: String) -> String {
+        String(format: NSLocalizedString("mobile-text-fit", comment: ""), locale: locale, size)
+    }
+    /// Both apps, said after the note above when even a tenth smaller won't fit.
+    static var textFitNone: String { NSLocalizedString("mobile-text-fit-none", comment: "") }
+    /// Both apps, the bar's button that sets the paragraph over what's below it.
+    static var textOverlap: String { NSLocalizedString("mobile-text-overlap", comment: "") }
+    /// Both apps, the button offered after a paragraph got a line or more shorter: pull the text below up into the space.
+    static var textCloseUp: String { NSLocalizedString("mobile-text-close-up", comment: "") }
+    /// Both apps, the title of the message after saving a signed file whose text was changed.
+    static var textSavedSigned: String { NSLocalizedString("mobile-text-saved-signed", comment: "") }
+    /// Both apps, that message's explanation.
+    static var textSavedSignedAbout: String { NSLocalizedString("mobile-text-saved-signed-about", comment: "") }
     /// Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
     static var textNotEditable: String { NSLocalizedString("mobile-text-not-editable", comment: "") }
     /// Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.

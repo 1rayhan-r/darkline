@@ -1359,6 +1359,17 @@ mobile-highlight-hint = हाइलाइट करने के लिए ट�
 mobile-note-hint = जहाँ नोट रखना है, वहाँ टैप करें
 mobile-text-box-hint = जहाँ टेक्स्ट रखना है, वहाँ टैप करें
 mobile-nothing-to-undo = पूर्ववत करने के लिए कुछ नहीं है
+mobile-text-line-only = एक-एक पंक्ति करके बदला जाता है: { $why }
+mobile-text-one-line = केवल एक पंक्ति बदलें
+mobile-text-split = इस पंक्ति से पहले बाँटें
+mobile-text-join = अगले से जोड़ें
+mobile-text-wont-fit = नीचे की जगह में नहीं समाता
+mobile-text-fit = समाएँ ({ $size } pt)
+mobile-text-fit-none = दसवाँ हिस्सा छोटा करके भी नहीं समाता
+mobile-text-overlap = ऊपर चढ़ने दें
+mobile-text-close-up = खाली जगह भरें
+mobile-text-saved-signed = अपडेट के रूप में सहेजा गया
+mobile-text-saved-signed-about = फ़ाइल हस्ताक्षरित है, इसलिए बदला गया पाठ उसके इतिहास में बना रहता है।
 mobile-text-not-editable = यह टेक्स्ट संपादित नहीं किया जा सकता
 mobile-text-substituted = { $count ->
     [one] { $count } वर्ण { $font } में नहीं है: इसे { $other } में सेट किया गया है

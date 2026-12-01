@@ -32,10 +32,12 @@ use zeroize::Zeroizing;
 
 mod content;
 mod forms;
+mod paragraph;
 mod stamps;
 mod text_box;
 pub use content::*;
 pub use forms::*;
+pub use paragraph::*;
 pub use stamps::*;
 pub use text_box::*;
 
@@ -150,6 +152,9 @@ pub struct ReaderAnnots {
 pub struct ReaderSaveReport {
     pub incremental: u32,
     pub bytes: u64,
+    /// 1 when page text was replaced and the file appended to (a signed file, to keep its
+    /// signatures): the replaced text is still in it, which the app should say.
+    pub kept_text: u32,
 }
 
 /// Where the session's document lives, to read it again after a save.
@@ -187,6 +192,11 @@ pub(crate) struct Session {
     moved: bool,
     picks: Vec<Pick>,
     preview: Option<(u64, Document)>,
+    /// The document's measures its pages' blocks are told by (reading mode's), once worked out.
+    pass: Option<Arc<reader_export::Pass>>,
+    /// What the last paragraph's edit offered: closing up the space it left on its page, while the
+    /// session's revision is still the one it made.
+    close_up: Option<(usize, u64, reader_ops::edit::text::CloseUp)>,
     /// The annotation the last change added first (its page and id), for `reader_edit_last_added`.
     added: Option<(usize, u64)>,
     /// The document's form fields (`fields`), with the revision and history length they were read at.
@@ -416,6 +426,11 @@ impl Session {
 
     /// Apply operations as one step.
     pub(crate) fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
+        self.applied(ops).map(|_| ())
+    }
+
+    /// [`Session::apply`], with what each operation produced.
+    pub(crate) fn applied(&mut self, ops: Vec<Op>) -> Result<Vec<reader_ops::edit::OpResult>, Fail> {
         // The first annotation added: the page's ids before, to tell it from them after.
         let ids = |s: &Self, page: usize| annots::list(&s.doc, page).map(|l| l.iter().map(|a| id_of(a.annot)).collect::<Vec<_>>()).unwrap_or_default();
         let adds = ops.iter().find_map(|o| match o {
@@ -424,13 +439,17 @@ impl Session {
         });
         let before = adds.map(|p| ids(self, p));
         let mut damage = Vec::new();
+        let mut results = Vec::new();
         for (i, op) in ops.iter().enumerate() {
             damage.extend(self.damage(op));
-            if let Err(e) = self.doc.apply(op.clone()) {
-                if i > 0 {
-                    let _ = self.doc.undo_many(i);
+            match self.doc.apply(op.clone()) {
+                Ok(r) => results.push(r),
+                Err(e) => {
+                    if i > 0 {
+                        let _ = self.doc.undo_many(i);
+                    }
+                    return Err(e.into());
                 }
-                return Err(e.into());
             }
         }
         self.added = adds.zip(before).and_then(|(p, before)| ids(self, p).into_iter().find(|id| !before.contains(id)).map(|id| (p, id)));
@@ -438,7 +457,7 @@ impl Session {
         self.steps.push(Step { ops: ops.len(), dirty: damage.clone(), resized });
         self.undone.clear();
         self.changed(damage, resized);
-        Ok(())
+        Ok(results)
     }
 
     /// After a change: what moved, the journal, the revision.
@@ -535,11 +554,17 @@ impl Session {
     }
 }
 
-fn report_out(r: &reader_ops::edit::SaveReport, report: *mut ReaderSaveReport) {
+fn report_out(r: &reader_ops::edit::SaveReport, texts: bool, report: *mut ReaderSaveReport) {
     // SAFETY: the caller's record (may be null).
     if let Some(o) = unsafe { report.as_mut() } {
-        *o = ReaderSaveReport { incremental: (r.mode == "incremental") as u32, bytes: r.bytes };
+        let incremental = r.mode == "incremental";
+        *o = ReaderSaveReport { incremental: incremental as u32, bytes: r.bytes, kept_text: (incremental && texts) as u32 };
     }
+}
+
+/// Whether document `d`'s edits replaced page text.
+fn texts(d: &EditDoc) -> bool {
+    d.history().iter().any(|o| matches!(o, Op::EditText { .. } | Op::EditBlock { .. } | Op::CloseUp { .. }))
 }
 
 /// Run a call on a session, and give its state after.
@@ -597,7 +622,7 @@ pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, pass
         });
         let picks = doc.picks();
         let n = doc.page_count();
-        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None, added: None, fields: Default::default() };
+        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None, pass: None, close_up: None, added: None, fields: Default::default() };
         unsafe { out(edit, Box::into_raw(Box::new(ReaderEdit { session: Mutex::new(s) }))) }
     })
 }
@@ -1138,7 +1163,7 @@ pub unsafe extern "C" fn reader_edit_save(edit: *mut ReaderEdit, fd: c_int, repo
                 let f = dup(fd)?;
                 (s.doc.save_into(&f, true, &o)?, Home::File(f))
             };
-            report_out(&r, report);
+            report_out(&r, texts(&s.doc), report);
             s.rebase(home, None)
         })
     })
@@ -1187,7 +1212,7 @@ pub unsafe extern "C" fn reader_edit_save_as(edit: *mut ReaderEdit, path: *const
                     (s.doc.save_into(&f, false, &o)?, Home::File(f), key)
                 }
             };
-            report_out(&r, report);
+            report_out(&r, texts(&s.doc), report);
             s.rebase(home, key)
         })
     })

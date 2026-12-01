@@ -14,6 +14,9 @@ final class DocumentEdit: @unchecked Sendable {
         var unsaved = false
         /// Pages were added, removed, turned or reordered: the pages are laid out again.
         var pagesMoved = false
+        /// The save just made appended to a signed file whose text was changed: the old text is still
+        /// in it, which is said.
+        var keptText = false
     }
 
     /// What a change redrew: part of a page (page points), or all of it.
@@ -362,6 +365,84 @@ final class DocumentEdit: @unchecked Sendable {
         try change { s in text.withCString { reader_edit_set_text(handle, UInt32(page), UInt32(run), $0, nil, &s) } }
     }
 
+    // MARK: Paragraphs
+
+    /// A block of a page's text: its lines' boxes (page points, top to bottom), the box they make,
+    /// its type's size, and why it changes a line at a time (nil: it's edited as a paragraph).
+    struct TextBlock: Sendable, Equatable {
+        let lines: [CGRect]
+        let rect: CGRect
+        let size: CGFloat
+        let font: String
+        let why: String?
+        var editable: Bool { why == nil }
+    }
+
+    /// A block told wrong, split before its line whose top-left is the point, or joined with the
+    /// block above where its first line's top-left is (page points).
+    enum BlockManual: Sendable, Equatable {
+        case split(CGPoint)
+        case join(CGPoint)
+    }
+
+    /// Page `page`'s blocks, as reading mode tells them, with `manual`'s splits and joins made.
+    func textBlocks(page: Int, manual: [BlockManual]) -> [TextBlock] {
+        let m: [ReaderBlockManual] = manual.map {
+            switch $0 {
+            case let .split(p): ReaderBlockManual(kind: UInt32(READER_BLOCK_SPLIT), x: Float(p.x), y: Float(p.y))
+            case let .join(p): ReaderBlockManual(kind: UInt32(READER_BLOCK_JOIN), x: Float(p.x), y: Float(p.y))
+            }
+        }
+        var b: OpaquePointer?
+        guard reader_edit_text_blocks(handle, UInt32(page), m, m.count, nil, &b) == READER_STATUS_OK, let b else { return [] }
+        defer { reader_text_blocks_free(b) }
+        var n = 0, ln = 0, sn = 0
+        guard let items = reader_text_blocks_items(b, &n), let lines = reader_text_blocks_lines(b, &ln) else { return [] }
+        let bytes = reader_text_blocks_strings(b, &sn)
+        return (0..<n).map { i in
+            let it = items[i]
+            let ls = (0..<Int(it.lines_count)).map { Self.rect(lines[Int(it.lines_offset) + $0]) }
+            let str = { (o: UInt32, l: UInt32) -> String in bytes.map { String(decoding: UnsafeBufferPointer(start: $0 + Int(o), count: Int(l)), as: UTF8.self) } ?? "" }
+            return TextBlock(lines: ls, rect: Self.rect(it.rect), size: CGFloat(it.size), font: str(it.font_offset, it.font_len), why: it.editable != 0 ? nil : str(it.why_offset, it.why_len))
+        }
+    }
+
+    /// The paragraph of `page` whose lines are `lines`, opened for typing (glyphs hinted for
+    /// `scale` pixels per point; 0: unhinted).
+    func openParagraph(page: Int, lines: [CGRect], scale: CGFloat) throws -> Paragraph {
+        let l = lines.map { Self.ffi($0) }
+        var p: OpaquePointer?
+        let status = reader_paragraph_open(handle, UInt32(page), l, l.count, Float(scale), &p)
+        guard status == READER_STATUS_OK, let p else { throw Failure(status: status, detail: FfiDocument.lastError) }
+        return Paragraph(handle: p)
+    }
+
+    /// What a paragraph's edit does where it grows past the room below it.
+    enum Grow: Sendable {
+        case push, overlap
+        case fit(CGFloat)
+    }
+
+    /// The paragraph of `page` whose lines are `lines` set to `text`: one step to undo; how far
+    /// up closing the space it left would bring the text below (nil: it offers none) into `closeUp`.
+    func setParagraph(page: Int, lines: [CGRect], _ text: String, grow: Grow, closeUp: @Sendable (CGFloat?) -> Void) throws -> Change {
+        let l = lines.map { Self.ffi($0) }
+        let (g, f): (UInt32, Float) = switch grow {
+        case .push: (UInt32(READER_GROW_PUSH), 1)
+        case .overlap: (UInt32(READER_GROW_OVERLAP), 1)
+        case let .fit(share): (UInt32(READER_GROW_FIT), Float(share))
+        }
+        var c = ReaderCloseUp()
+        let change = try change { s in text.withCString { reader_edit_set_paragraph(handle, UInt32(page), l, l.count, $0, g, f, &c, &s) } }
+        closeUp(c.offered != 0 ? CGFloat(c.by) : nil)
+        return change
+    }
+
+    /// The space the last paragraph's edit left closed up, as it offered: one step to undo.
+    func closeUp() throws -> Change {
+        try change { s in reader_edit_close_up(handle, &s) }
+    }
+
     private static func setting(_ s: ReaderTextSetting) -> TextSetting {
         let name = withUnsafeBytes(of: s.substitute) { b in String(decoding: b.prefix { $0 != 0 }, as: UTF8.self) }
         return TextSetting(substitute: name, substituted: Int(s.substituted), refused: Int(s.refused))
@@ -549,7 +630,9 @@ final class DocumentEdit: @unchecked Sendable {
         var report = ReaderSaveReport(), s = ReaderEditState()
         let status = reader_edit_save(handle, -1, &report, &s)
         guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
-        return Self.state(s)
+        var state = Self.state(s)
+        state.keptText = report.kept_text != 0
+        return state
     }
 
     /// The file renamed or moved to `url` (the same file): saves go there now.
@@ -563,7 +646,9 @@ final class DocumentEdit: @unchecked Sendable {
         var report = ReaderSaveReport(), s = ReaderEditState()
         let status = url.withUnsafeFileSystemRepresentation { reader_edit_save_as(handle, $0, -1, nil, &report, &s) }
         guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
-        return Self.state(s)
+        var state = Self.state(s)
+        state.keptText = report.kept_text != 0
+        return state
     }
 
     // MARK: -

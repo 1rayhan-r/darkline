@@ -62,6 +62,10 @@ import reader.engine.Document
 import reader.engine.Edit
 import reader.engine.TextBoxSet
 import reader.engine.Field
+import reader.engine.Paragraph
+import reader.engine.ParagraphPreview
+import reader.engine.TextBlock
+import java.nio.ByteBuffer
 import reader.engine.PageNote
 import reader.engine.TextSelection
 import reader.engine.SearchHit
@@ -111,6 +115,9 @@ class PageView(context: Context) : View(context) {
 
         /** Edit text from the selection's menu: the point (page space) of [page] where the selection starts, its line to change. */
         fun onEditText(page: Int, x: Float, y: Float) {}
+
+        /** The keyboard's Done while a paragraph is typed in. */
+        fun onParagraphDone() {}
         /** [page] shows: its form fields, please ([setFields]). */
         fun onFieldsWanted(page: Int) {}
         /** A tap on a fillable field. */
@@ -693,6 +700,7 @@ class PageView(context: Context) : View(context) {
             drawOverlays(canvas, i, left, top)
             drawNotes(canvas, i, left, top)
             drawTextBoxes(canvas, i, left, top)
+            drawParagraphs(canvas, i, left, top)
         }
         drawMarks(canvas)
         // Over the pages and their highlights, under the handles: dimmed, not recoloured.
@@ -1707,12 +1715,13 @@ class PageView(context: Context) : View(context) {
     /** The generation a mark committed now waits for: one past the last swap asked for. */
     private fun nextGeneration(): Long {
         val now = pages?.generation ?: 0
-        return max(now, max(waiting.lastOrNull()?.generation ?: 0, committed.lastOrNull()?.generation ?: 0)) + 1
+        return max(max(now, setParagraphs.lastOrNull()?.generation ?: 0), max(waiting.lastOrNull()?.generation ?: 0, committed.lastOrNull()?.generation ?: 0)) + 1
     }
 
     /** Drops what's drawn for marks not yet rendered (a change that didn't go through, a dialog cancelled). */
     fun dropPending() {
         waiting.clear()
+        setParagraphs.clear()
         dropCommitted()
         invalidate()
     }
@@ -2471,6 +2480,294 @@ class PageView(context: Context) : View(context) {
         invalidate()
     }
 
+    // ---- A paragraph changed in place (Edit text) ----
+    //
+    // Drawn as the edit will set it: each keystroke's text set anew by the core a line at a time
+    // (its glyphs on paper, the text below pushed in its place, transparent elsewhere), the caret
+    // or the selection drawn from the core's carets, an EditText unseen taking the keys (the
+    // system's keyboard, composition, voice). Set, the drawing stays until the page's new tiles
+    // land, then goes in that same frame. Paragraphs let overlap what's below are marked until saved.
+
+    /** What the paragraph as typed does, for the bar: too long for the room below ([overflow]), the font standing in for [substituted] characters its fonts lack (empty: none), [refused] (a character no font has), the caret's [line] of the block. */
+    class ParagraphState(val text: String, val unchanged: Boolean, val overflow: Boolean, val substitute: String, val substituted: Int, val refused: Boolean, val line: Int)
+
+    /** The text a paragraph is typed in, unseen: the app puts it over this view, as [fieldEditor]. */
+    val paragraphEditor: EditText by lazy { makeParagraphEditor() }
+
+    private class OpenParagraph(val block: TextBlock, val paragraph: Paragraph, val from: String, val line: Boolean, val onState: (ParagraphState) -> Unit) {
+        var preview: ParagraphPreview? = null
+        var refused = false
+        var bitmap: Bitmap? = null
+        var buffer: ByteBuffer? = null
+        var area = FloatArray(4) // page space, what the bitmap covers
+        var drawnAt = 0f // its pixels a point
+    }
+    private var para: OpenParagraph? = null
+
+    /** Paragraphs set, drawn until the page's new tiles land ([generation]). */
+    private class SetParagraph(val page: Int, val area: FloatArray, val bitmap: Bitmap, val generation: Long)
+    private val setParagraphs = ArrayList<SetParagraph>()
+    private val overlaps = ArrayList<Pair<Int, FloatArray>>()
+    private val paraCaretPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2 * density }
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+    }
+    private val overlapPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun makeParagraphEditor() = object : EditText(context) {
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+            super.onSelectionChanged(selStart, selEnd)
+            this@PageView.para?.let { report(it) }
+        }
+    }.apply {
+        background = null
+        alpha = 0f
+        visibility = INVISIBLE
+        isFocusable = false
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        setOnEditorActionListener { _, action, _ ->
+            if (action != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+            listener?.onParagraphDone()
+            true
+        }
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val o = this@PageView.para ?: return
+                repreview(o)
+                report(o)
+                invalidate()
+            }
+        })
+    }
+
+    /** Whether a paragraph is typed in. */
+    val paragraphOpen get() = para != null
+
+    /** The paragraph's text as typed now. */
+    fun paragraphText(): String = paragraphEditor.text?.toString().orEmpty()
+
+    /** What fits the paragraph's text as typed in the room below it (Paragraph.fit). */
+    fun paragraphFit(): Pair<Float, Float>? = para?.paragraph?.fit(paragraphText())
+
+    /** The paragraph drawn as Fit sets it at [fit] of its size, kept drawn (endParagraph) while that edit's page is drawn. */
+    fun previewParagraphFit(fit: Float) {
+        val o = para ?: return
+        o.preview = o.paragraph.previewFit(paragraphText(), fit) ?: return
+        redrawParagraph(o)
+    }
+
+    /** Pixels a point the pages show at now (a paragraph's glyphs are hinted for it). */
+    fun pixelScale() = scale
+
+    /** Starts typing in [block], opened as [paragraph] (this view closes it; a [line]: a run, Edit.openRun, its one line the block's), the caret nearest page point [at]; [onState] hears what the text as typed does. */
+    fun startParagraph(block: TextBlock, paragraph: Paragraph, at: FloatArray, accent: Int, line: Boolean = false, onState: (ParagraphState) -> Unit) {
+        endParagraph(false)
+        outlinePaint.color = accent
+        paraCaretPaint.color = accent
+        val o = OpenParagraph(block, paragraph, paragraph.text, line, onState)
+        val e = paragraphEditor
+        e.setText(o.from)
+        para = o
+        repreview(o)
+        e.isFocusable = true
+        e.isFocusableInTouchMode = true
+        e.visibility = VISIBLE
+        e.requestFocus()
+        e.setSelection(o.preview?.let { caretNear(it, at[0], at[1], block.size) }?.coerceIn(0, e.length()) ?: e.length())
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        e.post { imm?.showSoftInput(e, 0) }
+        report(o)
+        invalidate()
+    }
+
+    /** The UTF-16 offset whose caret is nearest page point [x], [y]: on the line whose baseline is nearest, the nearest along it (of two in one place, a line's start, the later). */
+    private fun caretNear(p: ParagraphPreview, x: Float, y: Float, size: Float): Int {
+        var line = Float.NaN
+        for (i in 0 until p.count) {
+            val b = p.carets[2 * i + 1]
+            if (line.isNaN() || abs(b - 0.3f * size - y) < abs(line - 0.3f * size - y)) line = b
+        }
+        var best = 0
+        var d = Float.MAX_VALUE
+        for (i in 0 until p.count) {
+            if (abs(p.carets[2 * i + 1] - line) > 0.01f || abs(p.carets[2 * i] - x) > d) continue
+            best = i
+            d = abs(p.carets[2 * i] - x)
+        }
+        return best
+    }
+
+    /** The text as typed set anew (the last that could be set kept when it can't), and drawn. */
+    private fun repreview(o: OpenParagraph) {
+        val v = o.paragraph.preview(paragraphText())
+        if (v != null) o.preview = v
+        o.refused = v == null
+        redrawParagraph(o)
+    }
+
+    /** The preview drawn at the scale the page shows at (at most 4096 pixels a side). */
+    private fun redrawParagraph(o: OpenParagraph) {
+        val v = o.preview ?: return
+        val b = o.block.rect
+        val r = v.rect
+        val grown = r[2] > r[0]
+        // A line is drawn on paper throughout: only a hair around it, not over the lines beside it.
+        val (px, py) = if (o.line) 1f to 0.5f else 2f to 2f
+        val area = floatArrayOf((if (grown) min(b[0], r[0]) else b[0]) - px, (if (grown) min(b[1], r[1]) else b[1]) - py, (if (grown) max(b[2], r[2]) else b[2]) + px, (if (grown) max(b[3], r[3]) else b[3]) + py)
+        val k = min(scale, 4096f / max(area[2] - area[0], area[3] - area[1]))
+        val w = ceil((area[2] - area[0]) * k).toInt()
+        val h = ceil((area[3] - area[1]) * k).toInt()
+        if (w <= 0 || h <= 0) return
+        var bmp = o.bitmap
+        if (bmp == null || bmp.width != w || bmp.height != h) {
+            bmp = createBitmap(w, h)
+            o.bitmap = bmp
+            o.buffer = ByteBuffer.allocateDirect(w * h * 4)
+        }
+        val buf = o.buffer ?: return
+        buf.clear()
+        if (!o.paragraph.draw(k, area[0], area[1], w, h, buf)) return
+        buf.rewind()
+        bmp.copyPixelsFromBuffer(buf)
+        o.area = area
+        o.drawnAt = k
+    }
+
+    private fun report(o: OpenParagraph) {
+        val v = o.preview
+        val text = paragraphText()
+        val at = paragraphEditor.selectionEnd.coerceAtLeast(0)
+        val base = if (v != null && at < v.count) v.carets[2 * at + 1] else Float.NaN
+        val line = o.block.lines.indexOfFirst { base >= it[1] && base <= it[3] + 0.5f }.coerceAtLeast(0)
+        o.onState(ParagraphState(text, text == o.from, v?.overflow == true, v?.substitute.orEmpty(), v?.substituted ?: 0, o.refused, line))
+        invalidate()
+    }
+
+    /** A tap in the paragraph typed in puts the caret there; false when it's elsewhere. */
+    private fun paragraphTap(x: Float, y: Float): Boolean {
+        val o = para ?: return false
+        val v = o.preview ?: return false
+        val page = o.block.page
+        if (page !in sizes.indices) return false
+        val px = (x - pageLeft(page)) / scale
+        val py = (y - pageTop(page)) / scale
+        val a = o.area
+        if (px < a[0] || px > a[2] || py < a[1] || py > a[3]) return false
+        val e = paragraphEditor
+        e.setSelection(caretNear(v, px, py, o.block.size).coerceIn(0, e.length()))
+        e.requestFocus()
+        context.getSystemService(InputMethodManager::class.java)?.showSoftInput(e, 0)
+        return true
+    }
+
+    /** Scrolls the least that shows the paragraph above [bottom] pixels off the view's bottom (the keyboard and the bar over it). */
+    fun revealParagraph(bottom: Int) {
+        val o = para ?: return
+        reveal(o.block.page, o.area, bottom)
+    }
+
+    /** Ends typing in the paragraph: [set] (it's being set) keeps its drawing until the page's new tiles land. */
+    fun endParagraph(set: Boolean) {
+        val o = para ?: return
+        para = null
+        if (set) o.bitmap?.let { setParagraphs += SetParagraph(o.block.page, o.area, it, nextGeneration()) }
+        o.paragraph.close()
+        val e = paragraphEditor
+        ViewCompat.getWindowInsetsController(e)?.hide(WindowInsetsCompat.Type.ime())
+        e.isFocusable = false
+        e.visibility = INVISIBLE
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
+        requestFocus()
+        invalidate()
+    }
+
+    /** A paragraph let overlap what's below it ([rect], page space, of [page]): marked in red until [clearOverlaps]. */
+    fun markOverlap(page: Int, rect: FloatArray) {
+        overlaps += page to rect
+        invalidate()
+    }
+
+    /** Saved: the overlaps' marks go. */
+    fun clearOverlaps() {
+        if (overlaps.isEmpty()) return
+        overlaps.clear()
+        invalidate()
+    }
+
+    /** The area drawn for the paragraph typed in (page space), to mark it overlapping once set. */
+    fun paragraphArea(): FloatArray? = para?.area?.copyOf()
+
+    private fun drawParagraphs(canvas: Canvas, page: Int, left: Float, top: Float) {
+        val p = pages ?: return
+        var i = setParagraphs.size - 1
+        while (i >= 0) {
+            val s = setParagraphs[i]
+            // Gone in the frame the page's new tiles are all there (the change swapped in, none stale here).
+            if (s.page == page && p.generation >= s.generation && !staleShown.get(page)) setParagraphs.removeAt(i)
+            else if (s.page == page) {
+                rf.set(left + s.area[0] * scale, top + s.area[1] * scale, left + s.area[2] * scale, top + s.area[3] * scale)
+                canvas.drawBitmap(s.bitmap, null, rf, patchPaint)
+            }
+            i--
+        }
+        for ((pg, r) in overlaps) {
+            if (pg != page) continue
+            rf.set(left + r[0] * scale, top + r[1] * scale, left + r[2] * scale, top + r[3] * scale)
+            overlapPaint.style = Paint.Style.FILL
+            overlapPaint.color = 0x14FF3B30
+            canvas.drawRect(rf, overlapPaint)
+            overlapPaint.style = Paint.Style.STROKE
+            overlapPaint.strokeWidth = 1.5f * density
+            overlapPaint.color = 0xFFFF3B30.toInt()
+            canvas.drawRect(rf, overlapPaint)
+        }
+        val o = para ?: return
+        if (o.block.page != page) return
+        val a = o.area
+        rf.set(left + a[0] * scale, top + a[1] * scale, left + a[2] * scale, top + a[3] * scale)
+        o.bitmap?.let { canvas.drawBitmap(it, null, rf, patchPaint) }
+        canvas.drawRect(rf, outlinePaint)
+        drawParagraphCaret(canvas, o, left, top)
+        // A zoom settled at another scale: drawn again sharp, outside this frame.
+        if (!pinching && zoomAnim == null && o.drawnAt > 0f && abs(scale / o.drawnAt - 1f) > 0.05f && scale * max(a[2] - a[0], a[3] - a[1]) <= 4096f) {
+            o.drawnAt = 0f
+            post {
+                if (para === o) {
+                    redrawParagraph(o)
+                    invalidate()
+                }
+            }
+        }
+    }
+
+    /** The caret, or the selection a character at a time, from the core's carets. */
+    private fun drawParagraphCaret(canvas: Canvas, o: OpenParagraph, left: Float, top: Float) {
+        val v = o.preview ?: return
+        if (v.count == 0) return
+        val e = paragraphEditor
+        val s = o.block.size
+        val from = min(e.selectionStart, e.selectionEnd).coerceIn(0, v.count - 1)
+        val to = max(e.selectionStart, e.selectionEnd).coerceIn(0, v.count - 1)
+        fun x(i: Int) = left + v.carets[2 * i] * scale
+        fun b(i: Int) = v.carets[2 * i + 1]
+        if (from == to) {
+            canvas.drawLine(x(from), top + (b(from) - 0.85f * s) * scale, x(from), top + (b(from) + 0.25f * s) * scale, paraCaretPaint)
+            return
+        }
+        paraCaretPaint.alpha = 0x50
+        for (i in from until to) {
+            // A character ending its line (the caret after it is on the next) has no width here.
+            if (abs(b(i + 1) - b(i)) > 0.01f) continue
+            canvas.drawRect(x(i), top + (b(i) - 0.85f * s) * scale, x(i + 1), top + (b(i) + 0.25f * s) * scale, paraCaretPaint)
+        }
+        paraCaretPaint.alpha = 0xFF
+    }
+
     // ---- Input ----
 
     private var lastFx = 0f
@@ -2530,6 +2827,7 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (paragraphTap(e.x, e.y)) return true
             if (selRange != null) {
                 clearSelection()
                 return true

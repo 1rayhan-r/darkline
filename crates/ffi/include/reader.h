@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 28
+#define READER_ABI_VERSION 29
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -322,6 +322,19 @@
 
 #define READER_FIELD_MULTI_SELECT 64
 
+#define READER_BLOCK_SPLIT 0
+
+#define READER_BLOCK_JOIN 1
+
+/**
+ * What a paragraph's edit does where it grows past the room it can make below it.
+ */
+#define READER_GROW_PUSH 0
+
+#define READER_GROW_OVERLAP 1
+
+#define READER_GROW_FIT 2
+
 /**
  * A library stamp's kind (reader_stamps_kind).
  */
@@ -481,6 +494,12 @@ typedef struct ReaderLinks ReaderLinks;
 typedef struct ReaderOutline ReaderOutline;
 
 /**
+ * A paragraph being edited (reader_paragraph_open), worked out once: each keystroke's preview
+ * sets only its text. Opaque; one thread at a time.
+ */
+typedef struct ReaderParagraph ReaderParagraph;
+
+/**
  * Text runs (reader_edit_text_runs). Opaque.
  */
 typedef struct ReaderRuns ReaderRuns;
@@ -516,6 +535,11 @@ typedef struct ReaderString ReaderString;
  * A page's text. Opaque.
  */
 typedef struct ReaderText ReaderText;
+
+/**
+ * A page's blocks (reader_edit_text_blocks). Opaque.
+ */
+typedef struct ReaderTextBlocks ReaderTextBlocks;
 
 /**
  * A text box's text as it's set (reader_text_box_layout). Opaque; free it with
@@ -779,6 +803,11 @@ typedef struct ReaderAnnot {
 typedef struct ReaderSaveReport {
   uint32_t incremental;
   uint64_t bytes;
+  /**
+   * 1 when page text was replaced and the file appended to (a signed file, to keep its
+   * signatures): the replaced text is still in it, which the app should say.
+   */
+  uint32_t kept_text;
 } ReaderSaveReport;
 
 /**
@@ -905,6 +934,86 @@ typedef struct ReaderFieldOption {
   uint32_t text_len;
   uint32_t selected;
 } ReaderFieldOption;
+
+/**
+ * A block split or joined by hand (reader_edit_text_blocks): READER_BLOCK_SPLIT before its line
+ * whose top-left is `x, y` (page space), or READER_BLOCK_JOIN with the block above, where its first
+ * line's top-left is.
+ */
+typedef struct ReaderBlockManual {
+  uint32_t kind;
+  float x;
+  float y;
+} ReaderBlockManual;
+
+/**
+ * A block of a page's text.
+ */
+typedef struct ReaderTextBlock {
+  /**
+   * Page space: the box its lines make.
+   */
+  struct ReaderRect rect;
+  /**
+   * Its lines' boxes (page space, top to bottom): reader_text_blocks_lines from `lines_offset`.
+   */
+  uint32_t lines_offset;
+  uint32_t lines_count;
+  /**
+   * Its type's size (page points), and its font's name (offset and length into
+   * reader_text_blocks_strings).
+   */
+  float size;
+  uint32_t font_offset;
+  uint32_t font_len;
+  /**
+   * 1 when it's edited as a paragraph (reader_paragraph_open); else `why` says why it's edited a
+   * line at a time (offset and length into reader_text_blocks_strings).
+   */
+  uint32_t editable;
+  uint32_t why_offset;
+  uint32_t why_len;
+} ReaderTextBlock;
+
+/**
+ * What a paragraph's text as typed would do (reader_paragraph_preview).
+ */
+typedef struct ReaderParagraphInfo {
+  /**
+   * Page space: the area reader_paragraph_draw draws in (the lines set anew, and the text below
+   * pushed down); empty when nothing changes.
+   */
+  struct ReaderRect rect;
+  /**
+   * 1 when it's too long for the room it can make below it: drawn over what's there, and
+   * reader_edit_set_paragraph refuses it with READER_GROW_PUSH (reader_paragraph_fit says what
+   * setting it smaller takes).
+   */
+  uint32_t overflow;
+  /**
+   * The font that sets characters its fonts lack (NUL-terminated; empty: none), and how many.
+   */
+  char substitute[32];
+  uint32_t substituted;
+} ReaderParagraphInfo;
+
+/**
+ * Where the caret goes at a code unit boundary of the text previewed: x and its line's baseline
+ * (page space).
+ */
+typedef struct ReaderParagraphCaret {
+  float x;
+  float baseline;
+} ReaderParagraphCaret;
+
+/**
+ * What an edit that left a paragraph a line or more shorter offers (reader_edit_close_up): 1 in
+ * `offered`, and how far up the text below it would come (page points).
+ */
+typedef struct ReaderCloseUp {
+  uint32_t offered;
+  float by;
+} ReaderCloseUp;
 
 /**
  * What a stamp's fields hold, in the app's language (each UTF-8, may be null: empty): a
@@ -2118,6 +2227,143 @@ enum ReaderStatus reader_edit_add_signature_image(struct ReaderEdit *edit,
                                                   uint32_t width,
                                                   uint32_t height,
                                                   struct ReaderEditState *state);
+
+/**
+ * Page `page`'s blocks of running text, as reading mode tells them, with `manual`'s splits and
+ * joins (may be null with `count` 0) made in turn, each checked as a paragraph's edit is (free them
+ * with reader_text_blocks_free). `cancel` may be null.
+ */
+enum ReaderStatus reader_edit_text_blocks(const struct ReaderEdit *edit,
+                                          uint32_t page,
+                                          const struct ReaderBlockManual *manual,
+                                          size_t count,
+                                          const struct ReaderCancel *cancel,
+                                          struct ReaderTextBlocks **blocks);
+
+const struct ReaderTextBlock *reader_text_blocks_items(const struct ReaderTextBlocks *blocks,
+                                                       size_t *count);
+
+const struct ReaderRect *reader_text_blocks_lines(const struct ReaderTextBlocks *blocks,
+                                                  size_t *count);
+
+const uint8_t *reader_text_blocks_strings(const struct ReaderTextBlocks *blocks, size_t *len);
+
+void reader_text_blocks_free(struct ReaderTextBlocks *blocks);
+
+/**
+ * Open run `run` of page `page` (a line, reader_edit_text_runs' index) for typing in place as a
+ * paragraph is (reader_paragraph_preview, _carets, _draw: drawn on paper throughout), set with
+ * reader_edit_set_text; as reader_paragraph_open, what its previews take first done here.
+ * READER_STATUS_INVALID_ARGUMENT when it can't be edited (reader_last_error says why).
+ */
+enum ReaderStatus reader_paragraph_open_run(const struct ReaderEdit *edit,
+                                            uint32_t page,
+                                            uint32_t run,
+                                            float scale,
+                                            struct ReaderParagraph **paragraph);
+
+/**
+ * Open the paragraph of page `page` whose lines' boxes are `lines` (`count` of them, a block's from
+ * reader_edit_text_blocks), its previews' glyphs hinted for a screen at `scale` pixels per point
+ * (0: unhinted). The session's document as it is now; free it with reader_paragraph_free. What its
+ * previews take first is done here (its glyphs placed and hinted, the layout's work), so the first
+ * keys typed are as quick as the rest: call it off the thread that draws.
+ * READER_STATUS_INVALID_ARGUMENT when it can't be edited as a paragraph.
+ */
+enum ReaderStatus reader_paragraph_open(const struct ReaderEdit *edit,
+                                        uint32_t page,
+                                        const struct ReaderRect *lines,
+                                        size_t count,
+                                        float scale,
+                                        struct ReaderParagraph **paragraph);
+
+/**
+ * The paragraph's text as editing starts (UTF-8): up to `capacity` bytes copied into `buf` (may be
+ * null to ask); returns its length.
+ */
+size_t reader_paragraph_text(const struct ReaderParagraph *paragraph,
+                             uint8_t *buf,
+                             size_t capacity);
+
+/**
+ * The paragraph as an edit to `text` (UTF-8) would set it: `info` says what that does, and
+ * reader_paragraph_carets and reader_paragraph_draw give its carets and glyphs, until the next
+ * preview. READER_STATUS_INVALID_ARGUMENT when it can't be set (reader_last_error says why: a
+ * character no font has, which it names).
+ */
+enum ReaderStatus reader_paragraph_preview(struct ReaderParagraph *paragraph,
+                                           const char *text,
+                                           struct ReaderParagraphInfo *info);
+
+/**
+ * The paragraph as an edit setting `text` (UTF-8) at `fit` of its size would set it (READER_GROW_FIT,
+ * `fit` as reader_paragraph_fit gave), as reader_paragraph_preview: what an app keeps drawn while
+ * the edit's new page is drawn. READER_STATUS_INVALID_ARGUMENT for a line, or a `fit` out of range.
+ */
+enum ReaderStatus reader_paragraph_preview_fit(struct ReaderParagraph *paragraph,
+                                               const char *text,
+                                               float fit,
+                                               struct ReaderParagraphInfo *info);
+
+/**
+ * The last preview's carets, one at each UTF-16 code unit boundary of its text (its length + 1).
+ */
+const struct ReaderParagraphCaret *reader_paragraph_carets(const struct ReaderParagraph *paragraph,
+                                                           size_t *count);
+
+/**
+ * Draw the last preview by the rasteriser the page's tiles use, at `scale` pixels per point, into
+ * `pixels` (`width` x `height`, RGBA premultiplied, rows `stride` bytes apart, `capacity` bytes in all,
+ * as reader_render's) whose top-left is page point `x, y`: the lines set anew over paper (white),
+ * each word in its colour, the text below pushed down in its place; transparent elsewhere (the
+ * lines it keeps are the page's own).
+ */
+enum ReaderStatus reader_paragraph_draw(const struct ReaderParagraph *paragraph,
+                                        float scale,
+                                        float x,
+                                        float y,
+                                        uint32_t width,
+                                        uint32_t height,
+                                        uint8_t *pixels,
+                                        size_t stride,
+                                        size_t capacity);
+
+/**
+ * How much of its size the paragraph needs to be set at to fit `text` (UTF-8) in the room it can
+ * make below it (half a point smaller at a time, a tenth at most), into `fit`, and the type's size so
+ * (page points) into `size`: 1 where it fits as it is; 0 where a tenth isn't enough.
+ */
+enum ReaderStatus reader_paragraph_fit(struct ReaderParagraph *paragraph,
+                                       const char *text,
+                                       float *fit,
+                                       float *size);
+
+void reader_paragraph_free(struct ReaderParagraph *paragraph);
+
+/**
+ * Set the paragraph of page `page` whose lines' boxes are `lines` to `text` (UTF-8), one undo step,
+ * as reader_paragraph_preview drew it. Where it grows past the room it can make below it,
+ * `grow` says what it does: READER_GROW_PUSH refuses (READER_STATUS_INVALID_ARGUMENT), _OVERLAP
+ * sets it over what's below (never off the page), _FIT sets it at `fit` of its size (as
+ * reader_paragraph_fit gave). `close_up` (may be null) says whether it offers to close up the
+ * space it left (reader_edit_close_up).
+ */
+enum ReaderStatus reader_edit_set_paragraph(struct ReaderEdit *edit,
+                                            uint32_t page,
+                                            const struct ReaderRect *lines,
+                                            size_t count,
+                                            const char *text,
+                                            uint32_t grow,
+                                            float fit,
+                                            struct ReaderCloseUp *close_up,
+                                            struct ReaderEditState *state);
+
+/**
+ * Close up the space the last reader_edit_set_paragraph left, as it offered, one undo step: the
+ * text below pulled up by exactly that much. READER_STATUS_INVALID_ARGUMENT when it offered
+ * none, or the document has changed since.
+ */
+enum ReaderStatus reader_edit_close_up(struct ReaderEdit *edit, struct ReaderEditState *state);
 
 /**
  * Open the library in `dir` (UTF-8: a folder of the app's own; made when a stamp is first

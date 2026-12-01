@@ -1526,6 +1526,17 @@ mobile-highlight-hint = اسحب فوق النص لتظليله
 mobile-note-hint = انقر حيث تريد وضع الملاحظة
 mobile-text-box-hint = انقر حيث تريد وضع النص
 mobile-nothing-to-undo = لا يوجد ما يمكن التراجع عنه
+mobile-text-line-only = يُغيَّر سطرًا سطرًا: { $why }
+mobile-text-one-line = تعديل سطر واحد فقط
+mobile-text-split = تقسيم قبل هذا السطر
+mobile-text-join = ضم إلى التالي
+mobile-text-wont-fit = لا يتسع في المساحة أسفله
+mobile-text-fit = ملاءمة ({ $size } نقطة)
+mobile-text-fit-none = لا يتسع حتى لو صُغِّر عُشرًا
+mobile-text-overlap = السماح بالتداخل
+mobile-text-close-up = إغلاق الفراغ
+mobile-text-saved-signed = حُفظ كتحديث
+mobile-text-saved-signed-about = الملف موقَّع، لذا يبقى النص المستبدَل في سجله.
 mobile-text-not-editable = لا يمكن تعديل هذا النص
 mobile-text-substituted = { $count ->
     [zero] { $count } من الأحرف غير موجودة في { $font }: تُكتب بخط { $other }

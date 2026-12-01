@@ -1292,6 +1292,17 @@ mobile-highlight-hint = テキストをなぞってハイライト
 mobile-note-hint = ノートを置く場所をタップ
 mobile-text-box-hint = テキストを置く場所をタップ
 mobile-nothing-to-undo = 取り消す操作はありません
+mobile-text-line-only = 1 行ずつ変更：{ $why }
+mobile-text-one-line = 1 行だけ編集
+mobile-text-split = この行の前で分割
+mobile-text-join = 次と結合
+mobile-text-wont-fit = 下の余白に収まりません
+mobile-text-fit = 収める（{ $size } pt）
+mobile-text-fit-none = 1 割小さくしても収まりません
+mobile-text-overlap = 重ねる
+mobile-text-close-up = 空白を詰める
+mobile-text-saved-signed = 更新として保存しました
+mobile-text-saved-signed-about = 署名済みのファイルのため、置き換えたテキストは履歴に残ります。
 mobile-text-not-editable = このテキストは編集できません
 mobile-text-substituted = { $count ->
    *[other] { $count }文字が{ $font }にありません：{ $other }で表示されます

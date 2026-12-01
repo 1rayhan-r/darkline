@@ -302,14 +302,13 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
 
     func hideMenu() { menu?.dismissMenu() }
 
-    /// Edit text: the line where the selection starts, changed in place.
+    /// Edit text: the paragraph or line where the selection starts, changed in place. The selection
+    /// stays while it opens, and goes as it shows (no frame with neither).
     @discardableResult
     func editText() -> Bool {
         guard let s = span, let r = rects[s.startPage]?.first else { return false }
         hideMenu()
-        let page = s.startPage
-        clear()
-        host.editText(page: page, area: r)
+        host.editText(page: s.startPage, area: r) { [weak self] in self?.clear() }
         return true
     }
 

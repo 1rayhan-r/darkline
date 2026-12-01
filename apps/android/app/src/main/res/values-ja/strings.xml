@@ -391,6 +391,17 @@
     <string name="note_hint">ノートを置く場所をタップ</string>
     <string name="text_box_hint">テキストを置く場所をタップ</string>
     <string name="nothing_to_undo">取り消す操作はありません</string>
+    <string name="text_line_only">1 行ずつ変更：%1$s</string>
+    <string name="text_one_line">1 行だけ編集</string>
+    <string name="text_split">この行の前で分割</string>
+    <string name="text_join">次と結合</string>
+    <string name="text_wont_fit">下の余白に収まりません</string>
+    <string name="text_fit">収める（%1$s pt）</string>
+    <string name="text_fit_none">1 割小さくしても収まりません</string>
+    <string name="text_overlap">重ねる</string>
+    <string name="text_close_up">空白を詰める</string>
+    <string name="text_saved_signed">更新として保存しました</string>
+    <string name="text_saved_signed_about">署名済みのファイルのため、置き換えたテキストは履歴に残ります。</string>
     <string name="text_not_editable">このテキストは編集できません</string>
     <plurals name="text_substituted">
         <item quantity="other">%1$d文字が%2$sにありません：%3$sで表示されます</item>
