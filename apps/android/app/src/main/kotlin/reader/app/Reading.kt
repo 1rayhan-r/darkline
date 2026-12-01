@@ -2,6 +2,7 @@ package reader.app
 
 import android.content.Context
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,10 +74,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import reader.app.ui.DarkTokens
 import reader.app.ui.LightTokens
-import reader.app.ui.themed
 import reader.app.ui.LocalTokens
 import reader.app.ui.TokensTheme
 import reader.app.ui.rememberOpenSheet
+import reader.app.ui.themed
 import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.FlowBlock
@@ -148,6 +149,9 @@ fun ReadingSurface(
 ) {
     val resources = LocalResources.current
     val dark = isSystemInDarkTheme()
+    // Text selected in the flow: Back clears it first.
+    var selecting by remember { mutableStateOf(false) }
+    BackHandler(enabled = selecting) { reading.flow?.clearSelection() }
     val strings = remember(resources) {
         FlowView.Strings(
             noText = resources.getString(R.string.page_no_text),
@@ -158,6 +162,7 @@ fun ReadingSurface(
             showOnPage = resources.getString(R.string.show_on_page),
             pageForm = resources.getString(R.string.page_form),
             openImage = resources.getString(R.string.open_image),
+            share = resources.getString(R.string.share),
         )
     }
     AndroidView(
@@ -175,6 +180,9 @@ fun ReadingSurface(
                 override fun onUri(uri: String) = onUri(uri)
                 override fun onSettled() = onSettled()
                 override fun onOpenImage(o: FlowView.Opened) = onOpenImage(o)
+                override fun onSelecting(on: Boolean) {
+                    selecting = on
+                }
                 override val pageLabel: (Int) -> String = { resources.getString(R.string.page, it + 1) }
                 override val strings = strings
             }).apply {

@@ -9,13 +9,12 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.text.LineBreaker
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.PrecomputedText
-import android.text.Selection
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.Spanned
@@ -26,6 +25,7 @@ import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
 import android.util.Log
 import android.util.LruCache
+import android.view.ActionMode
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -38,19 +38,21 @@ import android.widget.PopupWindow
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import reader.engine.Cancel
-import reader.engine.Document
-import reader.engine.FlowBlock
-import reader.engine.flow
 import java.text.Normalizer
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import reader.engine.Cancel
+import reader.engine.Document
+import reader.engine.FlowBlock
+import reader.engine.flow
+import reader.engine.flowCopy
 
 /**
  * Reading mode: the document's text flowed to the screen's width, the core's blocks in reading order
@@ -77,12 +79,14 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         fun onSettled()
         /** A figure or a tile tapped: the image viewer, at it. */
         fun onOpenImage(o: Opened)
+        /** Text is selected, or no longer (Back clears it first). */
+        fun onSelecting(on: Boolean)
         val pageLabel: (Int) -> String
         val strings: Strings
     }
 
     /** The words the flow shows itself (the app's language). */
-    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String, val openImage: String)
+    class Strings(val noText: String, val figurePage: (Int) -> String, val tablePage: (Int) -> String, val asText: String, val asOnPage: String, val showOnPage: String, val pageForm: String, val openImage: String, val share: String)
 
     /**
      * A figure opened in the image viewer: its page (0-based) and region, and whether the document reads right to left there.
@@ -129,6 +133,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         }
     }
     private val adapter = Adapter()
+    /** The selection's ends (see Selection). */
+    private val startHandle = Handle(true)
+    private val endHandle = Handle(false)
     private val spinner = ProgressBar(context)
     private val main = Handler(Looper.getMainLooper())
     private val flowing = Executors.newSingleThreadExecutor { r -> Thread(r, "reading-flow").apply { priority = Thread.NORM_PRIORITY } }
@@ -183,6 +190,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         spinner.isIndeterminate = true
         spinner.visibility = GONE
         addView(spinner, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        list.addItemDecoration(Highlight())
+        list.addOnItemTouchListener(Gestures())
+        for (h in listOf(startHandle, endHandle)) addView(h, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
                 if (state == RecyclerView.SCROLL_STATE_DRAGGING) pending = null
@@ -190,6 +200,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
 
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (dy != 0 && selected() != null) {
+                    placeHandles()
+                    mode?.hide(ActionMode.DEFAULT_HIDE_DURATION.toLong())
+                }
                 if (!shown) return
                 middlePage()?.let(host::onPage)
                 loadMore()
@@ -213,6 +227,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        mode?.finish()
         generation++
         above?.cancel()
         below?.cancel()
@@ -262,6 +277,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     /** Every row set and measured again off the main thread (a new size or face), then put back at [place]. */
     private fun remake(place: Pair<Int, Float>?) {
+        clearSelection()
         val gen = ++generation
         // A run of tiles as its figures and captions, grouped again at the new size.
         val blocks = rows.flatMap { r -> r.tiles?.blocks ?: listOf(r.block) }
@@ -605,6 +621,7 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
 
     /** The flow begins again at page [page], [y] (page points) on it, the window there first; [mark]: the place marked for a moment. */
     fun start(page: Int, y: Float, mark: Boolean = false) {
+        clearSelection()
         val doc = host.document ?: return
         val n = host.pageCount
         val p = page.coerceIn(0, max(n - 1, 0))
@@ -761,6 +778,407 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             while (rows.size > first) rows.removeAt(rows.size - 1)
             adapter.notifyItemRangeRemoved(first, gone)
             hi = cut
+        }
+    }
+
+    // ---- Selection: one through the flow in reading order (each text row, a text table's cells one after another)
+
+    /** A place in the flow's text: a block (its key), which of its texts (a text table's cell; a text row has one), a character. */
+    private data class Spot(val key: String, val part: Int, val at: Int)
+
+    private var selStart: Spot? = null
+    private var selEnd: Spot? = null
+    /** Select all: the whole document, copied from its start to its end (its rows laid out drawn so). */
+    private var all = false
+    private var mode: ActionMode? = null
+    private val origin = android.graphics.Rect()
+
+    private fun rowOf(key: String) = rows.indexOfFirst { it.block.key == key }
+
+    /** Each text row's layout for the selection (see [layoutOf]), by its text and width. */
+    private val shadows = java.util.WeakHashMap<CharSequence, android.text.Layout>()
+
+    /**
+     * [tv]'s layout for finding and drawing places in it. A row's PrecomputedText draws as it should, but its layout's
+     * positions across a line are wrong (every character after a line's first reports the line's end: a long press picked
+     * the line's first or last word); the same spans set again from a plain copy, at the same width and settings, break
+     * into the same lines and give each character's place. A table's cells (plain text) use their own.
+     */
+    private fun layoutOf(tv: TextView): android.text.Layout? {
+        val l = tv.layout ?: return null
+        val text = tv.text
+        if (text !is PrecomputedText) return l
+        shadows[text]?.takeIf { it.width == l.width }?.let { return it }
+        val copy = SpannableString(text)
+        val made = StaticLayout.Builder.obtain(copy, 0, copy.length, tv.paint, l.width)
+            .setBreakStrategy(tv.breakStrategy).setHyphenationFrequency(tv.hyphenationFrequency).setJustificationMode(tv.justificationMode)
+            .setIncludePad(tv.includeFontPadding).setLineSpacing(tv.lineSpacingExtra, tv.lineSpacingMultiplier)
+            .setTextDirection(android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR).build()
+        shadows[text] = made
+        return made
+    }
+
+    /** The character nearest [x], [y] in [tv] (its own coordinates), or -1 when it isn't laid out. */
+    private fun offsetIn(tv: TextView, x: Float, y: Float): Int {
+        val l = layoutOf(tv) ?: return -1
+        val line = l.getLineForVertical((y - tv.totalPaddingTop).toInt())
+        return l.getOffsetForHorizontal(line, x - tv.totalPaddingLeft)
+    }
+
+    /** Whether [a] comes before [b] in reading order. */
+    private fun before(a: Spot, b: Spot): Boolean {
+        val ra = rowOf(a.key)
+        val rb = rowOf(b.key)
+        return if (ra != rb) ra < rb else if (a.part != b.part) a.part < b.part else a.at < b.at
+    }
+
+    /** The selection, its start and end, or null with none (or once a row of it has gone, a far window let go). */
+    private fun selected(): Pair<Spot, Spot>? {
+        val a = selStart ?: return null
+        val b = selEnd ?: return null
+        return if (rowOf(a.key) < 0 || rowOf(b.key) < 0) null else a to b
+    }
+
+    /** A laid-out row's texts, in reading order: a text row itself, a text table's cells. */
+    private fun parts(v: View): List<TextView> = when (v) {
+        is TextView -> listOf(v)
+        is RegionRow -> v.cellViews()
+        else -> emptyList()
+    }
+
+    /** A view's top left in the list (through a table's sideways scroll). */
+    private fun originOf(v: View): android.graphics.Rect {
+        origin.set(0, 0, 0, 0)
+        list.offsetDescendantRectToMyCoords(v, origin)
+        return origin
+    }
+
+    private fun viewOf(key: String): View? = rowOf(key).takeIf { it >= 0 }?.let { list.findViewHolderForAdapterPosition(it)?.itemView }
+
+    private fun partOf(s: Spot): TextView? = viewOf(s.key)?.let { parts(it).getOrNull(s.part) }
+
+    /** The place in the text at [x], [y] (the list's), or null off any text (a figure, a page's marker). */
+    private fun spotAt(x: Float, y: Float): Spot? {
+        val v = list.findChildViewUnder(x, y.coerceIn(list.paddingTop.toFloat(), (list.height - list.paddingBottom - 1).toFloat())) ?: return null
+        val i = list.getChildAdapterPosition(v).takeIf { it in rows.indices } ?: return null
+        val ps = parts(v)
+        for ((k, tv) in ps.withIndex()) {
+            val o = originOf(tv)
+            // A table's cell under the point; a text row, wherever in it.
+            if (ps.size == 1 || (x >= o.left && x < o.left + tv.width && y >= o.top && y < o.top + tv.height)) {
+                val at = offsetIn(tv, x - o.left, y - o.top)
+                return if (at < 0) null else Spot(rows[i].block.key, k, at)
+            }
+        }
+        return null
+    }
+
+    /** The word at [s] selected, the toolbar shown (a long press). */
+    private fun selectWord(s: Spot) {
+        val text = partOf(s)?.text?.toString() ?: return
+        if (text.isEmpty()) return
+        val words = java.text.BreakIterator.getWordInstance()
+        words.setText(text)
+        val at = s.at.coerceIn(0, text.length - 1)
+        val end = words.following(at).takeIf { it != java.text.BreakIterator.DONE } ?: text.length
+        val start = words.previous().takeIf { it != java.text.BreakIterator.DONE && it <= at } ?: 0
+        all = false
+        selStart = s.copy(at = start)
+        selEnd = s.copy(at = max(end, start + 1).coerceAtMost(text.length))
+        list.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        changed()
+    }
+
+    /** No selection (a tap, Back, the flow set again). */
+    fun clearSelection() {
+        if (selStart == null && mode == null) return
+        all = false
+        selStart = null
+        selEnd = null
+        mode?.finish()
+        mode = null
+        startHandle.visibility = GONE
+        endHandle.visibility = GONE
+        list.invalidate()
+        host.onSelecting(false)
+    }
+
+    /** The selection moved: drawn, its handles placed, the toolbar shown (or moved). */
+    private fun changed() {
+        list.invalidate()
+        placeHandles()
+        if (mode == null) {
+            host.onSelecting(true)
+            mode = list.startActionMode(Toolbar(), ActionMode.TYPE_FLOATING)
+        } else {
+            mode?.invalidateContentRect()
+        }
+    }
+
+    /** Where [s] is drawn: its x, its line's top and bottom (the list's), or null when it isn't laid out. */
+    private fun placeOf(s: Spot): FloatArray? {
+        val tv = partOf(s) ?: return null
+        val l = layoutOf(tv) ?: return null
+        val o = originOf(tv)
+        val at = s.at.coerceIn(0, tv.text.length)
+        val line = l.getLineForOffset(at)
+        val x = o.left + tv.totalPaddingLeft + l.getPrimaryHorizontal(at)
+        return floatArrayOf(x, (o.top + tv.totalPaddingTop + l.getLineTop(line)).toFloat(), (o.top + tv.totalPaddingTop + l.getLineBottom(line)).toFloat())
+    }
+
+    private fun placeHandles() {
+        val (a, b) = selected() ?: return
+        startHandle.place(placeOf(a))
+        endHandle.place(placeOf(b))
+    }
+
+    /** Every row's text selected (the toolbar's Select all): copied as the whole document. */
+    private fun selectAll() {
+        if (rows.isEmpty()) return
+        all = true
+        selStart = Spot(rows.first().block.key, 0, 0)
+        selEnd = Spot(rows.last().block.key, Int.MAX_VALUE, Int.MAX_VALUE)
+        changed()
+    }
+
+    /**
+     * [s] as the core's place (reader_flow_copy): its block's window and index there, the piece its text is (the texts a
+     * reading view draws, reader.h's ReaderFlowPlace) and the offset in it. The rows draw what the pieces hold, with a list
+     * item's marker and a footnote's mark before it, and a text table's empty cells too (the core's pieces are the cells that
+     * hold something).
+     */
+    private fun placeIn(s: Spot): IntArray {
+        val b = rows[rowOf(s.key)].block
+        val (piece, at) = when {
+            s.part == Int.MAX_VALUE -> -1 to -1
+            b.kind == FlowBlock.Kind.TABLE -> cells(b, size, textWidth()).cells.take(s.part).count { it.text.isNotEmpty() } to s.at
+            b.kind == FlowBlock.Kind.FOOTNOTE -> 0 to max(0, s.at - b.mark.length - 1)
+            b.kind == FlowBlock.Kind.LIST -> listPiece(b, s.at)
+            else -> 0 to s.at
+        }
+        return intArrayOf(b.firstPage, b.pageCount, b.index, piece, at)
+    }
+
+    /**
+     * Offset [d] of a list's text (as ReadingStyle sets it: a line an item, its marker and a tab before it) as the core's
+     * piece and offset: an item is one piece, a contents entry two (its title, its page number; the leader between them is
+     * the title's end), as reader_flow_copy has them.
+     */
+    private fun listPiece(b: FlowBlock, d: Int): Pair<Int, Int> {
+        var pos = 0
+        var piece = 0
+        for ((k, item) in b.items.withIndex()) {
+            if (k > 0) pos++
+            pos += (if (b.ordered) item.number ?: "${k + 1}." else "•").length + 1
+            val len = item.spans.sumOf { it.text.length }
+            val sp = item.spans
+            val entry = sp.size >= 2 && sp.last().page >= 0 && sp[sp.size - 2].text.trim() == "…" && sp.last().text.length <= 6
+            if (d <= pos + len || k == b.items.size - 1) {
+                val off = (d - pos).coerceIn(0, len)
+                if (!entry) return piece to off
+                val title = sp.dropLast(2).sumOf { it.text.length }
+                val dots = sp[sp.size - 2].text.length
+                return when {
+                    off <= title -> piece to off
+                    off < title + dots -> piece to title
+                    else -> piece + 1 to off - title - dots
+                }
+            }
+            piece += if (entry) 2 else 1
+            pos += len
+        }
+        return -1 to -1
+    }
+
+    /** The selection's text as copying gives it (the core's rules, the same on every platform), then [done] with it. */
+    private fun copied(done: (String) -> Unit) {
+        val doc = host.document ?: return
+        val (from, to) = if (all) IntArray(5) to IntArray(5) else selected()?.let { (a, b) -> placeIn(a) to placeIn(b) } ?: return
+        // Off the main thread (the windows at its ends are flowed again), not in the flow's (a window waits for nothing).
+        Thread({
+            val cancel = Cancel()
+            val text = try { doc.flowCopy(from, to, cancel) } finally { cancel.close() }
+            if (text != null) main.post { done(text) }
+        }, "reading-copy").start()
+    }
+
+    /** The selection drawn under each laid-out row's text it covers. */
+    private inner class Highlight : RecyclerView.ItemDecoration() {
+        private val path = android.graphics.Path()
+        private val paint = Paint().apply { color = SELECTION }
+
+        override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            val (a, b) = selected() ?: return
+            val ra = rowOf(a.key)
+            val rb = rowOf(b.key)
+            for (j in 0 until parent.childCount) {
+                val v = parent.getChildAt(j)
+                val i = parent.getChildAdapterPosition(v)
+                if (i < ra || i > rb) continue
+                for ((k, tv) in parts(v).withIndex()) {
+                    if (i == ra && k < a.part || i == rb && k > b.part) continue
+                    val l = layoutOf(tv) ?: continue
+                    val n = tv.text.length
+                    val from = if (i == ra && k == a.part) a.at.coerceIn(0, n) else 0
+                    val to = if (i == rb && k == b.part) b.at.coerceIn(0, n) else n
+                    if (to <= from) continue
+                    path.reset()
+                    l.getSelectionPath(from, to, path)
+                    val o = originOf(tv)
+                    c.withTranslation((o.left + tv.totalPaddingLeft).toFloat(), (o.top + tv.totalPaddingTop).toFloat()) { drawPath(path, paint) }
+                }
+            }
+        }
+    }
+
+    /** A long press selects the word under it; a tap, while there's a selection, clears it (nothing else). */
+    private inner class Gestures : RecyclerView.SimpleOnItemTouchListener() {
+        private var taken = false
+        private val detector = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onLongPress(e: MotionEvent) {
+                spotAt(e.x, e.y)?.let(::selectWord)
+            }
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (selStart == null) return false
+                clearSelection()
+                taken = true
+                return true
+            }
+        })
+
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) taken = false
+            detector.onTouchEvent(e)
+            return taken
+        }
+    }
+
+    /** One of the selection's ends, the system's own handle: dragged, it moves its end (the column scrolls near its edges). */
+    private inner class Handle(private val start: Boolean) : View(context) {
+        private val shape = TextView(context).let { if (start) it.textSelectHandleLeft else it.textSelectHandleRight }!!
+        private val hotspot = if (start) shape.intrinsicWidth * 3f / 4f else shape.intrinsicWidth / 4f
+        private var grabX = 0f
+        private var grabY = 0f
+        private var lastX = 0f
+        private var lastY = 0f
+        private var dragging = false
+        private val scroller = object : Runnable {
+            override fun run() {
+                if (!dragging) return
+                val edge = 48 * dp
+                val dy = when {
+                    lastY < list.paddingTop + edge -> -(12 * dp).roundToInt()
+                    lastY > list.height - list.paddingBottom - edge -> (12 * dp).roundToInt()
+                    else -> 0
+                }
+                if (dy != 0) {
+                    list.scrollBy(0, dy)
+                    moveTo(lastX, lastY)
+                }
+                postOnAnimation(this)
+            }
+        }
+
+        init {
+            visibility = GONE
+        }
+
+        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(shape.intrinsicWidth, shape.intrinsicHeight)
+
+        override fun onDraw(c: Canvas) {
+            shape.setBounds(0, 0, width, height)
+            shape.draw(c)
+        }
+
+        /** At [p] (x, its line's top and bottom), or hidden when that isn't laid out or is under the bars. */
+        fun place(p: FloatArray?) {
+            if (p == null || p[2] < list.paddingTop || p[2] > list.height - list.paddingBottom) {
+                visibility = INVISIBLE
+                return
+            }
+            translationX = p[0] - hotspot
+            translationY = p[2]
+            visibility = VISIBLE
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    // The point aimed at: the handle's tip, half a line up (the finger's under the text, not on it).
+                    grabX = e.x - hotspot
+                    grabY = e.y + size * 0.6f
+                    dragging = true
+                    mode?.hide(Long.MAX_VALUE)
+                    postOnAnimation(scroller)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lastX = translationX + e.x - grabX
+                    lastY = translationY + e.y - grabY
+                    moveTo(lastX, lastY)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    mode?.hide(0)
+                    mode?.invalidateContentRect()
+                }
+            }
+            return true
+        }
+
+        private fun moveTo(x: Float, y: Float) {
+            val s = spotAt(x, y) ?: return
+            val (a, b) = selected() ?: return
+            // An end never passes the other.
+            if (start && before(s, b)) selStart = s
+            if (!start && before(a, s)) selEnd = s
+            all = false
+            list.invalidate()
+            placeHandles()
+        }
+    }
+
+    /** The system's floating text toolbar over the selection: Copy, Share, Select all. */
+    private inner class Toolbar : ActionMode.Callback2() {
+        override fun onCreateActionMode(m: ActionMode, menu: android.view.Menu): Boolean {
+            menu.add(0, COPY, 0, android.R.string.copy)
+            menu.add(0, SHARE, 1, host.strings.share)
+            menu.add(0, SELECT_ALL, 2, android.R.string.selectAll)
+            return true
+        }
+
+        override fun onPrepareActionMode(m: ActionMode, menu: android.view.Menu) = false
+
+        override fun onActionItemClicked(m: ActionMode, item: android.view.MenuItem): Boolean {
+            when (item.itemId) {
+                SELECT_ALL -> {
+                    selectAll()
+                    return true
+                }
+                COPY -> copied { text -> context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(null, text)) }
+                SHARE -> copied { text ->
+                    runCatching {
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
+                        context.startActivity(android.content.Intent.createChooser(send, null))
+                    }
+                }
+            }
+            clearSelection()
+            return true
+        }
+
+        override fun onDestroyActionMode(m: ActionMode) {
+            if (mode === m) mode = null
+        }
+
+        override fun onGetContentRect(m: ActionMode, view: View, out: android.graphics.Rect) {
+            val (a, b) = selected() ?: return
+            val p = placeOf(a)
+            val q = placeOf(b)
+            val top = p?.get(1) ?: list.paddingTop.toFloat()
+            val bottom = q?.get(2) ?: (list.height - list.paddingBottom).toFloat()
+            out.set(0, top.roundToInt(), list.width, bottom.roundToInt())
         }
     }
 
@@ -1062,11 +1480,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 PAGE -> MarkerRow(context)
                 REGION -> RegionRow(context)
                 TILES -> TilesRow(context)
-                // Selectable only while attached (see onViewAttachedToWindow).
-                else -> TextView(context).apply {
-                    movementMethod = TapLinks
-                    highlightColor = 0x553B5CF6
-                }
+                // Not selectable on its own: the flow's one selection runs through every row (see Gestures).
+                else -> TextView(context).apply { movementMethod = TapLinks }
             }.apply { layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) },
         ) {}
 
@@ -1108,25 +1523,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         override fun onViewAttachedToWindow(h: RecyclerView.ViewHolder) {
             (h.itemView as? RegionRow)?.let { v -> if (v.waiting) v.key?.let { regions.get(it) }?.let(v::set) }
             (h.itemView as? TilesRow)?.waiting()
-            (h.itemView as? TextView)?.let { v -> selectable(v, true) }
         }
 
-        // A text row is selectable only while attached: rebound while detached (the pool, a prefetch),
-        // a selectable one's Editor drops its selection controller without taking it off the window's
-        // touch-mode listeners, which then hold the row, and through it the whole flow, for good.
-        override fun onViewDetachedFromWindow(h: RecyclerView.ViewHolder) {
-            (h.itemView as? TextView)?.let { v -> selectable(v, false) }
-        }
-
-        private fun selectable(v: TextView, on: Boolean) {
-            if (v.isTextSelectable == on) return
-            v.setTextIsSelectable(on)
-            v.movementMethod = TapLinks
-        }
-
-        override fun onViewRecycled(h: RecyclerView.ViewHolder) {
-            (h.itemView as? TextView)?.let { v -> (v.text as? Spannable)?.let { Selection.removeSelection(it) } }
-        }
     }
 
     /** Between pages: the next page's number, small, between two hairlines; a form's page says it's read as the page. */
@@ -1347,6 +1745,9 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         /** Shown as its page region with no pixels yet. */
         val waiting get() = picture.isVisible && picture.bitmap == null
 
+        /** Its cells' texts when it's a table shown as text, in reading order (each cell's rule between them left out). */
+        fun cellViews(): List<TextView> = if (grid.isVisible) (grid.getChildAt(0) as? ViewGroup)?.let { g -> (0 until g.childCount).mapNotNull { g.getChildAt(it) as? TextView } } ?: emptyList() else emptyList()
+
         fun set(b: Bitmap) {
             picture.bitmap = b
             picture.invalidate()
@@ -1515,6 +1916,11 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         private const val REGION = 1
         private const val TEXT = 2
         private const val TILES = 3
+        /** The selection's colour: the accent's blue, a third (as the text rows' own was). */
+        private const val SELECTION = 0x553B5CF6
+        private const val COPY = 1
+        private const val SHARE = 2
+        private const val SELECT_ALL = 3
         /** Pages a window flows: a small first one (to show soon), then larger ones. */
         private const val FIRST_WINDOW = 3
         private const val WINDOW = 6
