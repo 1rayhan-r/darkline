@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 19
+#define READER_ABI_VERSION 20
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1337,6 +1337,12 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
  * spreadsheet (a merged cell's text in its first row and column). Figures have no text. Part of one
  * list item alone comes without its marker.
  *
+ * `html`, unless null, gets the same as an HTML fragment (free it with reader_string_free), for the
+ * clipboard's rich text beside the plain: headings `<h1>` to `<h6>`, paragraphs `<p>`, code
+ * `<pre>`, lists `<ul>` and `<ol>`, tables `<table>` with `<th>` for their header rows and
+ * `colspan` and `rowspan` for merged cells (part of a table keeps its grid, the cells not taken
+ * empty), so Word, Excel or Pages paste the structure.
+ *
  * The windows of `from` and `to` are flowed as reader_flow flows them, the pages between six at a
  * time (their blocks whole). Everything: `from` and `to` with `page_count` 0. Off the main thread;
  * `cancel` may be null.
@@ -1345,7 +1351,8 @@ enum ReaderStatus reader_flow_copy(const struct ReaderDocument *document,
                                    struct ReaderFlowPlace from,
                                    struct ReaderFlowPlace to,
                                    const struct ReaderCancel *cancel,
-                                   struct ReaderString **text);
+                                   struct ReaderString **text,
+                                   struct ReaderString **html);
 
 /**
  * Every figure of the document in reading order, as reading mode shows them (an image viewer

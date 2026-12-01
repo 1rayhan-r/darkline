@@ -84,8 +84,8 @@
 //!     external fun selectionText(selection: Long): String?   // null on failure (lastStatus)
 //!     // reader.flow/1 (pages 1-based in it), firstPage 0-based; null on failure (lastStatus)
 //!     external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
-//!     // reader_flow_copy; each place [firstPage, pageCount, block, piece, offset], -1 the end
-//!     external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): String?
+//!     // reader_flow_copy: [text, html]; each place [firstPage, pageCount, block, piece, offset], -1 the end
+//!     external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): Array<String>?
 //!     // Editing (edit.rs): a session handle; changes return their status, then editState says
 //!     // the rest: [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled]
 //!     external fun editBegin(doc: Long, password: ByteArray?, journalDir: String?, key: String?): Long
@@ -634,24 +634,33 @@ extern "system" fn flow(env: *mut JNIEnv, _: jclass, doc: jlong, first: jint, co
 }
 
 /// reader_flow_copy: `from` and `to` each [firstPage, pageCount, block, piece, offset] (ReaderFlowPlace;
-/// -1 for u32::MAX, the end).
-extern "system" fn flow_copy(env: *mut JNIEnv, _: jclass, doc: jlong, from: jintArray, to: jintArray, cancel: jlong) -> jstring {
+/// -1 for u32::MAX, the end); [text, html], or null on failure.
+extern "system" fn flow_copy(env: *mut JNIEnv, _: jclass, doc: jlong, from: jintArray, to: jintArray, cancel: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
         let place = |a: jintArray| {
             let v = ints(env, a);
             let g = |k: usize| v.get(k).map_or(0, |&x| x as u32);
             ReaderFlowPlace { first_page: g(0), page_count: g(1), block: g(2), piece: g(3), offset: g(4) }
         };
-        let mut t = ptr::null_mut();
-        let s = reader_flow_copy(doc as *const ReaderDocument, place(from), place(to), cancel as *const ReaderCancel, &mut t);
+        let (mut t, mut h) = (ptr::null_mut(), ptr::null_mut());
+        let s = reader_flow_copy(doc as *const ReaderDocument, place(from), place(to), cancel as *const ReaderCancel, &mut t, &mut h);
         if handle(s, t) == 0 {
+            reader_string_free(h);
             return ptr::null_mut();
         }
-        let mut n = 0;
-        let p = reader_string_utf8(t, &mut n);
-        let out = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
-        reader_string_free(t);
-        out
+        let class = (**env).FindClass.unwrap()(env, c"java/lang/String".as_ptr());
+        let a = (**env).NewObjectArray.unwrap()(env, 2, class, ptr::null_mut());
+        for (k, r) in [t, h].into_iter().enumerate() {
+            let mut n = 0;
+            let p = reader_string_utf8(r, &mut n);
+            if !a.is_null() {
+                let s = new_string(env, &String::from_utf8_lossy(std::slice::from_raw_parts(p, n)));
+                (**env).SetObjectArrayElement.unwrap()(env, a, k as jint, s);
+                (**env).DeleteLocalRef.unwrap()(env, s);
+            }
+            reader_string_free(r);
+        }
+        a
     })
 }
 
@@ -1546,7 +1555,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionRects", c"(JII)J", selection_rects as *mut c_void),
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
             method(c"flow", c"(JIIJ)Ljava/lang/String;", flow as *mut c_void),
-            method(c"flowCopy", c"(J[I[IJ)Ljava/lang/String;", flow_copy as *mut c_void),
+            method(c"flowCopy", c"(J[I[IJ)[Ljava/lang/String;", flow_copy as *mut c_void),
             method(c"figures", c"(JJ)Ljava/lang/String;", figures as *mut c_void),
             method(c"figureImage", c"(JIFFFFJ[I)[B", figure_image as *mut c_void),
             method(c"export", c"(JIIJ[J)I", export as *mut c_void),
