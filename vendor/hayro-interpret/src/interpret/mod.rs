@@ -16,7 +16,7 @@ use bitflags::bitflags;
 use hayro_syntax::content::TypedIter;
 use hayro_syntax::content::ops::TypedInstruction;
 use hayro_syntax::object::dict::keys::{ANNOTS, AP, AS, F, N, OC, RECT, SUBTYPE};
-use hayro_syntax::object::{Array, Dict, Name, Object, Rect, Stream, dict_or_stream};
+use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, Rect, Stream, dict_or_stream};
 use hayro_syntax::page::{Page, Resources};
 use kurbo::{Affine, Point, Shape};
 use rustc_hash::FxHashMap;
@@ -95,6 +95,9 @@ pub struct InterpreterSettings {
     pub warning_sink: WarningSinkFn,
     /// Which parts of a page should be rendered.
     pub render_content: RenderContent,
+    /// Annotations not to draw, by their place in the page's `/Annots` (every entry counting):
+    /// one an editor draws itself while it's moved or typed in.
+    pub hidden_annotations: Vec<usize>,
 }
 
 impl Default for InterpreterSettings {
@@ -113,6 +116,7 @@ impl Default for InterpreterSettings {
             cmap_resolver: Arc::new(|_| None),
             warning_sink: Arc::new(|_| {}),
             render_content: RenderContent::all(),
+            hidden_annotations: Vec::new(),
         }
     }
 }
@@ -160,8 +164,24 @@ pub fn interpret_page<'a>(
     if render_content.contains(RenderContent::ANNOTATIONS)
         && let Some(annot_arr) = page.raw().get::<Array<'_>>(ANNOTS)
     {
-        for annot in annot_arr.iter::<Dict<'_>>() {
-            interpret_annotation(&annot, resources, context, device);
+        if context.settings.hidden_annotations.is_empty() {
+            for annot in annot_arr.iter::<Dict<'_>>() {
+                interpret_annotation(&annot, resources, context, device);
+            }
+        } else {
+            for (index, item) in annot_arr.raw_iter().enumerate() {
+                if context.settings.hidden_annotations.contains(&index) {
+                    continue;
+                }
+                let annot = match item {
+                    MaybeRef::Ref(r) => page.xref().get::<Dict<'_>>(r.into()),
+                    MaybeRef::NotRef(Object::Dict(d)) => Some(d),
+                    MaybeRef::NotRef(_) => None,
+                };
+                if let Some(annot) = annot {
+                    interpret_annotation(&annot, resources, context, device);
+                }
+            }
         }
     }
 }

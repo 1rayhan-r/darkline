@@ -160,6 +160,92 @@ fn wrap(set: &mut Setter, text: &str, size: f64, width: f64) -> Result<Vec<Strin
     Ok(lines)
 }
 
+/// A text box as it will be drawn, worked out while it's typed (`text_box_preview`).
+#[derive(Clone, Debug, Default)]
+pub struct TextBoxPreview {
+    /// Each glyph's outline, in page space.
+    pub glyphs: Vec<kurbo::BezPath>,
+    pub lines: Vec<TextBoxLine>,
+    /// How wide its widest line and how tall its lines are, its padding included (points): the
+    /// box that just holds the text.
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A line of a text box: the characters of the text it shows (`start..end`, a character range;
+/// the space a line breaks at belongs to neither), its top and bottom (page space), and where
+/// the caret goes before each of its characters and after the last (x, page space).
+#[derive(Clone, Debug, Default)]
+pub struct TextBoxLine {
+    pub start: usize,
+    pub end: usize,
+    pub top: f64,
+    pub bottom: f64,
+    pub carets: Vec<f64>,
+}
+
+/// `text` set in a text box at `rect` (page space), `size` points high, as `appearance` draws
+/// it: the same lines, glyphs and places, so a box typed in place looks the same once it's saved.
+/// Fails on a character no font has, as saving would.
+pub fn text_box_preview(text: &str, rect: [f64; 4], size: f64) -> Result<TextBoxPreview> {
+    let mut set = Setter::new(text, &helvetica, &helvetica_width, None);
+    let lines = wrap(&mut set, text, size, rect[2] - rect[0] - 2.0 * TEXT_PAD)?;
+    let cache = hayro_font::FontCache::new();
+    let helv = helvetica_font(&cache);
+    let base = |c: u8| match helv.as_ref()?.glyph(helv.as_ref()?.map_code(c as u32), c as u32) {
+        hayro_font::FontGlyph::Outline(g) => Some(g.outline()),
+        _ => None,
+    };
+    let em = size / 1000.0;
+    let chars: Vec<char> = text.chars().collect();
+    let mut p = TextBoxPreview { height: lines.len() as f64 * size * 1.2 + 2.0 * TEXT_PAD, ..Default::default() };
+    let mut at = 0;
+    let mut widest: f64 = 0.0;
+    for (i, l) in lines.iter().enumerate() {
+        // Where the line starts in the text: after the line break or the space it wrapped at.
+        let n = l.chars().count();
+        let starts = |k: usize| k + n <= chars.len() && chars[k..k + n].iter().copied().eq(l.chars());
+        if i > 0 && (chars.get(at) == Some(&'\n') || !starts(at) && chars.get(at) == Some(&' ')) {
+            at += 1;
+        }
+        let (x0, top) = (rect[0] + TEXT_PAD, rect[1] + TEXT_PAD + i as f64 * size * 1.2);
+        let baseline = top + size * 0.8;
+        let line = set.line(l).map_err(no_font)?;
+        widest = widest.max(line.width * em);
+        let placed = set.placed(&line, &base);
+        let to_page = Affine::translate((x0, baseline)) * Affine::scale_non_uniform(em, -em);
+        p.glyphs.extend(placed.iter().filter_map(|g| g.outline.as_ref().map(|o| to_page * o.clone())));
+        // A caret before each character: where its glyph starts (a cluster's characters share
+        // its advance); after the last, where the line ends.
+        let mut carets = Vec::with_capacity(n + 1);
+        for (k, g) in placed.iter().enumerate().filter(|(_, g)| g.chars > 0) {
+            let next = placed[k + 1..].iter().find(|g| g.chars > 0).map_or(line.width, |g| g.x);
+            carets.extend((0..g.chars).map(|j| x0 + (g.x + (next - g.x) * j as f64 / g.chars as f64) * em));
+        }
+        carets.truncate(n);
+        while carets.len() < n {
+            carets.push(x0 + line.width * em);
+        }
+        carets.push(x0 + line.width * em);
+        p.lines.push(TextBoxLine { start: at, end: at + n, top, bottom: top + size * 1.2, carets });
+        at += n;
+    }
+    p.width = widest + 2.0 * TEXT_PAD;
+    Ok(p)
+}
+
+/// Helvetica as a text box's appearance names it (WinAnsi-encoded, not embedded), as the renderer
+/// draws it: its glyphs' outlines for the preview.
+fn helvetica_font<'a>(cache: &hayro_font::FontCache<'a>) -> Option<hayro_font::Font<'a>> {
+    let bytes: &'static [u8] = b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>> BX";
+    let mut ops = hayro_interpret::hayro_syntax::content::UntypedIter::new(bytes);
+    let dict = match ops.next()?.operands().next()? {
+        hayro_interpret::hayro_syntax::object::Object::Dict(d) => d,
+        _ => return None,
+    };
+    cache.font(dict, &super::text::resolver(), &super::text::cmaps())
+}
+
 /// A text box's letters in Helvetica (Windows-1252's), and their widths.
 fn helvetica(c: char) -> Option<u8> {
     super::stamp::win_ansi(&c.to_string()).ok().and_then(|b| b.first().copied())

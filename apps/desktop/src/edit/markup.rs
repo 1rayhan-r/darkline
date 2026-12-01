@@ -21,6 +21,15 @@ use rune::{Color, Cursor, Drag, El, Icon, LineCap, Phase, TextEdit, canvas, el, 
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover};
 use rune_theme_opencode::icons as ic;
 
+/// What the pointer is over with nothing armed: an annotation a drag moves, a picked text box's
+/// left or right edge (its width), or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hover {
+    Nothing,
+    Movable,
+    Edge,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tool {
     /// Nothing armed: a press selects text or picks an annotation.
@@ -61,9 +70,12 @@ const BLACK: usize = 5;
 const WIDTH: f64 = 2.0;
 /// Highlights are the colour's step 9 at this opacity (as search hits); the rest step 11, opaque.
 const HIGHLIGHT_OPACITY: f64 = 0.4;
-/// A new text box: its width and its text's size, in points.
-const BOX_W: f64 = 200.0;
+/// Text boxes' sizes, in points: the size presets, and a new box's until another is picked.
+pub const SIZES: [f64; 7] = [8.0, 10.0, 12.0, 14.0, 18.0, 24.0, 36.0];
 const BOX_SIZE: f64 = 12.0;
+/// How near a picked text box's left or right edge a press takes the edge (its width), in view
+/// points.
+const EDGE_GRAB: f32 = 5.0;
 
 pub struct State {
     pub tool: Tool,
@@ -83,6 +95,16 @@ pub struct State {
     pub picked: Option<(usize, Ref)>,
     /// The picked annotation being dragged: where the press was and how far it has moved.
     moving: Option<([f64; 2], [f64; 2])>,
+    /// A picked text box's left (false) or right edge being dragged: which, and the box's
+    /// rectangle as it goes.
+    sizing: Option<(bool, [f64; 4])>,
+    /// A text box being placed: its page, where the press was, and where the pointer is.
+    boxing: Option<(usize, [f64; 2], [f64; 2])>,
+    /// The size of a new text box (one of `SIZES`), and the size presets are showing.
+    pub size: f64,
+    size_open: bool,
+    /// What the pointer is over with nothing armed, for its cursor.
+    hover: Hover,
     /// A note or text box was just placed: the rest of its press, to the release, is its own. As
     /// a text selection, its release picked what was under it, nothing after a drag, and let go
     /// of the new one: its editor went unseen and its text was lost (an empty box saved).
@@ -107,6 +129,11 @@ impl Default for State {
             drawing: None,
             picked: None,
             moving: None,
+            sizing: None,
+            boxing: None,
+            size: BOX_SIZE,
+            size_open: false,
+            hover: Hover::Nothing,
             placing: false,
             note: TextEdit::default(),
             note_open: false,
@@ -160,11 +187,12 @@ pub fn command(s: &mut App, tool: Tool) {
 pub fn set_tool(s: &mut App, t: Tool) {
     close_note(s);
     super::text_edit::commit(s);
+    super::text_box::commit(s);
     s.edit.te.note = None;
     super::sign::reset(s);
     s.edit.mk.tool = t;
     s.edit.mk.picked = None;
-    (s.edit.mk.color_open, s.edit.mk.ink_open) = (false, false);
+    (s.edit.mk.color_open, s.edit.mk.ink_open, s.edit.mk.size_open) = (false, false, false);
     if t.draws() {
         s.edit.mk.pen = t;
     }
@@ -190,6 +218,11 @@ fn markup(s: &App, shape: Shape) -> Markup {
     let drawn = matches!(shape, Shape::Ink(_) | Shape::Square(_) | Shape::Arrow(..) | Shape::FreeText { .. });
     let i = if drawn { s.edit.mk.ink } else { s.edit.mk.color };
     mark(shape, i)
+}
+
+/// A new text box's colour: the drawing colour (`markup`).
+pub(super) fn text_box_color(s: &App) -> [f64; 3] {
+    rgb(color(s.edit.mk.ink, false))
 }
 
 /// The colours' English names, as agents give them (`agents::live`), in [`COLORS`]' order.
@@ -309,6 +342,9 @@ fn picked_annot(s: &App) -> Option<(usize, annots::PageAnnot)> {
 fn pick_color(s: &mut App, i: usize) {
     s.edit.mk.color = i;
     s.edit.mk.color_open = false;
+    if super::text_box::restyle(s, None, Some(rgb(color(i, false)))) {
+        return;
+    }
     if let Some((page, a)) = picked_annot(s)
         && let Some(mut m) = a.markup
     {
@@ -327,8 +363,7 @@ fn delete_picked(s: &mut App) {
     }
 }
 
-/// Close the note editor, keeping its text if it changed. A text box left empty goes; one with
-/// text grows to hold it.
+/// Close the note editor, keeping its text if it changed.
 pub(super) fn close_note(s: &mut App) {
     if !std::mem::take(&mut s.edit.mk.note_open) {
         return;
@@ -336,15 +371,7 @@ pub(super) fn close_note(s: &mut App) {
     let text = s.edit.mk.note.text.trim().to_string();
     let Some((page, a)) = picked_annot(s) else { return };
     let Some(mut m) = a.markup else { return };
-    if let Shape::FreeText { rect, size } = m.shape {
-        if text.is_empty() {
-            return delete_picked(s);
-        }
-        // Lines at about half an em a character, wrapped at the box's width.
-        let per_line = ((rect[2] - rect[0] - 4.0) / (size * 0.5)).max(1.0);
-        let lines: f64 = text.split('\n').map(|l| (l.chars().count() as f64 / per_line).ceil().max(1.0)).sum();
-        m.shape = Shape::FreeText { rect: [rect[0], rect[1], rect[2], rect[1] + lines * size * 1.2 + 6.0], size };
-    } else if m.contents.as_deref().unwrap_or("") == text {
+    if m.contents.as_deref().unwrap_or("") == text {
         return;
     }
     m.contents = (!text.is_empty()).then_some(text);
@@ -424,11 +451,7 @@ pub fn note_drag(s: &mut App, phase: Phase, off: [f64; 2]) {
     }
 }
 
-fn page_w(s: &App, page: usize) -> f64 {
-    s.tab().and_then(|t| t.view.layout.sizes.get(page)).map_or(612.0, |z| z.w as f64)
-}
-
-/// A note or text box put down on `page`: picked, its editor open.
+/// A note put down on `page`: picked, its editor open.
 fn place(s: &mut App, page: usize, m: Markup) {
     if let Some(r) = add(s, page, m) {
         s.edit.mk.picked = Some((page, r));
@@ -528,8 +551,24 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         Tool::Select => match d.phase {
             Phase::Down => {
                 close_note(s);
-                s.edit.mk.color_open = false;
-                let hit = pick(s, page, pt);
+                super::text_box::commit(s);
+                (s.edit.mk.color_open, s.edit.mk.size_open) = (false, false);
+                // A double-click on a text box types in it, the caret where it was pressed (at an
+                // edge too: the first press of it took the edge).
+                let hit = pick(s, page, pt).or(s.edit.mk.picked.filter(|_| d.clicks >= 2 && text_box_edge(s, page, pt).is_some()).map(|p| p.1));
+                if d.clicks >= 2
+                    && let Some(r) = hit
+                    && super::text_box::edit(s, page, r, Some(pt))
+                {
+                    s.edit.mk.sizing = None;
+                    return true;
+                }
+                // A picked text box's left or right edge: its width.
+                if let Some((p, r, side)) = text_box_edge(s, page, pt) {
+                    s.edit.mk.picked = Some((p, r.0));
+                    s.edit.mk.sizing = Some((side, r.1));
+                    return true;
+                }
                 s.edit.mk.picked = hit.map(|r| (page, r));
                 // What can move is grabbed; a text mark is left to the selection, and a click
                 // picks it (`click`).
@@ -541,25 +580,52 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                 }
                 movable
             }
+            Phase::Move if s.edit.mk.sizing.is_some() => {
+                if let (Some((side, r)), Some((_, a))) = (s.edit.mk.sizing, picked_annot(s)) {
+                    let min = a.markup.as_ref().map_or(12.0, |m| if let Shape::FreeText { size, .. } = m.shape { size * 2.0 } else { 12.0 });
+                    let r = if side { [r[0], r[1], pt[0].max(r[0] + min), r[3]] } else { [pt[0].min(r[2] - min), r[1], r[2], r[3]] };
+                    s.edit.mk.sizing = Some((side, r));
+                }
+                true
+            }
             Phase::Move => match s.edit.mk.moving {
-                Some((from, _)) => {
-                    s.edit.mk.moving = Some((from, [pt[0] - from[0], pt[1] - from[1]]));
+                Some((from, off)) => {
+                    // A click's jitter isn't a move (it moved the box a little and hid its strip
+                    // until the release): none until the press goes a drag's distance on screen
+                    // (`sign::DRAG`), then it follows.
+                    let to = [pt[0] - from[0], pt[1] - from[1]];
+                    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+                    if off != [0.0, 0.0] || to[0].hypot(to[1]) * z as f64 >= super::sign::DRAG {
+                        s.edit.mk.moving = Some((from, to));
+                    }
                     true
                 }
                 None => false,
             },
+            Phase::Up if s.edit.mk.sizing.is_some() => {
+                // The text wraps at the new width; the box is as tall as its lines then.
+                if let (Some((_, r)), Some((page, a))) = (s.edit.mk.sizing.take(), picked_annot(s))
+                    && let Some(m) = a.markup.clone()
+                    && let Shape::FreeText { rect, size } = m.shape
+                    && r != rect
+                    && let Ok(p) = annots::text_box_preview(m.contents.as_deref().unwrap_or(""), r, size)
+                {
+                    let to = Markup { shape: Shape::FreeText { rect: [r[0], r[1], r[2], r[1] + p.height], size }, ..m };
+                    super::text_box::apply_moved(s, page, &a, &to.clone(), Op::EditMarkup { page, annot: a.annot, markup: to, date: annots::stamp().1 });
+                }
+                true
+            }
             Phase::Up => match s.edit.mk.moving.take() {
                 Some((_, off)) => {
-                    // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
-                    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
-                    let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
-                    if moved
+                    // Moved a drag's distance on screen, not a click's jitter (`Phase::Move`).
+                    if off != [0.0, 0.0]
                         && let Some((page, a)) = picked_annot(s)
-                        && let Some(m) = a.markup
+                        && let Some(m) = a.markup.clone()
                         && let Some(shape) = m.shape.shifted(off)
                     {
-                        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
-                    } else if !moved && has_bubble(s) {
+                        let to = Markup { shape, ..m };
+                        super::text_box::apply_moved(s, page, &a, &to.clone(), Op::EditMarkup { page, annot: a.annot, markup: to, date: annots::stamp().1 });
+                    } else if off == [0.0, 0.0] && has_bubble(s) {
                         // A click on a note's marker: its words, at once, taking the keys.
                         open_bubble(s, true);
                     }
@@ -568,20 +634,40 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                 None => false,
             },
         },
-        Tool::Note | Tool::TextBox => {
+        Tool::Note => {
             if d.phase == Phase::Down {
                 close_note(s);
                 s.edit.mk.tool = Tool::Select;
-                if tool == Tool::Note {
-                    let h = annots::NOTE / 2.0;
-                    place_note(s, page, [pt[0] - h, pt[1] - h]);
-                } else {
-                    let x = pt[0].min(page_w(s, page) - BOX_W).max(0.0);
-                    let rect = [x, pt[1] - BOX_SIZE, x + BOX_W, pt[1] + BOX_SIZE * 1.4];
-                    let m = markup(s, Shape::FreeText { rect, size: BOX_SIZE });
-                    place(s, page, m);
-                }
+                let h = annots::NOTE / 2.0;
+                place_note(s, page, [pt[0] - h, pt[1] - h]);
                 s.edit.mk.placing = true;
+            }
+            true
+        }
+        // A click puts the caret there, the box growing as it's typed in; a drag sets the width
+        // its text wraps at. Typed in place either way (`text_box`).
+        Tool::TextBox => {
+            match d.phase {
+                Phase::Down => {
+                    close_note(s);
+                    super::text_box::commit(s);
+                    s.edit.mk.boxing = Some((page, pt, pt));
+                }
+                Phase::Move => {
+                    if let Some((p, from, _)) = s.edit.mk.boxing
+                        && let Some(at) = page_point(s, p, d)
+                    {
+                        s.edit.mk.boxing = Some((p, from, at));
+                    }
+                }
+                Phase::Up => {
+                    if let Some((p, from, to)) = s.edit.mk.boxing.take() {
+                        s.edit.mk.tool = Tool::Select;
+                        let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+                        let dragged = (to[0] - from[0]).abs() * z as f64 >= super::sign::DRAG;
+                        super::text_box::place(s, p, from, dragged.then_some(to[0]));
+                    }
+                }
             }
             true
         }
@@ -646,18 +732,109 @@ pub fn cursor(s: &App) -> Option<Cursor> {
     if let Some(c) = super::sign::cursor(s) {
         return Some(c);
     }
+    let mk = &s.edit.mk;
+    let t = mk.tool;
+    if t == Tool::Select && !super::text_box::typing(s) {
+        // What's picked, or could be, moves where it's dragged; a text box's edges set its width.
+        if mk.sizing.is_some() {
+            return Some(Cursor::ResizeEw);
+        }
+        if mk.moving.is_some() {
+            return Some(Cursor::Move);
+        }
+        return match mk.hover {
+            Hover::Edge => Some(Cursor::ResizeEw),
+            Hover::Movable => Some(Cursor::Move),
+            Hover::Nothing => None,
+        };
+    }
     // Something picked being dragged (a note's marker, a shape): Move.
-    if s.edit.mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) {
+    if mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) {
         return Some(Cursor::Move);
     }
-    let t = s.edit.mk.tool;
     (!(t == Tool::Select || t == Tool::Text || t.marks())).then_some(Cursor::Crosshair)
+}
+
+/// The pointer at view point (x, y) of the pages with nothing armed (the viewer's hover): over an
+/// annotation a drag moves, or a picked text box's edge. From the shown document's listing
+/// (`Document::annot_at`): microseconds, no editor. True when that changed (the cursor with it).
+pub fn hover(s: &mut App, x: f32, y: f32) -> bool {
+    let h = (|| {
+        let tab = s.tab()?;
+        if s.edit.mk.tool != Tool::Select || tab.doc.is_none() || super::text_box::typing(s) {
+            return None;
+        }
+        let page = tab.view.layout.to_page(Point::new(tab.view.scroll[0] + x, tab.view.scroll[1] + y)).0;
+        let l = &tab.view.layout;
+        let pt = [((tab.view.scroll[0] + x - l.lefts.get(page)?) / l.zoom) as f64, ((tab.view.scroll[1] + y - l.tops.get(page)?) / l.zoom) as f64];
+        if text_box_edge(s, page, pt).is_some() {
+            return Some(Hover::Edge);
+        }
+        hit(s, page, pt).filter(|a| !a.text_mark()).map(|_| Hover::Movable)
+    })()
+    .unwrap_or(Hover::Nothing);
+    std::mem::replace(&mut s.edit.mk.hover, h) != h
+}
+
+/// The picked text box's left (false) or right edge under page point `pt` of `page`: the box,
+/// its rectangle, which edge.
+fn text_box_edge(s: &App, page: usize, pt: [f64; 2]) -> Option<(usize, (Ref, [f64; 4]), bool)> {
+    let (p, a) = picked_annot(s).filter(|(p, _)| *p == page)?;
+    let Shape::FreeText { rect, .. } = a.markup?.shape else { return None };
+    let grab = (EDGE_GRAB / s.tab()?.view.layout.zoom) as f64;
+    if pt[1] < rect[1] - grab || pt[1] > rect[3] + grab {
+        return None;
+    }
+    let side = if (pt[0] - rect[2]).abs() <= grab { true } else if (pt[0] - rect[0]).abs() <= grab { false } else { return None };
+    Some((p, (a.annot, rect), side))
+}
+
+/// A text box is picked (Return types in it).
+pub fn picked_text_box(s: &App) -> bool {
+    !super::text_box::typing(s) && picked_annot(s).is_some_and(|(_, a)| matches!(a.markup.map(|m| m.shape), Some(Shape::FreeText { .. })))
+}
+
+/// Return on a picked text box: typed in, the caret at its end.
+pub fn edit_picked(s: &mut App) {
+    if let Some((page, r)) = s.edit.mk.picked {
+        super::text_box::edit(s, page, r, None);
+    }
+}
+
+/// The text box tool is armed (Return puts a box in the page in view).
+pub fn boxing(s: &App) -> bool {
+    s.edit.mk.tool == Tool::TextBox && !super::text_box::typing(s)
+}
+
+/// Return with the text box tool: a box in the middle of the page in view, typed in.
+pub fn place_in_view(s: &mut App) {
+    let viewport = s.viewport;
+    let Some(tab) = s.tab() else { return };
+    let page = tab.view.current_page(viewport);
+    let Some(sz) = tab.view.layout.sizes.get(page).copied() else { return };
+    s.edit.mk.tool = Tool::Select;
+    super::text_box::place(s, page, [sz.w as f64 * 0.3, sz.h as f64 * 0.5], None);
+}
+
+/// An arrow key on what's picked: moved `d` points (one edit).
+pub fn nudge(s: &mut App, d: [f64; 2]) {
+    if let Some((page, a)) = picked_annot(s)
+        && let Some(m) = a.markup
+        && let Some(shape) = m.shape.shifted(d)
+    {
+        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+    }
+}
+
+/// Something that moves is picked (the arrow keys move it).
+pub fn nudgeable(s: &App) -> bool {
+    !super::text_box::typing(s) && picked_annot(s).is_some_and(|(_, a)| a.markup.is_some_and(|m| m.shape.shifted([0.0, 0.0]).is_some()))
 }
 
 /// The colours, the ink or the note editor is open (each a popover with its own Esc).
 pub fn popover_open(s: &App) -> bool {
     let mk = &s.edit.mk;
-    mk.color_open || mk.ink_open || mk.note_open
+    mk.color_open || mk.ink_open || mk.note_open || mk.size_open
 }
 
 /// An annotation or an image is picked on the page.
@@ -750,40 +927,112 @@ fn colours(s: &App, k: &Kit, ink: bool) -> Popover {
         .key(format!("{key}-button"))
         .preserve_focus_on_press(true);
     let placement = if ink { Placement::Top } else { Placement::BottomStart };
-    Popover::new(key).label(t::colour()).trigger(trigger).open(open).placement(placement).on_close(move |s: &mut App| if ink { s.edit.mk.ink_open = false } else { s.edit.mk.color_open = false })
+    // Closed with the box being typed in, its field takes the keys again.
+    Popover::new(key).label(t::colour()).trigger(trigger).open(open).placement(placement).on_close(move |s: &mut App| {
+        if ink {
+            s.edit.mk.ink_open = false
+        } else {
+            s.edit.mk.color_open = false;
+            s.edit.tb.focus |= super::text_box::typing(s);
+        }
+    })
 }
 
-/// The colour a strip shows: the picked annotation's (as near as the six go), else the last used.
+/// The size presets' popover over a text box strip's Size, `size` the picked box's.
+fn sizes(s: &App, k: &Kit, size: f64) -> Popover {
+    let shown = format!("{size:.0}");
+    let trigger = strip_button(k, None, t::markup_text_size(), false)
+        .label_with(move |font, ink| row().gap(6.0).center_y().child(text(t::markup_text_size()).font(font).color(ink)).child(text(shown.clone()).font(font).color(ink)))
+        .on_press(|s: &mut App| {
+            let mk = &mut s.edit.mk;
+            (mk.size_open, mk.color_open) = (!mk.size_open, false);
+        })
+        .build(k)
+        .key("strip-sizes-button")
+        .preserve_focus_on_press(true);
+    Popover::new("strip-sizes").label(t::markup_text_size()).trigger(trigger).open(s.edit.mk.size_open).placement(Placement::BottomStart).on_close(|s: &mut App| {
+        s.edit.mk.size_open = false;
+        s.edit.tb.focus |= super::text_box::typing(s);
+    })
+}
+
+/// The strip's colours or sizes are open (a text box's field gives them the keys and stays).
+pub fn choosing(s: &App) -> bool {
+    s.edit.mk.color_open || s.edit.mk.size_open
+}
+
+/// A size from the presets: the picked text box takes it (its width kept, as tall as its lines
+/// then), and new boxes after it.
+fn pick_size(s: &mut App, v: f64) {
+    (s.edit.mk.size, s.edit.mk.size_open) = (v, false);
+    if super::text_box::restyle(s, Some(v), None) {
+        return;
+    }
+    if let Some((page, a)) = picked_annot(s)
+        && let Some(m) = a.markup
+        && let Shape::FreeText { rect, size } = m.shape
+        && size != v
+        && let Ok(p) = annots::text_box_preview(m.contents.as_deref().unwrap_or(""), rect, v)
+    {
+        let shape = Shape::FreeText { rect: [rect[0], rect[1], rect[2], rect[1] + p.height], size: v };
+        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+    }
+}
+
+/// The colour a strip shows: the box being typed in's or the picked annotation's (as near as the
+/// six go), else the last used.
 fn current_color(s: &App) -> usize {
-    let Some(m) = picked_annot(s).and_then(|(_, a)| a.markup) else { return s.edit.mk.color };
+    let (now, light) = match (super::text_box::style(s), picked_annot(s).and_then(|(_, a)| a.markup)) {
+        (Some((_, c)), _) => (c, false),
+        (None, Some(m)) => (m.color, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))),
+        (None, None) => return s.edit.mk.color,
+    };
     let near = |i: usize| {
-        let c = rgb(color(i, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))));
-        (0..3).map(|j| (c[j] - m.color[j]).abs()).sum::<f64>()
+        let c = rgb(color(i, light));
+        (0..3).map(|j| (c[j] - now[j]).abs()).sum::<f64>()
     };
     (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
 }
 
-/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything.
+/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything; a text
+/// box's being typed in while text in it is selected, for the box.
 fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
     let mk = &s.edit.mk;
-    if mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || mk.note_open {
+    let delete = |f: fn(&mut App)| strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(f).build(k).key("strip-delete").preserve_focus_on_press(true);
+    if mk.note_open {
         return None;
     }
+    if super::text_box::typing(s) {
+        let (frame, size) = super::text_box::selecting(s, i, z)?;
+        let labels = [t::pages_delete(), t::colour(), t::markup_text_size()];
+        let items = vec![colours(s, k, false).build(k, &mut Vec::new()), sizes(s, k, size).build(k, &mut Vec::new()), strip_rule(k), delete(super::text_box::discard)];
+        let (x, y) = strip_at(s, i, frame, z, strip_w(&labels, 1));
+        return Some(strip("annot-strip", k, items).absolute(x, y));
+    }
     let (page, a) = picked_annot(s)?;
+    // Not while it's dragged or made wider; a press on it or a handle that hasn't moved it is no
+    // reason to hide it.
+    let widened = mk.sizing.is_some_and(|(_, r)| a.markup.as_ref().is_none_or(|m| !matches!(m.shape, Shape::FreeText { rect, .. } if rect == r)));
     // A note's Colour, words and Delete are in its bubble.
-    if page != i || a.subtype == "Text" {
+    if page != i || a.subtype == "Text" || mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || widened {
         return None;
     }
     let markup = a.markup.is_some();
     let mut labels = vec![t::pages_delete()];
     let mut items = Vec::new();
-    if markup {
+    // A text box is typed in where it is (double-click or Return): its colour and size here.
+    if let Some(Shape::FreeText { size, .. }) = a.markup.as_ref().map(|m| &m.shape) {
+        labels.extend([t::colour(), t::markup_text_size()]);
+        items.push(colours(s, k, false).build(k, &mut Vec::new()));
+        items.push(sizes(s, k, *size).build(k, &mut Vec::new()));
+        items.push(strip_rule(k));
+    } else if markup {
         labels.extend([t::colour(), t::markup_edit_text()]);
         items.push(colours(s, k, false).build(k, &mut Vec::new()));
         items.push(strip_button(k, Some(&super::text_edit::ICON), t::markup_edit_text(), false).on_press(open_note).build(k).key("strip-edit").preserve_focus_on_press(true));
         items.push(strip_rule(k));
     }
-    items.push(strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(delete_picked).build(k).key("strip-delete").preserve_focus_on_press(true));
+    items.push(delete(delete_picked));
     let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, markup as usize));
     Some(strip("annot-strip", k, items).absolute(x, y))
 }
@@ -844,6 +1093,17 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             })
         }));
         let _ = colours(s, k, ink).padding(8.0).child(swatches).build(k, layer);
+    }
+    if mk.size_open {
+        let picked = || picked_annot(s).and_then(|(_, a)| if let Some(Shape::FreeText { size, .. }) = a.markup.map(|m| m.shape) { Some(size) } else { None });
+        let at = super::text_box::style(s).map(|(size, _)| size).or_else(picked).unwrap_or(mk.size);
+        // A roving group, as the colours: Up and Down between them, Space or Return picks.
+        let list = rune::col().gap(2.0).focus_group().children(SIZES.iter().enumerate().map(|(i, &v)| {
+            let on = (v - at).abs() < 0.01;
+            let b = strip_button(k, None, &format!("{v:.0}"), false).pressed(on).on_press(move |s: &mut App| pick_size(s, v)).build(k).key(format!("size-{i}")).focus_selected(on);
+            if on { b.autofocus() } else { b }
+        }));
+        let _ = sizes(s, k, at).padding(6.0).child(list).build(k, layer);
     }
     if mk.note_open {
         let field = text_input(&mk.note, k.ty.ui)
@@ -934,13 +1194,28 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     }
     e = super::sign::overlay(s, i, z, k, e);
     e = super::text_edit::overlay(s, i, z, k, e);
+    e = super::text_box::overlay(s, i, z, k, e);
     if let Some((p, a)) = picked_annot(s)
         && p == i
         && !super::sign::frames(&a.subtype)
+        && !super::text_box::typing(s)
     {
         let off = mk.moving.map_or([0.0, 0.0], |(_, o)| o);
-        let r = a.rect;
-        let (mut x0, mut y0) = ((r[0] + off[0]) as f32 * z - 2.0, (r[1] + off[1]) as f32 * z - 2.0);
+        let mut r = [a.rect[0] + off[0], a.rect[1] + off[1], a.rect[2] + off[0], a.rect[3] + off[1]];
+        // A text box: its text goes with its frame as it's dragged or made wider, over the page
+        // drawn without it where it was; and its width's handles, at its left and right.
+        let text_box = a.markup.as_ref().and_then(|m| if let Shape::FreeText { rect, size } = m.shape { Some((m, rect, size)) } else { None });
+        if let Some((m, rect, size)) = text_box {
+            r = mk.sizing.map_or([rect[0] + off[0], rect[1] + off[1], rect[2] + off[0], rect[3] + off[1]], |(_, r)| r);
+            if r != rect
+                && let Some(d) = super::text_box::shown(s, m.contents.as_deref().unwrap_or(""), r, size, m.color, z)
+            {
+                r[3] = r[1] + d.preview.height;
+                let under = super::text_box::under(s, i, a.annot, rect, z);
+                e = super::text_box::draw(e, "text-box-moved", &d, under.as_deref());
+            }
+        }
+        let (mut x0, mut y0) = (r[0] as f32 * z - 2.0, r[1] as f32 * z - 2.0);
         let (mut rw, mut rh) = ((r[2] - r[0]) as f32 * z + 4.0, (r[3] - r[1]) as f32 * z + 4.0);
         // A note is its marker, of one size at any zoom (`notes::markers`): ringed there, its
         // bubble beside it.
@@ -960,6 +1235,11 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         }
         // Keyed as rune-kit keys a popover's trigger: the note editor's anchor.
         e = e.child(el().key("markup-note-trigger").absolute(x0, y0).size(rw, rh).radius(2.0).border(1.5, k.c.border_focus));
+        if text_box.is_some() {
+            for (side, x) in [("left", x0), ("right", x0 + rw)] {
+                e = e.child(el().key(format!("text-box-{side}")).absolute(x - 3.5, y0 + rh / 2.0 - 3.5).size(7.0, 7.0).radius(3.5).fill(k.c.bg_base).border(1.5, k.c.border_focus));
+            }
+        }
     }
     // What an agent is working on, over everything on the page but the strips.
     e = crate::agents::view::pointers(s, i, z, k, e);

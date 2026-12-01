@@ -513,6 +513,15 @@ markup-arrow = Arrow
 markup-redact = Redact
 # Markup tool: changes the words of a line of the page's text.
 markup-edit-text = Edit text
+# A picked text box's strip: its text's size in points, from presets.
+markup-text-size = Size
+# The field a text box is typed in where it sits, for screen readers.
+markup-text-box = Text box
+# Arrow keys on a picked annotation: moves it a point (ten with Shift).
+markup-move-left = Move left
+markup-move-right = Move right
+markup-move-up = Move up
+markup-move-down = Move down
 # Tooltip of the trash button in a note's editor.
 markup-delete-note = Delete note
 ## Editing pages: the sidebar's thumbnails, crop mode, Page Size, saving and the errors editing reports.
@@ -900,6 +909,8 @@ text-substituted = { $chars } isn’t in the embedded { $font }: set in { $other
 text-embedded = { $font } (embedded)
 text-not-embedded = { $font } (not embedded: readers draw their own)
 text-click-line = Click a line to change its text
+# Edit text: the line as typed reaches past where the lines above and below it end, or into the text beside it.
+text-past-edge = Runs past the edge of the text around it
 ## Recovery of unsaved changes, the window, status pills, keys.
 
 # Button that closes a message.

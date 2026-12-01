@@ -313,14 +313,14 @@ fn written(d: &EditDoc, dict: &Dict) -> Written {
     Written { map, program, procs }
 }
 
-fn resolver() -> hayro_font::FontResolverFn {
+pub(crate) fn resolver() -> hayro_font::FontResolverFn {
     Arc::new(|q: &FontQuery| match q {
         FontQuery::Standard(s) => Some(s.get_font_data()),
         FontQuery::Fallback(_) => None,
     })
 }
 
-fn cmaps() -> hayro_font::CMapResolverFn {
+pub(crate) fn cmaps() -> hayro_font::CMapResolverFn {
     Arc::new(hayro_font::hayro_cmap::load_embedded)
 }
 

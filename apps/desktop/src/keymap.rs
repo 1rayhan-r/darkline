@@ -197,7 +197,7 @@ impl Layer {
             Find => &["find-bar"],
             GoTo => &["goto"],
             OutlineFilter => &["outline-filter"],
-            TextEdit => &["text-edit"],
+            TextEdit => &["text-edit", "text-box-edit"],
             Thumbnails => &["thumbs"],
             Outline => &["outline"],
             PagesSelected => &["thumbs", "document"],
@@ -254,7 +254,7 @@ impl Layer {
             Find => s.search_open,
             GoTo => s.goto_open,
             OutlineFilter => crate::outline::filtering(s),
-            TextEdit => s.edit.te.open.is_some(),
+            TextEdit => s.edit.te.open.is_some() || crate::edit::text_box::typing(s),
             FormField => s.edit.fm.focus.is_some(),
             OutlinePreview => crate::edit::bookmarks::preview(s).is_some(),
             Picked => crate::edit::markup::picked(s),
@@ -288,6 +288,12 @@ impl Layer {
             Find => commands::close_search(s),
             GoTo => s.goto_open = false,
             OutlineFilter => crate::outline::filter_close(s, tx),
+            // A text box keeps what was typed (and stays picked: Esc again lets go of it); a line
+            // of the page's goes back to what it was.
+            TextEdit if crate::edit::text_box::typing(s) => {
+                crate::edit::text_box::commit(s);
+                tx.blur();
+            }
             TextEdit => {
                 crate::edit::text_edit::cancel(s);
                 tx.blur();

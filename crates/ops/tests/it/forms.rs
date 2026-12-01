@@ -294,6 +294,34 @@ fn annotations_are_found_where_shown() {
     assert!(shown.annot_at(0, [100.0, 300.0]).is_none());
 }
 
+/// A text box left out of a drawing (`RenderRequest::hidden_annot`, by its place in the page's
+/// list, `annots::place`): where it is, the page as it was without it; another box as drawn.
+/// What a box being moved or typed in is drawn over (a plain fill hid the page's text too).
+#[test]
+fn a_text_box_is_left_out_of_a_drawing() {
+    let bytes = doc();
+    let base = Document::from_bytes(bytes.clone(), None).unwrap();
+    let mut d = open(&bytes);
+    let mut add = |rect: [f64; 4], text: &str| {
+        let m = Markup { shape: Shape::FreeText { rect, size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some(text.into()) };
+        let edit::OpResult::Annot(a) = d.apply(Op::AddMarkup { page: 0, markup: m, id: format!("reader-{text}"), date: "D:20261201".into() }).unwrap() else { panic!("no annotation") };
+        a
+    };
+    let (one, two) = (add([20.0, 100.0, 200.0, 130.0], "One"), add([20.0, 200.0, 200.0, 230.0], "Two"));
+    let shown = base.with_overlay(d.overlay().unwrap()).unwrap();
+    let i = edit::annots::place(&d, 0, one).expect("the box is in the page's list");
+    assert_eq!(edit::annots::at(&d, 0, i), Some(one));
+    assert!(edit::annots::place(&d, 0, two).is_some_and(|j| j != i));
+    let draw = |doc: &Document, hidden: Option<usize>, y: u32| {
+        let req = RenderRequest { hidden_annot: hidden, display_list: false, ..RenderRequest::page(0, 2.0).region(reader_core::PixelRect::new(36, y, 372, 68)) };
+        doc.render(&req, &CancelToken::new()).unwrap().data
+    };
+    assert!(draw(&shown, None, 196) != draw(&base, None, 196), "the box is drawn");
+    assert!(draw(&shown, Some(i), 196) == draw(&base, None, 196), "where the box left out was, the page as it was");
+    assert!(draw(&shown, Some(i), 396) == draw(&shown, None, 396), "the other box as drawn");
+    assert!(draw(&shown, Some(i), 396) != draw(&base, None, 396));
+}
+
 /// The editor opened on the file reader-core has open (its parse and bytes shared, not read
 /// again) saves as one opened from the file: an incremental update after the file's own bytes.
 #[test]
@@ -307,6 +335,53 @@ fn editing_the_open_file_saves_it() {
     assert!(saved.starts_with(&bytes) && saved.len() > bytes.len(), "not an update after the file");
     let back = Document::from_bytes(saved, None).unwrap();
     assert_eq!(back.annots(0).iter().map(|a| a.subtype.as_str()).collect::<Vec<_>>(), ["FreeText"]);
+}
+
+/// A text box typed in place (its preview, `annots::text_box_preview`) is drawn as the saved
+/// file draws it: the same lines, wrapped at the same words, where they land on the page.
+fn text_boxes_draw_as_typed() {
+    let r = [20.0, 100.0, 150.0, 200.0];
+    let text = "Typed in place, wrapped where the file wraps it\nand a second paragraph";
+    let saved = drawn(
+        |d: &mut EditDoc| {
+            let m = Markup { shape: Shape::FreeText { rect: r, size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some(text.into()) };
+            d.apply(Op::AddMarkup { page: 0, markup: m, id: "reader-0".into(), date: "D:20261130".into() }).unwrap();
+        },
+        r,
+    );
+    let p = edit::annots::text_box_preview(text, r, 12.0).unwrap();
+    let (w, h) = (((r[2] - r[0]) * 2.0) as u16, ((r[3] - r[1]) * 2.0) as u16);
+    let to_px = kurbo::Affine::scale(2.0) * kurbo::Affine::translate((-r[0], -r[1]));
+    let glyphs: Vec<kurbo::BezPath> = p.glyphs.iter().map(|g| to_px * g.clone()).collect();
+    let typed = reader_core::fill_paths(&glyphs, [0, 0, 0, 255], [255; 4], w, h);
+    // Each row band of ink (a line of text) and how far it reaches, in pixels.
+    let bands = |px: &[u8]| {
+        let ink = |x: usize, y: usize| px[(y * w as usize + x) * 4] < 128;
+        let rows: Vec<Option<(usize, usize)>> = (0..h as usize).map(|y| {
+            let xs: Vec<usize> = (0..w as usize).filter(|&x| ink(x, y)).collect();
+            Some((*xs.first()?, *xs.last()?))
+        }).collect();
+        let mut out: Vec<[usize; 4]> = Vec::new();
+        for (y, row) in rows.iter().enumerate() {
+            match (row, out.last_mut()) {
+                (Some((a, b)), Some(last)) if last[3] + 1 >= y => *last = [last[0].min(*a), last[1], last[2].max(*b), y],
+                (Some((a, b)), _) => out.push([*a, y, *b, y]),
+                _ => {}
+            }
+        }
+        out
+    };
+    let (s, t) = (bands(&saved), bands(&typed));
+    // Wrapped (two paragraphs, three lines or more), as the file wraps it.
+    assert!(p.lines.len() > 2, "{:?}", p.lines);
+    assert_eq!(s.len(), t.len(), "lines saved {s:?}, typed {t:?}");
+    for (a, b) in s.iter().zip(&t) {
+        assert!(a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 2), "a line lands elsewhere: saved {a:?}, typed {b:?}");
+    }
+    // The caret after the last character is where the last line's ink ends.
+    let last = p.lines.last().unwrap();
+    assert_eq!(last.end, text.chars().count());
+    assert!(((last.carets.last().unwrap() - r[0]) * 2.0 - t.last().unwrap()[2] as f64).abs() <= 3.0);
 }
 
 /// Typed signatures draw letters their font lacks in a font that has them (two missing glyphs
@@ -326,6 +401,7 @@ fn other_scripts_are_drawn() {
         ("other_scripts_are_drawn_in_fields", other_scripts_are_drawn_in_fields),
         ("latin_appearances_are_unchanged", latin_appearances_are_unchanged),
         ("text_boxes_take_other_scripts", text_boxes_take_other_scripts),
+        ("text_boxes_draw_as_typed", text_boxes_draw_as_typed),
         ("typed_signatures_take_other_scripts", typed_signatures_take_other_scripts),
     ];
     let mut failed = Vec::new();

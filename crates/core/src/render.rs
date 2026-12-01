@@ -30,11 +30,14 @@ pub struct RenderRequest {
     /// The paper: straight-alpha sRGB the page is drawn onto. Opaque white by default; with
     /// alpha below 255 the bitmap carries that alpha where nothing is drawn.
     pub background: [u8; 4],
+    /// An annotation left out, by its place in the page's `/Annots` (`PageAnnot::index`): one an
+    /// editor draws itself while it's moved or typed in. Drawn directly, not from a display list.
+    pub hidden_annot: Option<usize>,
 }
 
 impl RenderRequest {
     pub fn page(page: usize, scale: f32) -> Self {
-        Self { page, scale, region: None, annotations: true, no_zoom: true, threads: 0, display_list: true, provisional_ok: false, background: [255, 255, 255, 255] }
+        Self { page, scale, region: None, annotations: true, no_zoom: true, threads: 0, display_list: true, provisional_ok: false, background: [255, 255, 255, 255], hidden_annot: None }
     }
     pub fn threads(mut self, threads: u16) -> Self {
         self.threads = threads;

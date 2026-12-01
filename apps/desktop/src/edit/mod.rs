@@ -16,6 +16,7 @@ pub mod picture;
 pub mod redact;
 pub mod sign;
 pub mod stamps;
+pub mod text_box;
 pub mod text_edit;
 
 use reader_i18n::t;
@@ -141,6 +142,8 @@ pub struct Edit {
     pub sg: sign::State,
     /// A line of text being edited.
     pub te: text_edit::State,
+    /// A text box being typed in.
+    pub tb: text_box::State,
     /// Added images: the picked one, and files dragged over a page.
     pub pi: picture::State,
     /// The outline being edited: the picked row, a rename, a drag, a generated outline.
@@ -731,12 +734,13 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<r
     doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
 }
 
-/// What's being typed into a form field, a text edit, or a note or text box, taken into the
+/// What's being typed into a form field, a text edit, a text box or a note, taken into the
 /// document before a save. (A note's or text box's text was left out: saved empty, and the
 /// editor went with the reload, its text lost.)
 pub(crate) fn commit_typing(s: &mut App) {
     forms::commit(s);
     text_edit::commit(s);
+    text_box::commit(s);
     markup::close_note(s);
 }
 
@@ -895,6 +899,7 @@ pub fn ask_before_closing(s: &mut App, i: usize) -> bool {
     if i == s.active {
         forms::commit(s);
         text_edit::commit(s);
+        text_box::commit(s);
     }
     match s.tabs.get(i) {
         Some(t) if t.edit.dirty() => {

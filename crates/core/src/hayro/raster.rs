@@ -561,6 +561,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
     if !req.no_zoom {
         settings.render_content.remove(hayro_interpret::RenderContent::NO_ZOOM);
     }
+    settings.hidden_annotations.extend(req.hidden_annot);
     let (w, h) = (region.w as u16, region.h as u16);
     let (fw, fh) = RenderRequest::full_pixels(size, req.scale);
     let whole = region.x == 0 && region.y == 0 && region.w == fw && region.h == fh;
@@ -575,7 +576,7 @@ pub(crate) fn render(b: &HayroBackend, req: &RenderRequest, cancel: &CancelToken
         let key = ListKey { doc: b.id, page: req.page, scale: req.scale.to_bits(), annotations: req.annotations, no_zoom: req.no_zoom, vector: false };
         l.map.get(&key).is_some_and(|e| e.cell.get().is_some_and(Option::is_some)) || serving(&mut l, key, req.scale).is_some()
     };
-    if (!whole || reuse) && req.display_list {
+    if (!whole || reuse) && req.display_list && req.hidden_annot.is_none() {
         let (list, ratio, provisional) = match display_list(b, req, &settings) {
             Source::Exact(l) => (Some(l), None, false),
             Source::Scaled(l, s) => (Some(l), Some(req.scale as f64 / s as f64), false),
