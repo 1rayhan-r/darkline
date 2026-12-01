@@ -1053,7 +1053,7 @@ impl Detector {
         let (corners, area) = quad(w, h, lines)?;
         let edged: f32 = [o, a, b].iter().map(|&i| self.edged(w, h, corners[i], corners[(i + 1) % 4], &corners)).try_fold(0.0, |sum, e| (e >= 0.6).then_some(sum + e))?;
         let band = self.band(w, &corners, paper);
-        if !self.cornered(w, &corners, paper) {
+        if !self.cornered(w, &corners, paper, o) {
             return None;
         }
         if band < 0.85 || self.paper(w, &corners, paper) < 0.5 || [o, a, b].iter().any(|&i| self.seam(w, h, corners[i], corners[(i + 1) % 4], &corners, paper) > 0.6) {
@@ -1065,16 +1065,26 @@ impl Detector {
     /// Whether every corner of quad `q` is on paper just inside it: at three of four points 5% to
     /// 11% of the way to the middle (a gutter's shadow may darken one). A spine found on the facing
     /// page's text margin, past the gutter, carries the page's top and bottom on into the air
-    /// over the gutter's dip, where its corners are.
-    fn cornered(&self, w: usize, q: &[[f32; 2]; 4], paper: u8) -> bool {
+    /// over the gutter's dip, where its corners are. One of the two corners at side `held` (across
+    /// from the spine) may be off it: the thumb holding the book open there.
+    fn cornered(&self, w: usize, q: &[[f32; 2]; 4], paper: u8, held: usize) -> bool {
         let (mx, my) = ((q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0);
-        q.iter().all(|c| {
+        let on_paper = |c: &[f32; 2]| {
             let on = |f: f32| {
                 let (x, y) = (c[0] + (mx - c[0]) * f, c[1] + (my - c[1]) * f);
                 x >= 0.0 && y >= 0.0 && self.blur.get(y as usize * w + x as usize).is_some_and(|&p| p > paper)
             };
             [0.05, 0.07, 0.09, 0.11].into_iter().filter(|&f| on(f)).count() >= 3
-        })
+        };
+        // A left page's bottom-left under the left thumb, as a right-handed person holds a book
+        // open to photograph it (the owner's book3: its left pages were outlined in 38% of frames,
+        // its right pages in 64%; now 62% and 71%).
+        let mut off = (0..4).filter(|&i| !on_paper(&q[i]));
+        match (off.next(), off.next()) {
+            (None, _) => true,
+            (Some(i), None) => i == held || i == (held + 1) % 4,
+            _ => false,
+        }
     }
 
     /// The share of a band just inside quad `q`'s edges (6% in from each) lighter than `paper`.
