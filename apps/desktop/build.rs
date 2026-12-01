@@ -50,57 +50,56 @@ fn ocr_models() {
 
 
 /// `OUT_DIR/acknowledgements.tsv`: every third-party crate this build links (for the target being
-/// built, normal dependencies), its version and licence, a crate a line, from `cargo metadata`.
-/// Made again whenever Cargo.lock changes, so it can't drift from what's built. Vendored crates
-/// (`vendor/`) count as third-party; the workspace's own don't. If cargo can't say, the list is
-/// empty and About names no count.
+/// built, normal dependencies, with this build's features), its version and licence, a crate a
+/// line, from `cargo tree`. Made again whenever Cargo.lock changes, so it can't drift from what's
+/// built. `cargo tree` reads only the crates it lists, which this build has fetched (`cargo
+/// metadata` reads every crate in Cargo.lock, other platforms' and dev-dependencies too, so offline
+/// it failed in a fresh CARGO_HOME: the Docker and CI release builds). Vendored crates (`vendor/`)
+/// count as third-party; the workspace's own don't. If cargo can't say, the list is empty and About
+/// names no count.
 fn acknowledgements() {
     let root = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     println!("cargo:rerun-if-changed={}", root.join("Cargo.lock").display());
     let out = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("acknowledgements.tsv");
     let target = std::env::var("TARGET").unwrap();
-    let meta = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", &target])
+    // This build's features (CARGO_FEATURE_ALLOC_STATS is alloc-stats).
+    let features: Vec<String> = std::env::vars()
+        .filter_map(|(k, _)| k.strip_prefix("CARGO_FEATURE_").map(|f| f.to_lowercase().replace('_', "-")))
+        .collect();
+    let tree = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+        .args(["tree", "--locked", "--offline", "-p", "reader-desktop", "-e", "normal", "--target", &target])
+        .args(["--no-default-features", "--features", &features.join(","), "--prefix", "none", "-f", "{p}\t{l}"])
         .current_dir(&root)
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());
-    let rows = meta.as_ref().map(third_party).unwrap_or_else(|| {
-        println!("cargo:warning=cargo metadata failed: About's Acknowledgements will be empty");
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let rows = tree.map(|t| third_party(&t, &root)).unwrap_or_else(|| {
+        println!("cargo:warning=cargo tree failed: About's Acknowledgements will be empty");
         Vec::new()
     });
     std::fs::write(&out, rows.iter().map(|r| format!("{r}\n")).collect::<String>()).expect("write acknowledgements.tsv");
 }
 
-/// The crates reader-desktop depends on, through normal dependencies, outside the workspace's own:
-/// `name\tversion\tlicence`, sorted.
-fn third_party(meta: &serde_json::Value) -> Vec<String> {
-    use std::collections::{BTreeSet, HashMap};
-    let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
-    let root = s(&meta["workspace_root"]);
-    let vendor = format!("{root}/vendor/");
-    let packages: HashMap<String, &serde_json::Value> = meta["packages"].as_array().into_iter().flatten().map(|p| (s(&p["id"]), p)).collect();
-    let nodes: HashMap<String, &serde_json::Value> = meta["resolve"]["nodes"].as_array().into_iter().flatten().map(|n| (s(&n["id"]), n)).collect();
-    let Some(start) = packages.values().find(|p| p["name"] == "reader-desktop").map(|p| s(&p["id"])) else { return Vec::new() };
-    let (mut seen, mut todo) = (BTreeSet::new(), vec![start]);
-    while let Some(at) = todo.pop() {
-        if !seen.insert(at.clone()) {
-            continue;
-        }
-        for d in nodes.get(&at).and_then(|n| n["deps"].as_array()).into_iter().flatten() {
-            if d["dep_kinds"].as_array().is_some_and(|k| k.iter().any(|k| k["kind"].is_null())) {
-                todo.push(s(&d["pkg"]));
+/// `cargo tree`'s lines (`name vX.Y.Z (source)\tlicence`, ` (*)` after a crate shown before) as
+/// `name\tversion\tlicence`, sorted, without the workspace's own crates: a path source counts only
+/// under vendor/; registry crates have none, git ones a URL.
+fn third_party(tree: &str, root: &std::path::Path) -> Vec<String> {
+    let vendor = root.join("vendor").canonicalize().ok();
+    let rows: std::collections::BTreeSet<String> = tree
+        .lines()
+        .filter_map(|line| {
+            let (p, licence) = line.trim_end().trim_end_matches(" (*)").split_once('\t').unwrap_or((line, ""));
+            let p = p.trim_end_matches(" (proc-macro)");
+            let (name, rest) = p.split_once(" v")?;
+            let (version, source) = rest.split_once(' ').map_or((rest, ""), |(v, s)| (v, s.trim_start_matches('(').trim_end_matches(')')));
+            let path = !source.is_empty() && !source.contains("://") && !source.starts_with("registry");
+            if path && !std::path::Path::new(source).canonicalize().is_ok_and(|s| vendor.as_ref().is_some_and(|v| s.starts_with(v))) {
+                return None;
             }
-        }
-    }
-    let rows: BTreeSet<String> = seen
-        .iter()
-        .filter_map(|id| packages.get(id))
-        .filter(|p| !p["source"].is_null() || s(&p["manifest_path"]).starts_with(&vendor))
-        .map(|p| {
-            let licence = p["license"].as_str().map(|l| l.replace('/', " OR ")).unwrap_or_else(|| "see its licence file".into());
-            format!("{}\t{}\t{licence}", s(&p["name"]), s(&p["version"]))
+            let licence = licence.trim();
+            let licence = if licence.is_empty() { "see its licence file".into() } else { licence.replace('/', " OR ") };
+            Some(format!("{name}\t{version}\t{licence}"))
         })
         .collect();
     rows.into_iter().collect()
