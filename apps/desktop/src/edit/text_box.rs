@@ -274,14 +274,31 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
     let e = linger(s, i, z, e);
     let Some(o) = s.edit.tb.open.as_ref().filter(|o| o.page == i && s.tab().is_some_and(|t| t.id == o.tab)) else { return e };
     let t = &s.edit.tb.text;
-    let Some(d) = shown(s, &t.text, layout_rect(s, o), o.size, o.color, z) else { return e };
+    // What the field shows: the text, with an input method's composition at the caret.
+    let (text, pre) = t.display();
+    let Some(d) = shown(s, &text, layout_rect(s, o), o.size, o.color, z) else { return e };
     let p = &d.preview;
     let frame = fitted(o, p);
     let mut e = draw(e, "text-box-typed", &d, o.was.as_ref().map(|w| w.1), z);
-    // The caret and selection, from the glyphs' places.
+    // The caret and selection, from the glyphs' places; while composing, the caret in the
+    // composition, which is underlined (the clause being converted thicker), as a native field
+    // draws it.
     let paper = crate::chrome::kit(false);
-    let ci = |byte: usize| t.text[..byte.min(t.text.len())].chars().count();
-    let (a, b) = (ci(t.anchor.min(t.focus)), ci(t.anchor.max(t.focus)));
+    let ci = |byte: usize| text[..byte.min(text.len())].chars().count();
+    let (a, b) = match (pre, t.preedit()) {
+        (Some((pa, pb)), Some((_, cursor))) => {
+            let c = ci(pa + cursor.map_or(pb - pa, |c| c.1));
+            (c, c)
+        }
+        _ => (ci(t.anchor.min(t.focus)), ci(t.anchor.max(t.focus))),
+    };
+    let marks: Vec<(usize, usize, bool)> = match pre {
+        Some((pa, pb)) => {
+            let clauses = t.preedit_clauses();
+            if clauses.is_empty() { vec![(ci(pa), ci(pb), false)] } else { clauses.iter().map(|c| (ci(pa + c.range().start), ci(pa + c.range().end), c.is_target())).collect() }
+        }
+        None => Vec::new(),
+    };
     let mut shape = Drawn::new();
     let [fx0, fy0, fx1, fy1] = frame.map(|v| v as f32 * z);
     for l in &p.lines {
@@ -293,20 +310,33 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
         } else if b == a && t.focused && a >= l.start && a <= l.end {
             shape = shape.line([at(a), top], [at(a), bottom], 1.0, rune::LineCap::Butt, paper.c.text_base);
         }
+        for &(ma, mb, target) in &marks {
+            let (x0, x1) = (at(ma.max(l.start)), at(mb.min(l.end)));
+            if mb > ma && ma <= l.end && mb >= l.start && x1 > x0 + 2.0 {
+                let y = bottom - 2.0;
+                shape = shape.line([x0 + 1.0, y], [x1 - 1.0, y], if target { 2.0 } else { 1.0 }, rune::LineCap::Butt, paper.c.text_base);
+            }
+        }
     }
     let (w, h) = (fx1 - fx0 + 4.0, fy1 - fy0 + 4.0);
     let origin = [fx0 - 2.0, fy0 - 2.0];
-    e = e.child(
-        el().key("text-box-frame")
-            .absolute(origin[0], origin[1])
-            .size(w, h)
-            .radius(2.0)
-            .border(1.5, k.c.border_focus)
-            .cursor(Cursor::Text)
-            .child(canvas(shape).absolute(0.0, 0.0).size(w, h))
-            .preserve_focus_on_press(true)
-            .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| drag(s, d, origin, z)),
-    );
+    // Where the field's characters are drawn, for the input method's candidate window and what
+    // screen readers report (the field's own layout, in another font, isn't what's drawn).
+    let total = text.chars().count();
+    let geometry: Vec<rune::TextGeometryLine> = p
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            // Each line keeps the space or line break it ends at, as the field's text does.
+            let end = p.lines.get(k + 1).map_or(total, |n| n.start).max(l.start);
+            let mut carets: Vec<f32> = l.carets.iter().map(|c| *c as f32 * z - origin[0]).collect();
+            let last = carets.last().copied().unwrap_or(0.0);
+            carets.resize(end - l.start + 1, last);
+            let rect = [carets[0], l.top as f32 * z - origin[1], carets[carets.len() - 1] - carets[0], (l.bottom - l.top) as f32 * z];
+            rune::TextGeometryLine { range: byte_of(&text, l.start)..byte_of(&text, end), rect, carets }
+        })
+        .collect();
     // Takes the keys (Return a new line, as a word processor's), its own text unseen; what screen
     // readers read and edit.
     let clear = Color { a: 0.0, ..paper.c.text_base };
@@ -320,7 +350,9 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
         .px(PAD as f32 * z)
         .color(clear)
         .caret(clear, clear)
+        .text_geometry(geometry)
         .on_edit(|s: &mut App| &mut s.edit.tb.text)
+        .on_input_key(|s: &mut App, ev: &rune::KeyEvent, _tx: &mut Tx| up_down(s, ev))
         .on_submit(|s: &mut App, _tx: &mut Tx| s.edit.tb.text.insert("\n"))
         // Esc keeps it, focus going with it (`keymap.rs`'s TextEdit layer); so does a click
         // elsewhere.
@@ -329,7 +361,51 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
                 commit(s);
             }
         });
-    e.child(input)
+    e = e.child(input);
+    // Over the field, so a press lands where the glyphs are drawn rather than where the field
+    // would have put them; the field keeps the keys.
+    e.child(
+        el().key("text-box-frame")
+            .absolute(origin[0], origin[1])
+            .size(w, h)
+            .radius(2.0)
+            .border(1.5, k.c.border_focus)
+            .cursor(Cursor::Text)
+            .child(canvas(shape).absolute(0.0, 0.0).size(w, h))
+            .preserve_focus_on_press(true)
+            .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| drag(s, d, origin, z)),
+    )
+}
+
+/// Up and Down in the box: the caret to the line above or below, nearest where it is across, by
+/// where the glyphs are drawn (the field's own layout isn't what's shown); Shift extends.
+fn up_down(s: &mut App, ev: &rune::KeyEvent) -> bool {
+    let down = match ev.key {
+        rune::Key::Up => false,
+        rune::Key::Down => true,
+        _ => return false,
+    };
+    if ev.mods.cmd || ev.mods.alt || ev.mods.ctrl || s.edit.tb.text.preedit().is_some() {
+        return false;
+    }
+    let Some(sh) = s.edit.tb.shown.borrow().as_ref().map(|c| c.1.clone()) else { return false };
+    let p = &sh.preview;
+    let t = &mut s.edit.tb.text;
+    let ci = t.text[..t.focus.min(t.text.len())].chars().count();
+    let Some(k) = p.lines.iter().rposition(|l| ci >= l.start) else { return false };
+    let l = &p.lines[k];
+    let x = l.carets[ci.clamp(l.start, l.end) - l.start];
+    let middle = |l: &annots::TextBoxLine| (l.top + l.bottom) / 2.0;
+    // Past the first or last line: its start or end, as a text field does.
+    let to = match (down, p.lines.get(if down { k + 1 } else { k.wrapping_sub(1) })) {
+        (_, Some(next)) => char_at(p, [x, middle(next)]),
+        (false, None) => 0,
+        (true, None) => t.text.chars().count(),
+    };
+    let byte = byte_of(&t.text, to);
+    let anchor = if ev.mods.shift { t.anchor } else { byte };
+    t.set_selection(anchor, byte);
+    true
 }
 
 /// The box just kept, over page `i` at zoom `z` until the page is drawn anew.
