@@ -23,10 +23,10 @@ args=""
 for triple in aarch64-apple-ios aarch64-apple-ios-sim; do
   rustup target add "$triple" >/dev/null 2>&1 || true
   cargo build -q --profile "$PROFILE" --locked -p "$FFI" --target "$triple"
-  args="$args -library target/$triple/$PROFILE/lib$LIB.a -headers $HDR"
+  args="$args -library $TARGET/$triple/$PROFILE/lib$LIB.a -headers $HDR"
 done
 xcodebuild -create-xcframework $args -output "$OUT/$LIB.xcframework" >/dev/null
 for triple in aarch64-apple-ios aarch64-apple-ios-sim; do
-  echo "target/$triple/$PROFILE/lib$LIB.a: $(wc -c < "target/$triple/$PROFILE/lib$LIB.a") bytes"
+  echo "$TARGET/$triple/$PROFILE/lib$LIB.a: $(wc -c < "$TARGET/$triple/$PROFILE/lib$LIB.a") bytes"
 done
 echo "$OUT/$LIB.xcframework"

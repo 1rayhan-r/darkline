@@ -40,7 +40,7 @@ app=$(scripts/bundle-macos.sh --universal)
 
 IDENTITY=${READER_CODESIGN_IDENTITY:--}
 for pair in darwin-arm64=aarch64 darwin-x64=x86_64; do
-  bin="target/${pair#*=}-apple-darwin/$PROFILE"
+  bin="$TARGET/${pair#*=}-apple-darwin/$PROFILE"
   if [ "$IDENTITY" = - ]; then
     codesign --force --sign - --identifier "$ID.cli" "$bin/$CLI"
   else

@@ -37,7 +37,7 @@ for pair in $PAIRS; do
       "CARGO_TARGET_${var}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
       cargo build -q --profile "$PROFILE" --locked -p "$FFI" --features jni --target "$triple"
   mkdir -p "$OUT/$abi"
-  cp "target/$triple/$PROFILE/lib$LIB.so" "$OUT/$abi/"
+  cp "$TARGET/$triple/$PROFILE/lib$LIB.so" "$OUT/$abi/"
   align=$("$BIN/llvm-readelf" -lW "$OUT/$abi/lib$LIB.so" | awk '$1 == "LOAD" { print $NF; exit }')
   echo "$OUT/$abi/lib$LIB.so: $(wc -c < "$OUT/$abi/lib$LIB.so") bytes, LOAD alignment $align"
 done

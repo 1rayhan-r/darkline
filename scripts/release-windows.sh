@@ -37,7 +37,7 @@ rm -f "$zip" "$setup" "$out/install.sh" "$out/install.ps1" "$out/SHA256SUMS"
 rustup target add "$triple" >&2
 # The setup built without an app is the uninstaller the setup's app carries (apps/setup/build.rs).
 READER_SETUP_PAYLOAD= cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli -p reader-setup --target "$triple"
-bin="target/$triple/$PROFILE"
+bin="$TARGET/$triple/$PROFILE"
 stage=$(mktemp -d)
 payload=$(mktemp -d)
 trap 'rm -rf "$stage" "$payload"' EXIT

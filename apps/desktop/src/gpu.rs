@@ -1206,6 +1206,7 @@ mod imp {
                 eprintln!("case: {name}");
                 case();
             }
+        }
     }
 }
 
@@ -1252,5 +1253,4 @@ mod imp {
     pub fn effect(_doc: u64, _page: usize) -> El {
         rune::el()
     }
-        }
 }
