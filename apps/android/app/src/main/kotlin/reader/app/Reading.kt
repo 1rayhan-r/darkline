@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -149,6 +150,7 @@ fun ReadingSurface(
 ) {
     val resources = LocalResources.current
     val dark = isSystemInDarkTheme()
+    val accent = LocalTokens.current.accent.toArgb()
     // Text selected in the flow: Back clears it first.
     var selecting by remember { mutableStateOf(false) }
     BackHandler(enabled = selecting) { reading.flow?.clearSelection() }
@@ -198,6 +200,7 @@ fun ReadingSurface(
         update = { v ->
             v.padTop = padTop
             v.padBottom = padBottom
+            v.accent = accent
             v.setStyle(reading.style, dark)
         },
     )

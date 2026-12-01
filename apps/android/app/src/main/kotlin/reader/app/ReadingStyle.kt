@@ -161,13 +161,15 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
                 }
                 tap?.let { out.setSpan(it, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
                 // A footnote's mark: TalkBack says "Footnote 1" (the mark stays a link to tap).
-                if (note != null) out.setSpan(TtsSpan.TextBuilder(links.noteName(note)).build(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (note != null) out.setSpan(TtsSpan.TextBuilder(links.noteName(sp.text.trim())).build(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
         when (b.kind) {
             FlowBlock.Kind.FOOTNOTE -> {
                 out.append(b.mark).append(' ')
                 out.setSpan(StyleSpan(Typeface.BOLD), 0, b.mark.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // Said "Footnote 4", as its mark's link is: not a bare number before the note.
+                out.setSpan(TtsSpan.TextBuilder(links.noteName(b.mark.trim())).build(), 0, b.mark.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 add(b.spans)
             }
             FlowBlock.Kind.LIST -> b.items.forEachIndexed { k, it ->
@@ -181,6 +183,8 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
                 val indent = (it.depth * size * 1.2f).roundToInt()
                 val w = maxOf(paint.measureText(bullet) + size * 0.5f, size * 1.2f).roundToInt()
                 out.append(bullet).append('\t')
+                // A bullet says nothing the list doesn't (TalkBack read "bullet" before each item); a number does.
+                if (!b.ordered) out.setSpan(TtsSpan.TextBuilder(" ").build(), out.length - 2, out.length - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 add(it.spans)
                 val from = if (k > 0) start + 1 else start
                 out.setSpan(Hanging(indent, indent + w), from, out.length, Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
@@ -201,8 +205,8 @@ data class ReadingStyle(val step: Int = 0, val sans: Boolean = false, val theme:
     /** What a footnote's mark, a link to a page and a web link do when tapped. */
     interface Links {
         fun note(n: Int): ClickableSpan
-        /** Footnote [n]'s mark as a screen reader says it ("Footnote 1", not "∗" or "†"). */
-        fun noteName(n: Int): String
+        /** A footnote's [mark] as a screen reader says it ("Footnote 4"; by its mark: a window's note numbers start at 1). */
+        fun noteName(mark: String): String
         fun page(page: Int, top: Float): ClickableSpan
         fun uri(uri: String): ClickableSpan
     }
