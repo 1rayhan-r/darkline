@@ -27,6 +27,7 @@ pub struct Trailer {
     pub xref_stream: bool,
 }
 
+#[derive(Clone)]
 pub struct Source {
     pub(crate) pdf: Arc<Pdf>,
     pub bytes: Arc<Bytes>,

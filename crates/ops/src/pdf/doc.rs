@@ -174,6 +174,16 @@ impl EditDoc {
         &self.sources[i]
     }
 
+    /// Its file (the first source) renamed or moved to `path`: the same bytes by their new name,
+    /// for a save that copies the file.
+    pub fn moved(&mut self, path: &std::path::Path) {
+        if let Some(first) = self.sources.first_mut() {
+            let mut s = Source::clone(first);
+            s.path = Some(path.to_path_buf());
+            *first = Arc::new(s);
+        }
+    }
+
     /// Called in loops over pages: every 128 pages, hand the sources' mapped pages back to the
     /// system (reading dictionaries maps the file around them; on a huge scanned file that adds
     /// up to image data nobody needs).

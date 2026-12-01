@@ -75,7 +75,8 @@ final class ScanModel: Identifiable {
     /// Auto's ring (0 to 1): the detector's progress towards steady while a page is held still.
     private(set) var progress: Double = 0
     private(set) var pill = Pill(text: Strings.lineUpPage)
-    var auto = UserDefaults.standard.object(forKey: "scanAuto") as? Bool ?? true {
+    /// Auto-capture: off until it's chosen (Auto needs refining), then as it was left.
+    var auto = UserDefaults.standard.object(forKey: "scanAuto") as? Bool ?? false {
         didSet {
             UserDefaults.standard.set(auto, forKey: "scanAuto")
             arm()
@@ -400,6 +401,15 @@ final class ScanModel: Identifiable {
 
     /// The pages into their document (one step to undo), or a new PDF in Scans: once the words of
     /// the pages still being read are in.
+    /// A new PDF's name, as Save as PDF's sheet left it (nil: when it was made).
+    @ObservationIgnored private(set) var fileName: String?
+
+    /// Save as PDF by `name` (in Scans).
+    func save(as name: String) {
+        fileName = name
+        save()
+    }
+
     func save() {
         guard !saving, !draft.pages.isEmpty else { return }
         saving = true
