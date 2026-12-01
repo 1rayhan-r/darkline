@@ -24,6 +24,10 @@
     <!-- Text recognition's models, fetched over HTTPS the first time a scan needs them (each checked
          against its SHA-256): the app's one use of the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Home's All PDFs lists every PDF on the device only once the person gives All files access in the
+         system's settings (List all PDFs; nothing asked before that tab opens): the app reads and edits
+         PDFs wherever they are. Play's listing declares it (document management). -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 
     <application
         android:name=".ReaderApp"

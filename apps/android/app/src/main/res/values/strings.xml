@@ -155,6 +155,36 @@
     <string name="cant_rename_about">Where it’s stored doesn’t let it be renamed. Save a copy under a new name instead.</string>
     <!-- Both apps, the button a swipe on a recent document uncovers; tapped, it removes it from the list (the file stays). -->
     <string name="remove">Remove</string>
+    <!-- Both apps, Home's tab of recent documents. -->
+    <string name="tab_recents">Recents</string>
+    <!-- Both apps, Home's tab listing every PDF on the device. -->
+    <string name="tab_all_pdfs">All PDFs</string>
+    <!-- Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder). -->
+    <string name="all_pdfs_about">See every PDF on this device, or only the ones in a folder you choose.</string>
+    <!-- Android, the button asking for access to every file, to list every PDF. -->
+    <string name="all_pdfs_list_all">List all PDFs</string>
+    <!-- Both apps, the button picking a folder whose PDFs are listed. -->
+    <string name="all_pdfs_add_folder">Add folder</string>
+    <!-- Both apps, the placeholder of All PDFs' search box (filters by name as you type). -->
+    <string name="all_pdfs_search">Search PDFs</string>
+    <!-- Both apps, All PDFs' button choosing the order. -->
+    <string name="all_pdfs_sort">Sort</string>
+    <!-- Both apps, an All PDFs sort order: by name. -->
+    <string name="sort_name">Name</string>
+    <!-- Both apps, an All PDFs sort order: by when each was last changed. -->
+    <string name="sort_date">Date modified</string>
+    <!-- Both apps, an All PDFs sort order: by size. -->
+    <string name="sort_size">Size</string>
+    <!-- Both apps, an All PDFs sort order: by folder. -->
+    <string name="sort_folder">Folder</string>
+    <!-- Both apps, an All PDFs sort order: smallest, earliest or A first. -->
+    <string name="sort_ascending">Ascending</string>
+    <!-- Both apps, an All PDFs sort order: largest, latest or Z first. -->
+    <string name="sort_descending">Descending</string>
+    <!-- Both apps, All PDFs when there are none. -->
+    <string name="all_pdfs_none">No PDFs found.</string>
+    <!-- Both apps, All PDFs when none matches the search; $query is what was typed. -->
+    <string name="all_pdfs_no_match">No PDFs match “%1$s”.</string>
     <!-- Both apps, the button that opens a menu of more actions (screen reader). -->
     <string name="more">More</string>
     <!-- Android, the button that goes back (screen reader). -->
