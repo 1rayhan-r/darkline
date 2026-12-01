@@ -57,9 +57,9 @@ impl Src {
     }
 }
 
-/// A line near a page's edge: its page, size, box, band (`band`), very text (`exact`), and whether
-/// a title goes on from it (`goes_on`).
-type EdgeLine = (usize, f32, Rect, u8, u64, bool);
+/// A line near a page's edge: its page, size, box, band (`band`), very text (`exact`), whether a
+/// title goes on from it (`goes_on`), and its numbers less its page (`page_offsets`).
+type EdgeLine = (usize, f32, Rect, u8, u64, bool, Vec<i64>);
 
 /// The document's own measures, from the pages read: body size, vocabulary (for broken words),
 /// running heads and feet, and the lines the heading heuristic reads. A sample's stand in for the
@@ -77,16 +77,26 @@ pub(crate) struct Measures {
     /// Lines of a word and a number alone ("Article 11", "Art 28", "المادة 2"): the numbers each
     /// word was seen with.
     labels: HashMap<String, HashSet<String>>,
+    /// Lines near a page's edge by their shape (`shape`): their pages and boxes.
+    shapes: HashMap<String, Vec<(usize, Rect)>>,
+}
+
+/// A line's shape: its words in lower case, a word with a number in it any number ("SECTION D.1"
+/// over an appendix's pages as "SECTION 3.1" over the others').
+fn shape(text: &str) -> String {
+    text.split_whitespace().map(|w| if w.chars().any(|c| c.is_ascii_digit()) { "#".to_string() } else { w.to_lowercase() }).collect::<Vec<_>>().join(" ")
 }
 
 /// A line that is a word and a number alone, either way round ("Article 11", "Art 28a",
-/// "المادة 2", "Article (3)."): the word in lower case, and the number.
+/// "المادة 2", "Article (3).", "Table A-1."): the word in lower case, and the number.
 fn label(text: &str) -> Option<(String, String)> {
     let parts: Vec<&str> = text.split_whitespace().collect();
     let [a, b] = parts[..] else { return None };
     let word = |w: &str| w.chars().count() >= 2 && w.chars().all(char::is_alphabetic);
     let number = |n: &str| {
         let n = n.trim_end_matches(['.', ':']).trim_start_matches('(').trim_end_matches(')');
+        // An appendix's: "A-1" (not a section's "D.1", a running head's).
+        let n = n.strip_prefix(|c: char| c.is_ascii_uppercase()).and_then(|r| r.strip_prefix('-')).unwrap_or(n);
         let digits = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
         !digits.is_empty() && n.len() - digits.len() <= 1 && digits.chars().all(char::is_numeric)
     };
@@ -123,7 +133,8 @@ impl Measures {
                 }
                 if l.bbox.y0 < 0.2 * d.size.h || l.bbox.y1 > 0.8 * d.size.h || across(l) {
                     let opens = lines.get(k + 1).is_some_and(|n| goes_on(l, n));
-                    self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text), opens));
+                    self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text), opens, page_offsets(&l.text, d.page)));
+                    self.shapes.entry(shape(&l.text)).or_default().push((d.page, l.bbox));
                 }
             }
         }
@@ -136,11 +147,19 @@ impl Measures {
     /// neighbours: a chapter's running head, which a sample of the document rarely meets).
     pub(crate) fn edges(&mut self, tp: &reader_core::TextPage) {
         let h = tp.size.h;
+        // And its labels ("Figure 2." on the next page): a window learns them from its neighbours.
+        for l in &tp.lines {
+            let text: String = tp.chars[l.chars.clone()].iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
+            if let Some((w, n)) = label(&text) {
+                self.labels.entry(w).or_default().insert(n);
+            }
+        }
         for l in tp.lines.iter().filter(|l| l.bbox.y0 < 0.2 * h || l.bbox.y1 > 0.8 * h) {
             let chars = &tp.chars[l.chars.clone()];
             let text: String = chars.iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
             let size = chars.iter().find(|c| !c.synthetic).map_or(0.0, |c| c.size);
-            self.furniture.entry(furniture_key(&text)).or_default().push((tp.page, size, l.bbox, band(&l.bbox, h), exact(&text), false));
+            self.furniture.entry(furniture_key(&text)).or_default().push((tp.page, size, l.bbox, band(&l.bbox, h), exact(&text), false, page_offsets(&text, tp.page)));
+            self.shapes.entry(shape(&text)).or_default().push((tp.page, l.bbox));
         }
     }
 }
@@ -184,6 +203,29 @@ fn band(r: &Rect, h: f32) -> u8 {
     } else {
         0
     }
+}
+
+/// A line's numbers less its page's index: one the same on every page for a page number in a
+/// running head or foot ("Income in the United States: 2023 17", the year aside), not for an
+/// article's or a table's number ("Art 28", "Source data: Table 1") or a date.
+fn page_offsets(t: &str, page: usize) -> Vec<i64> {
+    // A front matter's in roman numerals ("iii", "iv").
+    let roman = |w: &str| {
+        let v = |c: char| match c {
+            'i' => 1,
+            'v' => 5,
+            'x' => 10,
+            'l' => 50,
+            'c' => 100,
+            _ => 0,
+        };
+        let w = w.to_lowercase();
+        let ds: Vec<i64> = w.chars().map(v).collect();
+        (!ds.is_empty() && ds.len() <= 6 && ds.iter().all(|&d| d > 0)).then(|| ds.iter().enumerate().map(|(k, &d)| if ds.get(k + 1).is_some_and(|&n| n > d) { -d } else { d }).sum())
+    };
+    let arabic = t.split(|c: char| !c.is_ascii_digit()).filter_map(|n| (!n.is_empty() && n.len() <= 6).then(|| n.parse::<i64>().ok()).flatten());
+    let romans = t.split_whitespace().filter_map(roman);
+    arabic.chain(romans).take(4).map(|n| n - page as i64).collect()
 }
 
 /// A line's very text, spaces aside (as a page's lines and its text layer's read it).
@@ -623,24 +665,28 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             own.measure(d, false);
         }
     }
-    let Measures { pages: mut seen, sizes: mut by_size, mut vocab, mut furniture, mut figures, labels: mut label_numbers, .. } = own;
+    let Measures { pages: mut seen, sizes: mut by_size, mut vocab, mut furniture, mut figures, labels: mut label_numbers, mut shapes, .. } = own;
     for s in context {
         for (k, n) in &s.sizes {
             *by_size.entry(*k).or_default() += n;
         }
         vocab.extend(s.vocab.iter().cloned());
         for (k, ps) in &s.furniture {
-            furniture.entry(k.clone()).or_default().extend(ps);
+            furniture.entry(k.clone()).or_default().extend(ps.iter().cloned());
         }
         seen.extend(&s.pages);
         figures.extend(&s.figures);
         for (w, ns) in &s.labels {
             label_numbers.entry(w.clone()).or_default().extend(ns.iter().cloned());
         }
+        for (k, v) in &s.shapes {
+            shapes.entry(k.clone()).or_default().extend(v);
+        }
     }
-    // The document's labels: a word on lines of its own with three numbers or more ("Article",
-    // "Art", "المادة"), its articles' headings.
-    let labels: HashSet<String> = label_numbers.into_iter().filter(|(_, ns)| ns.len() >= 3).map(|(w, _)| w).collect();
+    // The document's labels: a word on lines of its own with two numbers or more ("Article",
+    // "Art", "المادة", "Figure"), its articles' headings and its figures'. Two: a reading window
+    // sees the sample's pages and its neighbours (the census's "Figure 1." and "Figure 2.").
+    let labels: HashSet<String> = label_numbers.into_iter().filter(|(_, ns)| ns.len() >= 2).map(|(w, _)| w).collect();
     let body = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
     // Running heads and feet: a line in a page's outer tenths on three pages (both of two) at its
     // size, or further in (a fifth) word for word (a page number its digits aside) at its place on
@@ -653,7 +699,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     let need = if seen.len() == 2 { 2 } else { 3 };
     let copies = |l: &Line, h: f32, place: bool| {
         let sized = |s: f32, r: &Rect, b: u8| (s - l.size).abs() <= 0.15 * l.size || (b == band(&l.bbox, h) && (r.x0 - l.bbox.x0).abs() <= 0.5 * l.size);
-        let alike = |&&(_, s, r, b, t, _): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
+        let alike = |&&(_, s, r, b, t, _, _): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
         furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<HashSet<usize>>().len())
     };
     // An article's label at a page's top or foot ("Art 28" over the Grundgesetz's footer), its word
@@ -665,7 +711,27 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         label(&l.text).is_some_and(|(w, _)| labels.contains(&w))
             && furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(|e| (e.2.x0 - l.bbox.x0).abs() <= 3.0 && (e.2.y0 - l.bbox.y0).abs() <= 3.0).map(|e| e.0).collect::<HashSet<usize>>().len()) < most_pages
     };
-    let repeated = |l: &Line, h: f32| copies(l, h, false) >= need && !article(l);
+    // And copied, not only alike with its numbers folded away: the same text at its height on
+    // another page (not an article's date under its title, another article's on a later page), or
+    // its number moving with the pages at its height (a page number; not dates a day a page apart
+    // under articles' titles), or at its place on a quarter of the pages
+    // (a section's number over each: "SECTION 3.1"). Not a figure's source note on a few ("Source
+    // data: Table 1"), a calendar's dates (Full Circle's "05/07/2026").
+    let copied = |l: &Line, page: usize| {
+        let v = furniture.get(&furniture_key(&l.text)).map_or(&[][..], |v| v.as_slice());
+        let others = || v.iter().filter(|e| e.0 != page);
+        let offsets = page_offsets(&l.text, page);
+        let at = shapes.get(&shape(&l.text)).map_or(&[][..], |v| v.as_slice());
+        let here = at.iter().filter(|(_, r)| (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0).map(|e| e.0).collect::<HashSet<usize>>().len();
+        // A front matter's page number at its start or end ("iii", "iv"): the body's are arabic.
+        let words: Vec<&str> = l.text.split_whitespace().collect();
+        let front = words.len() > 1 && [words[0], words[words.len() - 1]].iter().any(|w| w.len() <= 5 && w.chars().all(|c| "ivxlc".contains(c)));
+        // The same text anywhere on most pages, three at least: the W-9's name and revision over
+        // pages 2 to 6, at page 1's foot.
+        let everywhere = others().filter(|e| e.4 == exact(&l.text)).map(|e| e.0).collect::<HashSet<usize>>().len() + 1 >= most_pages.max(3);
+        front || everywhere || others().any(|e| e.4 == exact(&l.text) && (e.2.y0 - l.bbox.y0).abs() <= 3.0) || others().any(|e| (e.2.y0 - l.bbox.y0).abs() <= 3.0 && e.6.iter().any(|o| offsets.contains(o))) || here * 4 >= seen.len()
+    };
+    let repeated = |l: &Line, h: f32, page: usize| copies(l, h, false) >= need && !article(l) && copied(l, page);
     let title_line = |l: &Line| {
         let same: Vec<bool> = furniture.get(&furniture_key(&l.text)).map_or(Vec::new(), |v| v.iter().filter(|e| (e.1 - l.size).abs() <= 0.15 * l.size).map(|e| e.5).collect());
         same.iter().filter(|&&o| o).count() * 2 >= same.len()
@@ -677,7 +743,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let here = |o: &Rect| (o.x0 - r.x0).abs() <= 2.0 && (o.y0 - r.y0).abs() <= 2.0 && (o.x1 - r.x1).abs() <= 2.0 && (o.y1 - r.y1).abs() <= 2.0;
         figures.iter().filter(|(_, o)| here(o)).map(|e| e.0).collect::<HashSet<usize>>().len() >= most
     };
-    let is_furniture = |l: &Line, h: f32| (edge(l, h) && (repeated(l, h) || page_number(&l.text))) || ((l.bbox.y0 < 0.2 * h || l.bbox.y1 > 0.8 * h || across(l)) && copies(l, h, true) >= most);
+    let is_furniture = |l: &Line, h: f32, page: usize| (edge(l, h) && (repeated(l, h, page) || page_number(&l.text))) || ((l.bbox.y0 < 0.2 * h || l.bbox.y1 > 0.8 * h || across(l)) && copies(l, h, true) >= most);
 
     // Headings.
     let mut hs: Vec<H> = Vec::new();
@@ -803,9 +869,17 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let top = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y0).fold(f32::MAX, f32::min);
         let bottom = all.iter().filter(|l| !page_number(&l.text)).map(|l| l.bbox.y1).fold(f32::MIN, f32::max);
         let outermost = |r: &Rect| r.y0 <= top + 0.5 * r.height() || r.y1 >= bottom - 0.5 * r.height();
-        let heads: Vec<(Rect, f32)> = all.iter().filter(|l| edge(l, h) && repeated(l, h) && outermost(&l.bbox)).map(|l| (l.bbox, l.size)).collect();
+        let heads: Vec<(Rect, f32, bool)> = all.iter().filter(|l| edge(l, h) && (repeated(l, h, d.page) || page_number(&l.text)) && outermost(&l.bbox)).map(|l| (l.bbox, l.size, page_number(&l.text))).collect();
+        // At the foot, beside a foot of words (the W-9's name and revision: its "Cat. No."), not a
+        // sentence (Full Circle's disclaimer) or a line beside a page number alone (a chart's
+        // source note on its row: the Treasury statement's "Source data: Table 1").
+        // Beside a head of words, set near the body's size, as a running head is: not a banner's
+        // title beside its category (Full Circle's "Build Your Own Wiki - Part 2" beside the
+        // "HOW-TO" every how-to repeats). Beside a page number, a running head (a scan's, larger).
         let beside_head = |l: &Line| {
-            edge(l, h) && heads.iter().any(|(r, s)| l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
+            let foot = l.bbox.y0 >= 0.1 * h;
+            (!foot || !terminated(&l.text))
+                && heads.iter().any(|(r, s, number)| *r != l.bbox && !(foot && *number) && (*number || l.size <= 1.25 * body) && l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
         };
         // A one-page document's foot, which no other page repeats: its last lines, in the page's
         // bottom 6% and far below the rest of the text (a letter's date and name).
@@ -892,12 +966,12 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                     let opens: Vec<bool> = (0..lines.len())
                         .map(|k| {
                             let (l, next) = (&lines[k], lines.get(k + 1));
-                            next.is_some_and(|n| goes_on(l, n) && !is_furniture(n, h)) && title_line(l)
+                            next.is_some_and(|n| goes_on(l, n) && !is_furniture(n, h, page)) && title_line(l)
                         })
                         .collect();
                     let mut cur: Vec<Line> = Vec::new();
                     for (k, mut l) in lines.into_iter().enumerate() {
-                        if !opts.keep_furniture && (((is_furniture(&l, h) || beside_head(&l)) && !opens[k]) || lone_foot(&l)) {
+                        if !opts.keep_furniture && (((is_furniture(&l, h, page) || beside_head(&l)) && !opens[k]) || lone_foot(&l)) {
                             counts.furniture += 1;
                             left_out.extend(Src::of(page, std::slice::from_ref(&l)).lines);
                             continue;
@@ -1110,6 +1184,33 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         {
             *b = Block::Caption(std::mem::take(t));
         }
+    }
+
+    // A caption's label on a line of its own over its title set bold ("Figure 1." over "Median
+    // Household Income and Percent Change…", the census's figures and tables): one caption.
+    let touching = |a: &Src, b: &Src| {
+        let (Some(x), Some(y)) = (a.lines.last(), b.lines.first()) else { return false };
+        let (r, s) = (x.rect, y.rect);
+        let near = r.width().min(r.height());
+        let (dx, dy) = ((s.x0 - r.x1).max(r.x0 - s.x1).max(0.0), (s.y0 - r.y1).max(r.y0 - s.y1).max(0.0));
+        x.page == y.page && dx + dy <= near && (r.x1.min(s.x1) > r.x0.max(s.x0) || r.y1.min(s.y1) > r.y0.max(s.y0))
+    };
+    let mut k = 0;
+    while k + 1 < out.len() {
+        let joins = match (&out[k], &out[k + 1]) {
+            (Pre::Block(Block::Caption(c), a), Pre::Block(Block::Para(t), b)) => {
+                label(crate::model::plain(c).trim()).is_some() && t.iter().any(|s| !s.text.trim().is_empty()) && t.iter().all(|s| s.bold || s.text.trim().is_empty()) && touching(a, b)
+            }
+            _ => false,
+        };
+        if joins
+            && let Pre::Block(Block::Para(t), b) = out.remove(k + 1)
+            && let Pre::Block(Block::Caption(c), a) = &mut out[k]
+        {
+            join(c, t, &vocab);
+            a.add(b);
+        }
+        k += 1;
     }
     let regions = figure_regions(&out);
     let in_region = |s: &Src| s.lines.first().is_some_and(|l| l.rect.height() < 0.9 * body && regions.iter().any(|(p, r)| *p == l.page && r.contains(l.rect.center())));
