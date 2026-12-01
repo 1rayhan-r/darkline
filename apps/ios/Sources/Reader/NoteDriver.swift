@@ -21,13 +21,29 @@ final class NoteDriver: NSObject, UIPopoverPresentationControllerDelegate {
     private(set) var open: (page: Int, index: Int)?
     private var bubble: UIHostingController<NoteBubble>?
     private var model: NoteBubble.Model?
+    /// What a page view's markers were last laid out for: unchanged during scrolling, so
+    /// `layout` skips the core FFI call and view updates on every scroll frame.
+    struct LayoutKey: Equatable {
+        let page: Int
+        let rev: Int
+        let zoomQ: Int
+        let roomQ: Int
+        let theme: Int
+        let shown: Bool
+        let openIndex: Int?
+    }
+
     /// Each page's notes as of its revision.
     private var cache: [Int: (rev: Int, notes: [PageNote])] = [:]
+    private var themeVersion = 0
 
     init(host: ReaderController) {
         self.host = host
         super.init()
-        ThemeColor.observe(self) { [weak self] in self?.host.layoutNotes() }
+        ThemeColor.observe(self) { [weak self] in
+            self?.themeVersion += 1
+            self?.host.layoutNotes()
+        }
     }
 
     /// Page `page`'s notes as edited now (the open one though it has no words yet).
@@ -49,17 +65,33 @@ final class NoteDriver: NSObject, UIPopoverPresentationControllerDelegate {
     /// Page view `v`'s markers: `zoom` the scroll's (markers keep their size against it), `screen`
     /// screen points a page point, `room` screen points free beside the page.
     func layout(_ v: PageView, zoom: CGFloat, screen: CGFloat, room: CGFloat) {
-        let page = v.page, list = notes(page)
-        guard !list.isEmpty, zoom > 0 else { return v.setMarkers([], zoom: zoom, driver: self) }
+        let page = v.page
+        let rev = session.revision(of: page)
+        let openIndex = open.flatMap { $0.page == page ? $0.index : nil }
+        let zoomQ = Int((screen * 100).rounded())
+        let roomQ = Int(room.rounded())
+        if let prev = v.noteLayoutKey, prev.page == page, prev.rev == rev, prev.openIndex == openIndex {
+            if prev.zoomQ == -1 { return }
+            if prev.zoomQ == zoomQ, prev.roomQ == roomQ, prev.shown == shown, prev.theme == themeVersion { return }
+        }
+        let list = notes(page)
+        guard !list.isEmpty, zoom > 0 else {
+            v.setMarkers([], zoom: zoom, driver: self)
+            if list.isEmpty {
+                v.noteLayoutKey = LayoutKey(page: page, rev: rev, zoomQ: -1, roomQ: 0, theme: 0, shown: true, openIndex: openIndex)
+            }
+            return
+        }
         let placed = session.pagesDocument.noteMarkers(page: page, zoom: screen, room: room, sizes: Self.sizes)
         let items: [PageView.Marker] = placed.compactMap { m in
             guard let n = list.first(where: { $0.index == m.index }) else { return nil }
-            let isOpen = open.map { $0.page == page && $0.index == m.index } ?? false
+            let isOpen = openIndex == m.index
             guard shown || isOpen else { return nil }
             let f = CGRect(x: m.frame.minX / zoom, y: m.frame.minY / zoom, width: m.frame.width / zoom, height: m.frame.height / zoom)
             return PageView.Marker(index: m.index, frame: f, name: n.markerName, sticky: n.sticky)
         }
         v.setMarkers(items, zoom: zoom, driver: self)
+        v.noteLayoutKey = LayoutKey(page: page, rev: rev, zoomQ: zoomQ, roomQ: roomQ, theme: themeVersion, shown: shown, openIndex: openIndex)
     }
 
     // MARK: The bubble
