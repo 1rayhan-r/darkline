@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 17;
+pub const READER_ABI_VERSION: u32 = 19;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1422,6 +1422,105 @@ pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page
         let utf8 = serde_json::to_vec(&f.to_json()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
         out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
     })
+}
+
+/// A place in reading mode's text, for reader_flow_copy: in the flow of `page_count` pages from
+/// `first_page` (0-based, as reader_flow was called for the window the place is in), block `block`
+/// (its index in that flow's `blocks`), its piece `piece`, `offset` UTF-16 code units into the
+/// piece's text. A block's pieces are the texts a reading view draws for it, in reading order:
+/// - `title`, `heading`, `para`, `caption`: one, its spans' text;
+/// - `footnote`: one, its spans' text (the mark drawn apart);
+/// - `code`: one, its lines joined by "\n";
+/// - `list`: one per item, its spans' text (the marker drawn apart), except a contents entry (spans
+///   ending " … " and a page number linked to a page): two, its title and its number;
+/// - `table`: one per cell that holds something, row by row, a merged cell where it starts, each
+///   cell's text trimmed (whether the table is shown as text or as its region);
+/// - `page` and `figure`: none.
+///
+/// `page_count` 0 is the document's start (as `from`) or its end (as `to`); `block`, `piece` or
+/// `offset` past the end is clamped (`u32::MAX` is the end of the block, its piece, its text).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReaderFlowPlace {
+    pub first_page: u32,
+    pub page_count: u32,
+    pub block: u32,
+    pub piece: u32,
+    pub offset: u32,
+}
+
+/// The text from `from` to `to` (see ReaderFlowPlace) as copying it gives, in `text` (free it with
+/// reader_string_free), the same on every platform: a blank line between paragraphs, headings and
+/// such; a list's items a line each, their marker ("- ", "1. ") put back when an item is copied from
+/// its start; a footnote with its mark ("5 We used…"); a contents entry's title and number
+/// tab-separated; a table's rows a line each with a tab between cells, as many as the columns
+/// between them, so an empty cell or one a merged cell covers keeps its place when pasted into a
+/// spreadsheet (a merged cell's text in its first row and column). Figures have no text. Part of one
+/// list item alone comes without its marker.
+///
+/// The windows of `from` and `to` are flowed as reader_flow flows them, the pages between six at a
+/// time (their blocks whole). Everything: `from` and `to` with `page_count` 0. Off the main thread;
+/// `cancel` may be null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_flow_copy(document: *const ReaderDocument, from: ReaderFlowPlace, to: ReaderFlowPlace, cancel: *const ReaderCancel, text: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| unsafe {
+        let d = document.as_ref().ok_or_else(|| bad("no document"))?;
+        let n = d.doc.page_count();
+        let cancel = token(cancel);
+        let window = |p: &ReaderFlowPlace| {
+            let (a, c) = (p.first_page as usize, p.page_count as usize);
+            match c {
+                0 => Ok(None),
+                _ if a >= n || a + c > n => Err(Fail(ReaderStatus::PageOutOfRange, format!("pages {a}..{} of {n}", a + c))),
+                _ => Ok(Some((a, a + c))),
+            }
+        };
+        let (wa, wb) = (window(&from)?, window(&to)?);
+        let pass = d.pass(&cancel)?;
+        let flow = |(a, b): (usize, usize)| reader_export::flow(&d.doc, &(a..b).collect::<Vec<_>>(), pass, &cancel);
+        let mut c = reader_export::Copy::default();
+        match (wa, wb) {
+            (Some(a), Some(b)) if a == b => copy_blocks(&mut c, &flow(a)?.blocks, Some(&from), Some(&to)),
+            _ => {
+                if let Some(a) = wa {
+                    copy_blocks(&mut c, &flow(a)?.blocks, Some(&from), None);
+                }
+                let (start, end) = (wa.map_or(0, |a| a.1), wb.map_or(n, |b| b.0));
+                if start < end {
+                    reader_export::copy_pages(&d.doc, start..end, pass, &cancel, &mut c)?;
+                }
+                if let Some(b) = wb {
+                    copy_blocks(&mut c, &flow(b)?.blocks, None, Some(&to));
+                }
+            }
+        }
+        out(text, Box::into_raw(Box::new(ReaderString { utf8: c.finish().into_bytes() })))
+    })
+}
+
+/// `blocks` (one window's flow) into `c`, from `from` (their start when None) to `to` (their end).
+fn copy_blocks(c: &mut reader_export::Copy, blocks: &[reader_export::FlowBlock], from: Option<&ReaderFlowPlace>, to: Option<&ReaderFlowPlace>) {
+    // A place's piece and its offset in bytes, in block `b`.
+    let at = |b: &reader_export::FlowBlock, p: &ReaderFlowPlace| {
+        let piece = p.piece as usize;
+        let units = p.offset as usize;
+        let byte = reader_export::pieces(&b.block).get(piece).map_or(usize::MAX, |pc| {
+            let mut u = 0;
+            pc.text.char_indices().find(|&(_, ch)| {
+                let past = u >= units;
+                u += ch.len_utf16();
+                past
+            }).map_or(pc.text.len(), |(i, _)| i)
+        });
+        (piece, if p.offset == u32::MAX { usize::MAX } else { byte })
+    };
+    let first = from.map_or(0, |p| p.block as usize);
+    let last = to.map_or(usize::MAX, |p| p.block as usize);
+    for (i, b) in blocks.iter().enumerate().filter(|(i, _)| *i >= first && *i <= last) {
+        let f = from.filter(|_| i == first).map(|p| at(b, p));
+        let t = to.filter(|_| i == last).map(|p| at(b, p));
+        c.block(&b.block, f, t);
+    }
 }
 
 /// Every figure of the document in reading order, as reading mode shows them (an image viewer

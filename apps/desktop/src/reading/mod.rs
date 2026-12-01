@@ -193,6 +193,8 @@ pub struct Reading {
     pub page_mark: Option<(usize, [f32; 4], Instant)>,
     /// Cmd+A over the column and the whole document's text for its copy.
     pub all: copy::All,
+    /// The loaded rows for the copy handler.
+    copy_rows: copy::Rows,
 }
 
 impl Reading {

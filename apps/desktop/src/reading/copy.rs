@@ -1,195 +1,81 @@
-//! What copying reading mode's selection gives (the column's `selection_copy`): its texts in
-//! reading order, a blank line between paragraphs, a list's items a line each with their markers,
-//! and a table's rows a line each with a tab between cells, as many as the columns between them:
-//! an empty cell, or one a merged cell covers, still holds its place, as a spreadsheet pastes it
-//! (Rune's own join gives one tab between texts side by side, so Table 3's sparse rows slid left).
-//! A selectable text's key says what it is (view.rs); one without a key is a paragraph.
+//! Copying reading mode's selection (the column's `selection_copy`), by the core's rules
+//! (`reader_export::Copy`, the same on iOS and Android: paragraphs a blank line apart, list
+//! markers, footnote marks, tables as tab-separated rows). Each selectable text is one of its
+//! block's pieces (`reader_export::pieces`), keyed `{row key}|{piece}` (view.rs), so a selection's
+//! ends are places in the flow; the rows between are copied whole.
 //!
-//! Cmd+A selects the loaded windows only; its copy is the whole document's (`document`, on a
-//! worker from the flow, by the same rules).
+//! Cmd+A selects the loaded windows only; its copy is the whole document's
+//! (`reader_export::copy_document`, on a worker).
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use reader_core::CancelToken;
-use reader_export::{Block, Flow, Pass, TableMethod};
+use reader_export::{Block, Pass};
 use rune::{TextSelection, Tx};
 
+use super::Reading;
 use crate::app::App;
 
-/// A table cell: its table (the block's row key), row and first column.
-pub fn cell_key(table: &str, row: usize, at: usize) -> String {
-    format!("c|{table}|{row}|{at}")
+/// The key of piece `piece` of the block in row `row`.
+pub fn piece_key(row: &str, piece: usize) -> String {
+    format!("{row}|{piece}")
 }
 
-/// A list item, `prefix` ("- ", "1. ") put back before it when it's copied from its start.
-pub fn item_key(prefix: &str) -> String {
-    format!("li|{prefix}")
-}
+/// The loaded rows' keys and blocks.
+pub type Blocks = Arc<Vec<(String, Block)>>;
 
-/// A footnote, its mark put back before it.
-pub fn note_key(prefix: &str) -> String {
-    format!("fn|{prefix}")
-}
+/// What the rows were taken at: their count, first and last keys.
+type Mark = (usize, String, String);
 
-/// A list item's marker as copied.
-pub fn item_prefix(ordered: bool, number: Option<u32>) -> String {
-    match (ordered, number) {
-        (true, Some(m)) => format!("{m}. "),
-        _ => "- ".to_string(),
-    }
-}
-
-/// A contents entry's title, and its page number beside it.
-pub const ENTRY: &str = "t";
-pub const ENTRY_PAGE: &str = "n";
-
-#[derive(Clone, PartialEq)]
-enum Kind {
-    /// Newlines it wants before and after it, and what goes before it.
-    Text(u8, String),
-    EntryPage,
-    Cell(String, usize, usize),
-}
-
-fn kind(key: Option<&str>) -> Kind {
-    let Some(key) = key else { return Kind::Text(2, String::new()) };
-    if let Some(rest) = key.strip_prefix("c|") {
-        let mut it = rest.rsplitn(3, '|');
-        if let (Some(at), Some(row), Some(table)) = (it.next(), it.next(), it.next())
-            && let (Ok(at), Ok(row)) = (at.parse(), row.parse())
-        {
-            return Kind::Cell(table.to_string(), row, at);
-        }
-    }
-    match key {
-        ENTRY => Kind::Text(1, String::new()),
-        ENTRY_PAGE => Kind::EntryPage,
-        _ => match key.split_once('|') {
-            Some(("li", prefix)) => Kind::Text(1, prefix.to_string()),
-            Some(("fn", prefix)) => Kind::Text(2, prefix.to_string()),
-            _ => Kind::Text(2, String::new()),
-        },
-    }
-}
-
-fn breaks(k: &Kind) -> usize {
-    match k {
-        Kind::Text(n, _) => *n as usize,
-        Kind::EntryPage | Kind::Cell(..) => 1,
-    }
-}
-
-/// Copied text, a piece at a time.
+/// The rows for the copy handler, kept while they're the same.
 #[derive(Default)]
-struct Join {
-    out: String,
-    prev: Option<Kind>,
-    pieces: usize,
-    first_prefix: usize,
-    first_whole: bool,
+pub struct Rows(RefCell<Option<(Mark, Blocks)>>);
+
+/// A place: a row, its piece, a byte offset in the piece's text.
+type Place = (usize, usize, usize);
+
+pub fn rows(r: &Reading) -> Blocks {
+    let mark = (r.rows.len(), r.rows.first().map_or(String::new(), |x| x.key.clone()), r.rows.last().map_or(String::new(), |x| x.key.clone()));
+    let mut cell = r.copy_rows.0.borrow_mut();
+    if let Some((m, rows)) = cell.as_ref()
+        && *m == mark
+    {
+        return rows.clone();
+    }
+    let rows: Blocks = Arc::new(r.rows.iter().map(|x| (x.key.clone(), x.block.block.clone())).collect());
+    *cell = Some((mark, rows.clone()));
+    rows
 }
 
-impl Join {
-    /// Adds `text` of kind `k`: taken `from_start` (its prefix before it), `whole`.
-    fn push(&mut self, k: Kind, text: &str, from_start: bool, whole: bool) {
-        let tabs = |out: &mut String, n: usize| out.extend(std::iter::repeat_n('\t', n));
-        if let Some(p) = &self.prev {
-            match (p, &k) {
-                (Kind::Cell(pt, pr, pa), Kind::Cell(table, row, at)) if pt == table => {
-                    if pr == row {
-                        tabs(&mut self.out, at.saturating_sub(*pa).max(1));
-                    } else {
-                        self.out.push('\n');
-                        tabs(&mut self.out, *at);
-                    }
-                }
-                (_, Kind::EntryPage) => self.out.push('\t'),
-                _ => {
-                    let have = self.out.bytes().rev().take_while(|&b| b == b'\n').count();
-                    self.out.extend(std::iter::repeat_n('\n', breaks(p).max(breaks(&k)).saturating_sub(have)));
-                    if let Kind::Cell(_, _, at) = k {
-                        tabs(&mut self.out, at);
-                    }
-                }
-            }
-        }
-        let prefix = match &k {
-            Kind::Text(_, prefix) if from_start => prefix.as_str(),
-            _ => "",
-        };
-        if self.pieces == 0 {
-            (self.first_prefix, self.first_whole) = (prefix.len(), whole);
-        }
-        self.out.push_str(prefix);
-        self.out.push_str(text);
-        self.pieces += 1;
-        self.prev = Some(k);
-    }
-
-    fn finish(mut self) -> Option<String> {
-        // A part of one item alone, without its marker.
-        if self.pieces == 1 && !self.first_whole {
-            self.out.drain(..self.first_prefix);
-        }
-        (!self.out.is_empty()).then_some(self.out)
-    }
-}
-
-pub fn join(sel: &TextSelection) -> Option<String> {
-    let mut j = Join::default();
+/// The selection's text: from its first place to its last, the rows between whole.
+pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<String> {
+    let at: HashMap<&str, usize> = rows.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
+    let mut ends: Option<(Place, Place)> = None;
     for t in sel.texts().iter().filter(|t| t.is_selected()) {
-        j.push(kind(t.key()), t.text(), t.range().start == 0, t.is_whole());
+        let Some((row, piece)) = t.key().and_then(|k| k.rsplit_once('|')) else { continue };
+        let (Some(&i), Ok(p)) = (at.get(row), piece.parse::<usize>()) else { continue };
+        let (a, b) = ((i, p, t.range().start), (i, p, t.range().end));
+        ends = Some(match ends {
+            Some((x, y)) => (x.min(a), y.max(b)),
+            None => (a, b),
+        });
     }
-    j.finish()
+    let ((r0, p0, o0), (r1, p1, o1)) = ends?;
+    let mut c = reader_export::Copy::default();
+    for (i, (_, b)) in rows.iter().enumerate().take(r1 + 1).skip(r0) {
+        c.block(b, (i == r0).then_some((p0, o0)), (i == r1).then_some((p1, o1)));
+    }
+    Some(c.finish()).filter(|t| !t.is_empty())
 }
 
 /// All of a selection's texts whole: Cmd+A's (a drag or Shift-click since takes less).
 pub fn is_all(sel: &TextSelection) -> bool {
     sel.texts().iter().any(|t| t.is_selected()) && sel.texts().iter().all(|t| t.is_empty() || t.is_whole())
 }
-
-/// The whole document's text as `join` copies all of the column: `windows` the flow's, in order
-/// with their numbers (row keys `r{w}.{i}`), `flipped` the tables shown the other way. What the
-/// column draws as pictures (figures, a table shown as its page) has no text to copy.
-pub fn document(windows: impl Iterator<Item = (usize, Flow)>, flipped: &HashSet<String>) -> String {
-    let mut j = Join::default();
-    let para = |j: &mut Join, prefix: String, text: &str| j.push(Kind::Text(2, prefix), text, true, true);
-    for (w, flow) in windows {
-        for (i, fb) in flow.blocks.iter().enumerate() {
-            let key = format!("r{w}.{i}");
-            match &fb.block {
-                Block::Title(t) | Block::Para(t) | Block::Caption(t) | Block::Heading { text: t, .. } => para(&mut j, String::new(), &reader_export::plain(t)),
-                Block::Footnote { mark, text, .. } => para(&mut j, format!("{mark} "), &reader_export::plain(text)),
-                Block::Code(lines) => para(&mut j, String::new(), &lines.join("\n")),
-                Block::List { ordered, items } => {
-                    for (_, number, t) in items {
-                        if let Some((title, num, ..)) = super::view::contents_entry(t) {
-                            j.push(Kind::Text(1, String::new()), &title, true, true);
-                            j.push(Kind::EntryPage, &num, true, true);
-                        } else {
-                            j.push(Kind::Text(1, item_prefix(*ordered, *number)), &reader_export::plain(t), true, true);
-                        }
-                    }
-                }
-                Block::Table { rows, method, spans, .. } => {
-                    let ruled = matches!(method, TableMethod::Lattice | TableMethod::Hybrid);
-                    if ruled == flipped.contains(&key) && fb.region.is_some() {
-                        continue;
-                    }
-                    for c in super::grid::lay(rows, spans, &|_| 0.0).cells.iter().filter(|c| !c.text.is_empty()) {
-                        j.push(Kind::Cell(key.clone(), c.row, c.at), &c.text, true, true);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    j.finish().unwrap_or_default()
-}
-
 
 /// Cmd+A over the column, and the whole document's text for its copy.
 #[derive(Default)]
@@ -198,7 +84,7 @@ pub struct All {
     pub on: bool,
     /// A copy of it asked for the whole document's text (the column's copy handler sets it).
     pub wanted: Arc<AtomicBool>,
-    /// That text, once built: kept until the document, or the way a table shows, changes.
+    /// That text, once built: kept until the document changes.
     pub text: Option<Arc<str>>,
     building: Option<(Receiver<Option<String>>, CancelToken)>,
 }
@@ -211,8 +97,7 @@ impl All {
     }
 }
 
-/// Every frame: a copy of all asked for, its text built on a worker from the flow (the windows
-/// already flowed as they are, the rest flowed a window at a time), then put on the clipboard.
+/// Every frame: a copy of all asked for, its text built on a worker, then put on the clipboard.
 pub(super) fn poll(s: &mut App, tx: &mut Tx) {
     let Some(tab) = s.tab_mut() else { return };
     let doc = tab.doc.clone();
@@ -233,28 +118,12 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) {
         return;
     }
     let Some(doc) = doc else { return };
-    let cached: Vec<(usize, Option<Flow>)> = (0..super::windows(&doc)).map(|w| (w, r.flowed.get(&w).cloned())).collect();
-    let (pass, flipped, cancel, (send, rx)) = (r.pass.clone(), r.flipped.clone(), CancelToken::new(), channel());
+    let (pass, cancel, (send, rx)) = (r.pass.clone(), CancelToken::new(), channel());
     r.all.building = Some((rx, cancel.clone()));
     let _ = std::thread::Builder::new().name("reading-copy".into()).spawn(move || {
-        let pass = match pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok) {
-            Ok(p) => p,
-            Err(_) => {
-                let _ = send.send(None);
-                return crate::ocr::wake();
-            }
-        };
-        let failed = std::cell::Cell::new(false);
-        let windows = cached.into_iter().map_while(|(w, f)| {
-            let f = f.map(Ok).unwrap_or_else(|| {
-                let pages: Vec<usize> = (w * super::WINDOW..((w + 1) * super::WINDOW).min(doc.page_count())).collect();
-                reader_export::flow(&doc, &pages, &pass, &cancel)
-            });
-            f.inspect_err(|_| failed.set(true)).ok().map(|f| (w, f))
-        });
-        let text = document(windows, &flipped);
+        let text = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| reader_export::copy_document(&doc, &p, &cancel));
         if !cancel.is_cancelled() {
-            let _ = send.send((!failed.get()).then_some(text));
+            let _ = send.send(text.ok());
             crate::ocr::wake();
         }
     });
