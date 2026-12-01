@@ -39,6 +39,7 @@ pub use model::{Block, CellSpan, Inline, Link, Source, Span, TableMethod, plain}
 pub use text::{Vocabulary, lines_text};
 
 use reader_core::{CancelToken, Document, Error, Rect, Result, Selection};
+use std::collections::HashMap;
 use std::time::Instant;
 
 /// What to write.
@@ -491,8 +492,46 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
     let opts = Options::default();
     let (drafts, _) = flow_drafts(doc, pages, pass, Tables::Auto, None, opts.threads, cancel)?;
     let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &flow_edges(doc, pages)], false);
-    let blocks = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
+    let mut blocks: Vec<FlowBlock> = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
+    number_notes(&mut blocks);
     Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size() })
+}
+
+/// Footnotes numbered once per document, not per window: page p's k-th note (0-based p, in the
+/// order the page sets its notes) is `(p + 1) * 1000 + k`, whichever window flows it, and the
+/// marks referring to it say so. A reading view looks a mark's note up among all its loaded
+/// windows by that number (each window numbered its own from 1: page 7's "5" opened page 1's "∗").
+fn number_notes(blocks: &mut [FlowBlock]) {
+    let mut ids: HashMap<u32, u32> = HashMap::new();
+    let mut on_page: HashMap<usize, u32> = HashMap::new();
+    for fb in blocks.iter() {
+        if let Block::Footnote { n, .. } = &fb.block
+            && *n > 0
+            && !ids.contains_key(n)
+        {
+            let page = fb.source.first().map_or(0, |s| s.page);
+            let k = on_page.entry(page).or_default();
+            *k += 1;
+            ids.insert(*n, (page as u32 + 1) * 1000 + *k);
+        }
+    }
+    let renote = |spans: &mut [Span]| {
+        for s in spans {
+            s.note = s.note.and_then(|n| ids.get(&n).copied());
+        }
+    };
+    for fb in blocks.iter_mut() {
+        match &mut fb.block {
+            Block::Footnote { n, text, referenced, .. } => {
+                *n = ids.get(n).copied().unwrap_or(0);
+                *referenced &= *n > 0;
+                renote(text);
+            }
+            Block::Title(t) | Block::Para(t) | Block::Caption(t) | Block::Heading { text: t, .. } => renote(t),
+            Block::List { items, .. } => items.iter_mut().for_each(|(_, _, t)| renote(t)),
+            Block::Code(_) | Block::Table { .. } | Block::Figure { .. } | Block::Page { .. } => {}
+        }
+    }
 }
 
 /// `pages` read for the flow: a tagged document's headings from its structure tree, page by page,
@@ -681,6 +720,55 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let got: Vec<Option<&str>> = all.iter().map(|f| f.caption.as_deref()).collect();
         assert_eq!(got, vec![Some("The old mosque"), None, Some("A bridge at dusk")], "{all:#?}");
+    }
+
+    /// Footnotes are numbered once per document: two windows with a note each (each "1" on its
+    /// page) give page 1's note 1001 and page 2's 2001, flowed alone or together, and each mark
+    /// refers to its own page's note.
+    #[test]
+    fn footnotes_keep_their_number_in_any_window() {
+        let page = |which: &str| {
+            let line = |y: i32, s: &str| format!("BT /F1 10 Tf 72 {y} Td ({s}) Tj ET\n");
+            let mut c = String::new();
+            // Each page's own words: lines two pages share are a running head's.
+            for (k, words) in [format!("The {which} page reads as running text, long enough to be the body of the"), format!("document, with more words on the {which} page so that it reads as a paragraph,")].iter().enumerate() {
+                c += &line(700 - 14 * k as i32, words);
+            }
+            // The mark raised and smaller, straight after the line's last word.
+            c += &format!("BT /F1 10 Tf 72 672 Td (and the {which} page's last line refers to a note) Tj /F1 6 Tf 4 Ts (1) Tj 0 Ts ET\n");
+            for (k, words) in [format!("Then the {which} page goes on as running text, long enough to be the body of"), format!("the document, so that the {which} page's note is set apart from the words above.")].iter().enumerate() {
+                c += &line(640 - 14 * k as i32, words);
+            }
+            c += &format!("BT /F1 7 Tf 72 60 Td (1 The {which} page's note says where the words above come from.) Tj ET\n");
+            c
+        };
+        let (one, two) = (page("first"), page("second"));
+        let bytes = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>".into(),
+            format!("<< /Length {} >>\nstream\n{one}\nendstream", one.len()),
+            format!("<< /Length {} >>\nstream\n{two}\nendstream", two.len()),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        ]);
+        let path = std::env::temp_dir().join(format!("reader-export-notes-{}.pdf", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let doc = Document::open(&path).unwrap();
+        let cancel = CancelToken::new();
+        let pass = Pass::sample(&doc, &cancel).unwrap();
+        // Each footnote's number, and the notes its pages' text refers to.
+        let notes = |pages: &[usize]| {
+            let f = flow(&doc, pages, &pass, &cancel).unwrap();
+            let ns: Vec<u32> = f.blocks.iter().filter_map(|b| if let Block::Footnote { n, .. } = b.block { Some(n) } else { None }).collect();
+            let refs: Vec<u32> = f.blocks.iter().filter_map(|b| if let Block::Para(t) = &b.block { Some(t) } else { None }).flatten().filter_map(|s| s.note).collect();
+            (ns, refs)
+        };
+        let (alone1, alone2, both) = (notes(&[0]), notes(&[1]), notes(&[0, 1]));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(alone1, (vec![1001], vec![1001]));
+        assert_eq!(alone2, (vec![2001], vec![2001]));
+        assert_eq!(both, (vec![1001, 2001], vec![1001, 2001]));
     }
 
     /// Two pictures side by side over one caption, a paragraph, then a third over its own.
