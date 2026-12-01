@@ -19,7 +19,7 @@ Zoom In	Aumentar Zoom	Ampliar	MS Fotos/Edge: "Ampliar"; "Aumentar zoom" também 
 Zoom Out	Diminuir Zoom	Reduzir	MS Fotos: "Reduzir".
 Fit Width	Ajustar à Largura		A crase é obrigatória (à Largura). MS: "Ajustar à largura".
 Fit Page	Ajustar à Página		MS: "Ajustar à página".
-Single Page	Página Única	Uma página	MS Word: "Uma página"; Acrobat pt-BR: "Página única".
+Single Page	Página Única	Uma página	MS Word: "Uma página"; software de PDF comum: "Página única".
 Two Pages	Duas Páginas	Duas páginas	Só difere a caixa.
 Page Grid	Grade de Páginas		"Grade" (não "grelha", que é pt-PT). MS: "Grade de páginas".
 Go to Page…	Ir para Página…		Menu Ir da Apple = "Ir"; MS: "Ir para página…".
@@ -29,7 +29,7 @@ Sidebar	Barra Lateral		Explorer chama o painel de navegação de "Painel de nave
 Thumbnails	Miniaturas		MS: "Miniaturas" (idêntico).
 Pages	Páginas		MS: "Páginas" (idêntico).
 Outline	Sumário	Estrutura de Tópicos	No macOS o painel de estrutura do PDF é "Sumário" (mesma palavra de TOC); MS Word chama a vista de estrutura de "Estrutura de Tópicos". Se os dois painéis coexistirem, use "Tópicos" ou "Estrutura".
-Bookmark	Favorito	Indicador	Apple: "Favorito" (Safari/Pré-Visualização); MS Word: "Indicador", Edge: "Favorito"; Acrobat pt-BR: "Marcador".
+Bookmark	Favorito	Indicador	Apple: "Favorito" (Safari/Pré-Visualização); MS Word: "Indicador", Edge: "Favorito"; software de PDF comum: "Marcador".
 Add Bookmark	Adicionar Favorito	Adicionar Indicador	Manter o substantivo igual ao da linha "Bookmark".
 Table of Contents	Sumário		"Índice" é o índice remissivo (fim do livro); não usar para TOC.
 Markup	Marcação		Pré-Visualização: "Barra de Ferramentas de Marcação".
@@ -105,6 +105,6 @@ Language	Idioma		MS: "Idioma" (idêntico).
 System Default	Padrão do Sistema		MS: "Padrão do sistema". "Predefinição" não é usado no Windows pt-BR.
 Preview (noun)	Pré-Visualização	Visualização	O app Pré-Visualização do macOS é "Pré-Visualização"; para um modo de exibição, preferir "Visualização" para não sugerir somente leitura. MS: "Visualização" (print preview = "Visualização de Impressão").
 Comments and Markups	Comentários e Marcações		O painel da Pré-Visualização chama-se "Realces e Notas"; manter "Comentários" para comments.
-Print as Image	Imprimir como Imagem		Significa rasterizar antes de imprimir (Acrobat: opção avançada); "como imagem", não "como figura". MS: "Imprimir como imagem".
+Print as Image	Imprimir como Imagem		Significa rasterizar antes de imprimir (opção avançada em software de PDF comum); "como imagem", não "como figura". MS: "Imprimir como imagem".
 Ctrl key	tecla Control	tecla Ctrl	Modificadores do Mac mantêm o nome em inglês (Control, Option, Command); Windows: "Ctrl"/"Alt". "tecla" minúsculo.
 Alt key	tecla Option	tecla Alt	No Mac, Alt = Option; se o app remapear teclas, escrever "tecla Option (Alt)".

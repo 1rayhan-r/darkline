@@ -288,8 +288,8 @@ fn mark_selection(s: &mut App, tool: Tool) {
     clear_selection(s);
 }
 
-/// Add note, with text selected: one highlight that carries the note (as Acrobat, Preview and
-/// Edge make it), its bubble open for the words; a selection over pages, one highlight a page,
+/// Add note, with text selected: one highlight that carries the note (as Preview and Edge make
+/// it), its bubble open for the words; a selection over pages, one highlight a page,
 /// the first carrying it.
 fn note_selection(s: &mut App) {
     let mut first = None;

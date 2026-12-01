@@ -47,8 +47,8 @@ fetch_ref() {
   failed="$failed $name"
 }
 fetch attention.pdf bdfaa68d8984f0dc02beaca527b76f207d99b666d31d1da728ee0728182df697 https://arxiv.org/pdf/1706.03762v7
-fetch pdf_reference_1-7.pdf 4aa598e7e2cc88867565fae793db38c140a10ca2b5551dccdb45e2124282ce29 https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/pdfreference1.7old.pdf
-fetch pdf32000_2008.pdf 9de0ca9e8570d6209e8bd48a355be8eb6ec376acfc3fc3ae97cd8730351417ff https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf
+fetch_ref pdf_reference_1-7.pdf 4aa598e7e2cc88867565fae793db38c140a10ca2b5551dccdb45e2124282ce29 refs/corpus/pdf_reference_1-7
+fetch_ref pdf32000_2008.pdf 9de0ca9e8570d6209e8bd48a355be8eb6ec376acfc3fc3ae97cd8730351417ff refs/corpus/pdf32000_2008
 fetch progit.pdf 763ecf202d5cc71895597012d5f5aa2cdd8c147485c3eed87bd299a8ddb11ceb https://github.com/progit/progit2/releases/download/2.1.449/progit.pdf
 fetch scan_harryallen.pdf 1cebd92faa0075a3b8ad7a4481f52d0b4077f40ee7518ccbfa4ce69736a29fd0 https://archive.org/download/harryallenunions00bart/harryallenunions00bart.pdf
 fetch map_sf_north.pdf 46d26fdd22bdafd9c47b312a94b7bff0c8b288048bacc88c01fea1806ab2a61f https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/USTopo/PDF/CA/CA_San_Francisco_North_20211230_TM_geo.pdf

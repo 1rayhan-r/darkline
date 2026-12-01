@@ -187,8 +187,8 @@ final class NoteDriver: NSObject, UIPopoverPresentationControllerDelegate {
 
     // MARK: Making and moving
 
-    /// Add note on a selection: one highlight carrying the note (as the desktop, Acrobat and
-    /// Preview make it), its bubble open for the words.
+    /// Add note on a selection: one highlight carrying the note (as the desktop and Preview make
+    /// it), its bubble open for the words.
     func addNote(_ selection: TextSelection, then: @escaping @MainActor () -> Void) {
         let style = session.marksColour.style(.highlight)
         session.edit({ try $0.mark(selection, .highlight, style) }) { [weak self] r in

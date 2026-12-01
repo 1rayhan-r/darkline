@@ -28,7 +28,7 @@
 //!
 //! Off macOS the defaults avoid Ctrl+Alt chords (AltGr on Windows, which types characters on most
 //! non-US layouts; Ubuntu's terminal is Ctrl+Alt+T), Ctrl+R and Ctrl+L (Reload; full screen in
-//! Acrobat, Go to Page in Evince) and `[ ] \ /` (AltGr on many layouts). On macOS a chord on a
+//! other PDF readers, Go to Page in Evince) and `[ ] \ /` (AltGr on many layouts). On macOS a chord on a
 //! character a layout can't type matches the key in its place, as AppKit remaps menu equivalents
 //! (⌘[ is ⌘Ü on German): `Chord::matches_tx`.
 

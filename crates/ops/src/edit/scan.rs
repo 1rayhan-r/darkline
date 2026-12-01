@@ -4,7 +4,7 @@
 //! lossless JBIG2 or CCITT G4), on a page its size at its resolution, turned upright by the page's
 //! `/Rotate` ([`Op::InsertScans`](super::Op::InsertScans)). Its recognised words go over it as
 //! invisible text ([`Op::AddTextLayer`](super::Op::AddTextLayer)), so text, selection and search
-//! find them in any reader, as OCR software has done since Acrobat Capture.
+//! find them in any reader, as OCR software has done since the 1990s.
 
 use crate::pdf::{Data, Dict, EditDoc, Obj, Ref, StreamObj};
 use crate::util::invalid;

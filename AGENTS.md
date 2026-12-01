@@ -54,3 +54,7 @@ instead of spelling it.
 
 **Rename checklist:** change `NAME` and `BUNDLE_ID` in `brand.rs`, the `[[bin]] name`, and the
 README; then `rg -i <old name>` should find nothing else.
+
+**Don't name Adobe's PDF editor** in code, comments, tests, docs, scripts or commit messages: say
+what the behaviour is, or name another app (Preview, Evince, Word) where a precedent matters.
+`scripts/guardrails.sh` checks the tree (`vendor/` and binary files aside).
