@@ -364,6 +364,30 @@ fn list_content(f: &Font, set: &mut Setter, da: &Da, opts: &[(String, String)], 
     s
 }
 
+/// The size a text field's `text` is set at in a `w` x `h` box: the `/DA` size, else fitted (several
+/// lines: the largest up to 12 pt whose wrapped lines fit the height; one line: 85% of the box
+/// inside, 4 to 12 pt, smaller to fit the width but for a comb's cells).
+fn fit(f: &Font, set: &mut Setter, da: &Da, kind: &Kind, text: &str, (w, h): (f64, f64)) -> f64 {
+    if da.size > 0.0 {
+        return da.size;
+    }
+    let avail = (w - 2.0 * PAD).max(1.0);
+    let (multiline, comb) = match kind {
+        Kind::Text { multiline, comb, .. } => (*multiline, *comb),
+        _ => (false, false),
+    };
+    if multiline {
+        let mut size = 12.0;
+        while size > 4.0 && wrap(f, set, text, size, avail).len() as f64 * size * 1.15 > h - 2.0 * PAD {
+            size -= 0.5;
+        }
+        return size;
+    }
+    let size = ((h - 2.0 * PAD) * 0.85).clamp(4.0, 12.0);
+    let tw = width(&line(set, text), size);
+    if !comb && tw > avail { (size * avail / tw).max(4.0) } else { size }
+}
+
 /// The normal appearance of a text field or combo box showing `shown`, in a `w` x `h` box.
 fn text_content(f: &Font, set: &mut Setter, da: &Da, kind: &Kind, q: i64, shown: &str, (w, h): (f64, f64)) -> String {
     let mut s = clip(w, h);
@@ -375,13 +399,8 @@ fn text_content(f: &Font, set: &mut Setter, da: &Da, kind: &Kind, q: i64, shown:
     let text: String = if password { "*".repeat(shown.chars().count()) } else { shown.to_string() };
     let avail = (w - 2.0 * PAD).max(1.0);
     if multiline {
-        // Fit: the given size, else the largest up to 12 pt whose wrapped lines fit the height.
-        let mut size = if da.size > 0.0 { da.size } else { 12.0 };
-        let mut lines = wrap(f, set, &text, size, avail);
-        while da.size <= 0.0 && size > 4.0 && lines.len() as f64 * size * 1.15 > h - 2.0 * PAD {
-            size -= 0.5;
-            lines = wrap(f, set, &text, size, avail);
-        }
+        let size = fit(f, set, da, kind, &text, (w, h));
+        let lines = wrap(f, set, &text, size, avail);
         let _ = writeln!(s, "BT /{fname} {size:.2} Tf {}", da.color);
         // Each Td moves from the previous line's start: across to this line's x, down a line.
         let (mut lx, mut ly) = (0.0, 0.0);
@@ -400,13 +419,7 @@ fn text_content(f: &Font, set: &mut Setter, da: &Da, kind: &Kind, q: i64, shown:
         return s;
     }
     let b = line(set, &text);
-    let mut size = if da.size > 0.0 { da.size } else { ((h - 2.0 * PAD) * 0.85).clamp(4.0, 12.0) };
-    if da.size <= 0.0 && !comb {
-        let tw = width(&b, size);
-        if tw > avail {
-            size = (size * avail / tw).max(4.0);
-        }
-    }
+    let size = fit(f, set, da, kind, &text, (w, h));
     let y = (h - size * 0.7) / 2.0;
     match (comb, max_len) {
         (true, Some(n)) if n > 0 => {
@@ -594,6 +607,30 @@ pub fn text_look(d: &EditDoc, f: &FormField, w: &Widget) -> TextLook {
     let mk = d.get_dict(w.annot).and_then(|wd| d.dget(&wd, b"MK")).and_then(|mk| mk.as_dict().and_then(|m| d.dget(m, b"R")).and_then(|r| r.as_f64())).unwrap_or(0.0) as i32;
     let rotate = w.page.and_then(|p| d.page(p).ok()).map_or(0, |pr| super::PageGeom::of(d, pr).rotate);
     TextLook { size: da.size.max(0.0), align: align.clamp(0, 2), color: rgb(&da.color), turn: (rotate - mk).rem_euclid(360) / 90 * 90 }
+}
+
+/// The size in points text widget `w` of field `f` shows `text` at, as its appearance sets it: the
+/// field's `/DA` size, else fitted to the box (`fit`, with the field's font). What every app types
+/// over a field at, so the text keeps its size as it's committed.
+pub fn text_size(d: &EditDoc, f: &FormField, w: &Widget, text: &str) -> f64 {
+    let af = d.catalog().and_then(|c| d.dget(&c, b"AcroForm")).and_then(|a| a.as_dict().cloned()).unwrap_or_default();
+    let da = parse_da(&inherited(d, f.field, b"DA").or_else(|| inherited(d, w.annot, b"DA")).or_else(|| d.dget(&af, b"DA")).and_then(|x| text_of(d, &x)).unwrap_or_default());
+    if da.size > 0.0 {
+        return da.size;
+    }
+    // The appearance's box, as `appear` takes it: the widget's, turned with it (/MK /R).
+    let wd = d.get_dict(w.annot);
+    let user = wd.as_ref().and_then(|wd| wd.get(b"Rect")).and_then(|r| rect_of(d, r)).unwrap_or(w.rect);
+    let turn = wd.as_ref().and_then(|wd| d.dget(wd, b"MK")).and_then(|mk| mk.as_dict().and_then(|m| d.dget(m, b"R")).and_then(|r| r.as_f64())).unwrap_or(0.0) as i64;
+    let (mut bw, mut bh) = (user[2] - user[0], user[3] - user[1]);
+    if turn.rem_euclid(180) == 90 {
+        std::mem::swap(&mut bw, &mut bh);
+    }
+    let font = font_for(d, &af, f.field, &da);
+    let shown = if matches!(f.kind, Kind::Text { password: true, .. }) { "*".repeat(text.chars().count()) } else { text.to_string() };
+    let (encode, widths) = (|c: char| code(&font, c), |c: u8| font.widths[c as usize]);
+    let mut set = Setter::new(&shown, &encode, &widths, Some(b'?'));
+    fit(&font, &mut set, &da, &f.kind, &shown, (bw, bh))
 }
 
 /// A `/DA` colour's operators (`g`, `rg` or `k`) as RGB, 0..1; black when unreadable.

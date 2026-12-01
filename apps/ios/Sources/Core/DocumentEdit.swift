@@ -235,6 +235,12 @@ final class DocumentEdit: @unchecked Sendable {
     // MARK: Forms
 
     /// Page `page`'s form fields as filled now, a record a widget.
+    /// The size in page points text widget `widget` shows `text` at, as its appearance sets it (the
+    /// field's /DA size, else fitted to the box with the field's font); 0 when it isn't one.
+    func fieldTextSize(widget: UInt64, _ text: String) -> CGFloat {
+        CGFloat(reader_edit_field_text_size(handle, widget, text))
+    }
+
     func fields(page: Int) -> [Field] {
         var f: OpaquePointer?
         guard reader_edit_form_fields(handle, UInt32(page), &f) == READER_STATUS_OK, let f else { return [] }

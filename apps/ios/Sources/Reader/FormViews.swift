@@ -41,8 +41,8 @@ struct FieldBar: View {
 
 /// Typing in a text field where it is on the page: a native text view over the field (a text
 /// field; a text view for several lines), in the scroll view, following scroll and zoom, its text
-/// as the field's appearance draws it (crates/ops forms.rs, text_content): the size its /DA gives,
-/// else fitted as the core fits it; its colour and alignment; turned with the page; a comb's
+/// as the field's appearance draws it (crates/ops forms.rs, text_content): the size the core sets
+/// it at (forms::text_size); its colour and alignment; turned with the page; a comb's
 /// characters one a cell. The phone's own cursor, selection, autocorrection, dictation and
 /// composition work in it. Under it, the field's box as the page is without annotations (no old
 /// value showing through), with the fields' tint; till that's drawn, paper with the tint covers a
@@ -249,29 +249,14 @@ final class FieldEditor: NSObject, UITextFieldDelegate, UITextViewDelegate {
         UIFont(name: comb ? "Courier" : "Helvetica", size: size) ?? .systemFont(ofSize: size)
     }
 
-    /// The text's size in page points: the field's /DA size, else as the core fits it (one line:
-    /// 85% of the box inside, 4 to 12 points, smaller to fit the width; several lines: the
-    /// largest to 12 points whose wrapped lines fit).
+    /// The text's size in page points, as the core sets it in the field's appearance (its /DA size,
+    /// else fitted to the box with the field's font): what's typed keeps its size as it's committed.
     private func textSize(_ entry: FieldEntry, _ text: String) -> CGFloat {
-        let f = entry.field, b = box(f)
+        let f = entry.field
         if f.fontSize > 0 { return f.fontSize }
-        let avail = max(b.width - 2 * Self.pad, 1)
-        if f.multiline {
-            var s: CGFloat = 12
-            while s > 4 {
-                let font = Self.font(s, comb: false)
-                let h = (text as NSString).boundingRect(with: CGSize(width: avail, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil).height
-                if max(1, (h / font.lineHeight).rounded()) * s * 1.15 <= b.height - 2 * Self.pad { break }
-                s -= 0.5
-            }
-            return s
-        }
-        var s = min(max((b.height - 2 * Self.pad) * 0.85, 4), 12)
-        if !f.comb {
-            let w = (text as NSString).size(withAttributes: [.font: Self.font(s, comb: false)]).width
-            if w > avail { s = max(s * avail / w, 4) }
-        }
-        return s
+        // The session is open: the fields came from it.
+        let s = session.editing?.current?.fieldTextSize(widget: f.widget, text) ?? 0
+        return s > 0 ? s : 12
     }
 
     private func place(_ e: Editor) {

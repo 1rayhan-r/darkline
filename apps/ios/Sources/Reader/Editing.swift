@@ -12,7 +12,12 @@ final class Editing: @unchecked Sendable {
     private let url: URL
     private let key: String
     private var password: [UInt8]?
-    private var editor: DocumentEdit?
+    private let lock = NSLock()
+    private var opened: DocumentEdit?
+    private var editor: DocumentEdit? {
+        get { lock.withLock { opened } }
+        set { lock.withLock { opened = newValue } }
+    }
     private var failedToBegin = false
 
     static var journal: URL { URL.applicationSupportDirectory.appending(path: "Journal", directoryHint: .isDirectory) }
@@ -37,6 +42,10 @@ final class Editing: @unchecked Sendable {
         self.key = key
         self.password = password
     }
+
+    /// The session for a quick read off the edits' queue (the core's lock orders it with the queue's
+    /// calls); nil until it's begun.
+    var current: DocumentEdit? { editor }
 
     /// Runs `work` on the session (begun the first time), on the edits' queue; its result reaches
     /// `done` on the main thread.

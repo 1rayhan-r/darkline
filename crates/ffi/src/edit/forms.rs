@@ -96,8 +96,8 @@ fn field_type(d: &EditDoc, r: Ref) -> Option<Vec<u8>> {
     None
 }
 
-fn field_of(d: &EditDoc, id: u64) -> Result<fm::FormField, Fail> {
-    fm::fields(d).into_iter().find(|f| id_of(f.field) == id).ok_or_else(|| bad(&format!("no form field {id}")))
+fn field_of(s: &Session, id: u64) -> Result<fm::FormField, Fail> {
+    s.fields().iter().find(|f| id_of(f.field) == id).cloned().ok_or_else(|| bad(&format!("no form field {id}")))
 }
 
 /// Page `page`'s form fields as filled now, a record per widget (free them with
@@ -113,7 +113,8 @@ pub unsafe extern "C" fn reader_edit_form_fields(edit: *const ReaderEdit, page: 
                 strings.extend_from_slice(t.as_bytes());
                 at
             };
-            for f in fm::fields(&s.doc) {
+            let all = s.fields();
+            for f in all.iter() {
                 let (kind, mut flags, max_len) = match &f.kind {
                     Kind::Text { multiline, password, comb, max_len } => {
                         (READER_FIELD_TEXT, if *multiline { READER_FIELD_MULTILINE } else { 0 } | if *password { READER_FIELD_PASSWORD } else { 0 } | if *comb { READER_FIELD_COMB } else { 0 }, max_len.unwrap_or(0) as u32)
@@ -145,7 +146,7 @@ pub unsafe extern "C" fn reader_edit_form_fields(edit: *const ReaderEdit, page: 
                         options.push(ReaderFieldOption { export_offset, export_len, text_offset, text_len, selected });
                     }
                     let r = w.rect;
-                    let look = (kind == READER_FIELD_TEXT).then(|| fm::text_look(&s.doc, &f, w));
+                    let look = (kind == READER_FIELD_TEXT).then(|| fm::text_look(&s.doc, f, w));
                     items.push(ReaderField {
                         id: id_of(f.field),
                         widget: id_of(w.annot),
@@ -215,6 +216,27 @@ pub unsafe extern "C" fn reader_edit_is_certified(edit: *const ReaderEdit) -> u3
     level
 }
 
+/// The size in points text widget `widget` shows `text` (UTF-8) at, as its appearance sets it: its
+/// field's /DA size, else fitted to the box (the core's `forms::text_size`). What to type over the
+/// field at, so the text keeps its size as it's committed; 0 when there's no such text widget.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_field_text_size(edit: *const ReaderEdit, widget: u64, text: *const c_char) -> f32 {
+    let mut size = 0.0;
+    let _ = call(|| unsafe {
+        let t = self::text(text)?.unwrap_or_default();
+        session(edit, std::ptr::null_mut(), |s| {
+            let all = s.fields();
+            if let Some((f, w)) = all.iter().find_map(|f| f.widgets.iter().find(|w| id_of(w.annot) == widget).map(|w| (f, w)))
+                && matches!(f.kind, Kind::Text { .. })
+            {
+                size = fm::text_size(&s.doc, f, w, &t) as f32;
+            }
+            Ok(())
+        })
+    });
+    size
+}
+
 unsafe fn set(edit: *mut ReaderEdit, state: *mut ReaderEditState, f: impl FnOnce(&Session) -> Result<(Ref, Value), Fail>) -> Result<(), Fail> {
     unsafe {
         session(edit, state, |s| {
@@ -230,7 +252,7 @@ pub unsafe extern "C" fn reader_edit_set_field_text(edit: *mut ReaderEdit, field
     call(|| unsafe {
         let t = self::text(text)?.unwrap_or_default();
         set(edit, state, |s| {
-            let f = field_of(&s.doc, field)?;
+            let f = field_of(s, field)?;
             let v = match f.kind {
                 Kind::Text { .. } => Value::Text(t),
                 Kind::Combo { editable: true } => Value::Choice(vec![t]),
@@ -247,7 +269,7 @@ pub unsafe extern "C" fn reader_edit_set_field_text(edit: *mut ReaderEdit, field
 pub unsafe extern "C" fn reader_edit_set_field_bool(edit: *mut ReaderEdit, widget: u64, on: u32, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {
         set(edit, state, |s| {
-            let f = fm::fields(&s.doc).into_iter().find(|f| f.widgets.iter().any(|w| id_of(w.annot) == widget)).ok_or_else(|| bad(&format!("no form widget {widget}")))?;
+            let f = s.fields().iter().find(|f| f.widgets.iter().any(|w| id_of(w.annot) == widget)).cloned().ok_or_else(|| bad(&format!("no form widget {widget}")))?;
             if !matches!(f.kind, Kind::Check | Kind::Radio) {
                 return Err(bad(&format!("{} isn't a check box or a radio button", f.name)));
             }
@@ -269,7 +291,7 @@ pub unsafe extern "C" fn reader_edit_set_field_choice(edit: *mut ReaderEdit, fie
         // SAFETY: `count` indices at `indices`, the caller's.
         let idx: Vec<u32> = if count == 0 { Vec::new() } else { std::slice::from_raw_parts(indices, count).to_vec() };
         set(edit, state, |s| {
-            let f = field_of(&s.doc, field)?;
+            let f = field_of(s, field)?;
             let multi = match f.kind {
                 Kind::Combo { .. } => false,
                 Kind::List { multi } => multi,

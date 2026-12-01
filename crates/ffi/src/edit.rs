@@ -187,7 +187,12 @@ pub(crate) struct Session {
     preview: Option<(u64, Document)>,
     /// The annotation the last change added first (its page and id), for `reader_edit_last_added`.
     added: Option<(usize, u64)>,
+    /// The document's form fields (`fields`), with the revision and history length they were read at.
+    fields: std::cell::RefCell<Option<((u64, usize), Fields)>>,
 }
+
+/// A document's form fields, shared by the calls that read them (`Session::fields`).
+pub(crate) type Fields = std::sync::Arc<Vec<reader_ops::edit::forms::FormField>>;
 
 /// Slack around a redrawn rectangle, for antialiasing.
 const PAD: f32 = 2.0;
@@ -317,27 +322,63 @@ impl Session {
         annots::list(&self.doc, page)?.into_iter().find(|a| id_of(a.annot) == id).ok_or_else(|| bad(&format!("no annotation {id} on page {page}")))
     }
 
-    /// What applying `op` will redraw: the areas of the annotations it adds, changes or removes,
-    /// else (an operation this interface doesn't make: a journal's from elsewhere) every page.
+    /// The document's form fields as they are now: read once a change and kept (the pages were walked
+    /// for every page listed, and three times for a field set).
+    pub(crate) fn fields(&self) -> Fields {
+        let key = (self.rev, self.doc.history().len());
+        let mut kept = self.fields.borrow_mut();
+        if let Some((k, f)) = kept.as_ref()
+            && *k == key
+        {
+            return f.clone();
+        }
+        let f = std::sync::Arc::new(reader_ops::edit::forms::fields(&self.doc));
+        *kept = Some((key, f.clone()));
+        f
+    }
+
+    /// What applying `op` will redraw: the areas of the annotations it adds, changes or removes; the
+    /// page or pages whose content it changes; every page only when the document's pages change
+    /// (their set, or images any page may show); nothing for its outline or metadata.
     fn damage(&self, op: &Op) -> Vec<ReaderDirty> {
         let old = |page: usize, annot: Ref| annots::list(&self.doc, page).ok().and_then(|l| l.into_iter().find(|a| a.annot == annot)).map(|a| dirty(page, a.rect));
+        let pages = |mut p: Vec<usize>| {
+            p.sort_unstable();
+            p.dedup();
+            p.into_iter().map(whole).collect::<Vec<_>>()
+        };
+        let every = || (0..self.doc.page_count()).map(whole).collect::<Vec<_>>();
         match op {
             Op::AddMarkup { page, markup, .. } => vec![dirty(*page, annots::bounds(markup))],
             Op::EditMarkup { page, annot, markup, .. } => old(*page, *annot).into_iter().chain([dirty(*page, annots::bounds(markup))]).collect(),
             Op::DeleteAnnots { items } => items.iter().filter_map(|&(p, a)| old(p, a)).collect(),
             Op::AddSignature { page, rect, .. } => vec![dirty(*page, *rect)],
             Op::SetAnnotRect { page, annot, rect, .. } => old(*page, *annot).into_iter().chain([dirty(*page, *rect)]).collect(),
-            Op::Stamp { items, .. } => {
-                let mut pages: Vec<usize> = items.iter().map(|(p, _)| *p).collect();
-                pages.dedup();
-                pages.into_iter().map(whole).collect()
-            }
+            Op::Stamp { items, .. } => pages(items.iter().map(|(p, _)| *p).collect()),
             // The fields' widgets, wherever they are.
             Op::SetFields { values } => {
-                let all = reader_ops::edit::forms::fields(&self.doc);
+                let all = self.fields();
                 values.iter().filter_map(|(f, _)| all.iter().find(|x| x.field == *f)).flat_map(|f| f.widgets.iter().filter_map(|w| w.page.map(|p| dirty(p, w.rect)))).collect()
             }
-            _ => (0..self.doc.page_count()).map(whole).collect(),
+            Op::AddImage { page, rect, .. } => vec![dirty(*page, *rect)],
+            // A stamp's opacity is redrawn where it is; placed or turned, its page (turning moves its bounds).
+            Op::StampOpacity { page, annot, .. } => old(*page, *annot).map_or_else(|| vec![whole(*page)], |d| vec![d]),
+            Op::AddStamp { page, .. } | Op::TurnStamp { page, .. } => vec![whole(*page)],
+            Op::MoveImage { page, .. }
+            | Op::RemoveImage { page, .. }
+            | Op::MovePageImage { page, .. }
+            | Op::RemovePageImage { page, .. }
+            | Op::EditText { page, .. }
+            | Op::EditBlock { page, .. }
+            | Op::CloseUp { page, .. }
+            | Op::AddTextLayer { page, .. } => vec![whole(*page)],
+            Op::Rotate { pages: p, .. } | Op::Uncrop { pages: p } | Op::Resize { pages: p, .. } => pages(p.clone()),
+            Op::Crop { boxes } => pages(boxes.iter().map(|(p, _)| *p).collect()),
+            // Areas alone are their pages'; an image redacted is redrawn wherever it shows, and terms
+            // and hidden text are looked for on every page.
+            Op::Redact { areas, images, terms, remove_hidden, .. } if images.is_empty() && terms.is_empty() && !remove_hidden => pages(areas.iter().map(|(p, _)| *p).collect()),
+            Op::Redact { .. } | Op::SetPages { .. } | Op::InsertImages { .. } | Op::InsertScans { .. } | Op::ReplaceImages(_) => every(),
+            Op::SetMetadata { .. } | Op::SetOutline { .. } => Vec::new(),
         }
     }
 
@@ -554,7 +595,7 @@ pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, pass
         });
         let picks = doc.picks();
         let n = doc.page_count();
-        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None, added: None };
+        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None, added: None, fields: Default::default() };
         unsafe { out(edit, Box::into_raw(Box::new(ReaderEdit { session: Mutex::new(s) }))) }
     })
 }

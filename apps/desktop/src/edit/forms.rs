@@ -77,7 +77,8 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
             let label = f.label.clone().unwrap_or_else(|| f.name.clone());
             if focus == Some((fi, wi)) && matches!(f.kind, Kind::Text { .. }) {
                 let multiline = matches!(f.kind, Kind::Text { multiline: true, .. });
-                let pt = if multiline { 10.0 } else { ((r[3] - r[1]) as f32 * 0.7).clamp(6.0, 12.0) };
+                // The core's size, as the field's appearance sets what's typed (its /DA size, else fitted).
+                let pt = tab.edit.editor.as_ref().map_or(12.0, |ed| forms::text_size(&ed.doc, f, w, &s.edit.fm.text.text) as f32);
                 let style = rune::TextStyle { size: pt * z, line_height: 0.0, ..k.ty.ui };
                 let mut input = text_input(&s.edit.fm.text, style)
                     .key(format!("form-text-{fi}-{wi}"))
@@ -196,6 +197,11 @@ fn focus(s: &mut App, fi: usize, wi: usize, tx: &mut Tx) {
         s.edit.fm.text = TextEdit::new(t.clone());
         s.edit.fm.text.set_selection(0, n);
         s.edit.fm.text.focused = true;
+    }
+    // A text field is typed at the size the core sets it at, read from the document as edited: its
+    // editor opened now (its first value would open it).
+    if text {
+        let _ = super::editor(s);
     }
     // Whether the document is certified, read once per tab when filling starts.
     if s.edit.fm.certified.is_none_or(|c| c.0 != id) {
