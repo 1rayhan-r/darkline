@@ -10,8 +10,8 @@ sha() {
 }
 failed=""
 # fetch NAME SHA256 URL... : the first of the URLs, then the Wayback Machine's copy of the first,
-# whose file has that sha256 ("-": not checked, a page rendered on each request). One that can't be
-# fetched is reported and the rest still are; the script fails at the end. Sites refuse some
+# whose file has that sha256. One that can't be fetched is reported and the rest still are; the
+# script fails at the end. Sites refuse some
 # clients (ohchr.org answers 403 to Linux and Windows) and replace a file at its URL (the IRS's
 # forms each year): the archive's copy is the one the tests were tuned on.
 fetch() {
@@ -21,11 +21,27 @@ fetch() {
   [ -s "corpus/$name" ] && return 0
   echo "fetching $name"
   for url in "$@" "https://web.archive.org/web/2026id_/$1"; do
-    if curl -fsSL -A 'Mozilla/5.0' -o "corpus/$name.part" "$url" && { [ "$want" = - ] || [ "$(sha "corpus/$name.part")" = "$want" ]; }; then
+    if curl -fsSL -A 'Mozilla/5.0' -o "corpus/$name.part" "$url" && [ "$(sha "corpus/$name.part")" = "$want" ]; then
       mv "corpus/$name.part" "corpus/$name"
       return 0
     fi
   done
+  rm -f "corpus/$name.part"
+  echo "corpus fetch failed: $name" >&2
+  failed="$failed $name"
+}
+# fetch_ref NAME SHA256 REF: a file kept in this repository under REF (outside its branches, so no
+# clone carries it), by git's own access: a private repository's release assets need a token the
+# gates don't have. For a copy no URL gives again.
+fetch_ref() {
+  name=$1
+  want=$2
+  [ -s "corpus/$name" ] && return 0
+  echo "fetching $name"
+  if git fetch -q origin "$3" 2>/dev/null && git cat-file blob "FETCH_HEAD:$(basename "$name")" > "corpus/$name.part" && [ "$(sha "corpus/$name.part")" = "$want" ]; then
+    mv "corpus/$name.part" "corpus/$name"
+    return 0
+  fi
   rm -f "corpus/$name.part"
   echo "corpus fetch failed: $name" >&2
   failed="$failed $name"
@@ -56,7 +72,9 @@ fetch fidelity/slides-nasa.pdf 49198f08788bdc6800d85eaf50f54919e432f5a06d3ff48dd
 fetch fidelity/form-w9.pdf 2d420cbb4123dcf1fb82595b2359cfbb5d81f00b9df9d359fcc7af361d093f53 https://www.irs.gov/pub/irs-pdf/fw9.pdf # public domain
 fetch fidelity/magazine-fullcircle.pdf ef7f65d4b0210f1425ef36bc2572af7f6b0ccbd721db9d2a3521c0e5369d2988 https://dl.fullcirclemagazine.org/issue231_en.pdf # CC BY-SA 3.0
 fetch fidelity/law-de-grundgesetz.pdf bf6bda4ee99a3f3d260455cadb7941eaaee9dae4518e37f98de4887f18f1ebe2 https://www.gesetze-im-internet.de/gg/GG.pdf # public domain (UrhG section 5)
-fetch fidelity/wikipedia-ar-cairo.pdf - 'https://ar.wikipedia.org/api/rest_v1/page/pdf/%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9' # CC BY-SA 4.0; rendered on each request, its bytes not checked
+# Arabic Wikipedia's القاهرة, CC BY-SA 4.0 (its authors and source in the ref's README.md): the REST
+# API renders it anew on each request, so the copy the tests were tuned on is kept in the repository.
+fetch_ref fidelity/wikipedia-ar-cairo.pdf 5ae1a8b956a88af090df5fbbbbe14d1f5de9bca77e6bd371b74e4a5523374655 refs/corpus/wikipedia-ar-cairo
 fetch fidelity/report-census.pdf e6cf145cb10b5d037f5e77fa199d2e558bfe24f76273f385e9767c2eabba1cbf https://www2.census.gov/library/publications/2024/demo/p60-282.pdf # public domain
 
 [ -z "$failed" ] || { echo "not fetched:$failed" >&2; exit 1; }
