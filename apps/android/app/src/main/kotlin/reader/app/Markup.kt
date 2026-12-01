@@ -59,8 +59,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import reader.app.ui.LocalTokens
@@ -94,8 +96,9 @@ internal const val RED = 4
 /** A line's width in points: ink, a rectangle's sides, an arrow. */
 internal const val LINE = 2f
 
-/** A text box's text size in points. */
+/** A new text box's text size in points, and the sizes its strip offers (the desktop's). */
 internal const val TEXT_SIZE = 12f
+internal val TEXT_SIZES = floatArrayOf(8f, 10f, 12f, 14f, 18f, 24f, 36f)
 
 internal fun style(c: Color, width: Float, opacity: Float = 1f) = Style(c.red, c.green, c.blue, opacity, width)
 
@@ -144,11 +147,16 @@ private fun Modifier.fadedEdges(s: ScrollState) = graphicsLayer { compositingStr
     }
 }
 
-/** A selected annotation's actions: its colours (when it can take another), its words (a note's, a text box's), Delete. */
+/**
+ * A selected annotation's actions: its colours (when it can take another), a text box's size, its
+ * words (a note's; a text box is typed in where it is), Delete. [typing]: the text box typed in
+ * now, while text in it is selected (no Edit text: it's being typed in).
+ */
 @Composable
 internal fun AnnotBar(
     annot: Annot, onColour: (Int) -> Unit, onEditText: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit, modifier: Modifier,
     stamp: StampInfo? = null, onTurn: () -> Unit = {}, onOpacity: (Float) -> Unit = {}, onKeep: () -> Unit = {},
+    onSize: (Float) -> Unit = {}, typing: Boolean = false,
 ) {
     val t = LocalTokens.current
     Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
@@ -164,7 +172,8 @@ internal fun AnnotBar(
                 }
                 VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
             }
-            if (annot.kind == Edit.NOTE || annot.kind == Edit.TEXT_BOX) {
+            if (annot.kind == Edit.TEXT_BOX && annot.restylable) TextSize(annot.width, onSize)
+            if (annot.kind == Edit.NOTE || (annot.kind == Edit.TEXT_BOX && !typing)) {
                 TextButton(onClick = onEditText, modifier = Modifier.height(48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.edit_text), color = t.text) }
             }
             if (annot.turnable) {
@@ -187,6 +196,31 @@ internal fun AnnotBar(
             }
             SmallIcon(R.drawable.ic_trash, stringResource(R.string.delete), onDelete)
             SmallIcon(R.drawable.ic_close, stringResource(R.string.done), onClose)
+        }
+    }
+}
+
+/** A text box's size, the presets in a menu that doesn't take the keys (a box typed in keeps them). */
+@Composable
+private fun TextSize(size: Float, onSize: (Float) -> Unit) {
+    val t = LocalTokens.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.height(48.dp), shape = MaterialTheme.shapes.small) {
+            Text(stringResource(R.string.text_size) + " " + size.roundToInt(), color = t.text)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, properties = PopupProperties(focusable = false), containerColor = t.bgBase, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, t.border)) {
+            for (v in TEXT_SIZES) {
+                val on = abs(v - size) < 0.01f
+                DropdownMenuItem(
+                    text = { Text(v.roundToInt().toString(), color = t.text, fontWeight = if (on) FontWeight.SemiBold else null) },
+                    onClick = {
+                        open = false
+                        if (!on) onSize(v)
+                    },
+                    modifier = Modifier.selectable(on, role = Role.RadioButton) {},
+                )
+            }
         }
     }
 }

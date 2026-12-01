@@ -87,6 +87,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -322,11 +323,15 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var markColour by rememberSaveable { mutableIntStateOf(YELLOW) }
     var tool by rememberSaveable { mutableIntStateOf(PageView.TOOL_INK) }
     var colour by rememberSaveable { mutableIntStateOf(RED) }
-    // A note's spot (page, x, y), a text box's area (page, x0, y0, x1, y1), an annotation's words: their dialogs.
+    // A note's spot (page, x, y), an annotation's words: their dialogs.
     var noteAt by remember { mutableStateOf<FloatArray?>(null) }
-    var boxAt by remember { mutableStateOf<FloatArray?>(null) }
-    var boxUnsupported by remember { mutableStateOf(false) }
     var wording by remember { mutableStateOf<Annot?>(null) }
+    // A text box typed in place (PageView's): whether one is, whether text in it is selected (its
+    // strip shows then), a tick its strip reads to show a new size or colour, and a new box's size.
+    var boxTyping by remember { mutableStateOf(false) }
+    var boxSelected by remember { mutableStateOf(false) }
+    var boxTick by remember { mutableIntStateOf(0) }
+    var boxSize by rememberSaveable { mutableFloatStateOf(TEXT_SIZE) }
     // Edit text: the line being changed, or why the text there can't be ("": no text there).
     var editing by remember { mutableStateOf<TextRun?>(null) }
     var cantEdit by remember { mutableStateOf<String?>(null) }
@@ -336,6 +341,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val certified by model.certified.collectAsStateWithLifecycle()
     val signatures by model.signatures.collectAsStateWithLifecycle()
     var view by remember { mutableStateOf<PageView?>(null) }
+    // A text box typed in where it is: its place in /Annots first (the page under it is drawn without it).
+    val typeInBox: (Annot, FloatArray?) -> Unit = { a, at -> model.annotPlace(a) { i -> view?.editTextBox(a, i ?: -1, at) } }
     var focus by remember { mutableStateOf<Field?>(null) }
     var filling by remember { mutableStateOf<Field?>(null) }
     var fillText by remember { mutableStateOf(TextFieldValue()) }
@@ -585,6 +592,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         model.closeSearch()
     }
     BackHandler(enabled = filling != null) { commitFilling(false) }
+    BackHandler(enabled = boxTyping) { view?.finishTextBox() }
     BackHandler(enabled = !searching && (annot != null || mode != ON_NONE)) {
         if (annot != null) model.deselect() else mode = ON_NONE
     }
@@ -776,15 +784,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 override fun onInk(page: Int, points: FloatArray) = model.addInk(page, points, style(SWATCHES[colour].color, LINE))
 
                                 override fun onShape(page: Int, tool: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
-                                    // A note or a text box is placed once: its dialog, and the tool off.
+                                    // A note is placed once: its dialog, and the tool off.
                                     when (tool) {
                                         PageView.TOOL_NOTE -> {
                                             noteAt = floatArrayOf(page.toFloat(), x0, y0)
-                                            mode = ON_NONE
-                                        }
-                                        PageView.TOOL_TEXT -> {
-                                            boxUnsupported = false
-                                            boxAt = floatArrayOf(page.toFloat(), x0, y0, x1, y1)
                                             mode = ON_NONE
                                         }
                                         else -> model.addShape(page, if (tool == PageView.TOOL_ARROW) Edit.ARROW else Edit.SQUARE, x0, y0, x1, y1, style(SWATCHES[colour].color, LINE))
@@ -799,6 +802,29 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 override fun onAnnotTurned(annot: Annot, degrees: Float) = model.turnStamp(annot, degrees)
 
                                 override fun onStampAction(annot: Annot, action: Int) = model.stampAction(annot, PageView.STAMP_ACTIONS.indexOf(action))
+
+                                // Text boxes typed where they sit (PageView's): a picked one tapped again is typed in,
+                                // the caret there; one kept is made or changed, one left empty goes. Placing one puts
+                                // the tool down, as a note does.
+                                override fun onAnnotTap(annot: Annot, x: Float, y: Float) {
+                                    if (annot.kind == Edit.TEXT_BOX && annot.restylable) typeInBox(annot, floatArrayOf(x, y))
+                                }
+
+                                override fun onTextBoxKept(page: Int, id: Long, rect: FloatArray, grows: Boolean, text: String, size: Float, color: Int) =
+                                    model.keepTextBox(page, id, rect, grows, text, style(Color(color), size)) { status ->
+                                        if (status == Edit.UNSUPPORTED) Toast.makeText(context, context.getString(R.string.text_unsupported), Toast.LENGTH_LONG).show()
+                                    }
+
+                                override fun onTextBoxEmptied(page: Int, id: Long) = model.deleteAnnot(page, id)
+
+                                override fun onTextBoxState(typing: Boolean, selected: Boolean) {
+                                    if (typing && !boxTyping) {
+                                        if (mode == ON_TEXT_BOX) mode = ON_NONE
+                                        model.deselect()
+                                    }
+                                    boxTyping = typing
+                                    boxSelected = selected
+                                }
 
                                 // Highlights yellow, underlines and strikes red: the bar that comes up recolours it
                                 // (none with Highlight's tool on, which marks one after another).
@@ -864,6 +890,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         FrameLayout(ctx).apply {
                             addView(pv)
                             addView(pv.fieldEditor)
+                            addView(pv.boxEditor.apply { contentDescription = ctx.getString(R.string.text_box) })
                         }
                     },
                     update = { frame ->
@@ -885,6 +912,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.stickyMark = if (mode == ON_HIGHLIGHT && edits != null) markKind else 0
                         v.toolColor = SWATCHES[colour].color.toArgb()
                         v.toolWidth = if (mode == ON_TEXT_BOX) 1f else LINE
+                        v.textBoxSize = boxSize
                         v.frameColor = t.accent.toArgb()
                         v.selectedAnnot = annot
                         v.selectedStampName = annot?.takeIf { it.turnable }?.let { frame.context.getString(R.string.stamps_named, it.text.orEmpty().replace(" · ", ", ")) }
@@ -1071,9 +1099,39 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             modifier = Modifier.onSizeChanged { fieldBar = it.height },
                         )
                     }
+                    // A text box typed in with text selected: its colour, size and Delete, for the box, over the keyboard.
+                    boxTyping && boxSelected -> Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(8.dp), contentAlignment = Alignment.BottomCenter) {
+                        boxTick
+                        view?.textBoxStyle()?.let { (size, argb) ->
+                            val c = Color(argb)
+                            val open = Annot(0, 0, Edit.TEXT_BOX, Edit.RESTYLABLE, FloatArray(4), floatArrayOf(c.red, c.green, c.blue), 1f, size, null)
+                            AnnotBar(
+                                open, typing = true,
+                                onColour = { i ->
+                                    colour = i
+                                    view?.restyleTextBox(null, SWATCHES[i].color.toArgb())
+                                    boxTick++
+                                },
+                                onSize = { s ->
+                                    boxSize = s
+                                    view?.restyleTextBox(s, null)
+                                    boxTick++
+                                },
+                                onEditText = {}, onDelete = { view?.discardTextBox() }, onClose = { view?.finishTextBox() }, modifier = Modifier,
+                            )
+                        }
+                    }
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
+                        val box = a.kind == Edit.TEXT_BOX
                         AnnotBar(
-                            a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier,
+                            a,
+                            onColour = { i -> if (box) model.restyleTextBox(a, a.width, SWATCHES[i].color.let { c -> floatArrayOf(c.red, c.green, c.blue) }) else model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) },
+                            onSize = { s ->
+                                boxSize = s
+                                model.restyleTextBox(a, s, a.color)
+                            },
+                            onEditText = { if (box) typeInBox(a, null) else wording = a },
+                            onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier,
                             stamp = stampInfo, onTurn = { model.turnStamp(a, 90f) }, onOpacity = { model.stampOpacity(a, it) },
                             onKeep = { model.keepStamp(a) { ok -> if (ok) Toast.makeText(context, resources.getString(R.string.stamps_saved), Toast.LENGTH_SHORT).show() } },
                         )
@@ -1162,23 +1220,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
             if (text.isNotBlank()) model.addNote(at[0].toInt(), at[1], at[2], text, style(SWATCHES[colour].color, LINE))
         }
     }
-    boxAt?.let { at ->
-        val unsupported = stringResource(R.string.text_unsupported)
-        TextDialog(stringResource(R.string.text_box), "", if (boxUnsupported) unsupported else null, onDismiss = {
-            boxAt = null
-            view?.dropPending()
-        }) { text ->
-            if (text.isBlank()) {
-                boxAt = null
-                view?.dropPending()
-            } else {
-                model.addTextBox(at[0].toInt(), floatArrayOf(at[1], at[2], at[3], at[4]), text, style(SWATCHES[colour].color, TEXT_SIZE)) { status ->
-                    // Letters its font lacks: said in the dialog, which stays for other words.
-                    if (status == Edit.UNSUPPORTED) boxUnsupported = true else boxAt = null
-                }
-            }
-        }
-    }
     wording?.let { a ->
         TextDialog(stringResource(if (a.kind == Edit.NOTE) R.string.note else R.string.text_box), a.text.orEmpty(), null, onDismiss = { wording = null }) { text ->
             wording = null
@@ -1219,6 +1260,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     // Leaving the reader puts the words typed in.
     SideEffect { model.onLeave = { commitFilling(false) } }
+    // A text box typed in: above the keyboard, and its strip while text in it is selected.
+    LaunchedEffect(boxTyping, boxSelected, ime) {
+        if (boxTyping) view?.revealTextBox(max(ime, bottom) + with(density) { (if (boxSelected) 72.dp else 8.dp).roundToPx() })
+    }
     LaunchedEffect(filling, ime, fieldBar, pill) {
         val f = filling ?: return@LaunchedEffect
         // The field typed in stays in view, above the keyboard, the bar over it and the pill.

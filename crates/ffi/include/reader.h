@@ -2321,6 +2321,15 @@ enum ReaderStatus reader_text_box_draw(const struct ReaderTextBox *layout,
 void reader_text_box_free(struct ReaderTextBox *layout);
 
 /**
+ * Where annotation `id` of page `page` is in its `/Annots` (as reader_document_annots lists it on
+ * reader_edit_document), into `index`: what reader_render_hiding leaves out.
+ */
+enum ReaderStatus reader_edit_annot_place(const struct ReaderEdit *edit,
+                                          uint32_t page,
+                                          uint64_t id,
+                                          uint32_t *index);
+
+/**
  * Set text box `id` of page `page`: its `text` (UTF-8, not empty), its rectangle `rect` (as
  * reader_edit_add_text_box's) and the style's colour and width as its size; one step to undo.
  * What a box typed in place keeps.

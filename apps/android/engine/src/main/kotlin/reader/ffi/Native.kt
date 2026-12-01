@@ -178,6 +178,8 @@ object Native {
     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
     /** A text box's text, rectangle, size (style's width) and colour, one step to undo. */
     external fun editSetTextBox(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+    /** The annotation's place in its page's /Annots (what [renderHiding] leaves out), -1 when none. */
+    external fun editAnnotPlace(edit: Long, page: Int, id: Long): Int
     /** A text box's text as it's set (free with [textBoxFree]): its lines, carets, extent and glyphs. */
     external fun textBoxLayout(text: String, x0: Float, y0: Float, x1: Float, y1: Float, size: Float): Long
     /** ReaderTextBoxLine records: start, end (UTF-16 units), top, bottom, carets offset. */

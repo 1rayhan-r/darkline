@@ -142,6 +142,20 @@ pub unsafe extern "C" fn reader_text_box_free(layout: *mut ReaderTextBox) {
     }
 }
 
+/// Where annotation `id` of page `page` is in its `/Annots` (as reader_document_annots lists it on
+/// reader_edit_document), into `index`: what reader_render_hiding leaves out.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_edit_annot_place(edit: *const ReaderEdit, page: u32, id: u64, index: *mut u32) -> ReaderStatus {
+    call(|| unsafe {
+        let at = session(edit, std::ptr::null_mut(), |s| {
+            let page = s.page(page)?;
+            let a = s.annot(page, id)?;
+            annots::place(&s.doc, page, a.annot).ok_or_else(|| bad("it isn't in the page's list"))
+        })?;
+        out(index, at as u32)
+    })
+}
+
 /// Set text box `id` of page `page`: its `text` (UTF-8, not empty), its rectangle `rect` (as
 /// reader_edit_add_text_box's) and the style's colour and width as its size; one step to undo.
 /// What a box typed in place keeps.

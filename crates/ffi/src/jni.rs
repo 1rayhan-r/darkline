@@ -107,6 +107,7 @@
 //!     external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
 //!     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
 //!     external fun editSetTextBox(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+//!     external fun editAnnotPlace(edit: Long, page: Int, id: Long): Int   // -1: none
 //!     external fun textBoxLayout(text: String, x0: Float, y0: Float, x1: Float, y1: Float, size: Float): Long
 //!     external fun textBoxLines(layout: Long): ByteArray?   // ReaderTextBoxLine records
 //!     external fun textBoxCarets(layout: Long): ByteArray?   // 32-bit floats
@@ -1011,6 +1012,14 @@ extern "system" fn edit_set_text_box(env: *mut JNIEnv, _: jclass, e: jlong, page
     })
 }
 
+/// The annotation's place in its page's /Annots, -1 when it has none.
+extern "system" fn edit_annot_place(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong) -> jint {
+    guard(-1, || unsafe {
+        let mut at = 0u32;
+        if reader_edit_annot_place(e as *const ReaderEdit, page as u32, id as u64, &mut at) == ReaderStatus::Ok { at as jint } else { -1 }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 extern "system" fn text_box_layout(env: *mut JNIEnv, _: jclass, text: jstring, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, size: jfloat) -> jlong {
     guard(0, || unsafe {
@@ -1888,6 +1897,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editAddShape", c"(JIIFFFF[F)I", edit_add_shape as *mut c_void),
             method(c"editAddTextBox", c"(JIFFFFLjava/lang/String;[F)I", edit_add_text_box as *mut c_void),
             method(c"editSetTextBox", c"(JIJFFFFLjava/lang/String;[F)I", edit_set_text_box as *mut c_void),
+            method(c"editAnnotPlace", c"(JIJ)I", edit_annot_place as *mut c_void),
             method(c"textBoxLayout", c"(Ljava/lang/String;FFFFF)J", text_box_layout as *mut c_void),
             method(c"textBoxLines", c"(J)[B", text_box_lines as *mut c_void),
             method(c"textBoxCarets", c"(J)[B", text_box_carets as *mut c_void),

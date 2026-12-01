@@ -48,6 +48,9 @@ fn a_text_box_is_set_drawn_kept_and_left_out() {
         assert_eq!(reader_edit_add_text_box(e, 0, rect, c"First".as_ptr(), &red, &mut st), ReaderStatus::Ok);
         let (mut page, mut index, mut id) = (0, 0, 0);
         assert!(reader_edit_last_added(e, &mut page, &mut index, &mut id));
+        let mut place = u32::MAX;
+        assert_eq!((reader_edit_annot_place(e, 0, id, &mut place), place), (ReaderStatus::Ok, index));
+        assert_eq!(reader_edit_annot_place(e, 0, id + 999, &mut place), ReaderStatus::InvalidArgument);
         let blue = ReaderMarkupStyle { color: [0.0, 0.0, 1.0], opacity: 1.0, width: 18.0 };
         let to = ReaderRect { x0: 100.0, y0: 300.0, x1: 260.0, y1: 330.0 };
         assert_eq!(reader_edit_set_text_box(e, 0, id, to, c"Second".as_ptr(), &blue, &mut st), ReaderStatus::Ok);

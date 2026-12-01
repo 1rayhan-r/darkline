@@ -60,6 +60,15 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         }
     }
 
+    /** As [renderInto] (annotations drawn), with the annotation at place [hidden] of the page's /Annots left out: the page under a text box typed in place. */
+    fun renderHiding(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel, hidden: Int): Int = use(FAILED) {
+        val buf = java.nio.ByteBuffer.allocateDirect(w * h * 4)
+        val s = Native.renderHiding(it, page, scale, x, y, w, h, buf, w * 4, cancel.handle, RENDER_RGBX or RENDER_NO_NOTES, hidden)
+        if ((s and 0xFFFF) != OK) return@use FAILED
+        bitmap.copyPixelsFromBuffer(buf.rewind())
+        RENDERED
+    }
+
     fun outline(): List<OutlineItem> = use(emptyList()) { h ->
         val o = Native.outlineOpen(h)
         if (o == 0L) return@use emptyList()

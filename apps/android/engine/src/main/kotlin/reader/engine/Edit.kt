@@ -128,6 +128,12 @@ class Edit private constructor(private var handle: Long) : Closeable {
     /** Status [UNSUPPORTED] when the text has letters the box's font lacks. */
     fun addTextBox(page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: Style) = change(Native.editAddTextBox(handle, page, x0, y0, x1, y1, text, style.array()))
 
+    /** Text box [id]'s text, rectangle, size (style's width) and colour, one step to undo; [UNSUPPORTED] as [addTextBox]. */
+    fun setTextBox(page: Int, id: Long, rect: FloatArray, text: String, style: Style) = change(Native.editSetTextBox(handle, page, id, rect[0], rect[1], rect[2], rect[3], text, style.array()))
+
+    /** Where annotation [id] is in [page]'s /Annots (what [Document.renderHiding] leaves out), or null. */
+    fun annotPlace(page: Int, id: Long): Int? = Native.editAnnotPlace(handle, page, id).takeIf { it >= 0 }
+
     /** [page]'s annotations, bottom to top. */
     fun annots(page: Int): List<Annot> {
         val a = Native.editAnnots(handle, page)
