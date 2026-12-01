@@ -122,7 +122,7 @@ fn real_s(v: f64) -> String {
 }
 
 /// An annotation moved and scaled with its page's content (`m` keeps axes: scale and shift).
-fn move_annot(d: &mut EditDoc, a: &Obj, m: &Affine) {
+pub(super) fn move_annot(d: &mut EditDoc, a: &Obj, m: &Affine) {
     let Some(r) = a.as_ref() else { return };
     let Some(mut ad) = d.get_dict(r) else { return };
     let c = m.as_coeffs();

@@ -242,7 +242,8 @@ fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
     paragraph_doc_with(words, None)
 }
 
-/// [`paragraph_doc`], and `next` as a line of its own a line and a third below it.
+/// [`paragraph_doc`], and `next` as a line of its own a line and a third below it: a link and
+/// a highlight on it (objects 8 and 9), and a link far from both (10).
 fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64; 4]>) {
     let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
     let (space, measure) = (w(" "), 110.0);
@@ -272,16 +273,22 @@ fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64;
     }
     content.push_str(" ET");
     let widths: Vec<String> = (32..=98).map(|c| match c as u8 as char { ' ' | 'a' | 'b' => glyph(c as u8 as char).1.to_string(), _ => "0".into() }).collect();
-    let bytes = pdf(&[
+    let mut objs = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >>{} >>", if next.is_some() { " /Annots [8 0 R 9 0 R 10 0 R]" } else { "" }).into_bytes(),
         stream("", content.as_bytes()),
         format!("<< /Type /Font /Subtype /TrueType /BaseFont /DancingScript /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 98 /Widths [{}] /FontDescriptor 6 0 R >>", widths.join(" ")).into_bytes(),
         b"<< /Type /FontDescriptor /FontName /DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
         stream(&format!("/Length1 {}", FONT.len()), FONT),
-    ]);
-    (bytes, rects)
+    ];
+    if let Some(t) = next {
+        let (y, x1) = (150.0 - 14.0 * (lines.len() - 1) as f64 - 18.7, 20.0 + w(t));
+        objs.push(format!("<< /Type /Annot /Subtype /Link /Rect [20 {} {x1} {}] /Border [0 0 0] /A << /S /URI /URI (https://example.org) >> >>", y - 3.0, y + 10.0).into_bytes());
+        objs.push(format!("<< /Type /Annot /Subtype /Highlight /Rect [20 {} {x1} {}] /QuadPoints [20 {} {x1} {} 20 {} {x1} {}] /C [1 1 0] >>", y - 3.0, y + 10.0, y + 10.0, y + 10.0, y - 3.0, y - 3.0).into_bytes());
+        objs.push(b"<< /Type /Annot /Subtype /Link /Rect [250 180 290 195] /Border [0 0 0] /A << /S /URI /URI (https://example.org) >> >>".to_vec());
+    }
+    (pdf(&objs), rects)
 }
 
 #[test]
@@ -328,7 +335,9 @@ fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"));
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
+    let marks = |d: &EditDoc| reader_ops::edit::annots::list(d, 0).unwrap().into_iter().map(|a| a.rect).collect::<Vec<_>>();
     let was = below(&d);
+    let marked = marks(&d);
     // Three lines' more words: the line below moves down as far as the paragraph grows.
     let grown = format!("{} abab abab abab abab abab abab abab abab abab abab abab abab", words.join(" "));
     text::edit_block(&mut d, 0, &lines, &grown).unwrap();
@@ -336,6 +345,12 @@ fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let grew = text::runs(&d, 0).unwrap().iter().filter(|r| r.text != "ab ba" && !r.text.trim().is_empty()).count() - lines.len();
     assert!(grew > 0, "the paragraph didn't grow");
     assert!((now[1] - was[1] - 14.0 * grew as f64).abs() < 0.01 && (now[0] - was[0]).abs() < 0.01, "the line below went from {was:?} to {now:?}, the paragraph {grew} lines longer");
+    // Its link and highlight with it; the link far from it where it was.
+    let marked_now = marks(&d);
+    for k in 0..2 {
+        assert!((marked_now[k][1] - marked[k][1] - 14.0 * grew as f64).abs() < 0.01 && (marked_now[k][0] - marked[k][0]).abs() < 0.01, "annotation {k} went from {:?} to {:?}", marked[k], marked_now[k]);
+    }
+    assert_eq!(marked_now[2], marked[2], "the link far from it moved");
 }
 
 
