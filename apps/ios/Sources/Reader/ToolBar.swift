@@ -129,15 +129,16 @@ struct BarButton: View {
     }
 }
 
-/// An icon with its word under it, a whole cell to tap. Its word grows with the reader's text size
-/// only so far, as the system's tab bars' do (five fit in the bar); past that, a long press shows it
-/// large (the large content viewer).
+/// An icon with its word under it, a whole cell to tap. Its word grows with the reader's text size;
+/// at the accessibility sizes the icon stands alone, as the system's tab bars do (five fit in the
+/// bar), and a long press shows the word large (the large content viewer).
 struct BarLabel<Icon: View>: View {
     let title: String
     var on = false
     /// Destructive: in the danger colour.
     var danger = false
     @ViewBuilder let icon: Icon
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: String, on: Bool = false, danger: Bool = false, @ViewBuilder icon: () -> Icon) {
         self.title = title
@@ -149,12 +150,13 @@ struct BarLabel<Icon: View>: View {
     var body: some View {
         VStack(spacing: 3) {
             icon.font(.system(size: 19)).frame(height: 24)
-            Text(title)
-                .font(.caption2)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if !typeSize.isAccessibilitySize {
+                Text(title)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .foregroundStyle(danger ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         .frame(maxWidth: .infinity, minHeight: 52)
         .background(on ? Color.primary.opacity(0.12) : .clear, in: .rect(cornerRadius: 14))
