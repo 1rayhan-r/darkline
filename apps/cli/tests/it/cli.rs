@@ -2375,3 +2375,41 @@ fn a_right_to_left_items_marker_drawn_apart_is_in_its_line() {
     let text = ok(&["text", s(&f)]);
     assert!(text.contains("2. جمال حمدان") && text.contains("3. عبد الرحمن زكي"), "{text}");
 }
+
+/// A right-to-left block's lines start at the right: a short last line, ending short of the left
+/// edge, ends its paragraph, but lines beside a figure, all ending where it starts, don't; and a short
+/// item is no deeper than the long one before it (the generated UDHR in Arabic read as three
+/// paragraphs; the Arabic Wikipedia page's notes, "2." a level down).
+#[test]
+fn a_right_to_left_blocks_paragraphs_and_items_start_at_the_right() {
+    let d = tmp("rtl-paragraphs");
+    let lines = [
+        "كان الولد يكتب درسا طويلا في البيت كل يوم",
+        "مع أخيه.",
+        "وكان البيت كبيرا جدا وفيه كتب كثيرة لكل الناس",
+        "في القرية.",
+        // Two lines beside a figure at the left, short of the lines round them: one paragraph still.
+        "وفيه كتب كثيرة لكل الناس في القرية كل يوم وليلة",
+        "وكان الولد يكتب درسا",
+        "وكان الولد يكتب درسا",
+        "وكان البيت كبيرا جدا وفيه كتب كثيرة لكل الناس",
+        "في المدينة.",
+        "1. قيل أن الولد يكتب درسا طويلا في البيت كل يوم.",
+        "2. إحدى الكتب.",
+    ];
+    let mut set: Vec<char> = lines.concat().chars().collect();
+    set.sort();
+    set.dedup();
+    let chars: Vec<(char, u32)> = set.into_iter().map(|c| (c, 500)).collect();
+    let mut c = String::new();
+    for (k, t) in lines.iter().enumerate() {
+        // Right-aligned at 400, drawn as a browser draws it (visual order), 5 points a glyph.
+        let visual: String = t.chars().rev().collect();
+        let x = 400.0 - 5.0 * t.chars().count() as f32;
+        let y = 700 - 14 * k as i32 - if k >= 9 { 14 } else { 0 };
+        c.push_str(&format!("BT /F9 10 Tf {x} {y} Td {} Tj ET\n", codes(&chars, &visual)));
+    }
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("كل يوم مع أخيه.\n\nوكان البيت") && md.contains("يكتب درسا وكان الولد يكتب درسا وكان البيت") && md.contains("\n2. إحدى الكتب."), "{md}");
+}

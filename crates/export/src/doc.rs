@@ -1227,8 +1227,12 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
         out.push(Pre::Block(Block::Caption(tidy(t)), src));
         return;
     }
-    let x0 = ls.iter().map(|l| l.bbox.x0).fold(f32::MAX, f32::min);
-    let x1 = ls.iter().map(|l| l.bbox.x1).fold(f32::MIN, f32::max);
+    // Each line's start and end along it: right to left (mirrored) where most lines read so, a
+    // line's start its right edge, a short last line ending at the left.
+    let rtl = ls.iter().filter(|l| crate::tables::first_strong_rtl(std::iter::once(&l.text))).count() * 2 > ls.len();
+    let ends: Vec<(f32, f32)> = ls.iter().map(|l| if rtl { (-l.bbox.x1, -l.bbox.x0) } else { (l.bbox.x0, l.bbox.x1) }).collect();
+    let x0 = ends.iter().map(|e| e.0).fold(f32::MAX, f32::min);
+    let x1 = ends.iter().map(|e| e.1).fold(f32::MIN, f32::max);
     let width = (x1 - x0).max(1.0);
     // Half its lines or more each a label and its value drawn apart (an invoice's numbers and
     // dates, a bank's details): a list of pairs, a line each, not one paragraph.
@@ -1258,19 +1262,19 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
             !*numbered || items.last().is_some_and(|it| it.3.is_some_and(|k| Some(k + 1) == *n)) || prev.is_none_or(|p| terminated(&p.text)) && *n == Some(1) || prev.is_none()
         });
         if let Some((numbered, n, k)) = m
-            && (l.bbox.x0 <= x0 + 3.0 * size || !items.is_empty())
+            && (ends[i].0 <= x0 + 3.0 * size || !items.is_empty())
         {
             flush_para(&mut para, out);
             let mut spans = l.spans.clone();
             strip_front(&mut spans, k);
-            items.push((l.bbox.x0, size, numbered, n, spans, src));
+            items.push((ends[i].0, size, numbered, n, spans, src));
             continue;
         }
         if let Some(last) = items.last_mut() {
             // A wrapped item: indented past its marker, or under it in lower case (after a bracket or
             // quote too) after a line that didn't end (the W-9's "• Form 1099-DIV (dividends, … or
             // mutual" over "funds).").
-            if l.bbox.x0 > last.0 + 0.3 * size || starts_lower(l.text.trim_start().trim_start_matches(['(', '[', '“', '"', '‘'])) && prev.is_some_and(|p| !terminated(&p.text)) {
+            if ends[i].0 > last.0 + 0.3 * size || starts_lower(l.text.trim_start().trim_start_matches(['(', '[', '“', '"', '‘'])) && prev.is_some_and(|p| !terminated(&p.text)) {
                 join(&mut last.4, l.spans.clone(), vocab);
                 last.5.add(src);
                 continue;
@@ -1283,9 +1287,14 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
                 // A line ending short of the block's edge ends a paragraph: after a sentence, a
                 // CJK line (they run to the margin otherwise), or one shorter than most.
                 let last = p.text.trim_end().chars().last().unwrap_or(' ');
-                let short = p.bbox.x1 < x1 - (1.5 * size).max(0.1 * width) && (terminated(&p.text) || is_cjk(last) || p.bbox.width() < 0.6 * width) && !hyphen_end(&p.text) && !p.text.trim_end().ends_with(',');
-                let next_flush = ls.get(i + 1).is_none_or(|n| n.bbox.x0 < x0 + 0.4 * size);
-                let indent = l.bbox.x0 > x0 + 0.8 * size && p.bbox.x0 < x0 + 0.4 * size && next_flush && terminated(&p.text);
+                // Right to left, not ending where the line before or after it does: lines beside a figure
+                // at the block's left end, all short of the lines under it, are lines of a paragraph still.
+                let margin = (1.5 * size).max(0.1 * width);
+                let aligned = |a: usize, b: usize| ends[a].1 < x1 - margin && ends[b].1 < x1 - margin && (ends[a].1 - ends[b].1).abs() < 0.5 * size;
+                let beside = rtl && (i >= 2 && aligned(i - 2, i - 1) || aligned(i - 1, i));
+                let short = ends[i - 1].1 < x1 - margin && !beside && (terminated(&p.text) || is_cjk(last) || p.bbox.width() < 0.6 * width) && !hyphen_end(&p.text) && !p.text.trim_end().ends_with(',');
+                let next_flush = ends.get(i + 1).is_none_or(|n| n.0 < x0 + 0.4 * size);
+                let indent = ends[i].0 > x0 + 0.8 * size && ends[i - 1].0 < x0 + 0.4 * size && next_flush && terminated(&p.text);
                 let restyle = (l.size - p.size).abs() > 0.15 * p.size.max(l.size) || l.bold != p.bold && (l.bold || p.bold) && terminated(&p.text);
                 short || indent || restyle || pairs || para.is_none()
             }
