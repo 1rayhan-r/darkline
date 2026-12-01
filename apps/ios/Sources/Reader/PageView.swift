@@ -63,6 +63,7 @@ final class PageView: UIView {
             if changed {
                 for m in markers { m.removeFromSuperview() }
                 markers = []
+                noteLayoutKey = nil
                 for o in overlays { o.layer.removeFromSuperlayer() }
                 overlays = []
                 previewLayer.contents = nil
@@ -156,8 +157,10 @@ final class PageView: UIView {
     }
 
     private var markers: [NoteMarkerView] = []
+    var noteLayoutKey: NoteDriver.LayoutKey?
 
     func setMarkers(_ items: [Marker], zoom: CGFloat, driver: NoteDriver) {
+        if markers.isEmpty, items.isEmpty { return }
         while markers.count > items.count { markers.removeLast().removeFromSuperview() }
         while markers.count < items.count {
             let v = NoteMarkerView(frame: .zero)
