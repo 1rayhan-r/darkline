@@ -725,9 +725,10 @@ impl Prep {
             moved.push(i);
             last = last.max(s.rect[3]);
         }
-        // (Text's ink may reach past its font's boxes: a descender below them, a mark over them.)
+        // (Text's ink may reach past its font's boxes: a descender below them, a mark over them,
+        // an italic's lean beside them.)
         let em = self.slot().page_size;
-        let boxes: Vec<[f64; 4]> = self.shows.iter().chain(self.under.iter().map(|u| &u.0)).map(|s| [s.rect[0], s.rect[1] - 0.25 * em, s.rect[2], s.rect[3] + 0.25 * em]).collect();
+        let boxes: Vec<[f64; 4]> = self.shows.iter().chain(self.under.iter().map(|u| &u.0)).map(|s| [s.rect[0] - 0.25 * em, s.rect[1] - 0.25 * em, s.rect[2] + 0.25 * em, s.rect[3] + 0.25 * em]).collect();
         if let Some(y) = super::super::verify::obstacle(d, page, [x0, self.bottom + 0.5, x1, floor], &boxes)? {
             floor = floor.min(y);
             moved.retain(|&i| self.under[i].0.rect[3] <= y);

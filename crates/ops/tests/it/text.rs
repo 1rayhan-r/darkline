@@ -467,6 +467,12 @@ fn the_space_a_shorter_paragraph_leaves_closes_up_with_the_text_below_and_its_ma
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" "), text::Grow::Push).unwrap();
     assert_eq!(s.close_up, None, "closing up would part the line below from its rule");
+    // Ink a little past its last line's box, as an italic's lean leaves: its own, no obstacle.
+    let x = lines[1][2] + 2.0;
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], &format!("{x} {} 1 1 re f", 200.0 - lines[1][3] - 1.5));
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" "), text::Grow::Push).unwrap();
+    assert!(s.close_up.is_some(), "ink beside its last line stopped closing up");
 }
 
 #[test]
