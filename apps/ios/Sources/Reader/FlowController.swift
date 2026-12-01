@@ -229,7 +229,36 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             for o in l.run.inside { _ = text(at: i + o) }
             return Self.layoutTiles(&rows, at: i, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
         }
-        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText) - rows[i].trim
+        rows[i].height = height(of: rows[i].block, text: text(at: i), asText: rows[i].asText, width: pictureAbove(rows, i)) - rows[i].trim
+    }
+
+    /// Row `i`'s caption under a picture on its own narrower than the column: the picture's width,
+    /// to set the caption under it, centred and as wide as it (as the desktop does: Cairo's names
+    /// under their mosques sat at the column's far edge). Nil for any other row.
+    private func pictureAbove(_ rows: [Row], _ i: Int) -> CGFloat? {
+        guard rows[i].block.kind == .caption, !rows[i].inside, rows.indices.contains(i - 1) else { return nil }
+        let p = rows[i - 1]
+        guard p.block.kind == .figure, let r = p.block.region, p.tiles == nil, !p.inside else { return nil }
+        let w = regionSize(r.rect).width
+        return w > 0 && w < textWidth - 37 ? w : nil
+    }
+
+    /// Row `i`'s text where it's drawn: across the column, or centred under its picture.
+    private func textBox(_ i: Int) -> (x: CGFloat, width: CGFloat) {
+        guard let w = pictureAbove(rows, i) else { return (leftMargin, textWidth) }
+        return (leftMargin + ((textWidth - w) / 2).rounded(), w)
+    }
+
+    /// `t` centred, for a caption under its picture.
+    private static func centred(_ t: NSAttributedString?) -> NSAttributedString? {
+        guard let t else { return nil }
+        let out = NSMutableAttributedString(attributedString: t)
+        out.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: out.length)) { v, r, _ in
+            let p = ((v as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+            p.alignment = .center
+            out.addAttribute(.paragraphStyle, value: p, range: r)
+        }
+        return out
     }
 
     /// A region's size on screen, its shape kept: at its page's scale to the reading text (the
@@ -341,7 +370,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    private func height(of b: FlowBlock, text: NSAttributedString?, asText: Bool = false) -> CGFloat {
+    private func height(of b: FlowBlock, text: NSAttributedString?, asText: Bool = false, width: CGFloat? = nil) -> CGFloat {
         if case let .page(_, form) = b.kind { return MarkerCell.height(style, traits: traitCollection, form: form, width: textWidth) }
         if let r = b.region {
             let pad = style.padding(b.kind, traits: traitCollection)
@@ -350,7 +379,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         guard let text else { return 0 }
         let pad = style.padding(b.kind, traits: traitCollection)
-        return pad.top + sizer.height(text, width: textWidth) + pad.bottom
+        return pad.top + sizer.height(text, width: width ?? textWidth) + pad.bottom
     }
 
     private func remeasure() {
@@ -430,6 +459,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         Self.tighten(&out, style: style, traits: traitCollection)
         Self.tile(&out, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
+        // Captions under a picture on its own, as wide as it: known once the runs are set out.
+        for i in out.indices {
+            if let w = pictureAbove(out, i) { out[i].height = height(of: out[i].block, text: out[i].text, asText: false, width: w) - out[i].trim }
+        }
         return out
     }
 
@@ -974,7 +1007,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
         let c = t.dequeueReusableCell(withIdentifier: "t", for: ip) as! TextCell
         let level: Int? = switch b.kind { case .title: 1; case let .heading(l): l; default: nil }
-        c.show(query.isEmpty ? text(at: ip.row) : highlighted(ip.row), frame: CGRect(x: leftMargin, y: pad.top, width: textWidth, height: rows[ip.row].height - pad.top - pad.bottom + rows[ip.row].trim), colors: colors, heading: level)
+        let box = textBox(ip.row)
+        let shown = query.isEmpty ? text(at: ip.row) : highlighted(ip.row)
+        c.show(box.width < textWidth ? Self.centred(shown) : shown, frame: CGRect(x: box.x, y: pad.top, width: box.width, height: rows[ip.row].height - pad.top - pad.bottom + rows[ip.row].trim), colors: colors, heading: level)
         c.textView.delegate = self
         return c
     }
@@ -1713,7 +1748,8 @@ extension FlowController: FlowSelectionSource {
             }
             guard b.region == nil, let t = text(at: i), t.length > 0 else { continue }
             let pad = style.padding(b.kind, traits: traitCollection)
-            out.append(SelectionUnit(key: b.key, text: t, frame: CGRect(x: leftMargin, y: y + pad.top, width: textWidth, height: h - pad.top - pad.bottom + rows[i].trim),
+            let box = textBox(i)
+            out.append(SelectionUnit(key: b.key, text: box.width < textWidth ? Self.centred(t) ?? t : t, frame: CGRect(x: box.x, y: y + pad.top, width: box.width, height: h - pad.top - pad.bottom + rows[i].trim),
                                      pieces: ReadingStyle.pieces(b), block: b.flow))
         }
         return out
