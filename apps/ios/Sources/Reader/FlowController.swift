@@ -1413,6 +1413,7 @@ final class TableGrid: UIScrollView {
     struct Layout {
         var cells: [(row: Int, col: Int, frame: CGRect)] = []
         var size: CGSize = .zero
+        var rtl = false
     }
 
     nonisolated private static let hpad: CGFloat = 16, vpad: CGFloat = 10
@@ -1516,6 +1517,7 @@ final class TableGrid: UIScrollView {
         var out = Layout(size: CGSize(width: xs[ncols], height: ys[nrows]))
         // A right-to-left table's columns are in reading order: its first at the right.
         let rtl = ReadingStyle.rightToLeft(b.rows.joined().joined(separator: " "))
+        out.rtl = rtl
         for r in 0..<nrows {
             for c in 0..<ncols where !covered.contains(r * ncols + c) && xs[c + shape(r, c).cols] > xs[c] {
                 let s = shape(r, c)
@@ -1543,6 +1545,7 @@ final class TableGrid: UIScrollView {
                 l.font = f
                 l.numberOfLines = 0
                 l.lineBreakMode = .byWordWrapping
+                l.textAlignment = layout.rtl ? .right : .natural
                 l.textColor = colors.ink
                 addSubview(l)
             }
