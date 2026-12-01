@@ -285,14 +285,20 @@ impl pdf::Host for Here<'_> {
     }
 }
 
-/// How long an agent's password request waits for the person (shorter in tests).
-const PASSWORD_WAIT: Duration = if cfg!(test) { Duration::from_millis(600) } else { Duration::from_secs(60) };
+/// How long an agent's password request waits for the person.
+const PASSWORD_WAIT: Duration = Duration::from_secs(60);
 static ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// The person's password for `file`, asked in the app's password dialog (naming the agent) and
 /// waited for, the client told so meanwhile. Checked against the file, and remembered for it as
 /// the person's own typing is; never in an answer to the agent.
 pub(crate) fn ask_password(session: &Session, progress: Option<&Progress>, file: &std::path::Path) -> Result<pdf::Secret, pdf::Asked> {
+    ask_password_for(session, progress, file, PASSWORD_WAIT)
+}
+
+/// `ask_password`, waiting up to `wait`. Tests wait for their answer however long it takes, and
+/// time out at once: a test's 0.6 s raced a loaded machine's dialog and password checks.
+pub(crate) fn ask_password_for(session: &Session, progress: Option<&Progress>, file: &std::path::Path, wait: Duration) -> Result<pdf::Secret, pdf::Asked> {
     use std::sync::mpsc::RecvTimeoutError;
     let id = ASKED.fetch_add(1, Ordering::Relaxed) + 1;
     let (tx, rx) = sync_channel(1);
@@ -300,14 +306,14 @@ pub(crate) fn ask_password(session: &Session, progress: Option<&Progress>, file:
     let start = Instant::now();
     loop {
         if let Some(p) = progress {
-            p.say(start.elapsed().as_secs_f64().round(), PASSWORD_WAIT.as_secs_f64(), &format!("Waiting for the person to enter the password in {}", crate::brand::NAME));
+            p.say(start.elapsed().as_secs_f64().round(), wait.as_secs_f64(), &format!("Waiting for the person to enter the password in {}", crate::brand::NAME));
         }
-        match rx.recv_timeout(PASSWORD_WAIT / 6) {
+        match rx.recv_timeout(wait / 6) {
             Ok(Ok(Answer::Password(r))) => return r,
             // Stopped meanwhile.
             Ok(Err(_)) => return Err(pdf::Asked::Declined),
             Ok(Ok(_)) | Err(RecvTimeoutError::Disconnected) => return Err(pdf::Asked::Unavailable),
-            Err(RecvTimeoutError::Timeout) if start.elapsed() < PASSWORD_WAIT => {}
+            Err(RecvTimeoutError::Timeout) if start.elapsed() < wait => {}
             Err(RecvTimeoutError::Timeout) => break,
         }
     }

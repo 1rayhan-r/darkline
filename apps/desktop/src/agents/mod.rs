@@ -554,7 +554,7 @@ mod tests {
 
     /// An agent's password request: the password the person gives opens the file (a wrong one is
     /// refused in the dialog) and is remembered for it, Cancel declines, and one nobody answers
-    /// times out (0.6 s in tests) and its dialog goes.
+    /// times out (at once here) and its dialog goes. Each waits on the dialog, never the clock.
     fn password_requests(s: &mut App, dir: &std::path::Path, who: &Session) {
         use reader_mcp::pdf::Asked;
         let file = dir.join("locked.pdf");
@@ -563,7 +563,7 @@ mod tests {
         doc.save(&file, false, &o).unwrap();
         let ask = |s: &mut App, answer: fn(&mut App)| {
             let (w, f) = (who.clone(), file.clone());
-            let t = std::thread::spawn(move || super::live::ask_password(&w, None, &f));
+            let t = std::thread::spawn(move || super::live::ask_password_for(&w, None, &f, std::time::Duration::MAX));
             while s.agents.password.is_none() {
                 drain(s);
                 std::thread::yield_now();
@@ -583,7 +583,15 @@ mod tests {
         assert_eq!(r, Ok("pw".to_string()));
         assert_eq!(crate::edit::document::password(&file).as_deref(), Some("pw"), "not remembered for the file");
         assert_eq!(ask(s, super::live::decline_password), Err(Asked::Declined));
-        assert_eq!(ask(s, |_| {}), Err(Asked::TimedOut));
+        // The request and its forgetting are both queued once it has timed out: run one at a time,
+        // the dialog shows, then goes.
+        let (w, f) = (who.clone(), file.clone());
+        let r = std::thread::spawn(move || super::live::ask_password_for(&w, None, &f, std::time::Duration::ZERO)).join().unwrap();
+        assert_eq!(r.map(|p| p.to_string()), Err(Asked::TimedOut));
+        let mut queued = std::mem::take(&mut *super::QUEUE.lock().unwrap()).into_iter();
+        run(s, queued.next().expect("the request queued"));
+        assert!(s.agents.password.is_some(), "no dialog for the request");
+        queued.for_each(|r| run(s, r));
         assert!(s.agents.password.is_none(), "the dialog stayed after it timed out");
     }
 }
