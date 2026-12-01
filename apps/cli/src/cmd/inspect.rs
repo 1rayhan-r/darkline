@@ -500,3 +500,125 @@ pub fn runs(a: &RunsArgs, g: &Global) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+// ---- blocks ----
+
+#[derive(Args, Debug)]
+pub struct BlocksArgs {
+    #[command(flatten)]
+    pub common: Common,
+}
+
+/// `reader.blocks/1`
+#[derive(Serialize, JsonSchema)]
+pub struct BlocksDoc {
+    schema: String,
+    file: String,
+    pages: Vec<PageBlocks>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PageBlocks {
+    page: usize,
+    blocks: Vec<BlockItem>,
+}
+
+/// A block of page text, as edits take it: a paragraph to reflow, or (`line_only` says why) lines
+/// to edit one at a time.
+#[derive(Serialize, JsonSchema)]
+pub struct BlockItem {
+    /// Its place among the page's blocks, 1-based, in reading order.
+    index: usize,
+    /// `paragraph`, `heading`, `caption`, `footnote` or `list`.
+    kind: String,
+    /// How its lines are set, when it can be edited as a paragraph.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    align: Option<reader_ops::edit::text::Align>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    line_only: Option<String>,
+    font: String,
+    size: f64,
+    leading: f64,
+    lines: Vec<BlockLineItem>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BlockLineItem {
+    text: String,
+    /// Page points from the displayed top-left: x0, y0, x1, y1.
+    rect: [f64; 4],
+    baseline: f64,
+    /// Where its text starts and ends (page points), as the block's alignment is told from.
+    left: f64,
+    right: f64,
+    /// Its runs, 1-based, as `runs` lists them.
+    runs: Vec<usize>,
+}
+
+pub fn blocks(a: &BlocksArgs, g: &Global) -> Result<(), Fail> {
+    a.common.each(g.json, |input| {
+        let pages = a.common.pages(input)?;
+        let doc = input.doc()?;
+        let cancel = reader_core::CancelToken::new();
+        let pass = reader_export::Pass::sample(doc, &cancel).map_err(|e| Fail::from(e).file(&input.name))?;
+        let edit = crate::cmd::edit::open(input, a.common.password.get()?)?;
+        let round = |v: f64| (v * 100.0).round() / 100.0;
+        let mut out = Vec::new();
+        for p in pages {
+            let found = reader_export::text_blocks(doc, p, &pass, &cancel).map_err(|e| Fail::from(e).file(&input.name))?;
+            let rects: Vec<Vec<[f64; 4]>> = found.iter().map(|b| b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect()).collect();
+            let checked = reader_ops::edit::text::blocks(&edit, p, &rects).map_err(|e| Fail::from(e).file(&input.name))?;
+            let tp = doc.text_page(p).map_err(|e| Fail::from(e).file(&input.name))?;
+            let mut items = Vec::new();
+            for (k, (b, c)) in found.iter().zip(checked).enumerate() {
+                let kind = match b.kind {
+                    reader_export::TextKind::Paragraph => "paragraph",
+                    reader_export::TextKind::Heading => "heading",
+                    reader_export::TextKind::Caption => "caption",
+                    reader_export::TextKind::Footnote => "footnote",
+                    reader_export::TextKind::List => "list",
+                };
+                let line_only = b.line_only().map(str::to_string).or_else(|| c.line_only.clone());
+                let lines = b
+                    .lines
+                    .iter()
+                    .zip(c.lines.iter().map(Some).chain(std::iter::repeat(None)))
+                    .map(|(s, l)| BlockLineItem {
+                        text: tp.text_range(s.chars.clone()),
+                        rect: [s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1].map(|v| round(v as f64)),
+                        baseline: l.map_or(0.0, |l| round(l.baseline)),
+                        left: l.map_or(0.0, |l| round(l.left)),
+                        right: l.map_or(0.0, |l| round(l.right)),
+                        runs: l.map_or(Vec::new(), |l| l.runs.iter().map(|r| r + 1).collect()),
+                    })
+                    .collect();
+                items.push(BlockItem {
+                    index: k + 1,
+                    kind: kind.into(),
+                    align: if line_only.is_none() { c.align } else { None },
+                    line_only,
+                    font: c.font,
+                    size: round(c.size),
+                    leading: round(c.leading),
+                    lines,
+                });
+            }
+            out.push(PageBlocks { page: p + 1, blocks: items });
+        }
+        if g.json {
+            return print_json(&BlocksDoc { schema: schema("blocks"), file: input.name.clone(), pages: out });
+        }
+        for p in &out {
+            for b in &p.blocks {
+                let how = match (&b.align, &b.line_only) {
+                    (Some(a), _) => format!("{a:?}").to_lowercase(),
+                    (None, Some(w)) => format!("lines: {w}"),
+                    _ => String::new(),
+                };
+                let first = b.lines.first().map(|l| l.text.chars().take(50).collect::<String>()).unwrap_or_default();
+                line(format!("{}:{:<4} {:<9} {:>2} lines  {:<40} {first}", p.page, b.index, b.kind, b.lines.len(), how))?;
+            }
+        }
+        Ok(())
+    })
+}

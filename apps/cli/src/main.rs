@@ -64,6 +64,8 @@ pub enum Command {
     Fonts(cmd::inspect::FontsArgs),
     /// Text runs per page, as edit-text changes them: text, box, font, size, and why a run can't be edited.
     Runs(cmd::inspect::RunsArgs),
+    /// Blocks of page text as edits take them: paragraphs to reflow (how they're set), or why a block is edited a line at a time.
+    Blocks(cmd::inspect::BlocksArgs),
     /// Images with placement boxes and effective DPI; --extract DIR saves them (original encoding or PNG).
     Images(cmd::images::ImagesArgs),
     /// Optional content groups (layers): name, default visibility, pages.
@@ -156,6 +158,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Attachments(a) => cmd::inspect::attachments(a, g),
         Command::Fonts(a) => cmd::inspect::fonts(a, g),
         Command::Runs(a) => cmd::inspect::runs(a, g),
+        Command::Blocks(a) => cmd::inspect::blocks(a, g),
         Command::Images(a) => cmd::images::run(a, g),
         Command::Layers(a) => cmd::inspect::layers(a, g),
         Command::Text(a) => cmd::text::run(a, g),

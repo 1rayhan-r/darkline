@@ -525,6 +525,61 @@ fn flow_edges(doc: &Document, pages: &[usize]) -> doc::Measures {
     edges
 }
 
+/// What a block of a page's running text is, for editing it as a paragraph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextKind {
+    Paragraph,
+    Heading,
+    Caption,
+    Footnote,
+    List,
+}
+
+/// A block of a page's running text: its kind, and its lines on the page (each one's box and
+/// characters), in reading order.
+#[derive(Clone, Debug)]
+pub struct TextBlock {
+    pub kind: TextKind,
+    pub lines: Vec<Source>,
+}
+
+impl TextBlock {
+    /// Why it's edited a line at a time whatever its lines: a list's items, and footnotes in a
+    /// row, aren't told apart by its lines (two of a thesis's footnotes read as one block).
+    pub fn line_only(&self) -> Option<&'static str> {
+        matches!(self.kind, TextKind::List | TextKind::Footnote).then_some("Lists and footnotes are edited a line at a time for now.")
+    }
+}
+
+/// Page `page`'s blocks of running text, as reading mode flows them (columns, tables, figures,
+/// running heads and feet already told apart), the document's measures from `pass`: of a
+/// paragraph carried over from or on to another page, the lines on this one.
+pub fn text_blocks(doc: &Document, page: usize, pass: &Pass, cancel: &CancelToken) -> Result<Vec<TextBlock>> {
+    let f = flow(doc, &[page], pass, cancel)?;
+    Ok(f.blocks
+        .into_iter()
+        .filter_map(|b| {
+            let kind = match &b.block {
+                Block::Para(_) => TextKind::Paragraph,
+                Block::Title(_) | Block::Heading { .. } => TextKind::Heading,
+                Block::Caption(_) => TextKind::Caption,
+                Block::Footnote { .. } => TextKind::Footnote,
+                Block::List { .. } => TextKind::List,
+                _ => return None,
+            };
+            // A footnote's mark set apart is a source of its own on its line's box: one line.
+            let mut lines: Vec<Source> = Vec::new();
+            for s in b.source.into_iter().filter(|s| s.page == page) {
+                match lines.last_mut() {
+                    Some(l) if l.rect == s.rect => l.chars = l.chars.start.min(s.chars.start)..l.chars.end.max(s.chars.end),
+                    _ => lines.push(s),
+                }
+            }
+            (!lines.is_empty()).then_some(TextBlock { kind, lines })
+        })
+        .collect())
+}
+
 #[cfg(feature = "json")]
 mod json;
 #[cfg(feature = "json")]
