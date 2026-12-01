@@ -314,17 +314,19 @@ fn agent_surface() {
     assert_eq!(lines[2]["records"][0]["hit_count"], 4);
     // MCP: initialize, list tools, call one (with json, which agents pass and the command was
     // refused for, as given twice).
-    // Then commands, a flag sent as "true", a dpi that isn't a number and an argument info hasn't.
+    // Then commands, a flag sent as "true", a dpi that isn't a number, an argument links hasn't, and
+    // document's info.
     let msgs = format!(
-        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n",
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n",
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
-        serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"info","arguments":{"file":[f],"no_analysis":true,"json":true}}}),
+        serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"fonts","arguments":{"file":[f],"json":true}}}),
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"commands","arguments":{}}}"#,
-        serde_json::json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"info","arguments":{"file":f,"no_analysis":"true"}}}),
+        serde_json::json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"links","arguments":{"file":f,"no_text":"true"}}}),
         serde_json::json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"render","arguments":{"file":f,"dpi":"high"}}}),
-        serde_json::json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"info","arguments":{"file":f,"path":f}}})
+        serde_json::json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"links","arguments":{"file":f,"path":f}}}),
+        serde_json::json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"document","arguments":{"file":f,"op":"info"}}})
     );
     // Calls read and write only inside the server's root (security.rs has the rest).
     let o = run_stdin(&["mcp", "--root", s(&d)], msgs.as_bytes());
@@ -343,9 +345,13 @@ fn agent_surface() {
     assert!(tools.iter().all(|t| t["inputSchema"]["properties"].get("files").is_none()), "a tool names its input files");
     let render = tools.iter().find(|t| t["name"] == "render").unwrap();
     assert_eq!(render["inputSchema"]["properties"]["dpi"]["type"], "number");
-    let call = by_id(3)["result"].clone();
-    assert_eq!(call["isError"], false);
-    assert_eq!(call["structuredContent"]["page_count"], 3);
+    // One name a job: the commands content and document do as ops aren't tools of their own, nor
+    // optimize (compress until it linearizes).
+    for gone in ["runs", "edit-text", "images", "info", "outline", "attachments", "ocr", "optimize", "from-images"] {
+        assert!(!names.contains(&gone), "{gone} listed");
+    }
+    assert_eq!(by_id(3)["result"]["isError"], false);
+    assert_eq!(by_id(8)["result"]["structuredContent"]["pages"], 3);
     // commands lists the tools as served: the CLI's list named export's flags, and an agent called
     // the export tool with them.
     let index = by_id(4)["result"]["structuredContent"]["tools"].as_array().unwrap().clone();
@@ -359,7 +365,7 @@ fn agent_surface() {
     assert_eq!(bad["isError"], true);
     assert!(bad["content"][0]["text"].as_str().unwrap().contains("send dpi: 1.5"), "{bad}");
     let unknown = by_id(7)["result"].to_string();
-    assert!(unknown.contains("has no argument `path`; it takes file, pages"), "{unknown}");
+    assert!(unknown.contains("has no argument `path`; it takes file"), "{unknown}");
 }
 
 /// A short line just under a heading stays in the text: reflow's check found "Sign" taken into

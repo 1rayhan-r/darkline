@@ -17,7 +17,7 @@ pub enum PageSize {
     Fit { dpi: Option<f64> },
     /// The page is the image's size at the resolution its file records, else 72 dpi, kept
     /// between 72 and 14,400 points on its long side (one inch to PDF's 200-inch limit) and at
-    /// least 3 points on its short side: dropped images and `from-images`.
+    /// least 3 points on its short side: dropped images and `images-to-pdf`'s `fit`.
     Natural,
     /// A fixed page (points), the image scaled to fit inside the margin and centred.
     Fixed { w: f64, h: f64, margin: f64 },

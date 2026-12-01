@@ -261,8 +261,8 @@ fn mcp_takes_the_clients_roots() {
     let path = b.display().to_string().replace('\\', "/");
     let uri = format!("file://{}{path}", if path.starts_with('/') { "" } else { "/" }).replace(' ', "%20");
     send(json!({"jsonrpc": "2.0", "id": ask["id"], "result": {"roots": [{"uri": uri, "name": "b"}]}}));
-    send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "info", "arguments": {"file": [s(&fb)]}}}));
-    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "info", "arguments": {"file": [s(&fa)]}}}));
+    send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "fonts", "arguments": {"file": [s(&fb)]}}}));
+    send(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "fonts", "arguments": {"file": [s(&fa)]}}}));
     let mut got = std::collections::HashMap::new();
     while got.len() < 2 {
         let r = next();
