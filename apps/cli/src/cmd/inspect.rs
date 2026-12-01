@@ -539,6 +539,10 @@ pub struct BlockItem {
     font: String,
     size: f64,
     leading: f64,
+    /// Its text as a paragraph edit of it starts from (`edit-text --block`), when it can be edited
+    /// as one: its lines' joined, a word broken at a line's end by a hyphen joined by a soft hyphen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
     lines: Vec<BlockLineItem>,
 }
 
@@ -592,9 +596,12 @@ pub fn blocks(a: &BlocksArgs, g: &Global) -> Result<(), Fail> {
                         runs: l.map_or(Vec::new(), |l| l.runs.iter().map(|r| r + 1).collect()),
                     })
                     .collect();
+                let rect_lines: Vec<[f64; 4]> = b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect();
+                let text = if line_only.is_none() && c.align.is_some() { reader_ops::edit::text::block_text(&edit, p, &rect_lines).ok() } else { None };
                 items.push(BlockItem {
                     index: k + 1,
                     kind: kind.into(),
+                    text,
                     align: if line_only.is_none() { c.align } else { None },
                     line_only,
                     font: c.font,

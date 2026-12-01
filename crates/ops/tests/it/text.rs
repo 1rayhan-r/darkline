@@ -229,3 +229,68 @@ fn a_page_whose_content_breaks_off_is_not_edited() {
     assert!(text::edit(&mut d, 0, 0, "ba").is_err());
     assert!(d.history().is_empty());
 }
+
+/// A paragraph in a simple TrueType font (DancingScript's a, b and space), set ragged at 12 pt in
+/// a measure of 110 pt, each line breaking where the next word wouldn't fit: its words, and the
+/// boxes of its lines (page space from the top).
+fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
+    let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
+    let (space, measure) = (w(" "), 110.0);
+    let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
+    for word in words {
+        let line = lines.last_mut().unwrap();
+        let with = line.iter().map(|x| w(x)).sum::<f64>() + line.len() as f64 * space + w(word);
+        if !line.is_empty() && with > measure {
+            lines.push(vec![word]);
+        } else {
+            line.push(word);
+        }
+    }
+    let mut content = String::from("BT /F1 12 Tf 20 150 Td");
+    let mut rects = Vec::new();
+    for (k, l) in lines.iter().enumerate() {
+        let text = l.join(" ");
+        if k > 0 {
+            content.push_str(" 0 -14 Td");
+        }
+        content.push_str(&format!(" ({text}) Tj"));
+        let base = 200.0 - (150.0 - 14.0 * k as f64);
+        rects.push([20.0, base - 10.8, 20.0 + w(&text), base + 3.6]);
+    }
+    content.push_str(" ET");
+    let widths: Vec<String> = (32..=98).map(|c| match c as u8 as char { ' ' | 'a' | 'b' => glyph(c as u8 as char).1.to_string(), _ => "0".into() }).collect();
+    let bytes = pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        stream("", content.as_bytes()),
+        format!("<< /Type /Font /Subtype /TrueType /BaseFont /DancingScript /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 98 /Widths [{}] /FontDescriptor 6 0 R >>", widths.join(" ")).into_bytes(),
+        b"<< /Type /FontDescriptor /FontName /DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
+        stream(&format!("/Length1 {}", FONT.len()), FONT),
+    ]);
+    (bytes, rects)
+}
+
+#[test]
+fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
+    let (bytes, lines) = paragraph_doc(&words);
+    assert!(lines.len() >= 3, "{} lines", lines.len());
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let was = words.join(" ");
+    assert_eq!(text::block_text(&d, 0, &lines).unwrap(), was);
+    text::edit_block(&mut d, 0, &lines, &was).unwrap();
+    assert!(d.history().is_empty(), "the text as it was wrote something");
+    // A longer word early: the lines after it break anew, all within the measure, and read back.
+    let now = was.replacen("ba", "bababab", 1);
+    text::edit_block(&mut d, 0, &lines, &now).unwrap();
+    let runs = text::runs(&d, 0).unwrap();
+    let read: Vec<String> = runs.iter().map(|r| r.text.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    assert_eq!(read.join(" "), now);
+    let widest = lines.iter().map(|r| r[2]).fold(0.0, f64::max);
+    for r in &runs {
+        assert!(r.rect[2] <= widest + 1.5, "a line ends at {} past the measure's {widest}", r.rect[2]);
+    }
+}
+

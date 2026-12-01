@@ -1034,24 +1034,46 @@ pub struct EditTextArgs {
     #[arg(short, long)]
     pub page: usize,
     /// The run of text: its place among the page's runs, 1-based, as `runs` lists them.
+    #[arg(short, long, required_unless_present = "block", conflicts_with = "block")]
+    pub run: Option<usize>,
+    /// Or a block of text, set anew as a paragraph: its place among the page's blocks, 1-based, as
+    /// `blocks` lists them.
     #[arg(short, long)]
-    pub run: usize,
+    pub block: Option<usize>,
     /// What it says after.
     #[arg(long, allow_hyphen_values = true)]
     pub text: String,
 }
 
 pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
-    edit_each("edit-text", &a.files, g, |_, doc| {
+    edit_each("edit-text", &a.files, g, |input, doc| {
         let page = a.page.checked_sub(1).filter(|p| *p < doc.page_count()).ok_or_else(|| Fail::usage(format!("page {} is not in the document ({} pages)", a.page, doc.page_count())))?;
+        let fallbacks = |s: &reader_ops::edit::text::Setting| -> Vec<String> { s.fallbacks.iter().map(|f| format!("{} set in {} (the run's font lacks {})", f.chars.iter().collect::<String>(), f.font, if f.chars.len() == 1 { "it" } else { "them" })).collect() };
+        if let Some(n) = a.block {
+            let core = input.doc()?;
+            let cancel = reader_core::CancelToken::new();
+            let pass = reader_export::Pass::sample(core, &cancel).map_err(Fail::from)?;
+            let found = reader_export::text_blocks(core, page, &pass, &cancel).map_err(Fail::from)?;
+            let b = n.checked_sub(1).and_then(|i| found.get(i)).ok_or_else(|| Fail::usage(format!("page {} has {} blocks; there's no block {n}", a.page, found.len())))?;
+            if let Some(why) = b.line_only() {
+                return Err(Fail::usage(why));
+            }
+            let lines: Vec<[f64; 4]> = b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect();
+            let from = reader_ops::edit::text::block_text(doc, page, &lines).map_err(Fail::from)?;
+            let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditBlock { page, lines, text: a.text.clone() }).map_err(Fail::from)? else {
+                return Err(Fail::usage("not a text edit"));
+            };
+            let details = serde_json::json!({"page": a.page, "block": n, "from": from, "to": a.text, "fallbacks": s.fallbacks});
+            return Ok((SaveOptions::default(), details, fallbacks(&s)));
+        }
         let runs = reader_ops::edit::text::runs(doc, page).map_err(Fail::from)?;
-        let run = a.run.checked_sub(1).and_then(|i| runs.get(i)).ok_or_else(|| Fail::usage(format!("page {} has {} runs; there's no run {}", a.page, runs.len(), a.run)))?;
+        let n = a.run.unwrap_or(0);
+        let run = n.checked_sub(1).and_then(|i| runs.get(i)).ok_or_else(|| Fail::usage(format!("page {} has {} runs; there's no run {n}", a.page, runs.len())))?;
         let from = run.text.clone();
         let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditText { page, index: run.index, text: a.text.clone() }).map_err(Fail::from)? else {
             return Err(Fail::usage("not a text edit"));
         };
-        let warnings: Vec<String> = s.fallbacks.iter().map(|f| format!("{} set in {} (the run's font lacks {})", f.chars.iter().collect::<String>(), f.font, if f.chars.len() == 1 { "it" } else { "them" })).collect();
-        let details = serde_json::json!({"page": a.page, "run": a.run, "from": from, "to": a.text, "fallbacks": s.fallbacks});
-        Ok((SaveOptions::default(), details, warnings))
+        let details = serde_json::json!({"page": a.page, "run": n, "from": from, "to": a.text, "fallbacks": s.fallbacks});
+        Ok((SaveOptions::default(), details, fallbacks(&s)))
     })
 }

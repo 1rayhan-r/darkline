@@ -78,6 +78,9 @@ pub enum Op {
     AddTextLayer { page: usize, words: Vec<super::scan::LayerWord> },
     /// Change the text of run `index` of page `page` (see [`super::text`]).
     EditText { page: usize, index: usize, text: String },
+    /// Set a block of page `page`'s text (its lines' boxes, page space from the top) anew as a
+    /// paragraph saying `text` (see [`super::text::edit_block`]).
+    EditBlock { page: usize, lines: Vec<[f64; 4]>, text: String },
     /// Fill form fields (see [`super::forms`]).
     SetFields { values: Vec<(Ref, super::forms::Value)> },
     /// Replace the outline (bookmarks) with this tree (see [`super::outline`]).
@@ -153,6 +156,7 @@ impl Op {
             Op::InsertScans { at, pages } => super::scan::insert(d, *at, pages).map(|_| OpResult::None),
             Op::AddTextLayer { page, words } => super::scan::add_text_layer(d, *page, words).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
+            Op::EditBlock { page, lines, text } => super::text::edit_block(d, *page, lines, text).map(OpResult::Text),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),
             Op::ReplaceImages(list) => {

@@ -16,7 +16,7 @@
 //! edits again before it's saved.
 
 use super::chain::{self, Style};
-use super::content::{Operation, encode, parse, parse_complete};
+use super::content::{Operation, parse, parse_spans, splice};
 use super::redact::{FontInfo, font_info};
 use super::scripts::Setter;
 use super::stamp::{add_resource, new_stream, win_ansi};
@@ -121,6 +121,15 @@ struct Show {
     /// Where it ends (x, page space), and the fill colour it's drawn in.
     end: f64,
     color: [f32; 3],
+    /// Where it starts (x, page space), the character, word and horizontal scaling it's set
+    /// with, its rise, and its line's matrix (text line space to page space) as its operator
+    /// finds them.
+    start: f64,
+    tc: f64,
+    tw: f64,
+    th: f64,
+    rise: f64,
+    line: Affine,
 }
 
 /// A run's font: its widths, its program (when it loads), and the map back from characters.
@@ -581,6 +590,11 @@ fn affine_of(ops: &[Obj]) -> Option<Affine> {
 /// A page's content, parsed, with its text runs.
 struct Walk {
     ops: Vec<Operation>,
+    /// The content as read (its streams decoded, one after another, a newline after each), where
+    /// each operation is in it, and where each stream's part is.
+    content: Vec<u8>,
+    spans: Vec<std::ops::Range<usize>>,
+    parts: Vec<std::ops::Range<usize>>,
     /// Whether the content parsed to its end (only then is writing it back safe: what follows a
     /// malformed part would be lost).
     complete: bool,
@@ -600,15 +614,18 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
         Some(s @ Obj::Stream(_)) => vec![s],
         _ => vec![],
     };
+    let mut ranges = Vec::new();
     for part in parts {
+        let at = content.len();
         if let Obj::Stream(s) = d.resolve(&part) {
             content.extend(d.stream_decoded(&s).ok_or_else(|| Error::new(ErrorKind::Unsupported, format!("page {}: a content stream doesn't decode", page + 1)))?);
             content.push(b'\n');
         }
+        ranges.push(at..content.len());
     }
     let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
     let fonts = d.dget(&res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
-    let (ops, complete) = parse_complete(&content);
+    let (ops, spans, complete) = parse_spans(&content);
     let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill: [0.0; 3] };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
@@ -699,6 +716,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                 }
                 let (mut pieces, mut pre, mut glyphs) = (Vec::new(), 0.0, Vec::new());
                 let x_at = |tm: Affine| (to_page * trm(tm) * Point::ZERO).x;
+                let start = x_at(tm);
                 let mut bb = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
                 let mut grow = |t: Affine, w: f64| {
                     for (x, y) in [(0.0, f.info.descent), (w, f.info.descent), (0.0, f.info.ascent), (w, f.info.ascent)] {
@@ -752,12 +770,12 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                     bb = [0.0; 4];
                 }
                 let end = x_at(tm);
-                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked, glyphs, end, color: gs.fill });
+                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked, glyphs, end, color: gs.fill, start, tc: gs.tc, tw: gs.tw, th: gs.th, rise: gs.rise, line: to_page * gs.ctm * tlm });
             }
             _ => {}
         }
     }
-    Ok(Walk { ops, complete, shows, fonts, pid })
+    Ok(Walk { ops, content, spans, parts: ranges, complete, shows, fonts, pid })
 }
 
 /// The page's text runs, in content order.
@@ -1037,6 +1055,10 @@ pub fn blocks(d: &EditDoc, page: usize, candidates: &[Vec<[f64; 4]>]) -> Result<
                 Some(b)
             } else if all.iter().any(|&i| faces[&w.shows[i].font].key != first.map_or(String::new(), |s| faces[&s.font].key.clone()) || (w.shows[i].page_size - size).abs() > 0.1) {
                 Some("Its text changes font or size.".into())
+            } else if let Some(s0) = first
+                && all.iter().any(|&i| w.shows[i].color != s0.color || (w.shows[i].rise - s0.rise).abs() > 0.01 || (w.shows[i].th - s0.th).abs() > 1e-3)
+            {
+                Some("Its text changes colour, is raised or lowered, or is stretched: edited a line at a time for now.".into())
             } else if lines.iter().zip(&bl).any(|(r, l)| l.runs.iter().any(|&i| w.shows[i].rect[0] < r[0] - size || w.shows[i].rect[2] > r[2] + size)) {
                 Some("A run of its text reaches beyond it.".into())
             } else {
@@ -1180,6 +1202,9 @@ const SIB: &str = "RdrTSib";
 const FULL: &[u8] = b"RdrTFull";
 const BASE: &str = "RdrTBase";
 
+mod block;
+pub use block::{block_text, edit_block};
+
 /// What a segment of an edited run is set in.
 #[derive(Clone, Copy, PartialEq)]
 enum Set {
@@ -1267,7 +1292,7 @@ fn check(before: &EditDoc, after: &EditDoc, page: usize, index: usize, text: &st
 /// never used (`glyphs`: glyph id, its character and width): the font's own descriptor (so its
 /// program, unchanged and not copied), with widths and a ToUnicode map of its own. Nothing the
 /// file has changes.
-fn full_font(d: &mut EditDoc, font: &Dict, glyphs: &std::collections::BTreeMap<u16, (char, f64)>) -> Option<Ref> {
+fn full_font(d: &mut EditDoc, font: &Dict, glyphs: &FullGlyphs) -> Option<Ref> {
     let mut df = d.dget(font, b"DescendantFonts").and_then(|a| a.as_array().and_then(|a| a.first().cloned())).map(|x| d.resolve(&x)).and_then(|x| x.as_dict().cloned())?;
     let mut w = Vec::new();
     for (g, (_, width)) in glyphs {
@@ -1284,50 +1309,62 @@ fn full_font(d: &mut EditDoc, font: &Dict, glyphs: &std::collections::BTreeMap<u
     Some(d.add(Obj::Dict(t0)))
 }
 
-/// [`edit`], looking for what the run's font lacks in its siblings as far as `search` goes.
-fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Setting> {
-    // The chain's setter: no standard font of its own, its faces seeded per run below.
-    let (none, zero) = (|_: char| None::<u8>, |_: u8| 0.0);
-    let mut setter = Setter::new(text, &none, &zero, None);
-    setter.opentype = true;
-    let (mut ops, op, new_ops, siblings, full, setting, pid, fonts) = {
-        let cache = FontCache::new();
-        let mut faces = HashMap::new();
-        let w = walk(d, page, &cache, &mut faces)?;
-        let s = w.shows.get(index).ok_or_else(|| invalid("there's no such text on the page"))?;
-        if let Some(b) = &s.blocked {
-            return Err(invalid(b.clone()));
-        }
-        if !w.complete {
-            return Err(invalid("This page's content can't be read to its end, so its text can't be changed without losing what follows."));
-        }
-        let f = &faces[&s.font];
-        // The pieces the edit keeps at each end.
-        let (mut head, mut at) = (0, 0);
-        while head < s.pieces.len() && text[at..].starts_with(s.pieces[head].ch.as_str()) {
-            at += s.pieces[head].ch.len();
-            head += 1;
-        }
-        let (mut tail, mut end) = (0, text.len());
-        while tail < s.pieces.len() - head && text[at..end].ends_with(s.pieces[s.pieces.len() - 1 - tail].ch.as_str()) {
-            end -= s.pieces[s.pieces.len() - 1 - tail].ch.len();
-            tail += 1;
-        }
-        let middle = &text[at..end];
+/// The setter's standard font, where page text edits have none: the chain's faces set all it sets.
+fn no_code(_: char) -> Option<u8> {
+    None
+}
+
+fn no_width(_: u8) -> f64 {
+    0.0
+}
+
+/// Glyphs of a run's own program set anew: glyph id, its character and width.
+type FullGlyphs = std::collections::BTreeMap<u16, (char, f64)>;
+
+/// Where an edit sets the characters a run's font lacks: other subsets of its face in the
+/// document, glyphs of its own (fully embedded) program its text never used, and the font chain.
+struct Sources<'a> {
+    setter: Setter<'static>,
+    /// What each of the chain's faces is to the run's font, in the setter's order.
+    kinds: Vec<FallbackKind>,
+    found: HashMap<char, Ref>,
+    siblings: Vec<Ref>,
+    sibling_faces: Vec<Face<'a>>,
+    /// The run's program's glyphs set anew (glyph id, its character and width), and the run's font.
+    full: FullGlyphs,
+    font: Option<Dict>,
+    /// The word space (a TJ adjustment) where the run's font has no space glyph: the run's own.
+    gap: f64,
+    setting: Setting,
+}
+
+/// What [`Sources`] took, for [`write_set`] to make the page's.
+struct Taken {
+    setter: Setter<'static>,
+    siblings: Vec<Ref>,
+    full: Option<(Option<Dict>, FullGlyphs)>,
+    setting: Setting,
+}
+
+impl<'a> Sources<'a> {
+    /// For setting `lacking`'s characters in run `s`'s font (`f`) on page `page`, the chain's
+    /// setter shaping `text`.
+    #[allow(clippy::too_many_arguments)]
+    fn new(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, w: &Walk, s: &Show, f: &Face, text: &str, lacking: &str, search: Search) -> Sources<'a> {
+        let mut setter = Setter::new(text, &no_code, &no_width, None);
+        setter.opentype = true;
         let gaps: Vec<f64> = s.pieces.iter().filter_map(|p| if let Kind::Gap(v) = p.kind { Some(v) } else { None }).collect();
         let gap = if gaps.is_empty() { -280.0 } else { gaps.iter().sum::<f64>() / gaps.len() as f64 };
-        // What the run's font lacks, from other subsets of its face where the document has them:
-        // their objects (registered on the page later) and their own codes for each character.
-        let mut lack: Vec<char> = middle.chars().filter(|c| *c != ' ' && !f.inverse().contains_key(c)).collect();
+        let mut lack: Vec<char> = lacking.chars().filter(|c| *c != ' ' && !f.inverse().contains_key(c)).collect();
         lack.sort_unstable();
         lack.dedup();
         let found = if f.embedded && !f.type3 { super::faces::siblings(d, page, &f.key, f.own, &lack, search) } else { HashMap::new() };
         let mut siblings: Vec<Ref> = found.values().copied().collect();
         siblings.sort_unstable();
         siblings.dedup();
-        let sibling_faces: Vec<Face> = siblings.iter().map(|r| Face::load(d, &cache, &Obj::Ref(*r))).collect();
+        let sibling_faces = siblings.iter().map(|r| Face::load(d, cache, &Obj::Ref(*r))).collect();
         // The chain's faces, in order, for what neither has (the setter adds the system's font
-        // for a script last); what each is to the run's font.
+        // for a script last).
         let mut kinds = Vec::new();
         if lack.iter().any(|c| !found.contains_key(c)) {
             for k in chain::candidates(&f.name, f.style(), &f.widths()) {
@@ -1336,60 +1373,44 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
                 }
             }
         }
-        // Segments: (what they're set in, pieces).
-        let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
-        let mut full: std::collections::BTreeMap<u16, (char, f64)> = std::collections::BTreeMap::new();
-        let mut impossible = Vec::new();
-        for ch in middle.chars() {
-            let cur = segs.last().map_or(Set::Own, |x| x.0);
-            let sibling = |k: usize| sibling_faces[k].inverse().get(&ch).cloned();
-            let piece = if ch == ' ' {
-                // A space stays a sibling's where it has one, else the run's own (its glyph, or a
-                // word space): the run's word spacing applies to it as it did.
-                match cur {
-                    Set::Sibling(k) if sibling(k).is_some() => (cur, Kind::Code(sibling(k).unwrap_or_default())),
-                    _ => match f.inverse().get(&' ') {
-                        Some(b) => (Set::Own, Kind::Code(b.clone())),
-                        None => (Set::Own, Kind::Gap(gap)),
-                    },
-                }
-            } else if let Some(b) = f.inverse().get(&ch) {
-                (Set::Own, Kind::Code(b.clone()))
-            } else if let Some(k) = found.get(&ch).and_then(|r| siblings.iter().position(|x| x == r)) {
-                match sibling(k) {
-                    Some(b) => (Set::Sibling(k), Kind::Code(b)),
-                    None => {
-                        impossible.push(ch);
-                        continue;
-                    }
-                }
-            } else if let Some((gid, width)) = f.unused_glyph(d, ch) {
-                full.insert(gid, (ch, width));
-                (Set::Full, Kind::Code(gid.to_be_bytes().to_vec()))
-            } else if setter.can(ch) {
-                (Set::Chain, Kind::Code(Vec::new()))
-            } else {
-                impossible.push(ch);
-                continue;
-            };
-            let p = Piece { ch: ch.to_string(), kind: piece.1, pre: 0.0, x: 0.0 };
-            match segs.last_mut() {
-                Some((set, v)) if *set == piece.0 => v.push(p),
-                _ => segs.push((piece.0, vec![p])),
-            }
+        let font = w.fonts.get(&s.font).map(|e| d.resolve(e)).and_then(|o| o.as_dict().cloned());
+        Sources { setter, kinds, found, siblings, sibling_faces, full: Default::default(), font, gap, setting: Setting::default() }
+    }
+
+    /// Character `ch`'s glyph after a segment set in `cur`: what it's set in, and its code (the
+    /// chain's: none here, the setter's); none when nothing has it.
+    fn glyph(&mut self, d: &EditDoc, f: &Face, ch: char, cur: Set) -> Option<(Set, Kind)> {
+        let sibling = |k: usize| self.sibling_faces[k].inverse().get(&ch).cloned();
+        if ch == ' ' {
+            // A space stays a sibling's where it has one, else the run's own (its glyph, or a
+            // word space): the run's word spacing applies to it as it did.
+            return Some(match cur {
+                Set::Sibling(k) if sibling(k).is_some() => (cur, Kind::Code(sibling(k).unwrap_or_default())),
+                _ => match f.inverse().get(&' ') {
+                    Some(b) => (Set::Own, Kind::Code(b.clone())),
+                    None => (Set::Own, Kind::Gap(self.gap)),
+                },
+            });
         }
-        if !impossible.is_empty() {
-            impossible.dedup();
-            let list: String = impossible.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(", ");
-            return Err(invalid(format!("{list} isn't in this text's font or in any font the editor has, so it can't be set")));
+        if let Some(b) = f.inverse().get(&ch) {
+            Some((Set::Own, Kind::Code(b.clone())))
+        } else if let Some(k) = self.found.get(&ch).and_then(|r| self.siblings.iter().position(|x| x == r)) {
+            sibling(k).map(|b| (Set::Sibling(k), Kind::Code(b)))
+        } else if let Some((gid, width)) = f.unused_glyph(d, ch) {
+            self.full.insert(gid, (ch, width));
+            Some((Set::Full, Kind::Code(gid.to_be_bytes().to_vec())))
+        } else if self.setter.can(ch) {
+            Some((Set::Chain, Kind::Code(Vec::new())))
+        } else {
+            None
         }
-        let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
-        match segs.last_mut() {
-            Some((Set::Own, v)) => v.extend(suffix),
-            _ => segs.push((Set::Own, suffix)),
-        }
+    }
+
+    /// The operators setting `segs` (pieces, and what each segment is set in) in run `s`'s place
+    /// (its operator `op`'s own line move kept), `trailing` after the last, `set` ahead of them and
+    /// `reset` after: the font names placeholders until [`write_set`].
+    fn emit(&mut self, s: &Show, op: &Operation, segs: &[(Set, Vec<Piece>)], trailing: f64, set: &[Operation], reset: &[Operation]) -> Result<Vec<Operation>> {
         // The operator's own line moves (' and ") stay, as their operators.
-        let op = &w.ops[s.op];
         let mut new_ops = Vec::new();
         match op.operator.as_str() {
             "'" => new_ops.push(Operation::new("T*", vec![])),
@@ -1400,27 +1421,27 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
             }
             _ => {}
         }
-        let mut setting = Setting::default();
-        let last = segs.len() - 1;
+        new_ops.extend(set.iter().cloned());
+        let last = segs.len().saturating_sub(1);
         for (k, (set, pieces)) in segs.iter().enumerate() {
             if *set == Set::Chain {
                 // The chain's glyphs, shaped, each font switched to and back (the setter's own
                 // names, made the page's below); the font size exactly the run's.
                 let run: String = pieces.iter().map(|p| p.ch.as_str()).collect();
-                let line = setter.line(&run).map_err(|c| invalid(format!("“{c}” can't be set")))?;
-                for mut o in parse(setter.show(&line, BASE, s.size).as_bytes()) {
+                let line = self.setter.line(&run).map_err(|c| invalid(format!("“{c}” can't be set")))?;
+                for mut o in parse(self.setter.show(&line, BASE, s.size).as_bytes()) {
                     if o.operator == "Tf" && o.operands.len() == 2 {
                         o.operands[1] = Obj::from(s.size);
                     }
                     new_ops.push(o);
                 }
                 for c in run.chars() {
-                    let i = setter.face_of(c).unwrap_or(usize::MAX);
-                    let (font, kind) = setter.face(i).map_or(("a system font".to_string(), FallbackKind::Script), |face| {
+                    let i = self.setter.face_of(c).unwrap_or(usize::MAX);
+                    let (font, kind) = self.setter.face(i).map_or(("a system font".to_string(), FallbackKind::Script), |face| {
                         let (data, index) = face.data();
-                        (chain::family_name(data, index), kinds.get(i).copied().unwrap_or(FallbackKind::Script))
+                        (chain::family_name(data, index), self.kinds.get(i).copied().unwrap_or(FallbackKind::Script))
                     });
-                    add_fallback(&mut setting.fallbacks, font, kind, c);
+                    add_fallback(&mut self.setting.fallbacks, font, kind, c);
                 }
                 continue;
             }
@@ -1445,7 +1466,7 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
                 }
             }
             if k == last {
-                num(&mut items, s.trailing);
+                num(&mut items, trailing);
             }
             if items.is_empty() {
                 continue;
@@ -1481,40 +1502,147 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
                 o.operands[0] = Obj::Name(s.font.clone());
             }
         }
-        let full = (!full.is_empty()).then(|| (w.fonts.get(&s.font).map(|e| d.resolve(e)).and_then(|o| o.as_dict().cloned()), full));
-        (w.ops, s.op, new_ops, siblings, full, setting, w.pid, w.fonts)
+        new_ops.extend(reset.iter().cloned());
+        Ok(new_ops)
+    }
+
+    fn taken(self) -> Taken {
+        let full = (!self.full.is_empty()).then_some((self.font, self.full));
+        Taken { setter: self.setter, siblings: self.siblings, full, setting: self.setting }
+    }
+}
+
+/// [`edit`], looking for what the run's font lacks in its siblings as far as `search` goes.
+fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Setting> {
+    let (content, pid, taken, edit) = {
+        let cache = FontCache::new();
+        let mut faces = HashMap::new();
+        let w = walk(d, page, &cache, &mut faces)?;
+        let s = w.shows.get(index).ok_or_else(|| invalid("there's no such text on the page"))?;
+        if let Some(b) = &s.blocked {
+            return Err(invalid(b.clone()));
+        }
+        if !w.complete {
+            return Err(invalid("This page's content can't be read to its end, so its text can't be changed without losing what follows."));
+        }
+        let f = &faces[&s.font];
+        // The pieces the edit keeps at each end.
+        let (mut head, mut at) = (0, 0);
+        while head < s.pieces.len() && text[at..].starts_with(s.pieces[head].ch.as_str()) {
+            at += s.pieces[head].ch.len();
+            head += 1;
+        }
+        let (mut tail, mut end) = (0, text.len());
+        while tail < s.pieces.len() - head && text[at..end].ends_with(s.pieces[s.pieces.len() - 1 - tail].ch.as_str()) {
+            end -= s.pieces[s.pieces.len() - 1 - tail].ch.len();
+            tail += 1;
+        }
+        let middle = &text[at..end];
+        let mut sources = Sources::new(d, page, &cache, &w, s, f, text, middle, search);
+        // Segments: (what they're set in, pieces).
+        let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
+        let mut impossible = Vec::new();
+        for ch in middle.chars() {
+            let cur = segs.last().map_or(Set::Own, |x| x.0);
+            let Some((set, kind)) = sources.glyph(d, f, ch, cur) else {
+                impossible.push(ch);
+                continue;
+            };
+            let p = Piece { ch: ch.to_string(), kind, pre: 0.0, x: 0.0 };
+            match segs.last_mut() {
+                Some((x, v)) if *x == set => v.push(p),
+                _ => segs.push((set, vec![p])),
+            }
+        }
+        if !impossible.is_empty() {
+            return Err(unsettable(&mut impossible));
+        }
+        let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
+        match segs.last_mut() {
+            Some((Set::Own, v)) => v.extend(suffix),
+            _ => segs.push((Set::Own, suffix)),
+        }
+        let new_ops = sources.emit(s, &w.ops[s.op], &segs, s.trailing, &[], &[])?;
+        let edit = (s.op..s.op + 1, new_ops);
+        ((w.content, w.spans, w.parts), w.pid, sources.taken(), edit)
     };
-    let _ = fonts;
+    write_set(d, content, pid, taken, vec![edit])
+}
+
+/// The error for characters nothing can set.
+fn unsettable(chars: &mut Vec<char>) -> Error {
+    chars.dedup();
+    let list: String = chars.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(", ");
+    invalid(format!("{list} isn't in this text's font or in any font the editor has, so it can't be set"))
+}
+
+/// Page `pid` (its content as walked) with `edits` spliced in ([`write_content`]), and what they
+/// took made the page's: the chain's fonts and the run's program set anew as new objects, the
+/// sibling subsets, each under a name of the page's (the one it has, if it's there already), the
+/// edits' placeholders named so.
+fn write_set(d: &mut EditDoc, content: (Vec<u8>, Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>), pid: Ref, taken: Taken, edits: Vec<(std::ops::Range<usize>, Vec<Operation>)>) -> Result<Setting> {
     let mut pd = d.get_dict(pid).ok_or_else(|| invalid("page object missing"))?;
-    // The chain's fonts and the run's program set anew, as new objects under names of the page's.
     let mut names: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
-    for (name, r) in setter.fonts(d) {
+    for (name, r) in taken.setter.fonts(d) {
         names.insert(name, add_resource(d, pid, &mut pd, b"Font", "RdrE", r).into_bytes());
     }
-    if let Some((Some(dict), glyphs)) = &full {
-        let r = full_font(d, dict, glyphs).ok_or_else(|| invalid("the font's program can't be set anew"))?;
+    if let Some((dict, glyphs)) = &taken.full {
+        let r = dict.as_ref().and_then(|dict| full_font(d, dict, glyphs)).ok_or_else(|| invalid("the font's program can't be set anew"))?;
         names.insert(FULL.to_vec(), add_resource(d, pid, &mut pd, b"Font", "RdrF", r).into_bytes());
     }
-    // The sibling subsets, each under its name on the page (the one it has, if it's there already).
-    for (k, r) in siblings.iter().enumerate() {
+    for (k, r) in taken.siblings.iter().enumerate() {
         names.insert(format!("{SIB}{k}").into_bytes(), add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes());
     }
-    let new_ops: Vec<Operation> = new_ops
+    let edits: Vec<(std::ops::Range<usize>, Vec<Operation>)> = edits
         .into_iter()
-        .map(|mut o| {
-            if o.operator == "Tf"
-                && let Some(n) = o.operands.first().and_then(|x| x.as_name()).and_then(|n| names.get(n))
-            {
-                o.operands[0] = Obj::Name(n.clone());
-            }
-            o
+        .map(|(r, ops)| {
+            let ops = ops
+                .into_iter()
+                .map(|mut o| {
+                    if o.operator == "Tf"
+                        && let Some(n) = o.operands.first().and_then(|x| x.as_name()).and_then(|n| names.get(n))
+                    {
+                        o.operands[0] = Obj::Name(n.clone());
+                    }
+                    o
+                })
+                .collect();
+            (r, ops)
         })
         .collect();
-    ops.splice(op..=op, new_ops);
-    let cid = new_stream(d, &encode(&ops));
-    pd.set("Contents", cid);
+    let (content, spans, parts) = content;
+    write_content(d, &mut pd, &content, &spans, &parts, &edits);
     d.set(pid, Obj::Dict(pd));
-    Ok(setting)
+    Ok(taken.setting)
+}
+
+/// Page `pd`'s content (`content`, parsed to `spans`, its streams' `parts`) with `edits` spliced in
+/// (ranges of its operations, in order, and what goes in each's place): of its streams only the
+/// one the edits are in is written anew (all as one when they're in several), and every byte of
+/// it but theirs as it was.
+fn write_content(d: &mut EditDoc, pd: &mut Dict, content: &[u8], spans: &[std::ops::Range<usize>], parts: &[std::ops::Range<usize>], edits: &[(std::ops::Range<usize>, Vec<Operation>)]) {
+    // Where each edit starts and ends in the content (an operation may run from one stream on
+    // into the next).
+    let ends = |r: &std::ops::Range<usize>| {
+        let s = spans.get(r.start).map_or(content.len(), |s| s.start);
+        let e = r.end.checked_sub(1).and_then(|e| spans.get(e)).map_or(s, |x| x.end.max(s));
+        [s, e.saturating_sub(1).max(s)]
+    };
+    let touched: Vec<usize> = (0..parts.len()).filter(|&k| edits.iter().any(|(r, _)| ends(r).iter().any(|x| parts[k].contains(x)))).collect();
+    if let [k] = touched[..]
+        && parts.len() > 1
+        && let Some(Obj::Array(mut a)) = pd.get(b"Contents").map(|c| d.resolve(c))
+        && a.len() == parts.len()
+    {
+        // The part as it was decoded, without the newline the walk put after it.
+        let p = parts[k].start..parts[k].end - 1;
+        let local: Vec<std::ops::Range<usize>> = spans.iter().map(|s| s.start.saturating_sub(p.start)..s.end.saturating_sub(p.start)).collect();
+        a[k] = Obj::Ref(new_stream(d, &splice(&content[p], &local, edits)));
+        pd.set("Contents", Obj::Array(a));
+        return;
+    }
+    let cid = new_stream(d, &splice(content, spans, edits));
+    pd.set("Contents", cid);
 }
 
 #[cfg(test)]

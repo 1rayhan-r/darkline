@@ -128,7 +128,7 @@ pub enum Command {
     ImagesToPdf(cmd::edit::ImagesToPdfArgs),
     /// Move, resize (--to) or remove (--remove) an image a page draws, given by page and its place among the page's images.
     EditImage(cmd::edit::EditImageArgs),
-    /// Change a run of page text where it stands (given by page and its place among the page's runs): kept glyphs as they were, what its font lacks set down the font chain, which the report says.
+    /// Change a run of page text where it stands (given by page and its place among the page's runs): kept glyphs as they were, what its font lacks set down the font chain, which the report says. With --block, set a block of text anew as a paragraph (lines broken one at a time, as the block's lines are spaced and aligned).
     EditText(cmd::edit::EditTextArgs),
     /// Make a PDF from images, one page each sized to its image (as the desktop app does with dropped images).
     FromImages(cmd::edit::FromImagesArgs),
