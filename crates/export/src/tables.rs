@@ -95,29 +95,9 @@ pub(crate) const BREAK: char = '\u{E000}';
 
 /// Words in reading order (rows by baseline, then left to right) as one string; a word broken
 /// by a hyphen at a line's end is joined (marked `BREAK` before a lower-case word; the hyphen
-/// kept before a capital or a digit: "Lempel-Ziv-Welch"). In a row with right-to-left words its
-/// lines go right to left, and a right-to-left line's words keep its characters' order (logical, as
-/// the line reads): "شارع المعز", not "المعز شارع"; "القاهرة 225 499", "499" a line of its own.
+/// kept before a capital or a digit: "Lempel-Ziv-Welch"), each row's words in reading order.
 fn cell_text(ws: &mut [&Word]) -> String {
-    let rtl = |w: &&Word| w.text.chars().any(crate::page::is_rtl);
-    let mut ordered = Vec::with_capacity(ws.len());
-    for row in crate::page::rows(ws.to_vec(), |w| w.bbox) {
-        let mut runs: Vec<Vec<&Word>> = Vec::new();
-        for w in row {
-            match runs.last_mut() {
-                Some(run) if run[0].line == w.line => run.push(w),
-                _ => runs.push(vec![w]),
-            }
-        }
-        if runs.iter().flatten().any(rtl) {
-            runs.reverse();
-            for run in runs.iter_mut().filter(|run| run.iter().any(rtl)) {
-                run.sort_by_key(|w| w.chars.start);
-            }
-        }
-        ordered.extend(runs.into_iter().flatten());
-    }
-    let ws = ordered;
+    let ws: Vec<&Word> = crate::page::rows(ws.to_vec(), |w| w.bbox).into_iter().flat_map(reading_order).collect();
     let mut s = String::new();
     let mut prev: Option<&Word> = None;
     for w in ws {
@@ -159,6 +139,27 @@ pub(crate) fn mirror(rows: &mut [Vec<String>], spans: &mut [crate::model::CellSp
         s.col = to;
     }
     widths.reverse();
+}
+
+/// A row's words (left to right) in reading order: in a row with right-to-left words its lines go
+/// right to left, and a right-to-left line's words keep its characters' order (logical, as the line
+/// reads): "شارع المعز", not "المعز شارع"; "القاهرة 225 499", "499" a line of its own.
+fn reading_order(row: Vec<&Word>) -> Vec<&Word> {
+    let rtl = |w: &&Word| w.text.chars().any(crate::page::is_rtl);
+    let mut runs: Vec<Vec<&Word>> = Vec::new();
+    for w in row {
+        match runs.last_mut() {
+            Some(run) if run[0].line == w.line => run.push(w),
+            _ => runs.push(vec![w]),
+        }
+    }
+    if runs.iter().flatten().any(rtl) {
+        runs.reverse();
+        for run in runs.iter_mut().filter(|run| run.iter().any(rtl)) {
+            run.sort_by_key(|w| w.chars.start);
+        }
+    }
+    runs.into_iter().flatten().collect()
 }
 
 /// A horizontal (`y`, `a`..`b` along x) or vertical (`x`, `a`..`b` along y) rule.
@@ -814,22 +815,21 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
     let size = median(free.iter().map(|w| w.bbox.height()).collect()).max(4.0);
     let gap = size * 1.2;
     let rows = rows_of(free);
-    // Cells of a row: words closer than `gap` together.
+    // Cells of a row: words closer than `gap` together, each cell's in reading order.
     let cells_of = |row: &Vec<&Word>| -> Vec<(f32, f32, String)> {
         let mut ws = row.clone();
         ws.sort_by(|a, b| a.bbox.x0.total_cmp(&b.bbox.x0));
-        let mut cells: Vec<(f32, f32, String)> = Vec::new();
+        let mut groups: Vec<(f32, f32, Vec<&Word>)> = Vec::new();
         for w in ws {
-            match cells.last_mut() {
-                Some(c) if w.bbox.x0 - c.1 < gap => {
-                    c.2.push(' ');
-                    c.2.push_str(&w.text);
-                    c.1 = w.bbox.x1;
+            match groups.last_mut() {
+                Some(g) if w.bbox.x0 - g.1 < gap => {
+                    g.1 = w.bbox.x1;
+                    g.2.push(w);
                 }
-                _ => cells.push((w.bbox.x0, w.bbox.x1, w.text.clone())),
+                _ => groups.push((w.bbox.x0, w.bbox.x1, vec![w])),
             }
         }
-        cells
+        groups.into_iter().map(|(x0, x1, g)| (x0, x1, reading_order(g).iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "))).collect()
     };
     let cells: Vec<Vec<(f32, f32, String)>> = rows.iter().map(cells_of).collect();
     let tabular = |c: &Vec<(f32, f32, String)>| c.len() >= 2 && c.iter().map(|x| x.2.chars().count()).sum::<usize>() / c.len() <= 28 && !c.iter().any(|x| x.2.contains("..") || x.2.contains(". ."));
