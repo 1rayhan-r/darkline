@@ -9,9 +9,7 @@ import UIKit
 final class Editing: @unchecked Sendable {
     private let queue = DispatchQueue(label: "edit", qos: .userInitiated)
     private let document: FfiDocument
-    /// Where the file is (a rename moves it); read under `lock`.
-    private var placed: URL
-    private var url: URL { lock.withLock { placed } }
+    private let url: URL
     private let key: String
     private var password: [UInt8]?
     private let lock = NSLock()
@@ -40,7 +38,7 @@ final class Editing: @unchecked Sendable {
 
     init(document: FfiDocument, url: URL, key: String, password: [UInt8]?) {
         self.document = document
-        placed = url
+        self.url = url
         self.key = key
         self.password = password
     }
@@ -87,28 +85,6 @@ final class Editing: @unchecked Sendable {
         }
         if let coordinated { throw coordinated }
         return try result.get()
-    }
-
-    /// The file renamed `new` where it is (FileName.move, coordinated), between saves on the edits'
-    /// queue, and the session told: its saves go there now. `done` on the main thread, with the
-    /// failure if there was one (the file left as it was).
-    func rename(to new: URL, done: @escaping @MainActor (Error?) -> Void) {
-        queue.async {
-            var failure: Error?
-            do {
-                let e = try self.begin()
-                let old = self.url
-                try FileName.move(old, to: new)
-                do { try e.moved(to: new) } catch {
-                    try? FileName.move(new, to: old)
-                    throw error
-                }
-                self.lock.withLock { self.placed = new }
-            } catch {
-                failure = error
-            }
-            DispatchQueue.main.async { MainActor.assumeIsolated { done(failure) } }
-        }
     }
 
     /// The file can't be written where it is (a read-only folder, another app's copy).

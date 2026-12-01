@@ -263,13 +263,6 @@ final class ReaderSession: Hashable, Identifiable {
     /// Left, its edits couldn't be saved where the file is: the window asks what's done with them
     /// (the session stays open for a copy till `letGo`).
     @ObservationIgnored var onLeftUnsaved: ((ReaderSession) -> Void)?
-    /// Renamed (Rename…): where the file is now, and its name, for its recent entry.
-    @ObservationIgnored var onRenamed: ((URL, String) -> Void)?
-
-    /// The sessions open in the app's windows, by entry: Rename… on a recent that's open goes through
-    /// its session.
-    private static let live = NSMapTable<NSUUID, ReaderSession>.strongToWeakObjects()
-    static func open(_ entry: UUID) -> ReaderSession? { live.object(forKey: entry as NSUUID) }
 
     struct SaveFailure: Identifiable {
         let id = UUID()
@@ -282,9 +275,8 @@ final class ReaderSession: Hashable, Identifiable {
     let store: TileStore
     /// Its recent-documents entry, which the window keeps to reopen it.
     let entry: UUID
-    /// Where its file is, and its name (Rename… changes both).
-    private(set) var url: URL
-    private(set) var name: String
+    let url: URL
+    let name: String
     let opened: ContinuousClock.Instant
     var currentPage: Int
     var chromeHidden = false
@@ -328,7 +320,6 @@ final class ReaderSession: Hashable, Identifiable {
         self.onClose = onClose
         readingText = remembersText()
         if readingText { flowStart = (currentPage, CGFloat(offset ?? 0)) }
-        Self.live.setObject(self, forKey: entry as NSUUID)
         // In case the first page has nothing sharp to wait for.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.firstPageShown() }
     }
@@ -409,34 +400,13 @@ final class ReaderSession: Hashable, Identifiable {
     }
 
     /// Opens Files at the document's folder (the file's own path would open the file in Files).
-    func revealInFiles() { Self.reveal(url) }
-
-    /// Opens Files at `url`'s folder.
-    static func reveal(_ url: URL) {
+    func revealInFiles() {
         guard let path = url.deletingLastPathComponent().standardizedFileURL.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let files = URL(string: "shareddocuments://" + path) else { return }
         UIApplication.shared.open(files)
     }
 
-    /// The file renamed `newName` where it is (Rename…), the document staying open as it is: its
-    /// saves go by the new name (the core told), its recent entry follows. `done`: whether it was
-    /// (not where the file can't be changed, or its provider refuses).
-    func rename(to newName: String, done: @escaping @MainActor (Bool) -> Void) {
-        let target = FileName.target(url, newName)
-        guard target != url else { return done(true) }
-        guard let editing, !editing.readOnly else { return done(false) }
-        editing.rename(to: target) { [weak self] error in
-            if let error { DebugLog.write("rename failed: \(error)") }
-            guard error == nil, let self else { return done(false) }
-            self.url = target
-            self.name = newName
-            self.onRenamed?(target, newName)
-            done(true)
-        }
-    }
-
     func close() {
-        if Self.open(entry) === self { Self.live.removeObject(forKey: entry as NSUUID) }
         endTyping()
         searchCancel?.cancel()
         store.shutdown()
@@ -917,9 +887,9 @@ final class ReaderSession: Hashable, Identifiable {
 
     /// Writes a copy with the edits, for the reader to put somewhere (the file's own place can't
     /// take them); the window then opens it there. `done`: whether it was written.
-    func saveCopy(as copyName: String? = nil, done: (@MainActor (Bool) -> Void)? = nil) {
+    func saveCopy(done: (@MainActor (Bool) -> Void)? = nil) {
         guard let editing else { return }
-        let copy = URL.temporaryDirectory.appending(path: "\(copyName ?? name).pdf")
+        let copy = URL.temporaryDirectory.appending(path: "\(name).pdf")
         try? FileManager.default.removeItem(at: copy)
         editing.run({ try $0.save(as: copy) }) { [weak self] r in
             switch r {

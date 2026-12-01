@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 27
+#define READER_ABI_VERSION 26
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1792,13 +1792,6 @@ enum ReaderStatus reader_edit_save(struct ReaderEdit *edit,
                                    int fd,
                                    struct ReaderSaveReport *report,
                                    struct ReaderEditState *state);
-
-/**
- * The document's file was renamed or moved to `path` (UTF-8): the same file, so what's open reads
- * on as it was; saves (reader_edit_save with `fd` -1, a copy's too) go by `path` from now on. For
- * a session on a document opened from a path: iOS renames a file in place, then says so here.
- */
-enum ReaderStatus reader_edit_moved(struct ReaderEdit *edit, const char *path);
 
 /**
  * Save the document as edited to a new file: `path` (UTF-8), or with `path` null `fd` (a

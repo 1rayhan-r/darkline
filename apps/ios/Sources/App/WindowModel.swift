@@ -155,7 +155,6 @@ final class WindowModel {
                                   onClose: { if scoped { url.stopAccessingSecurityScopedResource() } })
             s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
             s.onLeftUnsaved = { [weak self] s in self?.leftUnsaved = s }
-            s.onRenamed = { [weak self] url, name in self?.library.renamed(id, url: url, name: name) }
             s.onScan = { [weak self, weak s] in
                 guard let s else { return }
                 let after = s.scanAfter ?? s.currentPage
@@ -225,8 +224,7 @@ extension WindowModel {
     private func save(_ m: ScanModel, _ done: @escaping @MainActor (Bool) -> Void) {
         let target = m.draft.target
         guard let entry = target.entry else {
-            try? FileManager.default.createDirectory(at: Self.scansFolder, withIntermediateDirectories: true)
-            let url = Self.scanURL(m.fileName ?? Self.newScanName())
+            let url = Self.newScanURL()
             return m.draft.writePDF(to: url) { [weak self] ok in
                 done(ok)
                 guard ok, let self else { return }
@@ -289,55 +287,20 @@ extension WindowModel {
 
     nonisolated static var scansFolder: URL { URL.documentsDirectory.appending(path: "Scans", directoryHint: .isDirectory) }
 
-    /// A scan made with no document open goes in Documents/Scans (Files: On My iPhone › the app ›
-    /// Scans), by default named for when it was made.
-    static func newScanName() -> String {
+    /// Where a scan made with no document open goes: Documents/Scans, named for when it was made.
+    private static func newScanURL() -> URL {
+        let dir = scansFolder
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm"
-        return freeScanName(f.string(from: .now))
-    }
-
-    /// `name`, or the first of "name 2", "name 3"… that no scan has.
-    static func freeScanName(_ name: String) -> String {
-        var free = name, n = 2
-        while scanExists(free) {
-            free = "\(name) \(n)"
+        let stem = f.string(from: .now)
+        var url = dir.appending(path: stem + ".pdf"), n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appending(path: "\(stem) \(n).pdf")
             n += 1
         }
-        return free
-    }
-
-    static func scanExists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: scanURL(name).path) }
-
-    private static func scanURL(_ name: String) -> URL { scansFolder.appending(path: name + ".pdf") }
-
-    /// Where a recent document's file is now; nil when it's gone (said as opening it says it).
-    func locate(_ id: Library.Entry.ID) -> URL? {
-        guard let e = library.entry(id) else { return nil }
-        if let url = library.url(of: e) { return url }
-        failure = Failure(name: e.name, reason: Strings.moved, kind: .moved, entry: id)
-        return nil
-    }
-
-    /// Rename… on a recent document: its file renamed where it is (through its session when it's
-    /// open in a window), its entry following. `done`: whether it was.
-    func rename(_ id: Library.Entry.ID, at url: URL, to name: String, done: @escaping @MainActor (Bool) -> Void) {
-        if let s = ReaderSession.open(id) { return s.rename(to: name, done: done) }
-        let target = FileName.target(url, name)
-        guard target != url else { return done(true) }
-        let library = self.library
-        DispatchQueue.global(qos: .userInitiated).async {
-            let scoped = url.startAccessingSecurityScopedResource()
-            let moved = (try? FileName.move(url, to: target)) != nil
-            if scoped { url.stopAccessingSecurityScopedResource() }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if moved { library.renamed(id, url: target, name: name) }
-                    done(moved)
-                }
-            }
-        }
+        return url
     }
 
     private func scanClosed() {

@@ -539,12 +539,6 @@ final class DocumentEdit: @unchecked Sendable {
         return Self.state(s)
     }
 
-    /// The file renamed or moved to `url` (the same file): saves go there now.
-    func moved(to url: URL) throws {
-        let status = url.withUnsafeFileSystemRepresentation { reader_edit_moved(handle, $0) }
-        guard status == READER_STATUS_OK else { throw Failure(status: status, detail: FfiDocument.lastError) }
-    }
-
     /// Saves the document as edited to a new file at `url`; the session goes on from it.
     func save(as url: URL) throws -> State {
         var report = ReaderSaveReport(), s = ReaderEditState()

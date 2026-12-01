@@ -10,15 +10,6 @@ struct HomeView: View {
     @Bindable var window: WindowModel
     @State private var importing = false
     @State private var settings = false
-    /// The last removal from the list, while its Undo shows.
-    @State private var removal: Library.Removal?
-    /// Rename…: the sheet's recent; the name chosen (renamed once the sheet's gone); one it couldn't take.
-    @State private var renaming: Renaming?
-    @State private var renamed: Renaming?
-    @State private var renameFailed: Renaming?
-    /// Share: the recent's file (its access held till the sheet goes); a copy by a new name to put somewhere.
-    @State private var sharing: Shared?
-    @State private var copyToPlace: URL?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -33,30 +24,16 @@ struct HomeView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 8) {
-                if let r = removal {
-                    UndoPill {
-                        library.restore(r)
-                        removal = nil
-                    } gone: {
-                        library.forget(r)
-                        // Leaving may fade (DESIGN.md).
-                        if removal?.id == r.id { withAnimation(.easeOut(duration: 0.2)) { removal = nil } }
-                    }
-                    .id(r.id)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
-                }
-                if let name = window.opening {
-                    Label(Strings.opening(name), systemImage: "doc")
-                        .font(.subheadline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .surface(in: .capsule)
-                }
+            if let name = window.opening {
+                Label(Strings.opening(name), systemImage: "doc")
+                    .font(.subheadline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .surface(in: .capsule)
+                    .padding(.bottom, 16)
             }
-            .padding(.bottom, 16)
         }
         .navigationTitle(About.name)
         .onAppear {
@@ -72,7 +49,7 @@ struct HomeView: View {
             if f.reopens {
                 Button(Strings.openFromFiles) { importing = true }
                 if let id = f.entry {
-                    Button(Strings.removeRecent, role: .destructive) { remove([id]) }
+                    Button(Strings.removeRecent, role: .destructive) { library.remove([id]) }
                 }
                 Button(Strings.cancel, role: .cancel) {}
             } else {
@@ -111,17 +88,10 @@ struct HomeView: View {
                                     Button(Strings.openInNewWindow, systemImage: "macwindow.badge.plus") { openWindow(value: DocumentRef(entry: e.id)) }
                                     Divider()
                                 }
-                                Button(Strings.rename, systemImage: "pencil") { rename(e) }
-                                Button(Strings.share, systemImage: "square.and.arrow.up") { share(e) }
-                                Button(Strings.showInFiles, systemImage: "folder") { if let url = window.locate(e.id) { ReaderSession.reveal(url) } }
-                                Divider()
-                                Button(Strings.removeRecent, systemImage: "minus.circle", role: .destructive) { remove([e.id]) }
-                            }
-                            // A swipe shows Remove; only a tap on it removes (no full swipe).
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(Strings.remove, role: .destructive) { remove([e.id]) }
+                                Button(Strings.removeRecent, systemImage: "minus.circle", role: .destructive) { library.remove([e.id]) }
                             }
                     }
+                    .onDelete { library.remove($0.map { library.entries[$0].id }) }
                 } header: {
                     Text(Strings.recent)
                 }
@@ -130,66 +100,6 @@ struct HomeView: View {
         .listStyle(.plain)
         .frame(maxWidth: sizeClass == .regular ? 680 : .infinity)
         .frame(maxWidth: .infinity)
-        .sheet(item: $renaming, onDismiss: renameChosen) { r in
-            NameSheet(title: Strings.renameTitle, action: Strings.renameTitle, ext: r.url.pathExtension, name: r.name, taken: { FileName.taken(r.url, $0) }) { name, _ in
-                var chosen = r
-                chosen.to = name
-                renamed = chosen
-            }
-        }
-        .alert(Strings.cantRename, isPresented: Binding(get: { renameFailed != nil }, set: { if !$0 { renameFailed = nil } }), presenting: renameFailed) { r in
-            Button(Strings.saveCopy) { copy(r) }
-            Button(Strings.cancel, role: .cancel) {}
-        } message: { _ in
-            Text(Strings.cantRenameAbout)
-        }
-        .fileMover(isPresented: Binding(get: { copyToPlace != nil }, set: { if !$0 { copyToPlace = nil } }), file: copyToPlace) { result in
-            if case let .success(placed) = result { window.open(url: placed, page: 0) }
-        }
-        .sheet(item: $sharing, onDismiss: { sharing = nil }) { s in
-            ShareFile(url: s.url) { sharing = nil }
-                .presentationDetents([.medium, .large])
-                .ignoresSafeArea()
-                .onDisappear { if s.scoped { s.url.stopAccessingSecurityScopedResource() } }
-        }
-    }
-
-    /// Out of the list, Undo in a pill for a moment (the file stays where it is).
-    private func remove(_ ids: [Library.Entry.ID]) {
-        if let r = removal { library.forget(r) }
-        removal = library.remove(ids)
-    }
-
-    private func rename(_ e: Library.Entry) {
-        guard let url = window.locate(e.id) else { return }
-        renaming = Renaming(id: e.id, url: url, name: e.name)
-    }
-
-    /// The name chosen, the sheet gone: the file renamed (or why not, with a copy offered).
-    private func renameChosen() {
-        guard let r = renamed else { return }
-        renamed = nil
-        window.rename(r.id, at: r.url, to: r.to) { ok in if !ok { renameFailed = r } }
-    }
-
-    /// Save a copy… where a recent can't be renamed: a copy by the new name, for the person to put
-    /// somewhere (then opened there).
-    private func copy(_ r: Renaming) {
-        let to = FileName.target(URL.temporaryDirectory.appending(path: r.url.lastPathComponent), r.to)
-        Task {
-            let copied = await Task.detached(priority: .userInitiated) {
-                let scoped = r.url.startAccessingSecurityScopedResource()
-                defer { if scoped { r.url.stopAccessingSecurityScopedResource() } }
-                try? FileManager.default.removeItem(at: to)
-                return (try? FileManager.default.copyItem(at: r.url, to: to)) != nil
-            }.value
-            if copied { copyToPlace = to }
-        }
-    }
-
-    private func share(_ e: Library.Entry) {
-        guard let url = window.locate(e.id) else { return }
-        sharing = Shared(url: url, scoped: url.startAccessingSecurityScopedResource())
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -347,84 +257,6 @@ private struct DraftRow: View {
 extension EnvironmentValues {
     /// Home's buttons stand in a row, each name on one line.
     @Entry var homeButtonsOneLine = false
-}
-
-/// A recent document being renamed: its entry, where its file is, its name, and the name chosen.
-private struct Renaming: Identifiable {
-    let id: Library.Entry.ID
-    let url: URL
-    let name: String
-    var to = ""
-}
-
-/// A recent document's file shared: whether its access was started for it.
-private struct Shared: Identifiable {
-    let url: URL
-    let scoped: Bool
-    var id: URL { url }
-}
-
-/// "Removed from recents" with Undo, for five seconds: a thin bar along its foot drains over them,
-/// stopping while a finger or VoiceOver is on the pill (under Reduce Motion, no bar: only the time).
-/// It appears whole and is said to VoiceOver; `gone` when its time is up.
-private struct UndoPill: View {
-    let undo: () -> Void
-    let gone: () -> Void
-    private static let life: TimeInterval = 5
-    @State private var left = life
-    @State private var since = Date.now
-    @State private var held = false
-    @AccessibilityFocusState private var onText: Bool
-    @AccessibilityFocusState private var onUndo: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var paused: Bool { held || onText || onUndo }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(Strings.removedRecent)
-                .lineLimit(2)
-                .accessibilityFocused($onText)
-            Divider().frame(height: 20)
-            Button(Strings.undo, action: undo)
-                .fontWeight(.semibold)
-                .foregroundStyle(Color(.accent))
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-                .buttonStyle(.plain)
-                .accessibilityFocused($onUndo)
-        }
-        .font(.subheadline)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 44)
-        .overlay(alignment: .bottom) { if !reduceMotion { bar } }
-        .surface(in: .capsule)
-        .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in held = true }.onEnded { _ in held = false })
-        .padding(.horizontal, 16)
-        .onAppear { AccessibilityNotification.Announcement(Strings.removedRecent).post() }
-        .onChange(of: paused) { _, now in
-            if now { left = max(left - Date.now.timeIntervalSince(since), 0) } else { since = .now }
-        }
-        .task(id: paused) {
-            guard !paused else { return }
-            try? await Task.sleep(for: .seconds(left))
-            if !Task.isCancelled { gone() }
-        }
-    }
-
-    /// What's left of its time, draining linearly (still while it's paused).
-    private var bar: some View {
-        TimelineView(.animation(minimumInterval: nil, paused: paused)) { context in
-            let remaining = paused ? left : max(left - context.date.timeIntervalSince(since), 0)
-            GeometryReader { g in
-                Capsule().fill(Color(.accent)).frame(width: g.size.width * remaining / Self.life, height: 2)
-            }
-        }
-        .frame(height: 2)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 4)
-        .accessibilityHidden(true)
-    }
 }
 
 /// A document opened before: its first page (a lock over it if it needs a password), its name,

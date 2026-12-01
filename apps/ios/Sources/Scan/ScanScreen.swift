@@ -401,8 +401,6 @@ private struct PageStack: View {
 /// name). Follows light and dark. On iPad: a form sheet in three columns.
 struct ReviewSheet: View {
     @Bindable var model: ScanModel
-    /// Save as PDF's sheet: the name it offers.
-    @State private var naming: String?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selected: UUID?
     @State private var dragging: UUID?
@@ -576,7 +574,7 @@ struct ReviewSheet: View {
     }
 
     private var saveButton: some View {
-        Button { if model.draft.target.entry == nil { naming = WindowModel.newScanName() } else { model.save() } } label: {
+        Button { model.save() } label: {
             ZStack {
                 Text(model.draft.target.name.map { Strings.addPages(pages.count, $0) } ?? Strings.saveAsPdf)
                     .font(.system(size: 17, weight: .semibold))
@@ -592,12 +590,6 @@ struct ReviewSheet: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        // Its name first: when it was made, to keep or type over.
-        .sheet(isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
-            NameSheet(title: Strings.saveAsPdf, action: Strings.save, ext: "pdf", name: naming ?? "", taken: WindowModel.scanExists, keepBoth: WindowModel.freeScanName) { name, _ in
-                model.save(as: name)
-            }
-        }
     }
 }
 

@@ -1142,27 +1142,6 @@ pub unsafe extern "C" fn reader_edit_save(edit: *mut ReaderEdit, fd: c_int, repo
     })
 }
 
-/// The document's file was renamed or moved to `path` (UTF-8): the same file, so what's open reads
-/// on as it was; saves (reader_edit_save with `fd` -1, a copy's too) go by `path` from now on. For
-/// a session on a document opened from a path: iOS renames a file in place, then says so here.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_edit_moved(edit: *mut ReaderEdit, path: *const c_char) -> ReaderStatus {
-    call(|| unsafe {
-        let path = text_arg(path, "the path")?.map(PathBuf::from).ok_or_else(|| bad("no path"))?;
-        session(edit, std::ptr::null_mut(), |s| {
-            if !matches!(s.home, Home::Path(_)) {
-                return Err(bad("it was opened from a file descriptor: it has no path"));
-            }
-            if !path.is_file() {
-                return Err(Fail(ReaderStatus::Io, format!("{}: no such file", path.display())));
-            }
-            s.doc.moved(&path);
-            s.home = Home::Path(path);
-            Ok(())
-        })
-    })
-}
-
 /// Save the document as edited to a new file: `path` (UTF-8), or with `path` null `fd` (a
 /// descriptor open for reading and writing, emptied first), written whole and compact (appended
 /// to a copy for a signed file, which keeps its signatures). Then the session goes on from that

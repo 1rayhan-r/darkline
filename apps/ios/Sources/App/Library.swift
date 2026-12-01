@@ -61,44 +61,10 @@ final class Library {
         entries.first { $0.name == name }.map { ($0.page, $0.offset) }
     }
 
-    /// What `remove` took out, to put back (Undo): each entry at its place, with its thumbnail.
-    struct Removal: Identifiable {
-        let id = UUID()
-        fileprivate let entries: [(at: Int, entry: Entry)]
-        fileprivate let thumbs: [Entry.ID: UIImage]
-    }
-
-    /// Entries out of the list (their files stay where they are); their thumbnails' files stay
-    /// until `forget`, for Undo.
-    @discardableResult func remove(_ ids: [Entry.ID]) -> Removal {
-        let taken = entries.enumerated().filter { ids.contains($0.element.id) }.map { (at: $0.offset, entry: $0.element) }
-        let r = Removal(entries: taken, thumbs: thumbs.filter { ids.contains($0.key) })
+    func remove(_ ids: [Entry.ID]) {
         entries.removeAll { ids.contains($0.id) }
-        for id in ids { thumbs[id] = nil }
+        forgetThumbnails(ids)
         save()
-        return r
-    }
-
-    /// Undo: the entries back where they were.
-    func restore(_ r: Removal) {
-        for (at, e) in r.entries where !entries.contains(where: { $0.id == e.id }) {
-            entries.insert(e, at: min(at, entries.count))
-        }
-        thumbs.merge(r.thumbs) { now, _ in now }
-        save()
-    }
-
-    /// The removal's Undo is over: the thumbnails of the entries not back go.
-    func forget(_ r: Removal) {
-        forgetThumbnails(r.entries.map(\.entry.id).filter { id in !entries.contains { $0.id == id } })
-    }
-
-    /// A document renamed (Rename…): its entry by the new name, its bookmark made again from `io`.
-    func renamed(_ id: Entry.ID, url: URL, name: String) {
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
-        entries[i].name = name
-        save()
-        bookmark(id, url)
     }
 
     /// Puts the document first in the list now; its bookmark follows from `io`.
@@ -109,13 +75,7 @@ final class Library {
         entries.insert(e, at: 0)
         forgetThumbnails(entries.dropFirst(Self.keep).map(\.id))
         entries = Array(entries.prefix(Self.keep))
-        bookmark(e.id, url)
-        save()
-        return e.id
-    }
-
-    /// The entry's bookmark made from `io`, then kept.
-    private func bookmark(_ id: Entry.ID, _ url: URL) {
+        let id = e.id
         io.async {
             guard let bookmark = try? url.bookmarkData() else { return }
             DispatchQueue.main.async {
@@ -126,6 +86,8 @@ final class Library {
                 }
             }
         }
+        save()
+        return id
     }
 
     func positionRecorder(_ id: Entry.ID) -> (Int, Double?) -> Void {

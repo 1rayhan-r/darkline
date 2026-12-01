@@ -21,10 +21,6 @@ struct ReaderScreen: View {
     @AppStorage(NoteDriver.shownKey) private var showNotes = true
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
-    /// Rename…: its sheet shows; the name chosen (renamed once the sheet's gone); one it couldn't take.
-    @State private var renaming = false
-    @State private var newName: String?
-    @State private var renameFailed: String?
     @State private var pagesShown = false
     /// Reading mode's size, font and theme (Aa), for every document.
     @State private var readingStyle = ReadingStyle.saved
@@ -40,17 +36,6 @@ struct ReaderScreen: View {
     /// The phone at the accessibility text sizes: the bar drops its title (its own, or one put in its
     /// middle) for its buttons, so the title shows under it.
     private var ownTitle: Bool { !regular && typeSize.isAccessibilitySize }
-
-    private var renameItem: some View {
-        Button(Strings.rename, systemImage: "pencil") { renaming = true }
-    }
-
-    /// The name chosen, the sheet gone: the file renamed (or why not, with a copy offered).
-    private func renameChosen() {
-        guard let name = newName else { return }
-        newName = nil
-        session.rename(to: name) { ok in if !ok { renameFailed = name } }
-    }
 
     var body: some View {
         // The pages keep their place in the tree whether or not the sidebar shows, so a change of
@@ -78,8 +63,6 @@ struct ReaderScreen: View {
         .background { if !ownTitle { PageSubtitle(session: session) } }
         .navigationTitle(session.title)
         .navigationBarTitleDisplayMode(.inline)
-        // A tap (or a long press) on the title: Rename….
-        .toolbarTitleMenu { renameItem }
         // In dark mode the bar's glass tinted dark: over a white page its words keep their contrast
         // (on hardware the glass lightens there); elsewhere the system's own.
         .toolbarBackground(Color.black.opacity(Surface.barTint), for: .navigationBar)
@@ -182,7 +165,7 @@ struct ReaderScreen: View {
         .overlay(alignment: .top) {
             // Over the pages, under the bar: it moves nothing as it comes and goes.
             VStack(spacing: 8) {
-                if ownTitle, !session.searchShown, !session.chromeHidden { Menu { renameItem } label: { ReaderTitle(session: session) }.buttonStyle(.plain) }
+                if ownTitle, !session.searchShown, !session.chromeHidden { ReaderTitle(session: session) }
                 if session.searchShown, !session.chromeHidden { SearchPanel(session: session).frame(maxWidth: 560) }
                 if session.recoverable > 0 { RecoveryBanner(session: session) }
                 else if session.repaired, !session.chromeHidden { RepairedBanner(session: session) }
@@ -198,17 +181,6 @@ struct ReaderScreen: View {
             Button(Strings.cancel, role: .cancel) {}
         } message: { f in
             Text(f.readOnly ? Strings.saveReadOnly : Strings.saveFailedAbout)
-        }
-        .sheet(isPresented: $renaming, onDismiss: renameChosen) {
-            NameSheet(title: Strings.renameTitle, action: Strings.renameTitle, ext: session.url.pathExtension, name: session.name, taken: { FileName.taken(session.url, $0) }) { name, _ in
-                newName = name
-            }
-        }
-        .alert(Strings.cantRename, isPresented: Binding(get: { renameFailed != nil }, set: { if !$0 { renameFailed = nil } }), presenting: renameFailed) { name in
-            Button(Strings.saveCopy) { session.saveCopy(as: name) }
-            Button(Strings.cancel, role: .cancel) {}
-        } message: { _ in
-            Text(Strings.cantRenameAbout)
         }
         .fileMover(isPresented: Binding(get: { session.copyToPlace != nil }, set: { if !$0 { session.copyToPlace = nil } }), file: session.copyToPlace) { result in
             if case let .success(placed) = result { session.onReopen?(placed) }
