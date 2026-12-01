@@ -328,7 +328,7 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let was = words.join(" ");
     assert_eq!(text::block_text(&d, 0, &lines).unwrap(), was);
-    text::edit_block(&mut d, 0, &lines, &was).unwrap();
+    text::edit_block(&mut d, 0, &lines, &was, text::Grow::Push).unwrap();
     assert!(d.history().is_empty(), "the text as it was wrote something");
     // A longer word early: the lines after it break anew, all within the measure, and read back;
     // drawn while typed where the edit draws it (each line starts at its first caret, the last
@@ -338,7 +338,7 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
     assert_eq!(editing.text(), was);
     let preview = editing.preview(&now, text::Search::Full).unwrap();
     assert_eq!(preview.carets.len(), now.chars().count() + 1);
-    text::edit_block(&mut d, 0, &lines, &now).unwrap();
+    text::edit_block(&mut d, 0, &lines, &now, text::Grow::Push).unwrap();
     for r in text::runs(&d, 0).unwrap().iter().filter(|r| !r.text.trim().is_empty()) {
         let on: Vec<f64> = preview.carets.iter().zip(&preview.baselines).filter(|(_, y)| **y > r.rect[1] && **y < r.rect[3]).map(|(x, _)| *x).collect();
         let (lo, hi) = on.iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
@@ -368,7 +368,7 @@ fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let marked = marks(&d);
     // Three lines' more words: the line below moves down as far as the paragraph grows.
     let grown = format!("{} abab abab abab abab abab abab abab abab abab abab abab abab", words.join(" "));
-    text::edit_block(&mut d, 0, &lines, &grown).unwrap();
+    text::edit_block(&mut d, 0, &lines, &grown, text::Grow::Push).unwrap();
     let now = below(&d);
     let grew = text::runs(&d, 0).unwrap().iter().filter(|r| r.text != "ab ba" && !r.text.trim().is_empty()).count() - lines.len();
     assert!(grew > 0, "the paragraph didn't grow");
@@ -410,7 +410,7 @@ fn annotations_on_a_paragraph_follow_their_characters_as_it_is_set_anew() {
     let mut now: Vec<&str> = words.to_vec();
     now.remove(10);
     let now = [vec!["abab", "abab"], now].concat();
-    text::edit_block(&mut d, 0, &lines, &now.join(" ")).unwrap();
+    text::edit_block(&mut d, 0, &lines, &now.join(" "), text::Grow::Push).unwrap();
     let is = (spots(&d), annots(&d));
     assert_eq!(is.1.len(), 3, "the link on the deleted word stayed");
     // The link over its word where it went, as far past it each way as it was.
@@ -449,7 +449,7 @@ fn the_space_a_shorter_paragraph_leaves_closes_up_with_the_text_below_and_its_ma
     assert_eq!(lines.len(), 3);
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let (was, marked) = (below(&d), marks(&d));
-    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" ")).unwrap();
+    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" "), text::Grow::Push).unwrap();
     let c = s.close_up.expect("closing up isn't offered");
     assert!((c.by - 14.0).abs() < 0.01, "it'd close up {}", c.by);
     assert_eq!(below(&d), was, "the line below moved with the edit");
@@ -465,8 +465,43 @@ fn the_space_a_shorter_paragraph_leaves_closes_up_with_the_text_below_and_its_ma
     // Set close above a rule (a signature line's label, a caption): not parted from it.
     let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], "0.5 w 20 97 m 200 97 l S");
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
-    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" ")).unwrap();
+    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" "), text::Grow::Push).unwrap();
     assert_eq!(s.close_up, None, "closing up would part the line below from its rule");
+}
+
+#[test]
+fn a_paragraph_too_long_for_the_room_below_it_is_set_smaller_or_let_overlap() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
+    // The line below it set close above a rule: nowhere to push it.
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], "0.5 w 20 97 m 200 97 l S");
+    let d0 = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let body = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().filter(|r| r.text != "ab ba" && !r.text.trim().is_empty()).collect::<Vec<_>>();
+    let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
+    // Words added till it needs a line more, which a size smaller by half a point or more fits.
+    let mut e = text::Editing::block(&d0, 0, &lines, 1.0).unwrap();
+    let (grown, (f, size)) = (1..12)
+        .find_map(|k| {
+            let t = format!("{} {}", words.join(" "), vec!["ab"; k].join(" "));
+            let over = e.preview(&t, text::Search::Full).unwrap().overflow;
+            e.fit(&t, text::Search::Full).unwrap().filter(|_| over).map(|f| (t, f))
+        })
+        .expect("no words added that a smaller size fits");
+    let steps = (12.0 - size) / 0.5;
+    assert!((0.9..1.0).contains(&f) && (size - 12.0 * f).abs() < 1e-9 && (steps - steps.round()).abs() < 1e-6, "fit {f}, {size} pt");
+    // Pushing it doesn't fit; set smaller it's as many lines as it was, each in the smaller size.
+    let mut d = d0.clone();
+    assert!(text::edit_block(&mut d, 0, &lines, &grown, text::Grow::Push).is_err());
+    text::edit_block(&mut d, 0, &lines, &grown, text::Grow::Fit(f)).unwrap();
+    let set = body(&d);
+    assert_eq!(set.len(), lines.len(), "{:?}", set.iter().map(|r| &r.text).collect::<Vec<_>>());
+    assert!(set.iter().all(|r| (r.size - 12.0 * f).abs() < 0.01), "sizes {:?}", set.iter().map(|r| r.size).collect::<Vec<_>>());
+    assert_eq!(below(&d), below(&d0));
+    // Let to overlap: a line more, over what's below it, which stays where it was.
+    let mut d = d0.clone();
+    text::edit_block(&mut d, 0, &lines, &grown, text::Grow::Overlap).unwrap();
+    assert_eq!(body(&d).len(), lines.len() + 1);
+    assert_eq!(below(&d), below(&d0));
 }
 
 #[test]

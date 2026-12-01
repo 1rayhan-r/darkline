@@ -24,6 +24,7 @@ use std::ops::Range;
 const SOFT: char = '\u{AD}';
 
 /// A line of the block as it was.
+#[derive(Clone)]
 struct Old {
     /// Its runs (in content order, places among [`Prep::shows`]); the first is where its new line
     /// is drawn.
@@ -41,6 +42,7 @@ struct Old {
 /// A style the block's text is set in: a font (its name on the page, resource entry, dictionary,
 /// and the word space its runs set where it has no space glyph) and a fill colour, as its run
 /// `show` (a place among [`Prep::shows`]) sets them.
+#[derive(Clone)]
 struct Style {
     font: Vec<u8>,
     entry: Obj,
@@ -96,6 +98,7 @@ enum Fill {
 
 /// A block as an edit of it starts, worked out once: its lines and runs as they were, its styles,
 /// its words as they were drawn, the page's kerning, and how far down below it is blank.
+#[derive(Clone)]
 pub(super) struct Prep {
     /// The block's runs (as the walk found them), and each one's style.
     shows: Vec<Show>,
@@ -141,10 +144,13 @@ pub(super) struct Prep {
     /// drawn ([`joined`]'s).
     inside: Vec<Inside>,
     at_char: Vec<Placed>,
+    /// How much smaller than it was its text is set ([`Grow::Fit`]): 1, as it was.
+    fit: f64,
 }
 
 /// An annotation on the page, by what it's anchored to: its object, its popup's, its box and the
 /// points it marks (page space: each quad's centre, else its box's).
+#[derive(Clone)]
 struct Anchor {
     annot: Obj,
     popup: Option<Obj>,
@@ -164,6 +170,7 @@ struct Anchor {
 /// the edit is refused), how its quads sit about their baseline (page y, top and bottom), and how far
 /// past its characters they reach (page x: its first quad before them, its last after).
 /// One that marks no text (a note's icon) marks the character under it, and moves with it.
+#[derive(Clone)]
 struct Inside {
     anchor: usize,
     lines: Vec<usize>,
@@ -510,7 +517,7 @@ impl Prep {
             })
             .collect();
         let align = b.align.unwrap_or(Align::Left);
-        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY, inside: Vec::new(), at_char };
+        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY, inside: Vec::new(), at_char, fit: 1.0 };
         // The column: from its lines' left to where they end; the runs below it there.
         let tol = (0.12 * em).max(1.0);
         p.column = [p.old.iter().map(|l| l.left).fold(f64::MAX, f64::min) - tol, p.edge() + tol];
@@ -732,19 +739,33 @@ impl Prep {
     /// How a paragraph growing `below` further down (page space) makes room: the column's text below
     /// it moved down that far, where there is some and it still fits above what's under it (its
     /// places among `under`); into blank space, where there's none. Refused when neither fits.
-    fn make_room(&mut self, d: &EditDoc, page: usize, below: f64) -> Result<Vec<usize>> {
+    fn make_room(&mut self, d: &EditDoc, page: usize, below: f64) -> Result<Room> {
         if below <= 0.0 {
-            return Ok(Vec::new());
+            return Ok(Room::Made(Vec::new()));
         }
         let (moved, floor) = self.push(d, page)?;
         if moved.is_empty() {
-            return if below > self.room(d, page)? { Err(no_room()) } else { Ok(Vec::new()) };
+            return Ok(if below > self.room(d, page)? { Room::Short("It doesn't fit: the paragraph would run into what's below it.") } else { Room::Made(Vec::new()) });
         }
         let last = moved.iter().map(|&i| self.under[i].0.rect[3]).fold(f64::MIN, f64::max);
         if last + below > floor - 0.5 {
-            return Err(invalid("It doesn't fit: the text below it in its column would run into what's under it, or off the page."));
+            return Ok(Room::Short("It doesn't fit: the text below it in its column would run into what's under it, or off the page."));
         }
-        Ok(moved)
+        Ok(Room::Made(moved))
+    }
+
+    /// The block as set [`Grow::Fit`] `fit` of its size: its runs' sizes so, and none of its words
+    /// reused as they were drawn (at the size they had).
+    fn scaled(&self, fit: f64) -> Prep {
+        let mut p = self.clone();
+        for s in &mut p.shows {
+            s.size *= fit;
+            s.page_size *= fit;
+        }
+        p.pool.clear();
+        p.at_old.clear();
+        p.fit = fit;
+        p
     }
 
     /// Block `lines` of page `page` checked ([`gate`]) and worked out, as an edit of it starts.
@@ -1141,7 +1162,7 @@ fn lay(p: &Prep, d: &EditDoc, faces: &[Face], sources: &mut [Sources], text: &st
         s
     };
     let last_new = new.len() - 1;
-    let same = |k: usize| k < n && k < new.len() && drawn(&new[k].0) == old[k].text && (k == last_new) == (k == n - 1) && (new[k].1 - old[k].left).abs() <= 0.01;
+    let same = |k: usize| p.fit == 1.0 && k < n && k < new.len() && drawn(&new[k].0) == old[k].text && (k == last_new) == (k == n - 1) && (new[k].1 - old[k].left).abs() <= 0.01;
     // Set from the first line that isn't the old one to the last; up to where the rest are.
     let total = n.max(new.len());
     let first = (0..total).find(|&k| !same(k)).unwrap_or(total);
@@ -1219,8 +1240,11 @@ fn normalized(text: &str) -> Result<String> {
 }
 
 /// The refusal of a paragraph that would grow into what's below it.
-fn no_room() -> Error {
-    invalid("It doesn't fit: the paragraph would run into what's below it.")
+/// How a paragraph growing makes room ([`Prep::make_room`]): the runs below it it moves down, or
+/// why it can't (it doesn't fit).
+enum Room {
+    Made(Vec<usize>),
+    Short(&'static str),
 }
 
 /// What [`edit_block_with`] did: what it set, each line set anew's baseline and text as it reads,
@@ -1240,14 +1264,17 @@ struct Done {
     leading: f64,
     gap: f64,
     now: Vec<[f64; 4]>,
+    /// Let to overlap what's below it: the page's other runs, which it may be set over (each's
+    /// text, and its box in hundredths of a point).
+    over: Vec<(String, [i64; 4])>,
 }
 
 /// Set block `lines` (its lines' boxes, [`super::blocks`]) on page `page` to `text` as a paragraph,
 /// checked as a line's edit is ([`super::verify`]): undone, and the error says why, when it
 /// doesn't read back as typed, draws a glyph its font hasn't, or changes the page outside it.
-pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) -> Result<Setting> {
+pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str, grow: Grow) -> Result<Setting> {
     let before = d.clone();
-    let done = edit_block_with(d, page, lines, text, Search::Full)?;
+    let done = edit_block_with(d, page, lines, text, Search::Full, grow)?;
     if let Err(e) = check_block(&before, d, page, &done) {
         *d = before;
         return Err(e);
@@ -1350,20 +1377,44 @@ fn moves(p: &Prep, pushed: &[usize], carried: &[usize], dy: f64, area: &mut [f64
     Moves { runs: moved, annots, carry, shift: Affine::translate((p.to_user * Point::new(0.0, dy)) - (p.to_user * Point::ZERO)) }
 }
 
+/// A run as what it says and where (its box in hundredths of a point): one left as it was.
+fn said(s: &Show) -> (String, [i64; 4]) {
+    (s.pieces.iter().map(|p| p.ch.as_str()).collect(), s.rect.map(|v| (v * 100.0).round() as i64))
+}
+
 /// [`edit_block`] unchecked.
-fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str, search: Search) -> Result<Done> {
+fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str, search: Search, grow: Grow) -> Result<Done> {
     let b = gate(d, page, lines)?;
     let text = normalized(text)?;
+    if let Grow::Fit(f) = grow
+        && !(MIN_FIT - 1e-9..=1.0).contains(&f)
+    {
+        return Err(invalid("It can be set at most a tenth smaller to fit."));
+    }
+    let mut over = Vec::new();
     let (content, pid, takens, edits, expect, area, moved) = {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
         let mut p = Prep::new(d, page, &w, &b)?;
+        if let Grow::Fit(f) = grow {
+            p = p.scaled(f);
+        }
         let faces = p.faces(d, &cache);
         let by = p.styles_of(&text);
         let mut sources = p.sources_for(d, page, &cache, &faces, &text, &by, search);
         let (lay, below) = lay(&p, d, &faces, &mut sources, &text)?;
-        let pushed = p.make_room(d, page, below)?;
+        // (Let to overlap what's below it: never off the page.)
+        let pushed = match (grow, p.make_room(d, page, below)?) {
+            (_, Room::Made(v)) => v,
+            (Grow::Overlap, Room::Short(_)) if lay.area[3] <= p.height => {
+                let mine: HashSet<usize> = p.shows.iter().map(|s| s.op).collect();
+                over = w.shows.iter().filter(|s| !mine.contains(&s.op)).map(said).collect();
+                Vec::new()
+            }
+            (Grow::Overlap, Room::Short(_)) => return Err(invalid("It doesn't fit: it would run off the page.")),
+            (_, Room::Short(why)) => return Err(invalid(why)),
+        };
         let carried = p.anchored(&pushed)?;
         let remarked = remarks(&p, &faces, &mut sources, &lay, &text)?;
         let mut edits = emit(&p, &w, &faces, &mut sources, &lay)?;
@@ -1422,7 +1473,7 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         for t in takens {
             setting.fallbacks.extend(t.setting.fallbacks);
         }
-        return Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now });
+        return Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now, over });
     }
     let setting = write_set(d, content, pid, takens, edits)?;
     for a in &carry {
@@ -1445,7 +1496,7 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
             }
         }
     }
-    Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now })
+    Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now, over })
 }
 
 /// A line's segments by style: stretches of one style, each its segments by what they're set in.
@@ -1516,6 +1567,10 @@ fn emit(p: &Prep, w: &Walk, faces: &[Face], sources: &mut [Sources], lay: &Lay) 
                 ops.push(c.clone());
             }
         };
+        // (Set smaller to fit: its size so, the operator's put back after.)
+        if p.fit != 1.0 {
+            ops.push(Operation::new("Tf", vec![Obj::Name(at.font.clone()), Obj::from(at.size)]));
+        }
         let stretches = by_style(&l.segs);
         let mut cur = home;
         let last = stretches.len().saturating_sub(1);
@@ -1527,6 +1582,9 @@ fn emit(p: &Prep, w: &Walk, faces: &[Face], sources: &mut [Sources], lay: &Lay) 
             ops.extend(sources[*st].emit(shown, &first, segs, 0.0, if j == 0 { &set } else { &[] }, if j == last { &reset } else { &[] })?);
         }
         switch(&mut ops, cur, home);
+        if p.fit != 1.0 {
+            ops.push(Operation::new("Tf", vec![Obj::Name(at.font.clone()), Obj::from(at.size / p.fit)]));
+        }
         if let Some((tx, ty)) = td {
             ops.push(Operation::new("Td", vec![super::super::real(-tx), super::super::real(-ty)]));
         }
@@ -1764,7 +1822,11 @@ pub(super) fn preview<'a>(p: &mut Prep, d: &'a EditDoc, page: usize, text: &str,
     let by = p.styles_of(&set_text);
     let mut sources = p.sources_for(d, page, cache, faces, &set_text, &by, search);
     let (lay, below) = lay(p, d, faces, &mut sources, &set_text)?;
-    let pushed = p.make_room(d, page, below)?;
+    // Too long for the room it can make: drawn over what's below.
+    let (pushed, overflow) = match p.make_room(d, page, below)? {
+        Room::Made(v) => (v, false),
+        Room::Short(_) => (Vec::new(), true),
+    };
     p.anchored(&pushed)?;
     remarks(p, faces, &mut sources, &lay, &set_text)?;
     let n = p.old.len();
@@ -1816,8 +1878,33 @@ pub(super) fn preview<'a>(p: &mut Prep, d: &'a EditDoc, page: usize, text: &str,
             }
         }
     }
-    Ok(Preview { glyphs, colors, carets, baselines, rect, color: p.slot().color, setting })
+    Ok(Preview { glyphs, colors, carets, baselines, rect, color: p.slot().color, setting, overflow })
 }
+
+/// How much of its size block `p` (of page `page` of `d`, in the fonts the session `loaded`) needs
+/// to be set at to fit `text` in the room it can make ([`Grow::Fit`]), and the type's size so
+/// (page space): all of it where it fits as it is, else half a point smaller at a time, at most a
+/// tenth; none where that's not enough.
+pub(super) fn fit<'a>(p: &Prep, d: &'a EditDoc, page: usize, text: &str, search: Search, loaded: &super::editing::Loaded<'a>) -> Result<Option<(f64, f64)>> {
+    let text = &normalized(text)?;
+    let size = p.slot().page_size;
+    let mut k = 0.0;
+    while (size - 0.5 * k) / size >= MIN_FIT - 1e-9 {
+        let f = (size - 0.5 * k) / size;
+        let mut q = if k == 0.0 { p.clone() } else { p.scaled(f) };
+        let by = q.styles_of(text);
+        let mut sources = q.sources_for(d, page, &loaded.cache, &loaded.faces, text, &by, search);
+        let (_, below) = lay(&q, d, &loaded.faces, &mut sources, text)?;
+        if matches!(q.make_room(d, page, below)?, Room::Made(_)) {
+            return Ok(Some((f, size * f)));
+        }
+        k += 1.0;
+    }
+    Ok(None)
+}
+
+/// How much smaller a paragraph may be set to fit ([`Grow::Fit`]): a tenth.
+const MIN_FIT: f64 = 0.9;
 
 /// [`edit_block`]'s check: the block's new lines read as `expect` says (each line's baseline and
 /// text), in glyphs their fonts draw, the page's marked content as it was, and nothing changed
@@ -1831,13 +1918,15 @@ fn check_block(before: &EditDoc, after: &EditDoc, page: usize, done: &Done) -> R
     let wa = walk(before, page, &ca, &mut fa)?;
     let wb = walk(after, page, &cb, &mut fb)?;
     let kept: HashSet<(Vec<u8>, Vec<u8>)> = wa.shows.iter().flat_map(|s| s.pieces.iter().filter_map(|p| if let Kind::Code(b) = &p.kind { Some((s.font.clone(), b.clone())) } else { None })).collect();
+    // (Let to overlap: what it's set over, as it was, isn't its.)
+    let under: HashSet<&(String, [i64; 4])> = done.over.iter().collect();
     for (baseline, line) in expect {
         let on: Vec<&Show> = wb
             .shows
             .iter()
             // (Runs of spaces alone draw nothing: a word processor's empty line where the
             // paragraph grows into.)
-            .filter(|s| s.pieces.iter().any(|p| !p.ch.trim().is_empty()))
+            .filter(|s| s.pieces.iter().any(|p| !p.ch.trim().is_empty()) && !under.contains(&said(s)))
             .filter(|s| s.glyphs.first().is_some_and(|g| ((g.1 * Point::ZERO).y - baseline).abs() < 0.5) && s.rect[0] < area[2] && s.rect[2] > area[0])
             .collect();
         let mut pieces: Vec<&Piece> = on.iter().flat_map(|s| s.pieces.iter()).collect();
