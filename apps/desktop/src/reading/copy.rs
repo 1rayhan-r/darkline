@@ -1,11 +1,12 @@
-//! Copying reading mode's selection (the column's `selection_copy`), by the core's rules
-//! (`reader_export::Copy`, the same on iOS and Android: paragraphs a blank line apart, list
-//! markers, footnote marks, tables as tab-separated rows). Each selectable text is one of its
+//! Copying reading mode's selection (the column's `selection_copy` and `selection_copy_html`), by
+//! the core's rules (`reader_export::Copy`, the same on iOS and Android: paragraphs a blank line
+//! apart, list markers, footnote marks, tables as tab-separated rows; the HTML's headings, lists and
+//! tables). Each selectable text is one of its
 //! block's pieces (`reader_export::pieces`), keyed `{row key}|{piece}` (view.rs), so a selection's
 //! ends are places in the flow; the rows between are copied whole.
 //!
 //! Cmd+A selects the loaded windows only; its copy is the whole document's
-//! (`reader_export::copy_document`, on a worker).
+//! (`reader_export::copy_pages`, on a worker).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -35,6 +36,9 @@ type Mark = (usize, String, String);
 #[derive(Default)]
 pub struct Rows(RefCell<Option<(Mark, Blocks)>>);
 
+/// A copy's text and the same as HTML.
+pub type Copied = (String, String);
+
 /// A place: a row, its piece, a byte offset in the piece's text.
 type Place = (usize, usize, usize);
 
@@ -51,8 +55,8 @@ pub fn rows(r: &Reading) -> Blocks {
     rows
 }
 
-/// The selection's text: from its first place to its last, the rows between whole.
-pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<String> {
+/// The selection's text and HTML: from its first place to its last, the rows between whole.
+pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<Copied> {
     let at: HashMap<&str, usize> = rows.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
     let mut ends: Option<(Place, Place)> = None;
     for t in sel.texts().iter().filter(|t| t.is_selected()) {
@@ -69,7 +73,7 @@ pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<String> {
     for (i, (_, b)) in rows.iter().enumerate().take(r1 + 1).skip(r0) {
         c.block(b, (i == r0).then_some((p0, o0)), (i == r1).then_some((p1, o1)));
     }
-    Some(c.finish()).filter(|t| !t.is_empty())
+    Some(c.finish_with_html()).filter(|(t, _)| !t.is_empty())
 }
 
 /// All of a selection's texts whole: Cmd+A's (a drag or Shift-click since takes less).
@@ -84,9 +88,9 @@ pub struct All {
     pub on: bool,
     /// A copy of it asked for the whole document's text (the column's copy handler sets it).
     pub wanted: Arc<AtomicBool>,
-    /// That text, once built: kept until the document changes.
-    pub text: Option<Arc<str>>,
-    building: Option<(Receiver<Option<String>>, CancelToken)>,
+    /// That text and its HTML, once built: kept until the document changes.
+    pub text: Option<Arc<Copied>>,
+    building: Option<(Receiver<Option<Copied>>, CancelToken)>,
 }
 
 impl All {
@@ -107,9 +111,9 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) {
     {
         r.all.building = None;
         if let Some(text) = text {
-            let text: Arc<str> = text.into();
+            let text = Arc::new(text);
             if r.all.on {
-                tx.copy(text.to_string());
+                tx.copy_rich(rune::ClipboardContent::new(text.0.clone()).with_html(text.1.clone()));
             }
             r.all.text = Some(text);
         }
@@ -121,7 +125,10 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) {
     let (pass, cancel, (send, rx)) = (r.pass.clone(), CancelToken::new(), channel());
     r.all.building = Some((rx, cancel.clone()));
     let _ = std::thread::Builder::new().name("reading-copy".into()).spawn(move || {
-        let text = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| reader_export::copy_document(&doc, &p, &cancel));
+        let text = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| {
+            let mut c = reader_export::Copy::default();
+            reader_export::copy_pages(&doc, 0..doc.page_count(), &p, &cancel, &mut c).map(|()| c.finish_with_html())
+        });
         if !cancel.is_cancelled() {
             let _ = send.send(text.ok());
             crate::ocr::wake();

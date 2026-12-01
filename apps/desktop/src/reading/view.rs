@@ -109,23 +109,31 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     }
     // One selection through the column's text in reading order, as a web page's: a drag from a
     // paragraph through a table into the next, Shift-click, Cmd+A (commands.rs routes it here) and
-    // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs). Cmd+A's copy is
-    // the whole document's: built on a worker the first time (reading/mod.rs), the loaded windows'
-    // on the clipboard until it's in.
+    // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs, and the same as
+    // HTML). Cmd+A's copy is the whole document's: built on a worker the first time
+    // (reading/mod.rs), the loaded windows' on the clipboard until it's in.
     let (all, all_text, wanted, rows) = (r.all.on, r.all.text.clone(), r.all.wanted.clone(), super::copy::rows(r));
+    // Rune asks for the HTML right after the text, of the same selection: the text's handler keeps it.
+    let html = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+    let html_out = html.clone();
     let list = col()
         .key("reading-rows")
         .selection_group(true)
         .selection_copy(move |sel| {
+            html.replace(None);
             if all && super::copy::is_all(sel) {
                 if let Some(t) = &all_text {
-                    return Some(t.to_string());
+                    html.replace(Some(t.1.clone()));
+                    return Some(t.0.clone());
                 }
                 wanted.store(true, std::sync::atomic::Ordering::Relaxed);
                 crate::ocr::wake();
             }
-            super::copy::join(sel, &rows)
+            let (text, h) = super::copy::join(sel, &rows)?;
+            html.replace(Some(h));
+            Some(text)
         })
+        .selection_copy_html(move |_| html_out.take())
         .on_selection_change(|s: &mut App, change: &rune::SelectionChange, _: &mut Tx| {
             if change.cleared()
                 && let Some(t) = s.tab_mut()
