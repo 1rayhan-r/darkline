@@ -1365,6 +1365,43 @@ fn a_line_across_a_tables_edge_is_read_once() {
     }
 }
 
+/// A line a title goes on from is the title's even when slides repeat it (a deck's titles in two
+/// lines, the first the same on three slides, read as a running head: "System - Part 1" alone);
+/// a running foot on a line of its own still leaves the flow.
+#[test]
+fn a_titles_repeated_first_line_stays_in_the_title() {
+    let d = tmp("repeated-title-line");
+    let mut objs = vec!["<< /Type /Catalog /Pages 2 0 R >>".to_string(), String::new()];
+    let mut kids = Vec::new();
+    for p in 1..=4 {
+        let mut c = String::new();
+        if p == 1 {
+            c.push_str("BT /F2 28 Tf 72 470 Td (Overview of the challenge) Tj ET\n");
+        } else {
+            c.push_str(&format!("BT /F2 28 Tf 72 490 Td (Designing the Lunar Rescue) Tj ET\nBT /F2 28 Tf 72 460 Td (System - Part {}) Tj ET\n", p - 1));
+        }
+        for k in 0..6 {
+            c.push_str(&format!("BT /F1 18 Tf 72 {} Td (Point {k} of slide {p} goes on this line of the slide.) Tj ET\n", 400 - 30 * k));
+        }
+        c.push_str("BT /F1 10 Tf 300 20 Td (Lunar Webinar) Tj ET\n");
+        kids.push(format!("{} 0 R", objs.len() + 1));
+        objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 540] /Contents {} 0 R /Resources << /Font << /F1 11 0 R /F2 12 0 R >> >> >>", objs.len() + 2));
+        objs.push(format!("<< /Length {} >>\nstream\n{c}\nendstream", c.len()));
+    }
+    objs[1] = format!("<< /Type /Pages /Kids [{}] /Count 4 >>", kids.join(" "));
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string());
+    objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_string());
+    let f = write_pdf(&d, &objs);
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let text = |b: &serde_json::Value| b["spans"].as_array().map(|s| s.iter().filter_map(|x| x["text"].as_str()).collect::<String>()).unwrap_or_default();
+    let blocks = flow["blocks"].as_array().unwrap();
+    let heads: Vec<String> = blocks.iter().filter(|b| b["kind"] == "heading" || b["kind"] == "title").map(text).collect();
+    for k in 1..=3 {
+        assert!(heads.iter().any(|h| h == &format!("Designing the Lunar Rescue System - Part {k}")), "{heads:?}");
+    }
+    assert!(!blocks.iter().any(|b| text(b).contains("Lunar Webinar")), "{heads:?}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
