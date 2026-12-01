@@ -7,6 +7,13 @@ the features planned but deferred by the owner, their plans kept. Research notes
 
 ## Next
 
+### Editing page text: paragraphs that reflow
+- **Goal:** edit a paragraph of a PDF's own text as a paragraph, set as the rest of it is, and solve what users of every other editor complain of most: the font changing, the layout shifting, paragraphs split into lines, missing characters, text that won't flow, broken kerning and lost justification (research and decisions: share.opncd.ai/G3dorjWPrB0l; the owner approved all five recommendations, fonts bundled on the phones too).
+- **Approach:** paragraph where a strict check of the export's block passes (outlined), the line elsewhere with the reason said, split and join by hand; re-set only from the changed line, one line at a time (first fit: a multi-line optimiser over part of a paragraph is Adobe's US 7,949,951, in force to 2030), on the lines' own baselines and edges, in the producer's way of justifying, with the document's own kerning; what the run's font lacks set down the font chain (`edit/chain.rs`); untouched operators byte for byte; a growing paragraph pushes same-column text down when it fits, else asks; saving after text edits rewrites the whole file, so the old words are gone.
+- **Order:** the font chain (bundled Liberation, Carlito, Caladea: 1.48 MB in every build, phones included); verification after each edit (read back, glyphs drawn, render unchanged outside it); the block check; re-set and write (the page parsed once while editing, so a keystroke re-sets only its text: `f1040` page 1 takes 28 ms a keystroke today); the whole-file rewrite; the desktop's editing; the phones'.
+- **Out until later:** text set top to bottom and right-to-left runs (refused with the reason), Arabic and Indic shaping (full fonts only), Form XObject text, links across columns and pages.
+- **Ready when:** each stage's corpus check passes: real edits read back by us and by MuPDF, `qpdf --check` no worse, MuPDF's render unchanged outside the edited text; under 16 ms a keystroke on the desktop and the phones.
+
 ### Reflow and reading mode
 - **Goal:** read any PDF on a phone without panning: its text flowed to the screen at the reader's size and theme, from the file's text or a scan's recognised text, and back to the same place on the page.
 - **Approach:** `reader-export`'s pipeline is the flow. It already gives reading order (columns by XY-cut), block types (headings, paragraphs, lists, tables, figures, footnotes), page markers, running heads and feet dropped and broken words joined, with no model; Liquid Mode's cloud model is out by principle.
@@ -39,6 +46,8 @@ the features planned but deferred by the owner, their plans kept. Research notes
 
 
 ## Deferred
+
+- **Page text: glyphs a whole one-byte font has but its text never used**: an edit uses a fully embedded font's other glyphs only for two-byte TrueType fonts (a new font object shares the program); a one-byte font's would need a code of its own and its encoding's `Differences`. Deferred 2026-12-01. Back when: edits fall back on such a font's characters in the corpus check.
 
 What we chose not to do yet, why, and what would bring it back: one line each. Add a line
 whenever something is deferred on purpose, and remove it when it's done. Plans only: how

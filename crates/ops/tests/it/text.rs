@@ -10,6 +10,9 @@ use std::sync::Arc;
 
 const FONT: &[u8] = include_bytes!("../../../../apps/desktop/assets/DancingScript.ttf");
 
+/// The font index's cache folder is the process's: tests that look for fonts take turns.
+static FONTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn pdf(objs: &[Vec<u8>]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offs = Vec::new();
@@ -48,38 +51,44 @@ fn glyph(c: char) -> (u32, f64) {
 /// subset B (a, b and c, c at its default width: not in its widths, as the Arm manual's
 /// LiberationSerif sets its digits).
 fn doc() -> Vec<u8> {
+    doc_named("AAAAAA+")
+}
+
+/// [`doc`], subset A's name `{a}DancingScript` (no tag: embedded whole, by its own say).
+fn doc_named(a: &str) -> Vec<u8> {
     let hex = |s: &str| s.chars().map(|c| format!("{:04X}", glyph(c).0)).collect::<String>();
     let cmap = |s: &str| {
         let map: String = s.chars().map(|c| format!("<{:04X}> <{:04X}>\n", glyph(c).0, c as u32)).collect();
         format!("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <0000> <FFFF> endcodespacerange {} beginbfchar\n{map}endbfchar endcmap CMapName currentdict /CMap defineresource pop end end", s.chars().count())
     };
     let widths = |s: &str| s.chars().map(|c| format!("{} [{}]", glyph(c).0, glyph(c).1)).collect::<Vec<_>>().join(" ");
-    let font = |name: &str, cid: usize, cmap: usize| format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name}+DancingScript /Encoding /Identity-H /DescendantFonts [{cid} 0 R] /ToUnicode {cmap} 0 R >>").into_bytes();
-    let cid = |name: &str, dw: f64, fd: usize| format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name}+DancingScript /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDToGIDMap /Identity /DW {dw} /W [{}] /FontDescriptor {fd} 0 R >>", widths("ab")).into_bytes();
-    let fd = |name: &str| format!("<< /Type /FontDescriptor /FontName /{name}+DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 16 0 R >>").into_bytes();
+    let font = |name: &str, cid: usize, cmap: usize| format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name}DancingScript /Encoding /Identity-H /DescendantFonts [{cid} 0 R] /ToUnicode {cmap} 0 R >>").into_bytes();
+    let cid = |name: &str, dw: f64, fd: usize| format!("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name}DancingScript /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /CIDToGIDMap /Identity /DW {dw} /W [{}] /FontDescriptor {fd} 0 R >>", widths("ab")).into_bytes();
+    let fd = |name: &str| format!("<< /Type /FontDescriptor /FontName /{name}DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 16 0 R >>").into_bytes();
     let figure = format!("BT /F2 24 Tf 0 10 Td <{}> Tj ET", hex("cab"));
     pdf(&[
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 9 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 11 0 R /Resources << /XObject << /Fm1 10 0 R >> >> >>".to_vec(),
-        font("AAAAAA", 7, 12),
-        font("BBBBBB", 8, 13),
-        cid("AAAAAA", 1000.0, 14),
-        cid("BBBBBB", glyph('c').1, 15),
+        font(a, 7, 12),
+        font("BBBBBB+", 8, 13),
+        cid(a, 1000.0, 14),
+        cid("BBBBBB+", glyph('c').1, 15),
         stream("", format!("BT /F1 24 Tf 20 100 Td <{}> Tj ET", hex("ab")).as_bytes()),
         stream("/Type /XObject /Subtype /Form /BBox [0 0 200 50] /Resources << /Font << /F2 6 0 R >> >>", figure.as_bytes()),
         stream("", b"q 1 0 0 1 20 100 cm /Fm1 Do Q"),
         stream("", cmap("ab").as_bytes()),
         stream("", cmap("abc").as_bytes()),
-        fd("AAAAAA"),
-        fd("BBBBBB"),
+        fd(a),
+        fd("BBBBBB+"),
         stream(&format!("/Length1 {}", FONT.len()), FONT),
     ])
 }
 
 #[test]
 fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = Tmp::new("text-siblings");
     let cache = tmp.path("fonts");
     text::set_font_cache_dir(Some(cache.clone()));
@@ -112,7 +121,7 @@ fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
         }
         assert!(text::coverage_for(&d, 0, 0, "abc", text::Search::Full).unwrap().chars.contains(&'c'), "session {session}");
         let s = text::edit(&mut d, 0, 0, "abc").unwrap();
-        assert_eq!((s.substitute, s.missing), (None, vec![]), "session {session}");
+        assert!(s.fallbacks.is_empty(), "session {session}: {:?}", s.fallbacks);
         let runs = text::runs(&d, 0).unwrap();
         assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<String>(), "abc", "session {session}");
         // At B's widths: the line ends where the font's own "abc" would.
@@ -127,4 +136,68 @@ fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
     }
     assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 1);
     text::set_font_cache_dir(None);
+}
+
+/// "ab" in a simple TrueType font named ArialMT whose program (DancingScript's, whole) has more
+/// glyphs than its widths say: only a and b have widths, so é isn't to be had from it.
+fn simple_doc() -> Vec<u8> {
+    let (a, b) = (glyph('a').1, glyph('b').1);
+    pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        stream("", b"BT /F1 24 Tf 20 100 Td (ab) Tj ET"),
+        format!("<< /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+ArialMT /Encoding /WinAnsiEncoding /FirstChar 97 /LastChar 98 /Widths [{a} {b}] /FontDescriptor 6 0 R >>").into_bytes(),
+        b"<< /Type /FontDescriptor /FontName /AAAAAA+ArialMT /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
+        stream(&format!("/Length1 {}", FONT.len()), FONT),
+    ])
+}
+
+/// The page's fonts' dictionaries.
+fn page_fonts(d: &EditDoc) -> Vec<reader_ops::pdf::Dict> {
+    let res = d.inherited(d.page(0).unwrap(), b"Resources").map(|o| d.resolve(&o)).unwrap();
+    let fonts = d.dget(res.as_dict().unwrap(), b"Font").unwrap();
+    fonts.as_dict().unwrap().iter().filter_map(|(_, v)| d.resolve(v).as_dict().cloned()).collect()
+}
+
+#[test]
+fn what_a_face_lacks_is_set_in_a_font_drawn_to_its_widths_and_edits_again_unsaved() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(simple_doc())), None, 0).unwrap()));
+    let s = text::edit(&mut d, 0, 0, "abé").unwrap();
+    assert_eq!(s.fallbacks, vec![text::Fallback { font: "Liberation Sans".into(), kind: text::FallbackKind::LookAlike, chars: vec!['é'] }]);
+    let runs = text::runs(&d, 0).unwrap();
+    assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<String>(), "abé");
+    // Embedded: a Type0 subset with its program.
+    let embedded = page_fonts(&d).iter().any(|f| {
+        let df = d.dget(f, b"DescendantFonts").and_then(|a| a.as_array().and_then(|a| a.first().cloned())).map(|x| d.resolve(&x));
+        df.and_then(|x| x.as_dict().cloned()).and_then(|x| d.dget(&x, b"FontDescriptor")).and_then(|x| x.as_dict().cloned()).is_some_and(|fd| fd.has(b"FontFile2"))
+    });
+    assert!(embedded, "no embedded font for é");
+    // The font the edit wrote reads back before the file is saved: its line edits again, in it.
+    let e = runs.iter().find(|r| r.text == "é").expect("é's run");
+    assert_eq!(e.blocked, None);
+    let s = text::edit(&mut d, 0, e.index, "éé").unwrap();
+    assert!(s.fallbacks.is_empty(), "{:?}", s.fallbacks);
+    assert_eq!(text::runs(&d, 0).unwrap().iter().map(|r| r.text.as_str()).collect::<String>(), "abéé");
+}
+
+#[test]
+fn glyphs_a_whole_embedded_program_has_are_set_in_it() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(doc_named(""))), None, 0).unwrap()));
+    // d is in neither font's widths, but A is embedded whole (its name has no subset's tag).
+    let s = text::edit(&mut d, 0, 0, "abd").unwrap();
+    assert!(s.fallbacks.is_empty(), "{:?}", s.fallbacks);
+    let runs = text::runs(&d, 0).unwrap();
+    assert_eq!(runs.iter().map(|r| r.text.as_str()).collect::<String>(), "abd");
+    let line = 20.0 + "abd".chars().map(|c| glyph(c).1).sum::<f64>() * 24.0 / 1000.0;
+    let end = runs.iter().map(|r| r.rect[2]).fold(0.0, f64::max);
+    assert!((end - line).abs() < 0.5, "the line ends at {end}, not {line}");
+    // The program shared, not copied: every font on the page uses object 16.
+    for f in page_fonts(&d) {
+        let df = d.dget(&f, b"DescendantFonts").and_then(|a| a.as_array().and_then(|a| a.first().cloned())).map(|x| d.resolve(&x)).and_then(|x| x.as_dict().cloned()).unwrap();
+        let fd = d.dget(&df, b"FontDescriptor").and_then(|x| x.as_dict().cloned()).unwrap();
+        assert_eq!(fd.get(b"FontFile2").and_then(|o| o.as_ref()).map(|r| r.num), Some(16));
+    }
 }

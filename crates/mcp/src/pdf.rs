@@ -879,8 +879,10 @@ impl Run<'_> {
                 let t = self.str("text").ok_or("edit_text needs text")?.chars().take(4000).collect::<String>();
                 let OpResult::Text(s) = self.apply(Op::EditText { page, index, text: t })? else { return Ok(json!({})) };
                 let mut v = json!({"page": page + 1, "index": index});
-                if let Some(sub) = s.substitute {
-                    v["substituted"] = json!({"font": sub, "characters": s.missing.iter().collect::<String>(), "why": "the run's font lacks them"});
+                // Characters the run's font lacks, set in another (the system's copy of it, a
+                // font drawn to its widths, one of its kind, or the system's for the script).
+                if !s.fallbacks.is_empty() {
+                    v["fallbacks"] = json!(s.fallbacks.iter().map(|f| json!({"font": f.font, "kind": f.kind, "characters": f.chars.iter().collect::<String>()})).collect::<Vec<_>>());
                 }
                 Ok(v)
             }

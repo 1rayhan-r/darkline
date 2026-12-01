@@ -5,12 +5,20 @@
 //! after the change stay exactly as they were (codes and kerning), the changed part is set in
 //! the run's own font where its embedded program has the glyphs (a subset often lacks some),
 //! then in another subset of the same face the document embeds ([`super::faces`]: the Arm
-//! manual's LiberationSerif is eight subsets), and otherwise in the standard font that matches it
-//! best (Times, Helvetica or Courier, in its weight and slant), which the result says, so the app
-//! can say so.
+//! manual's LiberationSerif is eight subsets), then in glyphs a fully embedded program has that
+//! the text never used, and otherwise down the font chain ([`super::chain`]: the system's copy
+//! of the face when its widths are the PDF's, a bundled font drawn to its widths, one of its
+//! kind, the system's font for the script), which the result says ([`Setting::fallbacks`]), so
+//! the app can say so.
+//!
+//! Fonts an edit writes are new objects the file's parser hasn't seen: they're read back from
+//! what was written (their ToUnicode map and program), so an edited line previews, reads and
+//! edits again before it's saved.
 
+use super::chain::{self, Style};
 use super::content::{Operation, encode, parse};
 use super::redact::{FontInfo, font_info};
+use super::scripts::Setter;
 use super::stamp::{add_resource, new_stream, win_ansi};
 use super::{EditDoc, PageGeom};
 use crate::pdf::{Dict, Obj, Ref};
@@ -22,7 +30,23 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub use super::faces::{Search, generation as fonts_generation, prepare as prepare_fonts, ready as fonts_ready, set_font_cache_dir};
+pub use super::chain::{Fallback, Kind as FallbackKind};
+pub use super::faces::{Search, generation as fonts_generation, ready as fonts_ready, set_font_cache_dir};
+
+/// Build what edits on `page` look fonts up in, ahead (on a worker, as the app does when Edit
+/// text starts): the document's index of its fonts ([`super::faces`]), and the font chain's
+/// faces for the page's fonts (the system's font list read, the bundled faces inflated: the first
+/// look took 36 ms on Linux), so a keystroke waits on neither.
+pub fn prepare_fonts(d: &EditDoc, page: usize) {
+    super::faces::prepare(d, page);
+    let cache = FontCache::new();
+    let mut faces = HashMap::new();
+    if walk(d, page, &cache, &mut faces).is_ok() {
+        for f in faces.values().filter(|f| !f.type3) {
+            let _ = chain::candidates(&f.name, f.style(), &f.widths());
+        }
+    }
+}
 
 /// A run of text: one text showing operator.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,21 +64,26 @@ pub struct Run {
     pub blocked: Option<String>,
 }
 
-/// What a run's font can set: the characters its embedded program has (or, for a font that
-/// isn't embedded, the standard encoding's), and the standard font that stands in for the rest.
+/// What a run's font can set: the characters of its face (its program's, or for a font that
+/// isn't embedded the standard encoding's; the document's other subsets of it; the system's copy
+/// of it when its widths are the PDF's), and for a text asked about, where the chain sets the
+/// characters the face lacks and which no font has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Coverage {
     pub font: String,
     pub chars: HashSet<char>,
     pub embedded: bool,
-    pub substitute: &'static str,
+    /// The text's characters set in other fonts, by font (none of kind `Same`: those are in
+    /// `chars`).
+    pub fallbacks: Vec<Fallback>,
+    /// The text's characters no font has: an edit to it is refused.
+    pub refused: Vec<char>,
 }
 
-/// How an edit was set: the standard font used for characters the run's font lacks, if any.
+/// How an edit was set: the characters set in a font other than the run's, by font.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setting {
-    pub substitute: Option<&'static str>,
-    pub missing: Vec<char>,
+    pub fallbacks: Vec<Fallback>,
 }
 
 /// A TJ adjustment at least this far right (thousandths of an em) is a word space: TeX and
@@ -106,9 +135,159 @@ pub(super) struct Face<'a> {
     name: String,
     embedded: bool,
     type3: bool,
+    /// Its codes set top to bottom (a vertical CMap: `Identity-V`, `UniJIS-UCS2-V`, or one of
+    /// its own with `/WMode 1`).
+    vertical: bool,
     flags: i64,
     italic: bool,
     inverse: OnceCell<HashMap<char, Vec<u8>>>,
+    /// A font an edit wrote (a new object), read back from what was written.
+    written: Option<Written>,
+    /// A two-byte TrueType font's embedded program (Identity CIDs as glyph ids), for glyphs its
+    /// text never used: read when first asked for.
+    full: Option<Obj>,
+    program: OnceCell<Option<Vec<u8>>>,
+}
+
+/// A font an edit wrote: its codes' text (its ToUnicode map), and its glyphs (a whole TrueType or
+/// OpenType program whose glyph ids are its codes, or a Type 3 font's procedures).
+struct Written {
+    map: HashMap<u32, String>,
+    program: Option<Vec<u8>>,
+    procs: HashMap<u32, kurbo::BezPath>,
+}
+
+impl Written {
+    /// Code `code`'s outline, 1000 units to the em.
+    fn outline(&self, code: u32) -> Option<kurbo::BezPath> {
+        match &self.program {
+            Some(p) => glyph_outline(p, code, None),
+            None => self.procs.get(&code).cloned(),
+        }
+    }
+}
+
+/// Glyph `gid`'s outline in a TrueType or OpenType program, 1000 units to the em; hinted for
+/// `ppem` pixels to the em when given (as the renderer hints the page).
+fn glyph_outline(program: &[u8], gid: u32, ppem: Option<f32>) -> Option<kurbo::BezPath> {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+    use skrifa::outline::{DrawSettings, HintingInstance, HintingOptions, OutlinePen};
+    use skrifa::raw::TableProvider;
+    struct Pen(kurbo::BezPath, f64);
+    impl OutlinePen for Pen {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.0.move_to((x as f64 * self.1, y as f64 * self.1));
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            self.0.line_to((x as f64 * self.1, y as f64 * self.1));
+        }
+        fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+            self.0.quad_to((cx as f64 * self.1, cy as f64 * self.1), (x as f64 * self.1, y as f64 * self.1));
+        }
+        fn curve_to(&mut self, a: f32, b: f32, c: f32, d: f32, x: f32, y: f32) {
+            let k = self.1;
+            self.0.curve_to((a as f64 * k, b as f64 * k), (c as f64 * k, d as f64 * k), (x as f64 * k, y as f64 * k));
+        }
+        fn close(&mut self) {
+            self.0.close_path();
+        }
+    }
+    let f = skrifa::FontRef::new(program).ok()?;
+    let upem = f.head().ok()?.units_per_em().max(16) as f64;
+    let outlines = f.outline_glyphs();
+    let g = outlines.get(skrifa::GlyphId::new(gid))?;
+    let mut pen = Pen(kurbo::BezPath::new(), 1000.0 / upem);
+    match ppem.and_then(|p| HintingInstance::new(&outlines, Size::new(p), LocationRef::default(), HintingOptions::default()).ok().map(|h| (h, p))) {
+        Some((h, p)) => {
+            // Hinted at the pixel size: drawn in pixels, back to thousandths of an em.
+            pen.1 = 1000.0 / p as f64;
+            g.draw(DrawSettings::hinted(&h, false), &mut pen).ok()?;
+        }
+        None => {
+            g.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut pen).ok()?;
+        }
+    }
+    Some(pen.0)
+}
+
+/// A ToUnicode map's single codes and their text (`bfchar`, which is all an edit writes).
+fn cmap_chars(cmap: &[u8]) -> HashMap<u32, String> {
+    let mut out = HashMap::new();
+    let s = String::from_utf8_lossy(cmap);
+    for block in s.split("beginbfchar").skip(1) {
+        let body = block.split("endbfchar").next().unwrap_or("");
+        let hex: Vec<&str> = body.split(['<', '>']).map(str::trim).filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_hexdigit())).collect();
+        for pair in hex.chunks(2) {
+            let [code, text] = pair else { continue };
+            let units: Vec<u16> = (0..text.len() / 4).filter_map(|i| u16::from_str_radix(&text[i * 4..i * 4 + 4], 16).ok()).collect();
+            if let Ok(code) = u32::from_str_radix(code, 16) {
+                out.insert(code, String::from_utf16_lossy(&units));
+            }
+        }
+    }
+    out
+}
+
+/// A Type 3 glyph procedure's path (as an edit writes them: `m l c h`, thousandths of an em).
+fn proc_path(ops: &[u8]) -> kurbo::BezPath {
+    let mut p = kurbo::BezPath::new();
+    let mut nums: Vec<f64> = Vec::new();
+    for tok in String::from_utf8_lossy(ops).split_ascii_whitespace() {
+        if let Ok(v) = tok.parse::<f64>() {
+            nums.push(v);
+            continue;
+        }
+        match (tok, nums.as_slice()) {
+            ("m", [.., x, y]) => p.move_to((*x, *y)),
+            ("l", [.., x, y]) => p.line_to((*x, *y)),
+            ("c", [.., a, b, c, d, x, y]) => p.curve_to((*a, *b), (*c, *d), (*x, *y)),
+            ("h", _) => p.close_path(),
+            _ => {}
+        }
+        nums.clear();
+    }
+    p
+}
+
+/// A font an edit wrote, read back from its objects.
+fn written(d: &EditDoc, dict: &Dict) -> Written {
+    let map = match d.dget(dict, b"ToUnicode") {
+        Some(Obj::Stream(s)) => d.stream_decoded(&s).map(|b| cmap_chars(&b)).unwrap_or_default(),
+        _ => HashMap::new(),
+    };
+    let desc = d
+        .dget(dict, b"DescendantFonts")
+        .and_then(|a| a.as_array().and_then(|a| a.first().cloned()))
+        .map(|x| d.resolve(&x))
+        .and_then(|x| x.as_dict().cloned())
+        .and_then(|df| d.dget(&df, b"FontDescriptor"))
+        .and_then(|x| x.as_dict().cloned());
+    let program = desc.and_then(|fd| [b"FontFile2".as_slice(), b"FontFile3"].iter().find_map(|k| match d.dget(&fd, k) {
+        Some(Obj::Stream(s)) => d.stream_decoded(&s),
+        _ => None,
+    }));
+    let mut procs = HashMap::new();
+    if program.is_none()
+        && let (Some(Obj::Dict(cp)), Some(Obj::Dict(enc))) = (d.dget(dict, b"CharProcs"), d.dget(dict, b"Encoding"))
+        && let Some(Obj::Array(diffs)) = d.dget(&enc, b"Differences")
+    {
+        let mut code = 0u32;
+        for x in diffs.iter().map(|x| d.resolve(x)) {
+            match x.as_f64() {
+                Some(c) => code = c as u32,
+                None => {
+                    if let Some(Obj::Stream(s)) = x.as_name().and_then(|n| d.dget(&cp, n))
+                        && let Some(b) = d.stream_decoded(&s)
+                    {
+                        procs.insert(code, proc_path(&b));
+                    }
+                    code += 1;
+                }
+            }
+        }
+    }
+    Written { map, program, procs }
 }
 
 fn resolver() -> hayro_font::FontResolverFn {
@@ -231,7 +410,52 @@ impl<'a> Face<'a> {
             .and_then(|r| d.source(r.src as usize).hayro_dict(r.num, r.gn))
             .and_then(|hd| cache.font(&hd, &resolver(), &cmaps()));
         let type3 = dict.name(b"Subtype") == Some(b"Type3");
-        Face { info, key, own: entry.as_ref(), mapped, font, name, embedded, type3, flags, italic, inverse: OnceCell::new() }
+        let vertical = match d.dget(&dict, b"Encoding") {
+            Some(Obj::Name(n)) => n.ends_with(b"-V"),
+            Some(Obj::Stream(s)) => d.dget(&s.dict, b"WMode").and_then(|w| w.as_f64()) == Some(1.0),
+            _ => false,
+        };
+        let new = entry.as_ref().is_some_and(|r| r.is_new());
+        // A new font with a ToUnicode map is one an edit set text in (a stamp's standard font,
+        // with none, reads as standard fonts do).
+        let written = new.then(|| written(d, &dict)).filter(|w| !w.map.is_empty());
+        // A two-byte TrueType font whose CIDs are its glyph ids, embedded whole (its name has no
+        // subset's tag: a tagged program is one by its own say, ISO 32000 9.6.4): its other glyphs.
+        let whole = dict.name(b"BaseFont").is_some_and(|b| b == name.as_bytes());
+        let df = d.dget(&dict, b"DescendantFonts").and_then(|a| a.as_array().and_then(|a| a.first().cloned())).map(|x| d.resolve(&x)).and_then(|x| x.as_dict().cloned());
+        let full = df
+            .filter(|df| whole && !new && info.two_byte && dict.name(b"Encoding") == Some(b"Identity-H") && df.name(b"Subtype") == Some(b"CIDFontType2") && d.dget(df, b"CIDToGIDMap").is_none_or(|m| m.as_name() == Some(b"Identity")))
+            .and_then(|_| fd.get(b"FontFile2").cloned());
+        Face { info, key, own: entry.as_ref(), mapped, font, name, embedded, type3, vertical, flags, italic, inverse: OnceCell::new(), written, full, program: OnceCell::new() }
+    }
+
+    /// Glyph `c` of a fully embedded two-byte TrueType program that its text never used: its
+    /// glyph id (the code it takes) and advance (thousandths of an em).
+    fn unused_glyph(&self, d: &EditDoc, c: char) -> Option<(u16, f64)> {
+        use skrifa::MetadataProvider;
+        use skrifa::raw::TableProvider;
+        let p = self.program.get_or_init(|| match self.full.as_ref().map(|o| d.resolve(o)) {
+            Some(Obj::Stream(s)) => d.stream_decoded(&s),
+            _ => None,
+        });
+        let f = skrifa::FontRef::new(p.as_deref()?).ok()?;
+        let gid = f.charmap().map(c)?;
+        let k = 1000.0 / f.head().ok()?.units_per_em().max(16) as f64;
+        let adv = f.glyph_metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::default()).advance_width(gid)? as f64 * k;
+        let drawn = c.is_whitespace() || f.glyph_metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::default()).bounds(gid).is_some_and(|b| b.x_max > b.x_min);
+        (drawn && gid.to_u32() <= 0xffff).then_some((gid.to_u32() as u16, adv))
+    }
+
+    /// Each character the font draws and its width, thousandths of an em (for the chain's check
+    /// of a system copy of the face).
+    fn widths(&self) -> Vec<(char, f64)> {
+        self.inverse()
+            .iter()
+            .map(|(c, b)| {
+                let code = b.iter().fold(0u32, |a, &x| a << 8 | x as u32);
+                (*c, self.info.widths.get(&code).copied().unwrap_or(self.info.default) * self.info.scale * 1000.0)
+            })
+            .collect()
     }
 
     /// The text code `code` stands for.
@@ -244,8 +468,11 @@ impl<'a> Face<'a> {
                 }),
                 FontGlyph::Type3(_) => None,
             },
-            None if !self.info.two_byte && !self.embedded => win_ansi_table().get(&code).map(|c| c.to_string()),
-            None => None,
+            None => match &self.written {
+                Some(w) => w.map.get(&code).cloned(),
+                None if !self.info.two_byte && !self.embedded => win_ansi_table().get(&code).map(|c| c.to_string()),
+                None => None,
+            },
         }
     }
 
@@ -254,6 +481,14 @@ impl<'a> Face<'a> {
     fn draws(&self, code: u32, ch: char) -> bool {
         if self.info.widths.get(&code).is_some_and(|w| *w <= 0.0) && !ch.is_whitespace() {
             return false;
+        }
+        // A simple font's code outside its widths is drawn at the missing width (none, mostly):
+        // a glyph its program has but its text never used isn't to be had that way.
+        if !self.info.two_byte && self.embedded && !self.info.widths.contains_key(&code) {
+            return false;
+        }
+        if let Some(w) = &self.written {
+            return w.map.contains_key(&code) && (ch.is_whitespace() || w.outline(code).is_some_and(|o| !o.elements().is_empty()));
         }
         match &self.font {
             Some(f) => {
@@ -301,8 +536,8 @@ impl<'a> Face<'a> {
         })
     }
 
-    /// The standard font that best matches this one.
-    fn substitute(&self) -> &'static str {
+    /// Its kind (sans, serif, mono), weight and slant, from its flags and name.
+    fn style(&self) -> Style {
         let n = self.name.to_ascii_lowercase();
         let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
         let mono = self.flags & 1 != 0 || has(&["courier", "mono", "cmtt", "sftt", "consol", "menlo", "code"]);
@@ -310,20 +545,7 @@ impl<'a> Face<'a> {
         let bold = self.flags & (1 << 18) != 0 || has(&["bold", "black", "heavy", "semibold", "demi", "medi", "cmbx", "sfbx"]);
         let italic = self.italic || has(&["italic", "oblique", "ital", "cmti", "cmsl", "sfti", "sfsl"]);
         let sans = has(&["sans", "helvetica", "arial", "grotesk", "gothic"]);
-        match (mono, serif && !sans, bold, italic) {
-            (true, _, false, false) => "Courier",
-            (true, _, true, false) => "Courier-Bold",
-            (true, _, false, true) => "Courier-Oblique",
-            (true, _, true, true) => "Courier-BoldOblique",
-            (false, true, false, false) => "Times-Roman",
-            (false, true, true, false) => "Times-Bold",
-            (false, true, false, true) => "Times-Italic",
-            (false, true, true, true) => "Times-BoldItalic",
-            (false, false, false, false) => "Helvetica",
-            (false, false, true, false) => "Helvetica-Bold",
-            (false, false, false, true) => "Helvetica-Oblique",
-            (false, false, true, true) => "Helvetica-BoldOblique",
-        }
+        Style { mono, serif: serif && !sans, bold, italic }
     }
 }
 
@@ -465,6 +687,8 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                 let mut blocked = None;
                 if f.type3 {
                     blocked = Some("Text in a Type 3 font (drawn glyph by glyph) can't be edited.".to_string());
+                } else if f.vertical {
+                    blocked = Some("Text set top to bottom can't be edited yet.".into());
                 } else if !f.info.known {
                     blocked = Some("This text's font uses an encoding the editor can't read.".into());
                 } else if gs.size == 0.0 || m[1].abs() > 1e-3 * m[0].abs() || m[2].abs() > 1e-3 * m[3].abs() || m[0] <= 0.0 || m[3] >= 0.0 {
@@ -513,6 +737,13 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                         }
                     }
                 }
+                // Right-to-left text reads here in the order it's drawn, not the order it's
+                // written: typing into it would come out reversed.
+                let rtl = |c: &char| matches!(*c as u32, 0x0590..=0x08ff | 0xfb1d..=0xfdff | 0xfe70..=0xfefe);
+                let (r, l) = pieces.iter().flat_map(|p| p.ch.chars()).fold((0, 0), |(r, l), c| if rtl(&c) { (r + 1, l) } else if c.is_alphabetic() { (r, l + 1) } else { (r, l) });
+                if blocked.is_none() && r > l {
+                    blocked = Some("Right-to-left text can't be edited yet.".into());
+                }
                 let page_size = (m[2] * m[2] + m[3] * m[3]).sqrt();
                 if bb[0] > bb[2] {
                     bb = [0.0; 4];
@@ -555,13 +786,45 @@ pub fn coverage_for(d: &EditDoc, page: usize, index: usize, text: &str, search: 
     let mut chars: HashSet<char> = f.inverse().keys().copied().collect();
     // Spaces are always possible: as the space glyph, or as a word space between glyphs.
     chars.insert(' ');
-    let mut lack: Vec<char> = text.chars().filter(|c| !chars.contains(c)).collect();
-    lack.sort_unstable();
-    lack.dedup();
-    if f.embedded && !lack.is_empty() {
+    let lacking = |chars: &HashSet<char>| {
+        let mut v: Vec<char> = text.chars().filter(|c| !chars.contains(c)).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
+    let mut lack = lacking(&chars);
+    if f.embedded && !f.type3 && !lack.is_empty() {
         chars.extend(super::faces::siblings(d, page, &f.key, f.own, &lack, search).into_keys());
+        lack = lacking(&chars);
     }
-    Ok(Coverage { font: f.name.clone(), chars, embedded: f.embedded, substitute: f.substitute() })
+    lack.retain(|c| f.unused_glyph(d, *c).is_none());
+    chars.extend(lacking(&chars).into_iter().filter(|c| !lack.contains(c)));
+    let (mut fallbacks, mut refused) = (Vec::new(), Vec::new());
+    if !lack.is_empty() {
+        let cands = chain::candidates(&f.name, f.style(), &f.widths());
+        for c in lack {
+            match cands.iter().find(|k| chain::has(&k.data, k.index, c)) {
+                Some(k) if k.kind == FallbackKind::Same => {
+                    chars.insert(c);
+                }
+                Some(k) => add_fallback(&mut fallbacks, chain::family_name(&k.data, k.index), k.kind, c),
+                None => match super::scripts::covering_family(c) {
+                    Some(font) => add_fallback(&mut fallbacks, font, FallbackKind::Script, c),
+                    None => refused.push(c),
+                },
+            }
+        }
+    }
+    Ok(Coverage { font: f.name.clone(), chars, embedded: f.embedded, fallbacks, refused })
+}
+
+/// `c` among the characters set in `font`.
+fn add_fallback(v: &mut Vec<Fallback>, font: String, kind: FallbackKind, c: char) {
+    match v.iter_mut().find(|x| x.font == font && x.kind == kind) {
+        Some(x) if !x.chars.contains(&c) => x.chars.push(c),
+        Some(_) => {}
+        None => v.push(Fallback { font, kind, chars: vec![c] }),
+    }
 }
 
 /// How run `index` looks set to `text`: what [`edit`] draws, glyph by glyph, worked out by making
@@ -577,26 +840,6 @@ pub struct Preview {
     pub rect: [f64; 4],
     pub color: [f32; 3],
     pub setting: Setting,
-}
-
-/// A standard font as the edit registers its substitute (WinAnsi-encoded, not embedded), for a
-/// run whose font is one of those new objects, which the font loader can't read from the file.
-fn standard<'a>(cache: &FontCache<'a>, name: &str) -> Option<hayro_font::Font<'a>> {
-    macro_rules! dict {
-        ($($n:literal),*) => {
-            match name {
-                $($n => concat!("<</Type/Font/Subtype/Type1/BaseFont/", $n, "/Encoding/WinAnsiEncoding>> BX").as_bytes(),)*
-                _ => return None,
-            }
-        };
-    }
-    let bytes: &'static [u8] = dict!("Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic", "Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", "Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique");
-    let mut ops = hayro_interpret::hayro_syntax::content::UntypedIter::new(bytes);
-    let dict = match ops.next()?.operands().next()? {
-        hayro_interpret::hayro_syntax::object::Object::Dict(d) => d,
-        _ => return None,
-    };
-    cache.font(dict, &resolver(), &cmaps())
 }
 
 /// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted
@@ -616,19 +859,28 @@ pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, s
     let mut p = Preview { setting, rect: [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], color: shows.first().map_or([0.0; 3], |s| s.color), ..Default::default() };
     for s in shows {
         let f = &faces[&s.font];
-        if let Some(font) = f.font.clone().or_else(|| standard(&cache, &f.name).filter(|_| !f.embedded)) {
-            for (code, m) in &s.glyphs {
-                if let FontGlyph::Outline(g) = font.glyph(font.map_code(*code), *code) {
-                    let device = Affine::scale(scale) * *m;
-                    let [a, b, c, dd, e, f] = device.as_coeffs();
-                    let ppem = dd.abs() * 1000.0;
-                    let hinted = (scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem)).then(|| g.hinted_outline(ppem as f32, &hinting)).flatten();
-                    p.glyphs.push(match hinted {
-                        Some(h) => Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, f.round()]) * h,
+        for (code, m) in &s.glyphs {
+            let device = Affine::scale(scale) * *m;
+            let [a, b, c, dd, e, ty] = device.as_coeffs();
+            let ppem = dd.abs() * 1000.0;
+            // Hinted at its size there with the baseline on a whole pixel, as the renderer draws.
+            let hint = scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem);
+            let snapped = |h: kurbo::BezPath| Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, ty.round()]) * h;
+            let path = match (&f.font, &f.written) {
+                (Some(font), _) => match font.glyph(font.map_code(*code), *code) {
+                    FontGlyph::Outline(g) => Some(match hint.then(|| g.hinted_outline(ppem as f32, &hinting)).flatten() {
+                        Some(h) => snapped(h),
                         None => *m * g.outline(),
-                    });
-                }
-            }
+                    }),
+                    FontGlyph::Type3(_) => None,
+                },
+                (None, Some(w)) => match (&w.program, hint) {
+                    (Some(prog), true) => glyph_outline(prog, *code, Some(ppem as f32)).map(snapped),
+                    _ => w.outline(*code).map(|o| *m * o),
+                },
+                (None, None) => None,
+            };
+            p.glyphs.extend(path);
         }
         for (k, piece) in s.pieces.iter().enumerate() {
             let next = s.pieces.get(k + 1).map_or(s.end, |n| n.x);
@@ -651,10 +903,12 @@ pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, s
     Ok(p)
 }
 
-/// The placeholder a substitute font's name takes until it is registered in the page's resources;
-/// a sibling subset's is this followed by its number among the edit's siblings.
-const SUB: &[u8] = b"RdrTSub";
+/// Placeholder font names in an edit's new operators, until the fonts are on the page: a sibling
+/// subset's (this and its number among the edit's siblings), the run's own program set anew for
+/// glyphs its text never used, and the run's own font where the chain's fonts hand back.
 const SIB: &str = "RdrTSib";
+const FULL: &[u8] = b"RdrTFull";
+const BASE: &str = "RdrTBase";
 
 /// What a segment of an edited run is set in.
 #[derive(Clone, Copy, PartialEq)]
@@ -662,7 +916,10 @@ enum Set {
     Own,
     /// The edit's sibling subset with this number.
     Sibling(usize),
-    Standard,
+    /// The run's own (fully embedded) program, in glyphs its text never used.
+    Full,
+    /// The font chain's fonts.
+    Chain,
 }
 
 /// Set run `index` of page `page` to `text` (see the module's notes).
@@ -670,9 +927,34 @@ pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Se
     edit_with(d, page, index, text, Search::Full)
 }
 
+/// A new Type0 font that sets glyphs of a run's fully embedded two-byte TrueType program its text
+/// never used (`glyphs`: glyph id, its character and width): the font's own descriptor (so its
+/// program, unchanged and not copied), with widths and a ToUnicode map of its own. Nothing the
+/// file has changes.
+fn full_font(d: &mut EditDoc, font: &Dict, glyphs: &std::collections::BTreeMap<u16, (char, f64)>) -> Option<Ref> {
+    let mut df = d.dget(font, b"DescendantFonts").and_then(|a| a.as_array().and_then(|a| a.first().cloned())).map(|x| d.resolve(&x)).and_then(|x| x.as_dict().cloned())?;
+    let mut w = Vec::new();
+    for (g, (_, width)) in glyphs {
+        w.push(Obj::Int(*g as i64));
+        w.push(Obj::Array(vec![super::real(*width)]));
+    }
+    df.set("W", Obj::Array(w));
+    let df = d.add(Obj::Dict(df));
+    let text: std::collections::BTreeMap<u16, String> = glyphs.iter().map(|(g, (c, _))| (*g, c.to_string())).collect();
+    let cmap = new_stream(d, super::scripts::to_unicode(&text, 2).as_bytes());
+    let mut t0 = font.clone();
+    t0.set("DescendantFonts", Obj::Array(vec![Obj::Ref(df)]));
+    t0.set("ToUnicode", Obj::Ref(cmap));
+    Some(d.add(Obj::Dict(t0)))
+}
+
 /// [`edit`], looking for what the run's font lacks in its siblings as far as `search` goes.
 fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Search) -> Result<Setting> {
-    let (mut ops, op, new_ops, sub, siblings, setting, pid, fonts) = {
+    // The chain's setter: no standard font of its own, its faces seeded per run below.
+    let (none, zero) = (|_: char| None::<u8>, |_: u8| 0.0);
+    let mut setter = Setter::new(text, &none, &zero, None);
+    setter.opentype = true;
+    let (mut ops, op, new_ops, siblings, full, setting, pid, fonts) = {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
@@ -705,61 +987,68 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
         siblings.sort_unstable();
         siblings.dedup();
         let sibling_faces: Vec<Face> = siblings.iter().map(|r| Face::load(d, &cache, &Obj::Ref(*r))).collect();
+        // The chain's faces, in order, for what neither has (the setter adds the system's font
+        // for a script last); what each is to the run's font.
+        let mut kinds = Vec::new();
+        if lack.iter().any(|c| !found.contains_key(c)) {
+            for k in chain::candidates(&f.name, f.style(), &f.widths()) {
+                if setter.seed(k.data.clone(), k.index) {
+                    kinds.push(k.kind);
+                }
+            }
+        }
         // Segments: (what they're set in, pieces).
         let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
-        let mut setting = Setting::default();
+        let mut full: std::collections::BTreeMap<u16, (char, f64)> = std::collections::BTreeMap::new();
         let mut impossible = Vec::new();
         for ch in middle.chars() {
             let cur = segs.last().map_or(Set::Own, |x| x.0);
-            let sibling = |set: Set| match set {
-                Set::Sibling(k) => sibling_faces[k].inverse().get(&ch).cloned(),
-                _ => None,
-            };
-            let piece = if let (' ', Some(b)) = (ch, sibling(cur)) {
-                (cur, Kind::Code(b))
-            } else if ch == ' ' && cur != Set::Standard {
-                match f.inverse().get(&' ') {
-                    Some(b) => (Set::Own, Kind::Code(b.clone())),
-                    None => (Set::Own, Kind::Gap(gap)),
+            let sibling = |k: usize| sibling_faces[k].inverse().get(&ch).cloned();
+            let piece = if ch == ' ' {
+                // A space stays a sibling's where it has one, else the run's own (its glyph, or a
+                // word space): the run's word spacing applies to it as it did.
+                match cur {
+                    Set::Sibling(k) if sibling(k).is_some() => (cur, Kind::Code(sibling(k).unwrap_or_default())),
+                    _ => match f.inverse().get(&' ') {
+                        Some(b) => (Set::Own, Kind::Code(b.clone())),
+                        None => (Set::Own, Kind::Gap(gap)),
+                    },
                 }
-            } else if let Some(b) = f.inverse().get(&ch).filter(|_| ch != ' ') {
+            } else if let Some(b) = f.inverse().get(&ch) {
                 (Set::Own, Kind::Code(b.clone()))
             } else if let Some(k) = found.get(&ch).and_then(|r| siblings.iter().position(|x| x == r)) {
-                match sibling(Set::Sibling(k)) {
+                match sibling(k) {
                     Some(b) => (Set::Sibling(k), Kind::Code(b)),
                     None => {
                         impossible.push(ch);
                         continue;
                     }
                 }
-            } else if let Ok(b) = win_ansi(&ch.to_string()) {
-                if ch != ' ' {
-                    setting.missing.push(ch);
-                }
-                (Set::Standard, Kind::Code(b))
+            } else if let Some((gid, width)) = f.unused_glyph(d, ch) {
+                full.insert(gid, (ch, width));
+                (Set::Full, Kind::Code(gid.to_be_bytes().to_vec()))
+            } else if setter.can(ch) {
+                (Set::Chain, Kind::Code(Vec::new()))
             } else {
                 impossible.push(ch);
                 continue;
             };
             let p = Piece { ch: ch.to_string(), kind: piece.1, pre: 0.0, x: 0.0 };
             match segs.last_mut() {
-                Some((sub, v)) if *sub == piece.0 => v.push(p),
+                Some((set, v)) if *set == piece.0 => v.push(p),
                 _ => segs.push((piece.0, vec![p])),
             }
         }
         if !impossible.is_empty() {
+            impossible.dedup();
             let list: String = impossible.iter().map(|c| format!("“{c}”")).collect::<Vec<_>>().join(", ");
-            return Err(invalid(format!("{list} isn't in this text's font or in the standard fonts, so it can't be set")));
+            return Err(invalid(format!("{list} isn't in this text's font or in any font the editor has, so it can't be set")));
         }
         let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
         match segs.last_mut() {
             Some((Set::Own, v)) => v.extend(suffix),
             _ => segs.push((Set::Own, suffix)),
         }
-        if segs.iter().any(|x| x.0 == Set::Standard) {
-            setting.substitute = Some(f.substitute());
-        }
-        setting.missing.dedup();
         // The operator's own line moves (' and ") stay, as their operators.
         let op = &w.ops[s.op];
         let mut new_ops = Vec::new();
@@ -772,8 +1061,30 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
             }
             _ => {}
         }
+        let mut setting = Setting::default();
         let last = segs.len() - 1;
         for (k, (set, pieces)) in segs.iter().enumerate() {
+            if *set == Set::Chain {
+                // The chain's glyphs, shaped, each font switched to and back (the setter's own
+                // names, made the page's below); the font size exactly the run's.
+                let run: String = pieces.iter().map(|p| p.ch.as_str()).collect();
+                let line = setter.line(&run).map_err(|c| invalid(format!("“{c}” can't be set")))?;
+                for mut o in parse(setter.show(&line, BASE, s.size).as_bytes()) {
+                    if o.operator == "Tf" && o.operands.len() == 2 {
+                        o.operands[1] = Obj::from(s.size);
+                    }
+                    new_ops.push(o);
+                }
+                for c in run.chars() {
+                    let i = setter.face_of(c).unwrap_or(usize::MAX);
+                    let (font, kind) = setter.face(i).map_or(("a system font".to_string(), FallbackKind::Script), |face| {
+                        let (data, index) = face.data();
+                        (chain::family_name(data, index), kinds.get(i).copied().unwrap_or(FallbackKind::Script))
+                    });
+                    add_fallback(&mut setting.fallbacks, font, kind, c);
+                }
+                continue;
+            }
             let mut items: Vec<Obj> = Vec::new();
             let num = |items: &mut Vec<Obj>, v: f64| {
                 if v == 0.0 {
@@ -801,8 +1112,8 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
                 continue;
             }
             let name = match set {
-                Set::Own => None,
-                Set::Standard => Some(SUB.to_vec()),
+                Set::Own | Set::Chain => None,
+                Set::Full => Some(FULL.to_vec()),
                 Set::Sibling(n) => Some(format!("{SIB}{n}").into_bytes()),
             };
             if let Some(n) = &name {
@@ -813,41 +1124,37 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
                 new_ops.push(Operation::new("Tf", vec![Obj::Name(s.font.clone()), Obj::from(s.size)]));
             }
         }
-        (w.ops, s.op, new_ops, setting.substitute, siblings, setting, w.pid, w.fonts)
-    };
-    // The substitute: one already on the page from an earlier edit, or a new standard font.
-    let mut pd = d.get_dict(pid).ok_or_else(|| invalid("page object missing"))?;
-    let sub_name = match sub {
-        None => None,
-        Some(base) => {
-            let have = fonts.iter().find(|(k, v)| k.starts_with(b"RdrT") && d.resolve(v).as_dict().and_then(|x| x.name(b"BaseFont")) == Some(base.as_bytes())).map(|(k, _)| k.to_vec());
-            Some(match have {
-                Some(k) => k,
-                None => {
-                    let mut fd = Dict::new();
-                    fd.set("Type", Obj::name(b"Font"));
-                    fd.set("Subtype", Obj::name(b"Type1"));
-                    fd.set("BaseFont", Obj::name(base.as_bytes()));
-                    fd.set("Encoding", Obj::name(b"WinAnsiEncoding"));
-                    let r = d.add(Obj::Dict(fd));
-                    add_resource(d, pid, &mut pd, b"Font", "RdrT", r).into_bytes()
-                }
-            })
+        // Own font name where the chain hands back.
+        for o in &mut new_ops {
+            if o.operator == "Tf" && o.operands.first().and_then(|x| x.as_name()) == Some(BASE.as_bytes()) {
+                o.operands[0] = Obj::Name(s.font.clone());
+            }
         }
+        let full = (!full.is_empty()).then(|| (w.fonts.get(&s.font).map(|e| d.resolve(e)).and_then(|o| o.as_dict().cloned()), full));
+        (w.ops, s.op, new_ops, siblings, full, setting, w.pid, w.fonts)
     };
+    let _ = fonts;
+    let mut pd = d.get_dict(pid).ok_or_else(|| invalid("page object missing"))?;
+    // The chain's fonts and the run's program set anew, as new objects under names of the page's.
+    let mut names: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+    for (name, r) in setter.fonts(d) {
+        names.insert(name, add_resource(d, pid, &mut pd, b"Font", "RdrE", r).into_bytes());
+    }
+    if let Some((Some(dict), glyphs)) = &full {
+        let r = full_font(d, dict, glyphs).ok_or_else(|| invalid("the font's program can't be set anew"))?;
+        names.insert(FULL.to_vec(), add_resource(d, pid, &mut pd, b"Font", "RdrF", r).into_bytes());
+    }
     // The sibling subsets, each under its name on the page (the one it has, if it's there already).
-    let sibling_names: Vec<Vec<u8>> = siblings.iter().map(|r| add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes()).collect();
+    for (k, r) in siblings.iter().enumerate() {
+        names.insert(format!("{SIB}{k}").into_bytes(), add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes());
+    }
     let new_ops: Vec<Operation> = new_ops
         .into_iter()
         .map(|mut o| {
-            let placeholder = (o.operator == "Tf").then(|| o.operands.first().and_then(|x| x.as_name()).map(<[u8]>::to_vec)).flatten();
-            match placeholder {
-                Some(n) if n == SUB => o.operands[0] = Obj::Name(sub_name.clone().unwrap_or_default()),
-                Some(n) if n.starts_with(SIB.as_bytes()) => {
-                    let k: usize = std::str::from_utf8(&n[SIB.len()..]).ok().and_then(|x| x.parse().ok()).unwrap_or(0);
-                    o.operands[0] = Obj::Name(sibling_names.get(k).cloned().unwrap_or_default());
-                }
-                _ => {}
+            if o.operator == "Tf"
+                && let Some(n) = o.operands.first().and_then(|x| x.as_name()).and_then(|n| names.get(n))
+            {
+                o.operands[0] = Obj::Name(n.clone());
             }
             o
         })

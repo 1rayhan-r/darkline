@@ -62,6 +62,8 @@ pub enum Command {
     Attachments(cmd::inspect::AttachmentsArgs),
     /// Fonts: name, type, embedding, encoding, ToUnicode, and the pages using each.
     Fonts(cmd::inspect::FontsArgs),
+    /// Text runs per page, as edit-text changes them: text, box, font, size, and why a run can't be edited.
+    Runs(cmd::inspect::RunsArgs),
     /// Images with placement boxes and effective DPI; --extract DIR saves them (original encoding or PNG).
     Images(cmd::images::ImagesArgs),
     /// Optional content groups (layers): name, default visibility, pages.
@@ -124,6 +126,8 @@ pub enum Command {
     ImagesToPdf(cmd::edit::ImagesToPdfArgs),
     /// Move, resize (--to) or remove (--remove) an image a page draws, given by page and its place among the page's images.
     EditImage(cmd::edit::EditImageArgs),
+    /// Change a run of page text where it stands (given by page and its place among the page's runs): kept glyphs as they were, what its font lacks set down the font chain, which the report says.
+    EditText(cmd::edit::EditTextArgs),
     /// Make a PDF from images, one page each sized to its image (as the desktop app does with dropped images).
     FromImages(cmd::edit::FromImagesArgs),
     /// Scan into a PDF: one JSON event a page, straightened, cropped, turned upright, blank pages left out, each page black and white (lossless JBIG2), grey or colour (JPEG), its text recognised; `--session` keeps the pages for more runs (the backs, after a jam) until `--finish`; `scan devices` and `scan status` say what is there.
@@ -151,6 +155,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Forms(a) => cmd::inspect::forms(a, g),
         Command::Attachments(a) => cmd::inspect::attachments(a, g),
         Command::Fonts(a) => cmd::inspect::fonts(a, g),
+        Command::Runs(a) => cmd::inspect::runs(a, g),
         Command::Images(a) => cmd::images::run(a, g),
         Command::Layers(a) => cmd::inspect::layers(a, g),
         Command::Text(a) => cmd::text::run(a, g),
@@ -180,6 +185,7 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::Number(a) => cmd::stamp::number(a, g),
         Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
         Command::EditImage(a) => cmd::edit::edit_image(a, g),
+        Command::EditText(a) => cmd::edit::edit_text(a, g),
         Command::FromImages(a) => cmd::edit::from_images(a, g),
         Command::Scan(a) => cmd::scan::run(a, g),
         Command::Redact(a) => cmd::redact::run(a, g),
