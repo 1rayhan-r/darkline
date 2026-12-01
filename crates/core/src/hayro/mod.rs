@@ -82,10 +82,15 @@ impl HayroBackend {
             LoadPdfError::Invalid if cut => Error::new(ErrorKind::Truncated, CUT),
             LoadPdfError::Invalid => Error::new(ErrorKind::InvalidPdf, "not a PDF the engine can read"),
         })?;
+        Self::from_pdf(Arc::new(pdf), false)
+    }
+
+    /// A file already parsed (an editor's), shared rather than read again.
+    pub(crate) fn from_engine(pdf: Arc<Pdf>) -> Result<Self> {
         Self::from_pdf(pdf, false)
     }
 
-    fn from_pdf(pdf: Pdf, edited: bool) -> Result<Self> {
+    fn from_pdf(pdf: Arc<Pdf>, edited: bool) -> Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let pages = pdf.pages();
         if pages.is_empty() || pages.get(0).is_none() {
@@ -102,7 +107,7 @@ impl HayroBackend {
         pages.settle();
         let count = pages.len();
         LIVE.fetch_add(1, Ordering::Relaxed);
-        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: settings(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
+        Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf, settings: settings(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
     }
 
     fn check(&self, page: usize) -> Result<()> {
@@ -301,7 +306,7 @@ impl Backend for HayroBackend {
         let objects = o.objects.into_iter().map(|(n, g, at)| (ObjectIdentifier::new(n, g as i32), at)).collect();
         let overlay = hayro_interpret::hayro_syntax::xref::Overlay { data: o.data, objects };
         Some(match self.pdf.with_overlay(overlay) {
-            Ok(pdf) => Self::from_pdf(pdf, true).map(|b| Box::new(b) as Box<dyn Backend>),
+            Ok(pdf) => Self::from_pdf(Arc::new(pdf), true).map(|b| Box::new(b) as Box<dyn Backend>),
             Err(_) => Err(Error::new(ErrorKind::InvalidPdf, "the edited document can't be read")),
         })
     }

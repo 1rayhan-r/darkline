@@ -34,6 +34,7 @@ pub(crate) mod scripts;
 pub mod sign;
 pub mod text;
 mod chain;
+mod verify;
 pub(crate) mod stamp;
 pub mod xmp;
 

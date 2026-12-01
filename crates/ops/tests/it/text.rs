@@ -201,3 +201,31 @@ fn glyphs_a_whole_embedded_program_has_are_set_in_it() {
         assert_eq!(fd.get(b"FontFile2").and_then(|o| o.as_ref()).map(|r| r.num), Some(16));
     }
 }
+
+#[test]
+fn spaces_between_words_another_font_sets_read_back_as_spaces() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    // ArialMT here has no space glyph (no width for code 32): spaces are word gaps. Before, a gap
+    // ahead of a word in the run's own font, after one the chain set, read as nothing.
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(simple_doc())), None, 0).unwrap()));
+    text::edit(&mut d, 0, 0, "ab é ab é").unwrap();
+    assert_eq!(text::runs(&d, 0).unwrap().iter().map(|r| r.text.as_str()).collect::<String>(), "ab é ab é");
+}
+
+#[test]
+fn a_page_whose_content_breaks_off_is_not_edited() {
+    // What follows the damage would be lost if the parsed part were written back.
+    let (a, b) = (glyph('a').1, glyph('b').1);
+    let bytes = pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        stream("", b"BT /F1 24 Tf 20 100 Td (ab) Tj ET (never closed BT /F1 24 Tf 20 50 Td (ba) Tj ET"),
+        format!("<< /Type /Font /Subtype /TrueType /BaseFont /ArialMT /Encoding /WinAnsiEncoding /FirstChar 97 /LastChar 98 /Widths [{a} {b}] /FontDescriptor 6 0 R >>").into_bytes(),
+        b"<< /Type /FontDescriptor /FontName /ArialMT /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
+        stream(&format!("/Length1 {}", FONT.len()), FONT),
+    ]);
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    assert!(text::edit(&mut d, 0, 0, "ba").is_err());
+    assert!(d.history().is_empty());
+}
