@@ -171,7 +171,8 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
     tab.view.layout.to_page(Point::new(tab.view.scroll[0] + x, tab.view.scroll[1] + y))
 }
 
-fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
+fn on_drag(s: &mut App, d: &mut Drag, tx: &mut rune::Tx) {
+    let mods = tx.mods();
     if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d) {
         return;
     }
@@ -231,9 +232,22 @@ fn on_drag(s: &mut App, d: &mut Drag, mods: rune::Mods) {
             if click && d.clicks <= 1 && (crate::edit::markup::click(s, p, [pt.x as f64, pt.y as f64]) || crate::nav::follow(s, d.x, d.y)) {
                 return;
             }
+            offer_primary(s, tx);
         }
     }
     crate::edit::markup::after_select(s, d.phase);
+}
+
+/// The text a drag, double or triple click selected goes on Linux's primary selection, for a
+/// middle click in another app to paste, as Rune puts its own text there (Read mode, fields).
+/// It's read only when something asks for it: a whole-book selection reads every page.
+fn offer_primary(s: &App, tx: &mut rune::Tx) {
+    let Some(tab) = s.tab() else { return };
+    let (Some(doc), Some(sel)) = (tab.doc.clone(), tab.view.selection) else { return };
+    if sel.is_empty() {
+        return;
+    }
+    tx.offer_primary_selection(move |_: &App| doc.selection_text(&sel).unwrap_or_default());
 }
 
 /// Hold Space and drag, or drag with the middle button: the pages follow the hand, as in
@@ -439,7 +453,7 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
             }
             let button = tx.button();
             if !pan_drag(s, d, button, tx) && button == PointerButton::Primary {
-                on_drag(s, d, tx.mods());
+                on_drag(s, d, tx);
             }
         })
         .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut rune::Tx| {
