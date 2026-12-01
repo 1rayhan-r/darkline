@@ -270,6 +270,38 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
             }
         }
         let bbox = Rect::new(xs[0], ys[0], *xs.last().unwrap(), *ys.last().unwrap());
+        // Rows ruled only round the header (census Table A-1: its body one row of every line):
+        // where a band's lines line up across most columns, a row a line, between rules not drawn.
+        let mut unruled: Vec<f32> = Vec::new();
+        let height = median(words.iter().enumerate().filter(|(k, w)| !used[*k] && bbox.contains(w.bbox.center())).map(|(_, w)| w.bbox.height()).collect());
+        for band in ys.windows(2) {
+            let mut ws: Vec<&Word> = words.iter().enumerate().filter(|(k, w)| !used[*k] && bbox.contains(w.bbox.center()) && w.bbox.center().y >= band[0] && w.bbox.center().y < band[1]).map(|(_, w)| w).collect();
+            ws.sort_by(|a, b| a.bbox.center().y.total_cmp(&b.bbox.center().y));
+            let mut lines: Vec<Vec<&Word>> = Vec::new();
+            for w in ws {
+                match lines.last_mut() {
+                    Some(l) if (w.bbox.center().y - l[0].bbox.center().y).abs() < 0.5 * height => l.push(w),
+                    _ => lines.push(vec![w]),
+                }
+            }
+            // A paragraph across merged cells (its words over the column rules) is one cell; a
+            // drawing's letters ("a a a" in the PDF Reference's blend figures) are no rows.
+            let straddles = lines.iter().flatten().any(|w| xs[1..xs.len() - 1].iter().any(|&x| w.bbox.x0 < x - 1.0 && w.bbox.x1 > x + 1.0));
+            let letters = lines.iter().flatten().filter(|w| w.text.chars().count() == 1 && w.text.chars().all(char::is_alphabetic)).count() * 2 > lines.iter().map(|l| l.len()).sum::<usize>();
+            if lines.len() < 3 || straddles || letters {
+                continue;
+            }
+            let full = xs.windows(2).filter(|col| lines.iter().filter(|l| l.iter().any(|w| w.bbox.center().x > col[0] && w.bbox.center().x < col[1])).count() * 5 >= lines.len() * 4).count();
+            if full >= 3 && full * 2 >= xs.len() - 1 {
+                for pair in lines.windows(2) {
+                    let low = pair[0].iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max);
+                    let high = pair[1].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min);
+                    unruled.push((low + high) / 2.0);
+                }
+            }
+        }
+        ys.extend(&unruled);
+        ys.sort_by(f32::total_cmp);
         let (nr, nc) = (ys.len() - 1, xs.len() - 1);
         // Is the boundary at column `c` (rows) / row `r` (columns) drawn for this cell?
         let v_drawn = |c: usize, r: usize| {
@@ -278,7 +310,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         };
         let h_drawn = |r: usize, c: usize| {
             let (x0, x1) = (xs[c], xs[c + 1]);
-            hi.iter().any(|&i| (hs[i].at - ys[r]).abs() <= 3.0 && hs[i].b.min(x1) - hs[i].a.max(x0) >= 0.5 * (x1 - x0))
+            unruled.contains(&ys[r]) || hi.iter().any(|&i| (hs[i].at - ys[r]).abs() <= 3.0 && hs[i].b.min(x1) - hs[i].a.max(x0) >= 0.5 * (x1 - x0))
         };
         // Each grid cell's anchor: itself, or the cell it is merged into (left, then up).
         let mut anchor: Vec<Vec<(usize, usize)>> = vec![vec![(0, 0); nc]; nr];
@@ -474,6 +506,40 @@ fn col_of(cols: &[(f32, f32)], x: f32) -> usize {
     (0..cols.len()).min_by(|&a, &b| dist(&cols[a]).total_cmp(&dist(&cols[b]))).unwrap_or(0)
 }
 
+/// Two columns and one cell the same lone word in nearly every row: a list of phrases set justified
+/// in a narrow column, its words pushed apart and its long names wrapped (Arabic Wikipedia's Cairo:
+/// "مسجد قايتباي،", "مسجد قلاوون،", ... read as "Mosque" beside each name), not a table. A word
+/// the rows share within longer cells ("Arithmetic Operators", "55 vom Hundert") is a table's.
+fn justified_list(rows: &[Vec<String>]) -> bool {
+    let cols = rows.iter().map(|r| r.iter().filter(|c| !c.trim().is_empty()).count()).max().unwrap_or(0);
+    if cols != 2 || rows.len() < 3 {
+        return false;
+    }
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for r in rows {
+        let words: std::collections::HashSet<&str> = r.iter().map(|c| c.trim()).filter(|w| w.chars().count() >= 2 && w.chars().all(char::is_alphabetic)).collect();
+        for w in words {
+            *counts.entry(w).or_default() += 1;
+        }
+    }
+    counts.values().any(|&n| n * 10 >= rows.len() * 8)
+}
+
+/// Three columns or more, most of each one's cells a line of running text (five words or more):
+/// columns of prose between rules (census page 9's three under its chart, a line a cell, its words
+/// cut at line ends), not a table. A table's long descriptions fill a column or two (W-9's
+/// accounts and whose name to give), not three.
+fn running_text(rows: &[Vec<String>]) -> bool {
+    let n = rows.iter().map(|r| r.len()).max().unwrap_or(0);
+    let prose = (0..n)
+        .filter(|&c| {
+            let cells: Vec<&str> = rows.iter().filter_map(|r| r.get(c)).map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+            cells.len() >= 3 && cells.iter().filter(|s| s.split_whitespace().count() >= 5).count() * 10 >= cells.len() * 6
+        })
+        .count();
+    prose >= 3
+}
+
 /// Header rows written as one (GFM has one): each column's texts joined.
 fn one_header(mut rows: Vec<Vec<String>>, header_rows: usize) -> Vec<Vec<String>> {
     if header_rows <= 1 || rows.len() <= header_rows {
@@ -562,12 +628,12 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         // table runs on below, in the header's columns.
         if rows.len() == 1
             && let Some((body, bottom)) = run_on(&header_columns(&rows[0], region.x1), &region, None, hs, words, used, size)
+            && let Some(f) = led_by_header(&rows[0], body, Rect { y1: bottom, ..region }, mine.clone(), words, used)
         {
             for &j in &run {
                 taken[j] = true;
             }
-            region.y1 = bottom;
-            out.push(led_by_header(&rows[0], body, region, mine, words, used));
+            out.push(f);
             continue;
         }
         // A figure's caption under a drawing between two rules (the PDF Reference's FIGURE 6.3):
@@ -618,18 +684,29 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
             }
         }
         let prose = spaces >= 3 && spaces * 4 > crossings;
-        if cols.len() < 2 || prose || filled * 10 < grid_rows.len() * 6 || short * 10 < grid_rows.len() * 7 {
+        // Its rules spent and its words kept from the borderless pass: they stay in the text.
+        if justified_list(&grid_rows) {
+            for &j in &run {
+                taken[j] = true;
+            }
+            for k in mine {
+                used[k] = true;
+            }
+            continue;
+        }
+        if cols.len() < 2 || prose || running_text(&grid_rows) || filled * 10 < grid_rows.len() * 6 || short * 10 < grid_rows.len() * 7 {
             // A header ruled off over long cells (a key, its type and a paragraph on it): rows led
             // by their first column, every line under the header in its columns.
             let under = Rect { y1: free[run[1]].at, ..region };
             if run.len() >= 3
                 && header_rows == 1
                 && let Some((body, _)) = run_on(&header_columns(&rows[0], region.x1), &under, Some(region.y1), hs, words, used, size)
+                && let Some(f) = led_by_header(&rows[0], body, region, mine, words, used)
             {
                 for &j in &run {
                     taken[j] = true;
                 }
-                out.push(led_by_header(&rows[0], body, region, mine, words, used));
+                out.push(f);
             }
             continue;
         }
@@ -738,13 +815,18 @@ fn header_columns(header: &[&Word], right: f32) -> Vec<(f32, f32)> {
 
 /// The table a header leads: its row in the header's columns, then the body's rows; its words
 /// used.
-fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine: Vec<usize>, words: &[Word], used: &mut [bool]) -> Found {
+fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine: Vec<usize>, words: &[Word], used: &mut [bool]) -> Option<Found> {
     let mut rows = grid(&[header.to_vec()], &header_columns(header, bbox.x1), 1);
-    rows.extend(body_rows(&body, words, used));
+    rows.extend(body.iter().map(|r| r.iter().map(|c| cell_text(&mut c.clone())).collect::<Vec<String>>()));
+    // A justified list's first line under a link's rule is no header.
+    if justified_list(&rows) {
+        return None;
+    }
+    body_rows(&body, words, used);
     for k in mine {
         used[k] = true;
     }
-    Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans: Vec::new(), widths: Vec::new(), chars: Vec::new() }
+    Some(Found { bbox, rows, header_rows: 1, method: TableMethod::Hybrid, order: None, cols: Vec::new(), spans: Vec::new(), widths: Vec::new(), chars: Vec::new() })
 }
 
 /// A body's rows as text, its words used.
@@ -984,7 +1066,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                     rows[r].iter().any(|w| w.bbox.height() > 1.4 * m)
                 };
                 let mixed = keyed.iter().filter(|&&r| larger(r)).count() * 2 >= keyed.len();
-                if mixed || (!figures && !regular && !headed) {
+                if mixed || (!figures && !regular && !headed) || justified_list(&table) {
                     i = j;
                     continue;
                 }
