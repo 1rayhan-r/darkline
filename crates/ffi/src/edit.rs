@@ -1025,8 +1025,8 @@ pub unsafe extern "C" fn reader_edit_move_annot(edit: *mut ReaderEdit, page: u32
             let page = s.page(page)?;
             let a = s.annot(page, id)?;
             let to = [rect.x0 as f64, rect.y0 as f64, rect.x1 as f64, rect.y1 as f64];
-            if our_signature(&s.doc, &a) {
-                // A signature is its rectangle: readers fit its appearance to it.
+            if our_signature(&s.doc, &a) || reader_ops::edit::stamps::placed(&s.doc, a.annot).is_some() {
+                // A signature or a stamp placed here is its rectangle: readers fit its appearance to it.
                 return s.apply(vec![Op::SetAnnotRect { page, annot: a.annot, rect: to, date: annots::stamp().1 }]);
             }
             let m = a.markup.clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "this annotation can't be moved here".into()))?;

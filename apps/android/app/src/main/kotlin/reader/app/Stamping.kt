@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +87,8 @@ object Stamping {
         lib ?: StampLibrary.open(File(context.applicationContext.filesDir, "stamps")).also { lib = it }
     }
 
-    fun today(): String = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "dMMMy"), Date()).toString()
+    /** Today as the app's language writes a date ("1 Dec 2026", "1. Dez. 2026"): ICU's patterns, a four-digit year. */
+    fun today(): String = Locale.getDefault().let { l -> SimpleDateFormat(DateFormat.getBestDateTimePattern(l, "yMMMd"), l).format(Date()) }
 
     /** The desktop's colours for words of one's own, and their names. */
     val COLOURS = listOf(floatArrayOf(0.18f, 0.54f, 0.24f) to R.string.colour_green, floatArrayOf(0.75f, 0.22f, 0.17f) to R.string.colour_red, floatArrayOf(0.18f, 0.39f, 0.77f) to R.string.colour_blue, floatArrayOf(0.48f, 0.25f, 0.65f) to R.string.colour_purple, floatArrayOf(0.2f, 0.2f, 0.2f) to R.string.colour_black)
@@ -93,6 +96,12 @@ object Stamping {
     /** Whether an image has transparency of its own (a seal saved on nothing): kept, else its paper is taken out. */
     fun transparent(bytes: ByteArray): Boolean = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.hasAlpha() == true
 }
+
+/** A picked file's name without its extension ("acme-seal"), as Files shows it; empty when it has none. */
+private fun displayName(context: Context, uri: Uri): String =
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull().orEmpty().substringBeforeLast('.')
 
 private val STANDARD_WORDS = mapOf(
     "approved" to R.string.stamp_approved, "rejected" to R.string.stamp_rejected, "draft" to R.string.stamp_draft, "final" to R.string.stamp_final,
@@ -136,7 +145,9 @@ internal fun StampsSheet(model: ReaderModel, page: Int, onDismiss: () -> Unit) {
         val l = lib ?: return
         if (bytes == null) return
         scope.launch {
-            val status = withContext(Dispatchers.IO) { l.addImage(label, bytes, paperOut ?: !Stamping.transparent(bytes)) }
+            // Called by its file's name, else "Image" in the app's language (what TalkBack says).
+            val name = label.ifEmpty { resources.getString(R.string.image) }
+            val status = withContext(Dispatchers.IO) { l.addImage(name, bytes, paperOut ?: !Stamping.transparent(bytes)) }
             if (status == 0) l.mine().lastOrNull()?.let { place(it.id) } else problem = cantUse.format(status.toString())
         }
     }
@@ -148,7 +159,7 @@ internal fun StampsSheet(model: ReaderModel, page: Int, onDismiss: () -> Unit) {
         bmp?.let { b -> take(ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray(), "", true) }
     }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let { u -> take(context.contentResolver.openInputStream(u)?.use { it.readBytes() }, u.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "", null) }
+        uri?.let { u -> take(context.contentResolver.openInputStream(u)?.use { it.readBytes() }, displayName(context, u), null) }
     }
     val noImage = stringResource(R.string.stamps_no_image)
 

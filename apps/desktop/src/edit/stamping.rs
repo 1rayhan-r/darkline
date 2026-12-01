@@ -790,7 +790,11 @@ fn save(s: &mut App) {
         set_error(s, if mode == 0 { t::stamps_need_words() } else { t::stamps_need_image() }.into());
         return;
     };
-    let label = s.edit.sp.label.text.trim().to_string();
+    let mut label = s.edit.sp.label.text.trim().to_string();
+    // An image with no name (pasted) is called "Image" in the app's language, as screen readers say it.
+    if label.is_empty() && mode == 1 {
+        label = t::stamps_image().to_string();
+    }
     let added = match lib(s) {
         Some(l) => l.add(&label, design).map_err(t::stamps_cant_keep),
         None => Err(t::sign_no_folder().to_string()),

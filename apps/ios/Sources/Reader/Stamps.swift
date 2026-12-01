@@ -90,7 +90,8 @@ struct StampsSheet: View {
                                 Button(Strings.stampsCamera, systemImage: "camera") { camera = true }
                             }
                             Button(Strings.stampsFiles, systemImage: "folder") { importing = true }
-                            Button(Strings.stampsPaste, systemImage: "doc.on.clipboard") { paste() }
+                            // The system's Paste: no "Allow Paste" prompt, which holds the app until answered.
+                            PasteButton(supportedContentTypes: [.png, .jpeg, .image]) { paste($0) }
                             Button(Strings.stampsText, systemImage: "textformat") { writing = true }
                         }
                     } label: {
@@ -126,7 +127,8 @@ struct StampsSheet: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+            // In full: grey, small capitals fall short of the contrast text needs.
+            Text(title).font(.footnote.weight(.semibold)).textCase(.uppercase)
             LazyVGrid(columns: columns, spacing: 10) { content() }
         }
     }
@@ -155,10 +157,16 @@ struct StampsSheet: View {
         Button(role: .destructive) { withAnimation { library.remove(m) } } label: { Label(Strings.stampsDelete, systemImage: "trash") }
     }
 
-    private func paste() {
-        let pb = UIPasteboard.general
-        guard let data = pb.data(forPasteboardType: UTType.png.identifier) ?? pb.image?.pngData() else { problem = Strings.stampsNoImage; return }
-        take(data, label: "", paperOut: nil)
+    private func paste(_ providers: [NSItemProvider]) {
+        guard let p = providers.first, let type = [UTType.png, .jpeg, .image].first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else {
+            problem = Strings.stampsNoImage
+            return
+        }
+        p.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+            Task { @MainActor in
+                if let data { take(data, label: "", paperOut: nil) } else { problem = Strings.stampsNoImage }
+            }
+        }
     }
 
     /// An image made a stamp and placed: its paper taken out unless it has transparency of its own
@@ -166,7 +174,8 @@ struct StampsSheet: View {
     private func take(_ data: Data, label: String, paperOut: Bool?) {
         let out = paperOut ?? !Self.transparent(data)
         do {
-            try library.addImage(data, label: label, paperOut: out)
+            // Called by its file's name, else "Image" in the app's language (what VoiceOver says).
+            try library.addImage(data, label: label.isEmpty ? Strings.image : label, paperOut: out)
             if let m = library.mine.last { session.placeStamp(m.id, standard: nil) }
         } catch {
             problem = Strings.stampsCantUse((error as? DocumentEdit.Failure)?.detail ?? "")

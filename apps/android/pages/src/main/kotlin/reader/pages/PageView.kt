@@ -524,6 +524,13 @@ class PageView(context: Context) : View(context) {
     private val a11y = object : ExploreByTouchHelper(this) {
         // A page's id is its index; its notes' markers', NOTE_ID plus page and place (after the page).
         override fun getVirtualViewAt(x: Float, y: Float): Int {
+            // The selected stamp, where a finger exploring the page touches it.
+            val s = selectedAnnot
+            if (s != null && s.turnable && selectedStampName != null && s.page in sizes.indices) {
+                val left = pageLeft(s.page)
+                val top = pageTop(s.page)
+                if (x in left + s.rect[0] * scale..left + s.rect[2] * scale && y in top + s.rect[1] * scale..top + s.rect[3] * scale) return STAMP_ID
+            }
             noteAt(x, y)?.let { d -> drawnNotes[d.note.page]?.indexOf(d)?.let { return NOTE_ID + d.note.page * NOTES_A_PAGE + it } }
             return pageAt(x, y)?.first ?: INVALID_ID
         }
@@ -1598,6 +1605,12 @@ class PageView(context: Context) : View(context) {
 
     /** The selected stamp as a screen reader names it ("Stamp: Approved, …"), and its actions' names (as [STAMP_ACTIONS]). */
     var selectedStampName: String? = null
+        set(v) {
+            if (field == v) return
+            field = v
+            // A screen reader's cached tree learns the stamp is there (or gone).
+            a11y.invalidateRoot()
+        }
     var stampActionLabels: Array<String> = emptyArray()
 
     /**
