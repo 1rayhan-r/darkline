@@ -151,6 +151,38 @@ enum Strings {
     static var removeRecent: String { NSLocalizedString("mobile-remove-recent", comment: "") }
     /// Android, the pill after a recent document was removed from the list (beside Undo).
     static var removedRecent: String { NSLocalizedString("mobile-removed-recent", comment: "") }
+    /// Both apps, the menu item (a recent's long press, the document's name in its bar) that renames the file.
+    static var rename: String { NSLocalizedString("mobile-rename", comment: "") }
+    /// Both apps, the title and button of the prompt for a file's new name.
+    static var renameTitle: String { NSLocalizedString("mobile-rename-title", comment: "") }
+    /// Both apps, the label of a file's name field (Save as PDF after a scan, Rename).
+    static var fileName: String { NSLocalizedString("mobile-file-name", comment: "") }
+    /// Both apps, under a file's name field when it's empty.
+    static var nameEmpty: String { NSLocalizedString("mobile-name-empty", comment: "") }
+    /// Both apps, under a file's name field: characters a file name can't have; $chars lists the ones typed.
+    static func nameCharacters(_ chars: String) -> String {
+        String(format: NSLocalizedString("mobile-name-characters", comment: ""), locale: locale, chars)
+    }
+    /// Both apps, under a file's name field when another file there has that name; $name is that file's name.
+    static func nameTaken(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-name-taken", comment: ""), locale: locale, name)
+    }
+    /// Both apps, the title when a new scan is saved under a name its folder already has; $name is the file name.
+    static func nameTakenTitle(_ name: String) -> String {
+        String(format: NSLocalizedString("mobile-name-taken-title", comment: ""), locale: locale, name)
+    }
+    /// Both apps, that question's text (its buttons: Keep both, Replace, Cancel).
+    static var nameTakenAbout: String { NSLocalizedString("mobile-name-taken-about", comment: "") }
+    /// Both apps, that question's button putting the new file in place of the old one.
+    static var replace: String { NSLocalizedString("mobile-replace", comment: "") }
+    /// Both apps, that question's button keeping both files (the new one gets a number after its name).
+    static var keepBoth: String { NSLocalizedString("mobile-keep-both", comment: "") }
+    /// Both apps, the title when a file can't be renamed where it's stored (another app's, or storage that doesn't rename).
+    static var cantRename: String { NSLocalizedString("mobile-cant-rename", comment: "") }
+    /// Both apps, that alert's text, beside Save a copy.
+    static var cantRenameAbout: String { NSLocalizedString("mobile-cant-rename-about", comment: "") }
+    /// Both apps, the button a swipe on a recent document uncovers; tapped, it removes it from the list (the file stays).
+    static var remove: String { NSLocalizedString("mobile-remove", comment: "") }
     /// Both apps, the button that opens a menu of more actions (screen reader).
     static var more: String { NSLocalizedString("mobile-more", comment: "") }
     /// Android, the button that goes back (screen reader).

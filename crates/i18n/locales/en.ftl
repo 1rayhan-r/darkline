@@ -1585,6 +1585,32 @@ mobile-just-now = Just now
 mobile-remove-recent = Remove from recents
 # Android, the pill after a recent document was removed from the list (beside Undo).
 mobile-removed-recent = Removed from recents
+# Both apps, the menu item (a recent's long press, the document's name in its bar) that renames the file.
+mobile-rename = Rename…
+# Both apps, the title and button of the prompt for a file's new name.
+mobile-rename-title = Rename
+# Both apps, the label of a file's name field (Save as PDF after a scan, Rename).
+mobile-file-name = Name
+# Both apps, under a file's name field when it's empty.
+mobile-name-empty = Enter a name.
+# Both apps, under a file's name field: characters a file name can't have; $chars lists the ones typed.
+mobile-name-characters = A name can’t have { $chars } in it.
+# Both apps, under a file's name field when another file there has that name; $name is that file's name.
+mobile-name-taken = There’s already a file named “{ $name }”.
+# Both apps, the title when a new scan is saved under a name its folder already has; $name is the file name.
+mobile-name-taken-title = “{ $name }” already exists
+# Both apps, that question's text (its buttons: Keep both, Replace, Cancel).
+mobile-name-taken-about = Replace it, or keep both?
+# Both apps, that question's button putting the new file in place of the old one.
+mobile-replace = Replace
+# Both apps, that question's button keeping both files (the new one gets a number after its name).
+mobile-keep-both = Keep both
+# Both apps, the title when a file can't be renamed where it's stored (another app's, or storage that doesn't rename).
+mobile-cant-rename = This file can’t be renamed
+# Both apps, that alert's text, beside Save a copy.
+mobile-cant-rename-about = Where it’s stored doesn’t let it be renamed. Save a copy under a new name instead.
+# Both apps, the button a swipe on a recent document uncovers; tapped, it removes it from the list (the file stays).
+mobile-remove = Remove
 # Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More
 # Android, the button that goes back (screen reader).

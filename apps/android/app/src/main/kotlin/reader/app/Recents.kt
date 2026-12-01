@@ -57,6 +57,15 @@ class Recents(private val context: Context) {
         prune()
     }
 
+    /** [from]'s recent as [to], named [name] (the file was renamed): in its place, its look and copy with it. */
+    fun rename(from: Uri, to: Uri, name: String) {
+        save(list().map { if (it.uri == from) it.copy(uri = to, name = name) else it })
+        if (from != to) {
+            thumbnail(from).renameTo(thumbnail(to))
+            copy(from).renameTo(copy(to))
+        }
+    }
+
     fun remove(uri: Uri) {
         save(list().filter { it.uri != uri })
         forget(uri)

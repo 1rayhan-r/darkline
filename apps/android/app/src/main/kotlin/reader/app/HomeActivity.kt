@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.view.HapticFeedbackConstants
 import android.view.accessibility.AccessibilityManager
@@ -21,16 +23,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,20 +65,32 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -79,12 +98,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -120,7 +141,7 @@ class HomeActivity : ComponentActivity() {
 private class Shown(
     val recents: List<Recent>,
     val drafts: List<Pair<ScanDraft, ImageBitmap?>>,
-    val scans: List<File>,
+    val scans: List<ScanEntry>,
     /** Whether to offer making the app the one that opens PDFs: not when it already is, or the line was closed. */
     val offerDefault: Boolean,
 )
@@ -141,7 +162,7 @@ private fun Home() {
             val l = withContext(Recents.IO) { recents.list() }
             val s = withContext(Dispatchers.IO) {
                 val d = drafts.list().map { d -> d to runCatching { drafts.look(d, DRAFT_THUMB)?.asImageBitmap() }.getOrNull() }
-                val scans = File(context.filesDir, SCANS).listFiles { f -> f.name.endsWith(".pdf") }.orEmpty().sortedByDescending { it.lastModified() }
+                val scans = Scans.list(context)
                 val closed = Prefs.prefs(context, Prefs.APP).getBoolean(Prefs.DEFAULT_OFFER_CLOSED, false)
                 Shown(l, d, scans, !closed && PdfReader.now(context) != PdfReader.This)
             }
@@ -184,13 +205,46 @@ private fun Home() {
         }
         Unit
     }
-    removed?.let { (r, _) ->
-        // Long enough to read and reach (longer when an accessibility service asks for it).
-        val wait = remember(r) { context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(PILL_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS) ?: PILL_MS }
-        LaunchedEffect(r) {
-            delay(wait.toLong())
-            removed = null
-            withContext(Dispatchers.IO) { recents.forgetHidden(r.uri) }
+    // Its pill gone (its time up): the recent's look and copy go too, unless it was put back.
+    val gone = {
+        removed?.let { (r, _) -> scope.launch(Dispatchers.IO) { recents.forgetHidden(r.uri) } }
+        removed = null
+    }
+    // The recent whose Remove a swipe uncovered (one at a time), and the one being renamed (its name said wrong, or it can't be).
+    var swiped by remember { mutableStateOf<Uri?>(null) }
+    var renaming by remember { mutableStateOf<Recent?>(null) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var cantRename by remember { mutableStateOf<Recent?>(null) }
+    val resources = LocalResources.current
+    renaming?.let { r ->
+        NameDialog(stringResource(R.string.rename_title), r.name, stringResource(R.string.rename_title), renameError, onDismiss = { renaming = null; renameError = null }) { to ->
+            scope.launch {
+                when (val done = withContext(Dispatchers.IO) { renameFile(context, r.uri, to).also { if (it is Renamed.Done) recents.rename(r.uri, it.uri, it.name) } }) {
+                    is Renamed.Done -> {
+                        renaming = null
+                        renameError = null
+                        shown = shown?.let { s -> Shown(s.recents.map { if (it.uri == r.uri) it.copy(uri = done.uri, name = done.name) else it }, s.drafts, withContext(Dispatchers.IO) { Scans.list(context) }, s.offerDefault) }
+                        if (done.uri != r.uri) thumbs[r.uri]?.let { thumbs = thumbs + (done.uri to it) }
+                    }
+                    Renamed.Taken -> renameError = resources.getString(R.string.name_taken, FileNames.pdf(to))
+                    Renamed.Cant -> {
+                        renaming = null
+                        cantRename = r
+                    }
+                }
+            }
+        }
+    }
+    // Save a copy, where the file can't be renamed: the picker suggests its name; the copy is a recent of its own.
+    val copyTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { target ->
+        val from = cantRename
+        cantRename = null
+        if (target != null && from != null) scope.launch(Dispatchers.IO) {
+            val ok = runCatching { context.contentResolver.openInputStream(from.uri)?.use { input -> context.contentResolver.openOutputStream(target, "wt")?.use { input.copyTo(it) } } != null }.getOrDefault(false)
+            if (ok) {
+                keepAccess(context.contentResolver, target)
+                withContext(Dispatchers.Main) { read(target) }
+            }
         }
     }
 
@@ -201,6 +255,7 @@ private fun Home() {
         val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, null))
     }
+    cantRename?.let { r -> CantRenameDialog(onCopy = shareable(r.uri)?.let { { copyTo.launch(r.name) } }) { cantRename = null } }
 
     val s = shown
     val any = s != null && (s.recents.isNotEmpty() || s.drafts.isNotEmpty() || s.scans.isNotEmpty())
@@ -239,6 +294,8 @@ private fun Home() {
                         if ((ids - known).isNotEmpty()) list.scrollToItem(0)
                         known = ids
                     }
+                    // Scrolling closes a recent's uncovered Remove.
+                    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
                     LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = clear)) {
                         items(s.drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
                             ResumeCard(d, thumb, wide, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
@@ -248,7 +305,12 @@ private fun Home() {
                         }
                         if (s.recents.isNotEmpty()) item(key = "recent") { Header(stringResource(R.string.recent)) }
                         items(s.recents, key = { it.uri.toString() }) { r ->
-                            Row(r, thumbs[r.uri], onOpen = { read(r.uri) }, onShare = shareable(r.uri)?.let { u -> { share(u) } }, onRemove = {
+                            // A tap while a Remove is uncovered closes it (as the tap that would read a document).
+                            Row(r, thumbs[r.uri], swiped == r.uri, onSwiped = { swiped = if (it) r.uri else null }, onOpen = { if (swiped != null) swiped = null else read(r.uri) }, onShare = shareable(r.uri)?.let { u -> { share(u) } }, onRename = {
+                                renameError = null
+                                renaming = r
+                            }, onRemove = {
+                                swiped = null
                                 // Out of the list at once; its thumbnail and copy stay while the pill's Undo can bring it back.
                                 removed?.let { gone -> scope.launch(Dispatchers.IO) { recents.forgetHidden(gone.first.uri) } }
                                 removed = r to s.recents.indexOf(r)
@@ -258,14 +320,18 @@ private fun Home() {
                         }
                         if (s.scans.isNotEmpty()) {
                             item(key = "scans") { ScansRow(s.scans.size, scansOpen) { scansOpen = !scansOpen } }
-                            if (scansOpen) items(s.scans, key = { "file:" + it.name }) { f -> ScanFile(f) { read(scanUri(context, f)) } }
+                            if (scansOpen) items(s.scans, key = { "file:" + it.uri }) { f -> ScanFile(f) { read(f.uri) } }
                         }
                     }
                 }
             }
         }
         // Over the list, above the bar.
-        removed?.let { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), undo) }
+        removed?.let { (r, _) ->
+            // Long enough to read and reach (longer when an accessibility service asks for it).
+            val wait = remember(r) { context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(PILL_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS) ?: PILL_MS }
+            key(r) { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), wait, undo, gone) }
+        }
         // Open and Scan within the thumb's reach, once there are documents (a phone).
         if (any && !wide) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(t.bgBase)) {
@@ -393,14 +459,14 @@ private fun ScansRow(count: Int, open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** One of the Scans folder's files: its name and when it was made. */
+/** One of the scans: its name and when it was made. */
 @Composable
-private fun ScanFile(f: File, onOpen: () -> Unit) {
+private fun ScanFile(f: ScanEntry, onOpen: () -> Unit) {
     val t = LocalTokens.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 52.dp).padding(start = 58.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(f.name.removeSuffix(".pdf"), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(tabularDigits(DateUtils.getRelativeTimeSpanString(f.lastModified(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 1)
+            Text(tabularDigits(DateUtils.getRelativeTimeSpanString(f.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 1)
         }
     }
 }
@@ -430,47 +496,61 @@ private const val DRAFT_THUMB = 160
 private val COLUMN = 680.dp
 
 /**
- * A recent document: a tap reads it. Swiped toward the start (following the finger) it shows
- * Remove from recents, and goes once past the threshold; a long press opens its menu where the
- * finger is (Remove from recents, and Share while the file can be read); a screen reader offers
- * both as actions of the row.
+ * A recent document: a tap reads it. Swiped toward the start (following the finger) it uncovers Remove, which stays
+ * once past half its width and removes the recent only when tapped (a swipe never removes it; back, a tap or a
+ * scroll covers it again). A long press opens its menu where the finger is (Rename, Share while the file can be read,
+ * Remove from recents); a screen reader offers them as actions of the row.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (() -> Unit)?, onRemove: () -> Unit) {
+private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Boolean) -> Unit, onOpen: () -> Unit, onShare: (() -> Unit)?, onRename: () -> Unit, onRemove: () -> Unit) {
     val t = LocalTokens.current
     val view = LocalView.current
     var menu by remember { mutableStateOf(false) }
     var pressAt by remember { mutableStateOf(Offset.Zero) }
-    val remove = stringResource(R.string.remove_recent)
+    val removeRecent = stringResource(R.string.remove_recent)
     val share = stringResource(R.string.share)
-    val swipe = rememberSwipeToDismissBoxState()
-    SwipeToDismissBox(
-        swipe,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { onRemove() },
-        backgroundContent = {
-            // Uncovered by the row as the finger moves it: nothing here moves on its own.
-            Row(Modifier.fillMaxSize().background(t.dangerBg).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text(remove, style = MaterialTheme.typography.labelLarge, color = t.danger, maxLines = 1)
-                Spacer(Modifier.width(12.dp))
-                Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(22.dp), tint = t.danger)
+    val rename = stringResource(R.string.rename)
+    // How far the row is moved toward the start (pixels, 0 to Remove's width), and Remove's width.
+    var shift by remember { mutableFloatStateOf(0f) }
+    var reveal by remember { mutableIntStateOf(0) }
+    LaunchedEffect(swiped, reveal) { shift = if (swiped) reveal.toFloat() else 0f }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val drag = rememberDraggableState { delta -> shift = (shift + if (rtl) delta else -delta).coerceIn(0f, reveal.toFloat()) }
+    Box(Modifier.height(IntrinsicSize.Min)) {
+        // Uncovered by the row as the finger moves it: nothing here moves on its own.
+        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+            Box(
+                Modifier.fillMaxHeight().widthIn(min = 96.dp).onSizeChanged { reveal = it.width }.background(t.dangerBg)
+                    .clickable(onClickLabel = removeRecent, onClick = onRemove).clearAndSetSemantics {}.padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(R.string.remove), style = MaterialTheme.typography.labelLarge, color = t.danger, maxLines = 1)
             }
-        },
-    ) {
-        Box {
+        }
+        Box(
+            Modifier.offset { IntOffset(if (rtl) shift.roundToInt() else -shift.roundToInt(), 0) }
+                .draggable(drag, Orientation.Horizontal, onDragStopped = {
+                    // Past half of Remove's width it stays uncovered, else covered again: at once, as everything settles.
+                    val open = shift > reveal / 2f
+                    shift = if (open) reveal.toFloat() else 0f
+                    onSwiped(open)
+                }),
+        ) {
             Row(
                 Modifier.fillMaxWidth().background(t.bgBase)
                     // Where the finger went down: a long press's menu opens there.
                     .pointerInput(Unit) { awaitEachGesture { pressAt = awaitFirstDown(requireUnconsumed = false).position } }
                     .combinedClickable(onClick = onOpen, onLongClickLabel = stringResource(R.string.more), onLongClick = {
                         Feedback.haptic(view, HapticFeedbackConstants.LONG_PRESS)
+                        onSwiped(false)
                         menu = true
                     })
                     .semantics {
                         customActions = listOfNotNull(
-                            CustomAccessibilityAction(remove) { onRemove(); true },
+                            CustomAccessibilityAction(rename) { onRename(); true },
                             onShare?.let { s -> CustomAccessibilityAction(share) { s(); true } },
+                            CustomAccessibilityAction(removeRecent) { onRemove(); true },
                         )
                     }
                     .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -501,13 +581,17 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (()
             // The menu's anchor: the point the finger pressed.
             Box(Modifier.offset { IntOffset(pressAt.x.roundToInt(), pressAt.y.roundToInt()) }.size(0.dp)) {
                 Menu(menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(rename) }, onClick = {
+                        menu = false
+                        onRename()
+                    })
                     if (onShare != null) {
                         DropdownMenuItem(text = { Text(share) }, onClick = {
                             menu = false
                             onShare()
                         })
                     }
-                    DropdownMenuItem(text = { Text(remove) }, onClick = {
+                    DropdownMenuItem(text = { Text(removeRecent) }, onClick = {
                         menu = false
                         onRemove()
                     })
@@ -517,19 +601,66 @@ private fun Row(r: Recent, thumb: ImageBitmap?, onOpen: () -> Unit, onShare: (()
     }
 }
 
-/** After a recent was removed: saying so, and Undo. Complete on its first frame, as every pill. */
+/**
+ * After a recent was removed: saying so, and Undo, over a thin bar that drains for its [millis] (held while it's
+ * touched or a screen reader's finger is on it; with animations off, no bar, the same time). Complete on its first
+ * frame, as every pill; [onGone] when its time is up.
+ */
 @Composable
-private fun RemovedPill(modifier: Modifier, onUndo: () -> Unit) {
+private fun RemovedPill(modifier: Modifier, millis: Int, onUndo: () -> Unit, onGone: () -> Unit) {
     val t = LocalTokens.current
-    Surface(modifier.semantics { liveRegion = LiveRegionMode.Polite }, shape = MaterialTheme.shapes.medium, color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.removed_recent), style = MaterialTheme.typography.labelLarge, color = t.text)
-            TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = t.text)
+    val context = LocalContext.current
+    val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    var held by remember { mutableStateOf(false) }
+    var left by remember { mutableLongStateOf(millis.toLong()) }
+    LaunchedEffect(Unit) {
+        var last = SystemClock.uptimeMillis()
+        while (left > 0) {
+            // Each frame while the bar shows; with animations off, a few times a second.
+            if (still) delay(100) else withFrameMillis { }
+            val now = SystemClock.uptimeMillis()
+            if (!held) left -= now - last
+            last = now
+        }
+        onGone()
+    }
+    Surface(
+        modifier.semantics { liveRegion = LiveRegionMode.Polite }.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    held = when (e.type) {
+                        PointerEventType.Press, PointerEventType.Enter -> true
+                        PointerEventType.Release, PointerEventType.Exit -> e.changes.any { it.pressed }
+                        else -> held
+                    }
+                }
+            }
+        },
+        shape = MaterialTheme.shapes.medium,
+        color = t.bgBase,
+        border = BorderStroke(1.dp, t.border),
+    ) {
+        Box {
+            Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.removed_recent), style = MaterialTheme.typography.labelLarge, color = t.text)
+                TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = t.text)
+                }
+            }
+            // The time left along its foot, draining from the end (drawn only: no layout each frame; the pill as wide as its words).
+            if (!still) {
+                Box(
+                    Modifier.matchParentSize().drawBehind {
+                        val w = size.width * (left.coerceAtLeast(0).toFloat() / millis)
+                        val h = 2.dp.toPx()
+                        drawRect(t.accent, topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f, size.height - h), size = Size(w, h))
+                    },
+                )
             }
         }
     }
 }
 
 /** How long the removed pill stays (unless an accessibility service asks for longer). */
-private const val PILL_MS = 4000
+private const val PILL_MS = 5000

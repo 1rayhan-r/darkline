@@ -1,0 +1,178 @@
+package reader.app
+
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import reader.app.ui.LocalTokens
+import java.io.File
+
+/** A file's name as a person types it: what's wrong with it (said under the field), or null. */
+internal object FileNames {
+    /** Characters a file system or a provider may refuse in a name. */
+    private const val BAD = "/\\:*?\"<>|"
+
+    fun problem(context: Context, name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty() || n == "." || n == "..") return context.getString(R.string.name_empty)
+        val bad = n.filter { it in BAD || it.code < 32 }.toSet()
+        if (bad.isNotEmpty()) return context.getString(R.string.name_characters, bad.joinToString(" ") { if (it.code < 32) "␀" else it.toString() })
+        return null
+    }
+
+    /** [name] with ".pdf" after it, unless it has it. */
+    fun pdf(name: String) = name.trim().let { if (it.endsWith(".pdf", ignoreCase = true)) it else "$it.pdf" }
+
+    /** [name] without ".pdf": what the field shows, all of it selected. */
+    fun base(name: String) = name.removeSuffix(".pdf").removeSuffix(".PDF")
+}
+
+/** What renaming a file came to. */
+internal sealed interface Renamed {
+    /** Done: the file's URI now (a provider may give it a new one) and its name. */
+    class Done(val uri: Uri, val name: String) : Renamed
+
+    /** A file of that name is there already. */
+    data object Taken : Renamed
+
+    /** It can't be renamed where it is (another app's file shared for reading, or a provider that doesn't rename). */
+    data object Cant : Renamed
+}
+
+/**
+ * Renames the file behind [uri] to [name] (".pdf" added) where it is, off the main thread: the app's own scans
+ * (a file in its Scans folder, or in Documents through MediaStore), or a document whose provider renames
+ * (DocumentsContract, its grant passed to the new URI). Anything else can't be.
+ */
+internal fun renameFile(context: Context, uri: Uri, name: String): Renamed {
+    val to = FileNames.pdf(name)
+    val r = context.contentResolver
+    return runCatching {
+        when {
+            uri.authority == context.packageName + SCANS_AUTHORITY -> {
+                // The Scans folder's files ("scans/<name>"); the sample and the rest of what the provider shares stay as they are.
+                val segs = uri.pathSegments
+                if (segs.size != 2 || segs[0] != "scans") return Renamed.Cant
+                val dir = File(context.filesDir, SCANS)
+                val from = File(dir, segs[1])
+                val target = File(dir, to)
+                if (target.exists() && target.canonicalPath != from.canonicalPath) return Renamed.Taken
+                if (!from.renameTo(target)) return Renamed.Cant
+                Renamed.Done(FileProvider.getUriForFile(context, context.packageName + SCANS_AUTHORITY, target), to)
+            }
+            uri.authority == MediaStore.AUTHORITY -> {
+                // Only the app's own (its scans in Documents): another app's isn't ours to rename.
+                if (Scans.find(context, to)?.let { it != uri } == true) return Renamed.Taken
+                if (r.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, to) }, null, null) < 1) return Renamed.Cant
+                Renamed.Done(uri, Scans.nameOf(context, uri) ?: to)
+            }
+            DocumentsContract.isDocumentUri(context, uri) -> {
+                val flags = r.query(uri, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { c -> if (c.moveToFirst()) c.getInt(0) else 0 } ?: 0
+                if (flags and DocumentsContract.Document.FLAG_SUPPORTS_RENAME == 0) return Renamed.Cant
+                val now = DocumentsContract.renameDocument(r, uri, to) ?: uri
+                if (now != uri) runCatching { r.takePersistableUriPermission(now, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                // The provider's name for it (one may add " (1)" rather than refuse a name that's taken).
+                val shown = r.query(now, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: to
+                Renamed.Done(now, shown)
+            }
+            else -> Renamed.Cant
+        }
+    }.getOrElse { Renamed.Cant }
+}
+
+/**
+ * A file's name to type: [initial] in the field with its name before ".pdf" selected (typing replaces it),
+ * [confirm] the button's word. What's wrong with a name is said under the field ([check], then [error] from
+ * the caller, such as a name that's taken) until it changes; the dialog stays.
+ */
+@Composable
+internal fun NameDialog(title: String, initial: String, confirm: String, error: String?, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+    val t = LocalTokens.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val base = FileNames.base(initial)
+    var value by remember { mutableStateOf(TextFieldValue(base, TextRange(0, base.length))) }
+    var shown by remember(error) { mutableStateOf(error) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val done = {
+        val problem = FileNames.problem(context, value.text)
+        if (problem != null) shown = problem else onDone(value.text.trim())
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.bgBase,
+        title = { Text(title, color = t.text) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = {
+                        if (it.text != value.text) shown = null
+                        value = it
+                    },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    label = { Text(stringResource(R.string.file_name)) },
+                    suffix = { Text(".pdf", color = t.textMuted) },
+                    singleLine = true,
+                    isError = shown != null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }),
+                )
+                shown?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = t.danger)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = done, shape = MaterialTheme.shapes.small) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** A file that can't be renamed where it is: saying so, and Save a copy (a new name in the picker) when [onCopy] is given. */
+@Composable
+internal fun CantRenameDialog(onCopy: (() -> Unit)?, onDismiss: () -> Unit) {
+    val t = LocalTokens.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = t.bgBase,
+        title = { Text(stringResource(R.string.cant_rename), color = t.text) },
+        text = { Text(stringResource(R.string.cant_rename_about), color = t.textMuted) },
+        confirmButton = {
+            if (onCopy != null) {
+                TextButton(onClick = onCopy, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.save_copy)) }
+            } else {
+                TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.ok)) }
+            }
+        },
+        dismissButton = if (onCopy != null) ({ TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } }) else null,
+    )
+}
