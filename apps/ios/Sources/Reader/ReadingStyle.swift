@@ -158,7 +158,8 @@ struct ReadingStyle: Equatable, Sendable {
         }
         switch b.kind {
         case let .footnote(_, mark):
-            out.append(NSAttributedString(string: mark + " ", attributes: attrs.merging([.font: Self.with(base, bold: true, italic: false)]) { $1 }))
+            // Its mark read as the mark's link in the text is ("Footnote 4"), not as a bare "4".
+            out.append(NSAttributedString(string: mark + " ", attributes: attrs.merging([.font: Self.with(base, bold: true, italic: false), .spokenAs: Strings.footnote(mark.trimmingCharacters(in: .whitespaces)) + ", "]) { $1 }))
             add(b.spans)
         case let .list(ordered):
             for (k, it) in b.items.enumerated() {
@@ -173,7 +174,8 @@ struct ReadingStyle: Equatable, Sendable {
                 item.paragraphSpacing = (s * 0.3).rounded()
                 let start = out.length
                 if k > 0 { out.append(NSAttributedString(string: "\n", attributes: attrs)) }
-                out.append(NSAttributedString(string: bullet + "\t", attributes: attrs))
+                // A bullet isn't read (VoiceOver said "bullet" before every item); a number is.
+                out.append(NSAttributedString(string: bullet + "\t", attributes: ordered ? attrs : attrs.merging([.spokenAs: ""]) { $1 }))
                 add(it.spans)
                 out.addAttribute(.paragraphStyle, value: item, range: NSRange(location: start, length: out.length - start))
             }
@@ -190,4 +192,9 @@ struct ReadingStyle: Equatable, Sendable {
         }
         return out
     }
+}
+
+extension NSAttributedString.Key {
+    /// What VoiceOver says for a range in place of its characters (`TextCell.spoken`).
+    static let spokenAs = NSAttributedString.Key("reader.spokenAs")
 }

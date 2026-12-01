@@ -215,10 +215,11 @@ final class GalleryCell: UITableViewCell {
             t.sharp = false
             let page = (b.region?.page ?? b.page) + 1
             // Named with what's said of it, as the viewer reads it: its own caption, else the shared
-            // one (neither read again after it), else its alt text; never the core's placeholder alt,
-            // "Figure".
+            // one on the first of the figures under it (said once: Figure 2's two halves each said it),
+            // else its alt text; never the core's placeholder alt, "Figure". Neither caption is read
+            // again after it.
             let alt = b.alt.flatMap { $0.isEmpty || $0 == "Figure" ? nil : $0 }
-            let said = captions[n]?.string ?? shared?.string ?? alt
+            let said = captions[n]?.string ?? (shared == nil ? alt : n == 0 ? shared?.string : nil)
             t.accessibilityLabel = Strings.figurePage(page) + (said.map { ", " + $0 } ?? "")
             t.accessibilityHint = Strings.openImage
             t.onOpen = { [weak self] in self?.onOpen?(n) }

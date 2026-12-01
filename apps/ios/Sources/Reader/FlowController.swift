@@ -110,9 +110,17 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.register(GalleryCell.self, forCellReuseIdentifier: "g")
         table.register(EmptyCell.self, forCellReuseIdentifier: "e")
         table.prefetchDataSource = self
+        // Page to page for VoiceOver by a rotor of its own: the page markers aren't headings, so they
+        // don't stop the Headings rotor between the document's sections.
+        table.accessibilityCustomRotors = [UIAccessibilityCustomRotor(name: Strings.pages) { [weak self] in self?.nextPage($0) }]
         regions.countLimit = 24
         view.addSubview(table)
-        marker.backgroundColor = Palette.accent
+        // The theme colour's accent for the column's light or dark (blue in Auto): the place marker, and
+        // the text's selection and handles, as the pages' are.
+        ThemeColor.observe(self) { [unowned self] in
+            marker.backgroundColor = Palette.adaptiveAccent
+            view.tintColor = Palette.adaptiveAccent
+        }
         marker.layer.cornerRadius = 1.5
         marker.layer.zPosition = 10
         marker.isHidden = true
@@ -1053,6 +1061,19 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         return nil
     }
 
+    /// The page marker after (or before) the row VoiceOver is on, at the top: the Pages rotor's.
+    private func nextPage(_ p: UIAccessibilityCustomRotorSearchPredicate) -> UIAccessibilityCustomRotorItemResult? {
+        var v = p.currentItem.targetElement as? UIView
+        while let x = v, !(x is UITableViewCell) { v = x.superview }
+        let from = (v as? UITableViewCell).flatMap { table.indexPath(for: $0)?.row } ?? table.indexPathsForVisibleRows?.first?.row ?? 0
+        let order = p.searchDirection == .next ? Array(rows.indices.suffix(from: min(from + 1, rows.count))) : Array(rows.indices.prefix(from).reversed())
+        guard let i = order.first(where: { if case .page = rows[$0].block.kind { true } else { false } }) else { return nil }
+        let ip = IndexPath(row: i, section: 0)
+        table.scrollToRow(at: ip, at: .top, animated: false)
+        table.layoutIfNeeded()
+        return table.cellForRow(at: ip).map { UIAccessibilityCustomRotorItemResult(targetElement: $0, targetRange: nil) }
+    }
+
     // MARK: Links and footnotes
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
@@ -1177,21 +1198,29 @@ final class TextCell: UITableViewCell {
         textView.accessibilityValue = Self.spoken(text)
     }
 
-    /// The text as VoiceOver says it: a footnote's mark ("∗", "†") as "Footnote 1"; nil when it
-    /// has none (the text as it is).
+    /// The text as VoiceOver says it: a footnote's mark as "Footnote" and the mark ("Footnote 4"), and what's
+    /// marked `spokenAs` (a footnote's own mark, a list's bullet) as that; nil when it has neither
+    /// (the text as it is).
     static func spoken(_ t: NSAttributedString?) -> String? {
         guard let t, t.length > 0 else { return nil }
-        var out = "", marks = false
+        var out = "", changed = false
         let ns = t.string as NSString
         t.enumerateAttribute(.link, in: NSRange(location: 0, length: t.length)) { v, range, _ in
-            if let u = v as? URL, u.scheme == "note", let n = Int(u.absoluteString.dropFirst(5)) {
-                out += " " + Strings.footnote(n.formatted()) + " "
-                marks = true
-            } else {
-                out += ns.substring(with: range)
+            if let u = v as? URL, u.scheme == "note" {
+                out += " " + Strings.footnote(ns.substring(with: range).trimmingCharacters(in: .whitespaces)) + " "
+                changed = true
+                return
+            }
+            t.enumerateAttribute(.spokenAs, in: range) { s, r, _ in
+                if let s = s as? String {
+                    out += s
+                    changed = true
+                } else {
+                    out += ns.substring(with: r)
+                }
             }
         }
-        return marks ? out : nil
+        return changed ? out : nil
     }
 
     /// `heading`: a title or heading's level, for VoiceOver's headings (the rotor moves between them).
@@ -1250,7 +1279,6 @@ final class MarkerCell: UITableViewCell {
         banner.addSubview(pageButton)
         for v in [left, right, label, banner] { contentView.addSubview(v) }
         isAccessibilityElement = true
-        accessibilityTraits = .header
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1266,12 +1294,11 @@ final class MarkerCell: UITableViewCell {
         accessibilityLabel = name
         banner.isHidden = !form
         self.width = width
-        // A form's row: VoiceOver reads the number (a header), the note, then Show on page.
+        // A form's row: VoiceOver reads the number, the note, then Show on page.
         isAccessibilityElement = !form
         accessibilityElements = form ? [label, bannerText, pageButton] : nil
         label.isAccessibilityElement = form
         label.accessibilityLabel = name
-        label.accessibilityTraits = .header
         if form {
             banner.backgroundColor = colors.line.withAlphaComponent(0.08)
             bannerText.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13))
