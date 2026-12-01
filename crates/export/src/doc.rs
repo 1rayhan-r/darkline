@@ -443,6 +443,25 @@ fn cut(inline: &[Span], from: usize, to: usize) -> Inline {
     out
 }
 
+/// A table cell's text without the dot leader it ends with ("All households . . . . . ." is "All
+/// households", the census's Table A-1): four dots or more to the cell's end lead the eye to the
+/// next column on the page, and in a reading view or an export they were only dots, wrapped onto
+/// lines of their own. A cell of dots alone, or one ending in an ellipsis, keeps them.
+pub(crate) fn unleader(text: String) -> String {
+    let t = text.trim_end();
+    let (mut lead, mut dots) = (t.len(), 0);
+    for (i, c) in t.char_indices().rev() {
+        match c {
+            '.' | '·' => dots += 1,
+            '…' => dots += 3,
+            ' ' | '\u{a0}' => {}
+            _ => break,
+        }
+        lead = i;
+    }
+    if dots >= 4 && t[..lead].chars().any(char::is_alphanumeric) { t[..lead].trim_end().to_string() } else { text }
+}
+
 /// A contents entry: a title, a leader of four dots or more, and a page number ("Git Basics . . .
 /// 26"). Where the leader starts and where the number starts, in characters.
 fn contents_entry(text: &str) -> Option<(usize, usize)> {
@@ -852,7 +871,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             match it {
                 Item::Table { bbox, lines, .. } if drawings[k] => runs.push(Run::Float(Block::Figure { path: None, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Table { rows, header_rows, method, mut spans, mut widths, bbox, lines } => {
-                    let mut rows: Vec<Vec<String>> = rows.into_iter().map(|r| r.into_iter().map(|c| unbreak(c, &vocab)).collect()).collect();
+                    let mut rows: Vec<Vec<String>> = rows.into_iter().map(|r| r.into_iter().map(|c| unleader(unbreak(c, &vocab))).collect()).collect();
                     // Columns in reading order: a right-to-left table's first is the page's rightmost
                     // (each reading view sets it right to left, as Word does).
                     if crate::tables::first_strong_rtl(rows.iter().flat_map(|r| r.iter().rev())) {
