@@ -23,6 +23,20 @@ final class NotesTests: XCTestCase {
         e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// The Notes tab: in the pages sheet on the phone (Pages in the bar under the pages), in the
+    /// sidebar on the iPad (shown first if it's hidden).
+    private func openNotesTab() {
+        let pages = any("tool-pages")
+        if pages.exists {
+            pages.tap()
+        } else if !app.buttons["Notes"].firstMatch.exists {
+            app.buttons["Show sidebar"].firstMatch.tap()
+        }
+        let tab = app.buttons["Notes"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "the Notes tab")
+        tab.tap()
+    }
+
     /// ⋯ ▸ Show notes.
     private func toggleShowNotes() {
         app.buttons["More"].firstMatch.tap()
@@ -63,8 +77,7 @@ final class NotesTests: XCTestCase {
         XCTAssertTrue(m.waitForExistence(timeout: 5))
 
         // The Notes tab lists it; a tap goes there and opens it.
-        any("tool-pages").tap()
-        app.buttons["Notes"].firstMatch.tap()
+        openNotesTab()
         // The list's row, not the marker (whose name has the words too).
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label BEGINSWITH %@)", "Check this", "Comment on")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -80,7 +93,9 @@ final class NotesTests: XCTestCase {
     /// for a screen recording. Skipped without it.
     @MainActor
     func testTourForTheRecordings() throws {
-        let doc = try XCTUnwrap(ProcessInfo.processInfo.environment["NOTES_DOC"], "no NOTES_DOC")
+        guard let doc = ProcessInfo.processInfo.environment["NOTES_DOC"] else {
+            throw XCTSkip("NOTES_DOC isn't set: the recordings' tour runs only when asked")
+        }
         app.launchArguments = ["-ReaderOpen", doc, "-theme-color", "harbor", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         XCTAssertTrue(any("page-0").waitForExistence(timeout: 10))
@@ -103,8 +118,7 @@ final class NotesTests: XCTestCase {
         sleep(2)
         toggleShowNotes()
         sleep(2)
-        any("tool-pages").tap()
-        app.buttons["Notes"].firstMatch.tap()
+        openNotesTab()
         sleep(2)
         let search = app.textFields["Search notes"].firstMatch
         search.tap()
