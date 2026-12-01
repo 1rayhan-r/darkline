@@ -2701,3 +2701,27 @@ fn a_right_to_left_blocks_paragraphs_and_items_start_at_the_right() {
     let md = ok(&["export", "--to", "md", s(&f)]);
     assert!(md.contains("كل يوم مع أخيه.\n\nوكان البيت") && md.contains("يكتب درسا وكان الولد يكتب درسا وكان البيت") && md.contains("\n2. إحدى الكتب."), "{md}");
 }
+
+/// A title drawn after the text under it (a browser's print of the Arabic Wikipedia page draws its
+/// section titles last) reads before that text, not at the page's end.
+#[test]
+fn a_title_drawn_after_the_text_under_it_reads_first() {
+    let d = tmp("late-title");
+    let body = ["كان الولد يكتب درسا طويلا في البيت كل يوم", "وكان البيت كبيرا جدا وفيه كتب كثيرة لكل الناس", "في القرية."];
+    let title = "ملاحظات";
+    let mut set: Vec<char> = (body.concat() + title).chars().collect();
+    set.sort();
+    set.dedup();
+    let chars: Vec<(char, u32)> = set.into_iter().map(|c| (c, 500)).collect();
+    let line = |size: f32, y: i32, t: &str| {
+        let visual: String = t.chars().rev().collect();
+        let x = 400.0 - size / 2.0 * t.chars().count() as f32;
+        format!("BT /F9 {size} Tf {x} {y} Td {} Tj ET\n", codes(&chars, &visual))
+    };
+    let mut c: String = body.iter().enumerate().map(|(k, t)| line(10.0, 680 - 14 * k as i32, t)).collect();
+    c.push_str(&line(18.0, 710, title));
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    let (t, b) = (md.find(title), md.find("كان الولد"));
+    assert!(t.is_some() && b.is_some() && t < b, "{md}");
+}
