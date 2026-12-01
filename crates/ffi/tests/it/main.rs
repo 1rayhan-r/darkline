@@ -11,6 +11,7 @@ mod copy;
 mod edit;
 mod figures;
 mod header;
+mod notes;
 mod scan;
 
 use reader::*;

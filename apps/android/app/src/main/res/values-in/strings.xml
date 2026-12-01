@@ -355,4 +355,14 @@
     <string name="image_file_name">%1$s gambar %2$s</string>
     <string name="image_copied">Tersalin</string>
     <string name="image_save_failed">Gambar tidak dapat disimpan</string>
+    <string name="notes">Catatan</string>
+    <string name="show_notes">Tampilkan catatan</string>
+    <string name="search_notes">Cari catatan</string>
+    <string name="notes_empty">Catatan yang Anda tambahkan muncul di sini.</string>
+    <string name="notes_no_match">Tidak ada catatan yang cocok dengan “%1$s”.</string>
+    <plurals name="note_replies">
+        <item quantity="other">%1$d balasan</item>
+    </plurals>
+    <string name="note_marker">Catatan: %1$s</string>
+    <string name="comment_marker">Komentar pada “%1$s”: %2$s</string>
 </resources>

@@ -37,3 +37,25 @@ open class EngineException(message: String, val status: Int = 0) : Exception(mes
 
 /** The document is encrypted: no password was given, or [wrong] (the one given didn't open it). */
 class NeedsPassword(val wrong: Boolean) : EngineException(if (wrong) "wrong password" else "password needed")
+
+/**
+ * A note on a page as the core lists it (the desktop's rules): a sticky note ([Edit.NOTE]) or a
+ * highlight, underline or strike-through with a comment; its place in the page's /Annots, its
+ * rectangle (page points), its colour (RGB 0..1), its words, who and when (ISO 8601), the words a
+ * text mark covers, and its replies with words.
+ */
+@Immutable
+class PageNote(
+    val page: Int, val index: Int, val kind: Int, val rect: FloatArray, val color: FloatArray?, val words: String,
+    val author: String?, val modified: String?, val quote: String?, val replies: List<Reply>,
+) {
+    @Immutable
+    class Reply(val author: String?, val modified: String?, val words: String)
+
+    /** Where it was put and dragged to move; else a markup's comment, beside its text. */
+    val sticky get() = kind == Edit.NOTE
+}
+
+/** Where a note's marker goes (pixels from the page's top left at the zoom asked for), its side, and whether it's a markup's comment. */
+@Immutable
+class NoteMarker(val index: Int, val x: Float, val y: Float, val side: Float, val comment: Boolean)

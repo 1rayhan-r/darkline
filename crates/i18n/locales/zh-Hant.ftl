@@ -1445,3 +1445,13 @@ note-replies = { $count ->
 }
 note-marker = 註記：{ $text }
 comment-marker = 對「{ $quote }」的評論：{ $text }
+mobile-notes = 註記
+mobile-show-notes = 顯示註記
+mobile-search-notes = 搜尋註記
+mobile-notes-empty = 你加入的註記會顯示在這裡。
+mobile-notes-no-match = 沒有符合「{ $query }」的註記。
+mobile-note-replies = { $count ->
+   *[other] { $count } 則回覆
+}
+mobile-note-marker = 註記：{ $text }
+mobile-comment-marker = 對「{ $quote }」的評論：{ $text }

@@ -199,6 +199,19 @@ final class DocumentEdit: @unchecked Sendable {
     }
 
     /// Page `page`'s annotations as edited now, bottom to top.
+    /// The session's id for the annotation at place `index` of page `page`'s `/Annots` (as
+    /// `PdfDocument.notes` lists it).
+    func annotID(page: Int, index: Int) -> UInt64? {
+        var id: UInt64 = 0
+        return reader_edit_annot_id(handle, UInt32(page), UInt32(index), &id) == READER_STATUS_OK ? id : nil
+    }
+
+    /// The annotation the last change added (the first, over pages): its page, place and id.
+    func lastAdded() -> (page: Int, index: Int, id: UInt64)? {
+        var p: UInt32 = 0, i: UInt32 = 0, id: UInt64 = 0
+        return reader_edit_last_added(handle, &p, &i, &id) ? (Int(p), Int(i), id) : nil
+    }
+
     func annotations(page: Int) -> [Annotation] {
         var a: OpaquePointer?
         guard reader_edit_annots(handle, UInt32(page), &a) == READER_STATUS_OK, let a else { return [] }
