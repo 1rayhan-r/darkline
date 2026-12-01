@@ -25,6 +25,9 @@ class FlowBlock(
     val headerRows: Int = 0,
     /** A table's cells over several rows or columns: each its row, column, rows and columns. */
     val merged: List<IntArray> = emptyList(),
+    /** A table's columns that hold something (its source columns), and its cells as the desktop draws them. */
+    val kept: IntArray = IntArray(0),
+    val cells: List<Cell> = emptyList(),
     /** A table found by its rules (lattice, hybrid): its cells read well as text. */
     val ruled: Boolean = false,
     /** A heading's level (1-6). */
@@ -47,6 +50,19 @@ class FlowBlock(
         internal set
     var index = -1
         internal set
+
+    /** On a run's first figure: the run of figures shown as one row of tiles (the core's grouping). */
+    var run: Run? = null
+        internal set
+
+    /**
+     * A run of figures (two or more, in one window): each figure's index in its window's blocks with its own caption's,
+     * a caption under them all, and whether its tiles start at the right.
+     */
+    class Run(val figures: List<Pair<Int, Int?>>, val shared: Int?, val rtl: Boolean)
+
+    /** A table's cell where it starts: over [rows] rows and [cols] kept columns from kept column [at]. */
+    class Cell(val row: Int, val rows: Int, val at: Int, val cols: Int, val text: String)
 
     /** A run of text: its style, and a footnote it marks or a link it holds ([page] -1: none; [top] NaN: the page's top). */
     class Span(val text: String, val bold: Boolean, val italic: Boolean, val code: Boolean, val sup: Boolean, val note: Int?, val uri: String?, val page: Int, val top: Float)
@@ -108,13 +124,24 @@ object Flow {
         val body = flow.optDouble("body_size", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f
         val first = flow.optInt("first_page", 1) - 1
         val count = flow.optInt("page_count")
-        return (0 until blocks.length()).mapNotNull { i ->
+        val parsed = (0 until blocks.length()).mapNotNull { i ->
             block(blocks.getJSONObject(i), body)?.also {
                 it.firstPage = first
                 it.pageCount = count
                 it.index = i
             }
         }
+        val at = parsed.associateBy { it.index }
+        flow.optJSONArray("runs")?.let { runs ->
+            for (k in 0 until runs.length()) {
+                val r = runs.getJSONObject(k)
+                val f = r.optJSONArray("figures") ?: continue
+                val figures = (0 until f.length()).map { i -> f.getJSONArray(i).let { p -> p.getInt(0) to if (p.isNull(1)) null else p.getInt(1) } }
+                val shared = if (r.has("shared") && !r.isNull("shared")) r.getInt("shared") else null
+                figures.firstOrNull()?.let { at[it.first] }?.run = FlowBlock.Run(figures, shared, r.optBoolean("rtl"))
+            }
+        }
+        return parsed
     }
 
     private fun rect(a: JSONArray?): FloatArray? =
@@ -177,6 +204,10 @@ object Flow {
             alt = if (b.has("alt") && !b.isNull("alt")) b.getString("alt") else null,
             rows = rows, headerRows = b.optInt("header_rows"),
             merged = b.optJSONArray("merged")?.let { a -> (0 until a.length()).map { i -> a.getJSONArray(i).let { m -> IntArray(4) { m.optInt(it) } } } } ?: emptyList(),
+            kept = b.optJSONArray("kept")?.let { a -> IntArray(a.length()) { a.optInt(it) } } ?: IntArray(0),
+            cells = b.optJSONArray("cells")?.let { a ->
+                (0 until a.length()).map { i -> a.getJSONObject(i).let { c -> FlowBlock.Cell(c.optInt("row"), c.optInt("rows", 1), c.optInt("at"), c.optInt("cols", 1), c.optString("text")) } }
+            } ?: emptyList(),
             ruled = b.optString("method") in RULED,
             level = b.optInt("level", 2).coerceIn(1, 6), ordered = b.optBoolean("ordered"),
             empty = b.optBoolean("empty"), reflows = b.optBoolean("reflows", true),
