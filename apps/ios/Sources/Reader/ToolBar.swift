@@ -80,12 +80,12 @@ struct DrawPill: View {
             Button { session.draw(false) } label: {
                 Text(Strings.done)
                     .fontWeight(.semibold)
-                    .foregroundStyle(.onPrimary)
+                    .onPrimaryInk()
                     .padding(.horizontal, 6)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.glassProminent)
-            .tint(PrimaryFill())
+            .primaryTint()
             .fixedSize()
             .layoutPriority(1)
             .padding(.leading, 4)

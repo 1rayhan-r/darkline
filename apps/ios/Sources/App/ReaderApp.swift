@@ -7,6 +7,7 @@ struct ReaderApp: App {
     init() {
         Perf.appInit()
         Core.configure()
+        ThemeColor.watch()
     }
 
     @State private var pruned = false

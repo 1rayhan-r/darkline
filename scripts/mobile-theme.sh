@@ -69,7 +69,9 @@ danger Danger
 # The theme colours (Settings ▸ Theme colour), msg-bot's palette (its packages/web/src/ui/logic/theme.ts):
 # each one's id (the setting's value), then its OKLCH hue and chroma. Its primary is that colour at
 # msg-bot's --primary lightness, .55 in light and .48 in dark, with white on it (its --primary-ink):
-# 4.66:1 or more in light, 6.21:1 or more in dark. Made once here for the desktop
+# 4.66:1 or more in light, 6.21:1 or more in dark. Its accent, what marks meaning (the selection,
+# focus, the current page, the active tool, progress), is msg-bot's --accent: lightness .50 in light
+# and .80 in dark, 5.5:1 or more against the page and surfaces in both. Made once here for the desktop
 # (apps/desktop/src/theme_color/colors.rs), Android (ThemeColors.kt beside RuneColors.kt) and iOS
 # (apps/ios/Sources/Support/ThemeColors.swift).
 THEME='
@@ -156,13 +158,13 @@ oklch() {
       printf "%02X%02X%02X\n", ch(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s), ch(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s), ch(-.0041960863 * l - .7034186147 * m + 1.707614701 * s)
     }'
 }
-# Each theme colour as "<id> <Id> <light RRGGBB> <dark RRGGBB>".
+# Each theme colour as "<id> <Id> <light RRGGBB> <dark RRGGBB> <accent light> <accent dark>".
 theme=$(printf '%s\n' "$THEME" | while read -r id hue chroma; do
   [ -n "$id" ] || continue
-  echo "$id $(echo "$id" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }') $(oklch .55 "$chroma" "$hue") $(oklch .48 "$chroma" "$hue")"
+  echo "$id $(echo "$id" | awk '{ print toupper(substr($0, 1, 1)) substr($0, 2) }') $(oklch .55 "$chroma" "$hue") $(oklch .48 "$chroma" "$hue") $(oklch .50 "$chroma" "$hue") $(oklch .80 "$chroma" "$hue")"
 done)
 n=$(printf '%s\n' "$theme" | grep -c .)
-each() { printf '%s\n' "$theme" | while read -r id Id light dark; do eval "echo \"$1\""; done; }
+each() { printf '%s\n' "$theme" | while read -r id Id light dark accent_light accent_dark; do eval "echo \"$1\""; done; }
 
 rs=apps/desktop/src/theme_color/colors.rs
 mkdir -p "$(dirname "$rs")"
@@ -173,7 +175,7 @@ mkdir -p "$(dirname "$rs")"
   echo "use reader_i18n::t;"
   echo
   echo "pub const ALL: [ThemeColor; $n] = ["
-  each '    ThemeColor { id: \"$id\", name: t::theme_colour_$id, light: \"#$light\", dark: \"#$dark\", ink: \"#$INK\" },'
+  each '    ThemeColor { id: \"$id\", name: t::theme_colour_$id, light: \"#$light\", dark: \"#$dark\", ink: \"#$INK\", accent_light: \"#$accent_light\", accent_dark: \"#$accent_dark\" },'
   echo "];"
 } > "$rs"
 
@@ -185,9 +187,9 @@ mkdir -p "$(dirname "$rs")"
   echo "import androidx.compose.ui.graphics.Color"
   echo "import reader.app.R"
   echo
-  echo "/** The theme colours: each one's id (the setting's value), its name, its primary in light and dark, and what's on it. */"
-  echo "internal enum class ThemeColor(val id: String, @StringRes val title: Int, val light: Color, val dark: Color, val ink: Color) {"
-  each '    $(echo $id | tr a-z A-Z)(\"$id\", R.string.theme_colour_$id, Color(0xFF$light), Color(0xFF$dark), Color(0xFF$INK)),'
+  echo "/** The theme colours: each one's id (the setting's value), its name, its primary in light and dark, what's on it, and its accent in light and dark. */"
+  echo "internal enum class ThemeColor(val id: String, @StringRes val title: Int, val light: Color, val dark: Color, val ink: Color, val accentLight: Color, val accentDark: Color) {"
+  each '    $(echo $id | tr a-z A-Z)(\"$id\", R.string.theme_colour_$id, Color(0xFF$light), Color(0xFF$dark), Color(0xFF$INK), Color(0xFF$accent_light), Color(0xFF$accent_dark)),'
   echo "}"
 } > apps/android/app/src/main/kotlin/reader/app/ui/ThemeColors.kt
 
@@ -195,7 +197,7 @@ mkdir -p "$(dirname "$rs")"
   echo "// Made by scripts/mobile-theme.sh from msg-bot's palette: edit the script, not this."
   echo
   echo "/// The theme colours: each one's id (the setting's value), its name, its primary in light and dark"
-  echo "/// (sRGB), and what's on it."
+  echo "/// (sRGB), what's on it, and its accent in light and dark."
   echo "enum ThemeColor: String, CaseIterable, Identifiable, Sendable {"
   echo "    case $(printf '%s\n' "$theme" | cut -d' ' -f1 | paste -sd, - | sed 's/,/, /g')"
   echo
@@ -206,9 +208,9 @@ mkdir -p "$(dirname "$rs")"
   each '        case .$id: Strings.themeColour$Id'
   echo "        }"
   echo "    }"
-  for v in light dark; do
+  for v in light dark accent_light accent_dark; do
     echo
-    echo "    var $v: UInt32 {"
+    echo "    var $(echo $v | sed 's/_l/L/; s/_d/D/'): UInt32 {"
     echo "        switch self {"
     each "        case .\$id: 0x\$$v"
     echo "        }"

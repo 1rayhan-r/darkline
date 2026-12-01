@@ -648,7 +648,10 @@ private final class ThumbnailCell: UICollectionViewCell {
         number.textAlignment = .center
         contentView.addSubview(paper)
         contentView.addSubview(number)
-        check.tintColor = Palette.accent
+        ThemeColor.observe(self) { [unowned self] in
+            check.tintColor = Palette.accent
+            mark()
+        }
         check.backgroundColor = .white
         check.layer.cornerRadius = 11
         check.isHidden = true
@@ -695,7 +698,7 @@ private final class ThumbnailCell: UICollectionViewCell {
         let picked = selecting && isSelected
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        paper.layer.borderColor = picked ? Palette.accent.cgColor : UIColor.tintColor.cgColor
+        paper.layer.borderColor = picked ? Palette.accent.cgColor : Palette.current.resolvedColor(with: traitCollection).cgColor
         paper.layer.borderWidth = picked ? 3 : current ? 2 : 0
         check.isHidden = !picked
         CATransaction.commit()

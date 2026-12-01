@@ -237,7 +237,7 @@ private fun Opening() {
     }
     if (show) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)) {
-            LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalTokens.current.text, trackColor = Color.Transparent)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = LocalTokens.current.active, trackColor = Color.Transparent)
         }
     }
 }
@@ -844,6 +844,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.selectedAnnot = annot
                         v.forms = edits != null
                         v.setFieldColor(t.accent.toArgb())
+                        // Read here, a state AndroidView's update observes: a new colour tints them at once.
+                        v.handleTint = if (AppThemeColor.current(frame.context) != null) t.accent.toArgb() else 0
                         v.focusedField = focus
                     },
                 )
@@ -1559,7 +1561,7 @@ private fun Thumbnails(pages: Pages, count: Int, current: IntState, actions: Pag
                 ) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(size.width / size.height).background(Color.White)
-                            .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.text else t.border)
+                            .border(if (here || picked) 2.dp else 1.dp, if (picked) t.accent else if (here) t.active else t.border)
                             .drawWithContent {
                                 drawContent()
                                 // The gap an insert goes into: a line in the text colour after this page (its end side).

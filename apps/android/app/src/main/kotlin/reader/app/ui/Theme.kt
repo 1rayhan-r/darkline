@@ -3,6 +3,8 @@ package reader.app.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +59,8 @@ data class Tokens(
     /** A checked switch's track and knob: the text colour and the page's (Material's primary), or the theme colour and white. */
     val switchOn: Color,
     val switchKnob: Color,
+    /** What marks the current or active thing (the current page's ring, reading mode on, the load bar): the text colour, or the theme colour's accent. */
+    val active: Color,
     /** Every other button: a raised neutral fill, its ring, its top edge and its shadow. */
     val buttonNeutral: Color,
     val buttonNeutralRing: Color,
@@ -81,7 +85,7 @@ val LightTokens = RuneLight.run {
     Tokens(
         bgBase = bgBase, bgDeep = bgDeep, layer01 = layer01, layer02 = layer02, layer03 = layer03,
         text = text, textMuted = textMuted, textFaint = textFaint, icon = icon, border = border, borderMuted = borderMuted, borderStrong = borderStrong,
-        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast, switchOn = text, switchKnob = bgBase,
+        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast, switchOn = text, switchKnob = bgBase, active = text,
         buttonNeutral = buttonNeutral, buttonNeutralRing = buttonNeutralRing, buttonNeutralTop = buttonNeutralTop, buttonNeutralShadow = buttonNeutralShadow, focus = focus,
         surround = layer02, hit = hit, currentHit = currentHit, selection = selection,
     )
@@ -91,7 +95,7 @@ val DarkTokens = RuneDark.run {
     Tokens(
         bgBase = bgBase, bgDeep = bgDeep, layer01 = layer01, layer02 = layer02, layer03 = layer03,
         text = text, textMuted = textMuted, textFaint = textFaint, icon = icon, border = border, borderMuted = borderMuted, borderStrong = borderStrong,
-        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast, switchOn = text, switchKnob = bgBase,
+        accent = accent, textAccent = textAccent, danger = danger, dangerBg = dangerBg, contrast = contrast, onContrast = onContrast, switchOn = text, switchKnob = bgBase, active = text,
         buttonNeutral = buttonNeutral, buttonNeutralRing = buttonNeutralRing, buttonNeutralTop = buttonNeutralTop, buttonNeutralShadow = buttonNeutralShadow, focus = focus,
         surround = bgDeep, hit = hit, currentHit = currentHit, selection = selection,
     )
@@ -101,13 +105,19 @@ val LocalTokens = staticCompositionLocalOf { LightTokens }
 
 /**
  * [base] in the theme colour [c] (Settings ▸ Theme colour; none: Auto, as it is): its primary fills
- * the main action and the checked switches, white on it. The accent's blue stays the selection's
- * and focus's.
+ * the main action and the checked switches, white on it; its accent marks meaning (the selection,
+ * focus, the current page, reading mode on, the load bar) in place of Rune's blue.
  */
 internal fun themed(base: Tokens, c: ThemeColor?, dark: Boolean): Tokens {
     if (c == null) return base
     val fill = if (dark) c.dark else c.light
-    return base.copy(contrast = fill, onContrast = c.ink, switchOn = fill, switchKnob = c.ink)
+    // Its accent, as msg-bot's: on the chrome in the appearance's tone, on paper (the selection,
+    // fields, the picked pages' fill) in light's.
+    val accent = if (dark) c.accentDark else c.accentLight
+    return base.copy(
+        contrast = fill, onContrast = c.ink, switchOn = fill, switchKnob = c.ink,
+        accent = c.accentLight, textAccent = accent, focus = accent, active = accent, selection = c.accentLight.copy(alpha = 0.25f),
+    )
 }
 
 private fun inter(weight: Int) = Font(R.font.inter, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
@@ -160,7 +170,9 @@ fun ReaderTheme(content: @Composable () -> Unit) {
     val colour = AppThemeColor.current(LocalContext.current)
     val t = themed(if (dark) DarkTokens else LightTokens, colour, dark)
     MaterialTheme(colorScheme = if (dark) darkScheme else lightScheme, typography = typography, shapes = shapes) {
-        CompositionLocalProvider(LocalTokens provides t, content = content)
+        // A text field's handles and selection in the colour's accent; Auto keeps Material's.
+        val selection = if (colour == null) LocalTextSelectionColors.current else TextSelectionColors(handleColor = t.textAccent, backgroundColor = t.textAccent.copy(alpha = 0.4f))
+        CompositionLocalProvider(LocalTokens provides t, LocalTextSelectionColors provides selection, content = content)
     }
 }
 

@@ -372,8 +372,10 @@ final class SelectionHandle: UIView {
     init(end: TextSelection.End) {
         self.end = end
         super.init(frame: .zero)
-        bar.backgroundColor = Palette.handle
-        knob.backgroundColor = Palette.handle
+        ThemeColor.observe(self) { [unowned self] in
+            bar.backgroundColor = Palette.handle
+            knob.backgroundColor = Palette.handle
+        }
         knob.layer.cornerRadius = Self.knobSize / 2
         addSubview(bar)
         addSubview(knob)

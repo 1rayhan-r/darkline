@@ -104,8 +104,7 @@ struct StampSheet: View {
                     ForEach(0..<3) { col in
                         let i = row * 3 + col, on = entry.place == i
                         Button { entry.place = i } label: {
-                            Circle()
-                                .fill(on ? Color(Palette.accent) : Color.secondary.opacity(0.35))
+                            WithThemeColor { c in Circle().fill(on ? Color(Palette.accent(c)) : Color.secondary.opacity(0.35)) }
                                 .frame(width: on ? 12 : 8, height: on ? 12 : 8)
                                 .frame(width: 44, height: 44)
                                 .contentShape(.rect)

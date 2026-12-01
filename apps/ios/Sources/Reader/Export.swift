@@ -136,13 +136,13 @@ struct ExportSheet: View {
             .safeAreaInset(edge: .bottom) {
                 Button { session.export(format, toFiles: true) } label: {
                     Group {
-                        if busy { ProgressView().tint(OnPrimary()).accessibilityLabel(Strings.exporting) } else { Text(Strings.saveToFiles) }
+                        if busy { ProgressView().onPrimaryTint().accessibilityLabel(Strings.exporting) } else { Text(Strings.saveToFiles) }
                     }
-                    .foregroundStyle(.onPrimary)
+                    .onPrimaryInk()
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.glassProminent)
-                .tint(PrimaryFill())
+                .primaryTint()
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
             }
@@ -177,7 +177,7 @@ struct ExportSheet: View {
                     }
                 }
                 Spacer()
-                if format == f { Image(systemName: "checkmark").foregroundStyle(Color(Palette.accent)).accessibilityHidden(true) }
+                if format == f { Image(systemName: "checkmark").accentInk().accessibilityHidden(true) }
             }
             .frame(minHeight: 44)
             .contentShape(.rect)

@@ -581,11 +581,11 @@ struct ReviewSheet: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .opacity(model.saving ? 0 : 1)
-                if model.saving { ProgressView().tint(OnPrimary()) }
+                if model.saving { ProgressView().onPrimaryTint() }
             }
-            .foregroundStyle(.onPrimary)
+            .onPrimaryInk()
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(.primaryFill, in: .rect(cornerRadius: 12))
+            .primaryBackground(in: .rect(cornerRadius: 12))
             .overlay(alignment: .top) { DarkTopLine() }
             .contentShape(.rect)
         }
@@ -812,9 +812,9 @@ struct CornerEditor: View {
                             model.update(page)
                             dismiss()
                         } label: {
-                            Text(Strings.done).font(.system(size: 17, weight: .semibold)).foregroundStyle(.onPrimary)
+                            Text(Strings.done).font(.system(size: 17, weight: .semibold)).onPrimaryInk()
                                 .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(.primaryFill, in: .rect(cornerRadius: 12))
+                                .primaryBackground(in: .rect(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("crop-done")

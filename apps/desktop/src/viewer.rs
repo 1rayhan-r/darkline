@@ -18,9 +18,8 @@ fn canvas(k: &Kit, dark: bool) -> Color {
 
 /// Highlights paint on the paper, which is white in both appearances, so they take the theme's
 /// light colours whatever the mode: hits in amber, the current hit in ember, the selection in
-/// the accent.
+/// the accent (`selection`).
 struct Ink {
-    selection: Color,
     hit: Color,
     current: Color,
     /// A page the engine couldn't draw says so.
@@ -30,11 +29,16 @@ struct Ink {
 fn ink() -> &'static Ink {
     static INK: OnceLock<Ink> = OnceLock::new();
     INK.get_or_init(|| Ink {
-        selection: crate::chrome::kit(false).c.bg_accent.alpha(0.28),
         hit: rune_theme_opencode::scale("amber", false, 9).alpha(0.40),
         current: rune_theme_opencode::ember(false, 9).alpha(0.45),
         failed: crate::chrome::kit(false).c.text_muted,
     })
+}
+
+/// The selection on paper: the light accent at 28%, read each time (the theme colour's, when it
+/// drives meaning, can change).
+fn selection() -> Color {
+    crate::chrome::kit(false).c.bg_accent.alpha(0.28)
 }
 
 fn place(e: El, r: Rect) -> El {
@@ -114,7 +118,7 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
         && let Some(range) = sel.page_range(i, tp.chars.len())
     {
         for r in tp.range_rects(range) {
-            e = e.child(place(el(), scale_rect(&r, z)).fill(ink().selection));
+            e = e.child(place(el(), scale_rect(&r, z)).fill(selection()));
         }
     }
     if grid {

@@ -125,10 +125,10 @@ struct HomeView: View {
 
     private var openButton: some View {
         Button { importing = true } label: {
-            Text(Strings.openAPdf).foregroundStyle(.onPrimary)
+            Text(Strings.openAPdf).onPrimaryInk()
         }
         .buttonStyle(.glassProminent)
-        .tint(PrimaryFill())
+        .primaryTint()
         .keyboardShortcut("o")
     }
 }
@@ -187,6 +187,7 @@ private struct FirstRun: View {
 private struct HomeButton: ButtonStyle {
     let primary: Bool
     @Environment(\.homeButtonsOneLine) private var oneLine
+    @Environment(\.themeColor) private var themeColor
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -194,11 +195,11 @@ private struct HomeButton: ButtonStyle {
             .fixedSize(horizontal: oneLine, vertical: false)
             .font(.headline)
             .multilineTextAlignment(.center)
-            .foregroundStyle(primary ? AnyShapeStyle(.onPrimary) : AnyShapeStyle(Color(.accent)))
+            .foregroundStyle(primary ? Palette.onPrimary(themeColor) : Color(.accent))
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(primary ? AnyShapeStyle(.primaryFill) : AnyShapeStyle(Color(.buttonNeutral)), in: .rect(cornerRadius: 12))
+            .background(primary ? Palette.primary(themeColor) : Color(.buttonNeutral), in: .rect(cornerRadius: 12))
             .overlay { if !primary { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(.buttonNeutralRing), lineWidth: 0.5) } }
             .shadow(color: primary ? .clear : Color(.buttonNeutralShadow), radius: 1.5, y: 1)
             .opacity(configuration.isPressed ? 0.8 : 1)

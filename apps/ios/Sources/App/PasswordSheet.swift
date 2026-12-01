@@ -54,13 +54,13 @@ struct PasswordSheet: View {
                         // A try keeps the button's size, with a spinner for its label.
                         ZStack {
                             Text(Strings.open).opacity(prompt.trying ? 0 : 1)
-                            if prompt.trying { ProgressView().tint(OnPrimary()) }
+                            if prompt.trying { ProgressView().onPrimaryTint() }
                         }
                         .frame(maxWidth: .infinity, minHeight: 34)
-                        .foregroundStyle(.onPrimary)
+                        .onPrimaryInk()
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(PrimaryFill())
+                    .primaryTint()
                     .controlSize(.large)
                 }
                 .padding(.horizontal, 24)
