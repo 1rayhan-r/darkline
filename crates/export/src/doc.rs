@@ -637,7 +637,16 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let alike = |&&(_, s, r, b, t, _): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
         furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<HashSet<usize>>().len())
     };
-    let repeated = |l: &Line, h: f32| copies(l, h, false) >= need;
+    // An article's label at a page's top or foot ("Art 28" over the Grundgesetz's footer), its word
+    // one of the document's labels and its number its own, is the article's heading: unless it
+    // stands at one place on most pages, as a running head naming the article would. Several
+    // articles that happen to end a full page share its last line's place (Art 123, 131, 139, 144).
+    let most_pages = seen.len().div_ceil(2).max(need);
+    let article = |l: &Line| {
+        label(&l.text).is_some_and(|(w, _)| labels.contains(&w))
+            && furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(|e| (e.2.x0 - l.bbox.x0).abs() <= 3.0 && (e.2.y0 - l.bbox.y0).abs() <= 3.0).map(|e| e.0).collect::<HashSet<usize>>().len()) < most_pages
+    };
+    let repeated = |l: &Line, h: f32| copies(l, h, false) >= need && !article(l);
     let title_line = |l: &Line| {
         let same: Vec<bool> = furniture.get(&furniture_key(&l.text)).map_or(Vec::new(), |v| v.iter().filter(|e| (e.1 - l.size).abs() <= 0.15 * l.size).map(|e| e.5).collect());
         same.iter().filter(|&&o| o).count() * 2 >= same.len()
