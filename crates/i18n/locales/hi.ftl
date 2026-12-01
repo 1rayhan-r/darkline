@@ -1600,7 +1600,7 @@ stamps-import-title = स्टांप आयात करें
 stamps-file-filter = स्टांप
 stamps-exported = आपके स्टांप { $name } में हैं।
 stamps-imported = { $count ->
-    [one] एक स्टांप आयात किया गया।
+    [one] { $count } स्टांप आयात किया गया।
    *[other] { $count } स्टांप आयात किए गए।
 }
 stamps-cant-file = यह नहीं किया जा सकता: { $error }
@@ -1609,3 +1609,59 @@ picked-shrink = चुने गए स्टांप को छोटा क�
 stamps-turn-right = स्टांप को 15° दक्षिणावर्त घुमाएँ
 stamps-turn-left = स्टांप को 15° वामावर्त घुमाएँ
 stamps-place-middle = स्टांप को पृष्ठ के बीच में लगाएँ
+mobile-stamps = स्टांप
+mobile-stamps-title = स्टांप
+mobile-stamps-mine = आपके स्टांप
+mobile-stamps-standard = मानक
+mobile-stamps-new = नया
+mobile-stamps-new-from = नए स्टांप का स्रोत
+mobile-stamps-photos = तस्वीरें
+mobile-stamps-camera = कैमरा
+mobile-stamps-files = फ़ाइलें
+mobile-stamps-paste = पेस्ट करें
+mobile-stamps-text = टेक्स्ट
+mobile-stamps-new-title = नया स्टांप
+mobile-stamps-words = शब्द
+mobile-stamps-words-empty = भुगतान किया गया
+mobile-stamps-add = जोड़ें
+mobile-stamps-field-date = दिनांक
+mobile-stamps-field-name = नाम
+mobile-stamps-field-page = पृष्ठ
+mobile-stamps-border = बॉर्डर
+mobile-stamps-border-none = कोई नहीं
+mobile-stamps-border-box = बॉक्स
+mobile-stamps-border-double = दोहरा
+mobile-stamps-name = नाम
+mobile-stamps-save = स्टांप सहेजें
+mobile-stamps-need-words = पहले स्टांप के शब्द टाइप करें।
+mobile-stamps-no-image = पेस्ट करने के लिए कोई छवि नहीं है।
+mobile-stamps-cant-use = इस छवि का उपयोग नहीं किया जा सकता: { $error }
+mobile-stamps-delete = स्टांप हटाएँ
+mobile-stamp-approved = स्वीकृत
+mobile-stamp-rejected = अस्वीकृत
+mobile-stamp-draft = मसौदा
+mobile-stamp-final = अंतिम
+mobile-stamp-confidential = गोपनीय
+mobile-stamp-received = प्राप्त
+mobile-stamp-reviewed = समीक्षित
+mobile-stamp-for-comment = टिप्पणी हेतु
+mobile-stamps-named = स्टांप: { $words }
+mobile-stamps-turn = 90° घुमाएँ
+mobile-stamps-turn-right = दक्षिणावर्त घुमाएँ
+mobile-stamps-turn-left = वामावर्त घुमाएँ
+mobile-stamps-opacity = अपारदर्शिता
+mobile-stamps-save-mine = मेरे स्टांप में सहेजें
+mobile-stamps-saved = आपके स्टांप में सहेजा गया
+mobile-stamps-move-up = ऊपर ले जाएँ
+mobile-stamps-move-down = नीचे ले जाएँ
+mobile-stamps-bigger = बड़ा करें
+mobile-stamps-smaller = छोटा करें
+mobile-stamps-settings = स्टांप
+mobile-stamps-your-name-about = मानक स्टांप में यह दिनांक के साथ होता है।
+mobile-stamps-export = स्टांप निर्यात करें
+mobile-stamps-import = स्टांप आयात करें
+mobile-stamps-imported = { $count ->
+    [one] { $count } स्टांप आयात किया गया।
+   *[other] { $count } स्टांप आयात किए गए।
+}
+mobile-stamps-cant-file = यह नहीं किया जा सकता: { $error }

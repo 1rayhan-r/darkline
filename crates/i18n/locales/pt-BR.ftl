@@ -1644,7 +1644,7 @@ stamps-import-title = Importar carimbos
 stamps-file-filter = Carimbos
 stamps-exported = Seus carimbos estão em { $name }.
 stamps-imported = { $count ->
-    [one] Um carimbo importado.
+    [one] { $count } carimbo importado.
     [many] { $count } de carimbos importados.
    *[other] { $count } carimbos importados.
 }
@@ -1654,3 +1654,60 @@ picked-shrink = Diminuir o carimbo selecionado
 stamps-turn-right = Girar o carimbo 15° no sentido horário
 stamps-turn-left = Girar o carimbo 15° no sentido anti-horário
 stamps-place-middle = Colocar o carimbo no centro da página
+mobile-stamps = Carimbo
+mobile-stamps-title = Carimbos
+mobile-stamps-mine = Seus carimbos
+mobile-stamps-standard = Padrão
+mobile-stamps-new = Novo
+mobile-stamps-new-from = Novo carimbo de
+mobile-stamps-photos = Fotos
+mobile-stamps-camera = Câmera
+mobile-stamps-files = Arquivos
+mobile-stamps-paste = Colar
+mobile-stamps-text = Texto
+mobile-stamps-new-title = Novo carimbo
+mobile-stamps-words = Palavras
+mobile-stamps-words-empty = Pago
+mobile-stamps-add = Adicionar
+mobile-stamps-field-date = Data
+mobile-stamps-field-name = Nome
+mobile-stamps-field-page = Página
+mobile-stamps-border = Borda
+mobile-stamps-border-none = Nenhuma
+mobile-stamps-border-box = Caixa
+mobile-stamps-border-double = Dupla
+mobile-stamps-name = Nome
+mobile-stamps-save = Salvar carimbo
+mobile-stamps-need-words = Primeiro, digite as palavras do carimbo.
+mobile-stamps-no-image = Não há imagem para colar.
+mobile-stamps-cant-use = Não é possível usar esta imagem: { $error }
+mobile-stamps-delete = Apagar carimbo
+mobile-stamp-approved = Aprovado
+mobile-stamp-rejected = Rejeitado
+mobile-stamp-draft = Rascunho
+mobile-stamp-final = Final
+mobile-stamp-confidential = Confidencial
+mobile-stamp-received = Recebido
+mobile-stamp-reviewed = Revisado
+mobile-stamp-for-comment = Para comentários
+mobile-stamps-named = Carimbo: { $words }
+mobile-stamps-turn = Girar 90°
+mobile-stamps-turn-right = Girar no sentido horário
+mobile-stamps-turn-left = Girar no sentido anti-horário
+mobile-stamps-opacity = Opacidade
+mobile-stamps-save-mine = Salvar nos meus carimbos
+mobile-stamps-saved = Salvo nos seus carimbos
+mobile-stamps-move-up = Mover para cima
+mobile-stamps-move-down = Mover para baixo
+mobile-stamps-bigger = Aumentar
+mobile-stamps-smaller = Diminuir
+mobile-stamps-settings = Carimbos
+mobile-stamps-your-name-about = Os carimbos padrão o trazem junto com a data.
+mobile-stamps-export = Exportar carimbos
+mobile-stamps-import = Importar carimbos
+mobile-stamps-imported = { $count ->
+    [one] { $count } carimbo importado.
+    [many] { $count } carimbos importados.
+   *[other] { $count } carimbos importados.
+}
+mobile-stamps-cant-file = Não é possível fazer isso: { $error }

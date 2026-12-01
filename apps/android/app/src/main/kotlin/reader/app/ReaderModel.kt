@@ -56,6 +56,8 @@ import reader.engine.PageImage
 import reader.engine.Scan
 import reader.engine.SearchHit
 import reader.engine.Snippet
+import reader.engine.StampInfo
+import reader.engine.StampLibrary
 import reader.engine.Style
 import reader.engine.TextRun
 import reader.engine.TextSetting
@@ -965,7 +967,108 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         var now: Annot? = null
         change({ e -> f(e).also { c -> if (c.ok) now = e.annots(a.page).firstOrNull { it.id == a.id } } }) { c ->
             if (_annot.value?.id == a.id) _annot.value = if (c != null && c.ok) now else a.copyRect()
+            if (a.turnable) loadStampInfo(_annot.value)
         }
+    }
+
+    // ---- Stamps ----
+    // The person's stamps (the same library as the desktop's and iOS's, Stamping.kt's sheet), placed
+    // in the middle of the page in view and picked; the picked one turned, faded and kept again.
+
+    /** What the picked stamp is now (its angle, opacity, whether it can be kept), read as it's picked. */
+    private val _stampInfo = MutableStateFlow<StampInfo?>(null)
+    val stampInfo: StateFlow<StampInfo?> = _stampInfo
+
+    /** What a stamp's fields hold: a standard stamp's word ([key] one of [StampLibrary.STANDARD]), the name, today in the app's language. */
+    fun stampFill(key: String): Array<String?> {
+        val res = getApplication<Application>().resources
+        val word = when (key) {
+            "approved" -> R.string.stamp_approved
+            "rejected" -> R.string.stamp_rejected
+            "draft" -> R.string.stamp_draft
+            "final" -> R.string.stamp_final
+            "confidential" -> R.string.stamp_confidential
+            "received" -> R.string.stamp_received
+            "reviewed" -> R.string.stamp_reviewed
+            "for-comment" -> R.string.stamp_for_comment
+            else -> null
+        }?.let(res::getString) ?: ""
+        return arrayOf(word, Stamping.library(getApplication())?.name ?: "", Stamping.today())
+    }
+
+    /** Stamp [key] in the middle of [page], about the desktop's size (words as tall as it sets them, an image at most 140 wide), then picked. */
+    fun placeStamp(key: String, page: Int) {
+        val lib = Stamping.library(getApplication()) ?: return
+        val size = pages?.doc?.pageSizes?.getOrNull(page) ?: return
+        val fill = stampFill(key)
+        val pic = lib.picture(key, fill, 100) ?: return
+        val aspect = pic.width.toFloat() / max(1, pic.height)
+        val image = key !in StampLibrary.STANDARD && lib.mine().firstOrNull { it.id == key }?.image == true
+        val w = minOf(if (image) 140f else 200f, (if (image) 100f else 46f) * aspect, size.width * 0.9f, size.height * 0.9f * aspect)
+        var made: Annot? = null
+        change({ e -> e.placeStamp(lib, key, fill, page, size.width / 2, size.height / 2, w).also { c -> if (c.ok) made = e.annots(page).lastOrNull { it.kind == Edit.STAMP } } }) { c ->
+            if (c != null && c.ok) {
+                _annot.value = made
+                loadStampInfo(made)
+            }
+        }
+    }
+
+    /** The picked annotation's stamp state (none when it isn't a stamp placed here). */
+    fun loadStampInfo(a: Annot?) {
+        val e = edit
+        if (a == null || !a.turnable || e == null) {
+            _stampInfo.value = null
+            return
+        }
+        viewModelScope.launch(editor) {
+            val info = runCatching { e.stampInfo(a.page, a.id) }.getOrNull()
+            withContext(Dispatchers.Main) { if (_annot.value?.id == a.id) _stampInfo.value = info }
+        }
+    }
+
+    /** The picked stamp turned [by] degrees clockwise from where it stands, to a multiple of 15. */
+    fun turnStamp(a: Annot, by: Float) {
+        val to = Math.round(((_stampInfo.value?.angle ?: 0f) + by) / 15f) * 15f
+        changeAnnot(a) { it.turnStamp(a.page, a.id, ((to % 360f) + 360f) % 360f) }
+    }
+
+    fun stampOpacity(a: Annot, opacity: Float) = changeAnnot(a) { it.stampOpacity(a.page, a.id, opacity) }
+
+    /** Save to my stamps: [done] hears whether it was kept. */
+    fun keepStamp(a: Annot, done: (Boolean) -> Unit) {
+        val e = edit ?: return done(false)
+        val lib = Stamping.library(getApplication()) ?: return done(false)
+        viewModelScope.launch(editor) {
+            val ok = runCatching { e.keepStamp(lib, a.page, a.id) == 0 }.getOrDefault(false)
+            withContext(Dispatchers.Main) { done(ok) }
+        }
+    }
+
+    /** A screen reader's action on the picked stamp (PageView.STAMP_ACTIONS: turn right, turn left, left, right, up, down, bigger, smaller, delete). */
+    fun stampAction(a: Annot, i: Int) {
+        val size = pages?.doc?.pageSizes?.getOrNull(a.page) ?: return
+        val r = a.rect
+        val (w, h) = (r[2] - r[0]) to (r[3] - r[1])
+        val to = when (i) {
+            0 -> return turnStamp(a, 15f)
+            1 -> return turnStamp(a, -15f)
+            2 -> floatArrayOf(r[0] - 10, r[1], r[2] - 10, r[3])
+            3 -> floatArrayOf(r[0] + 10, r[1], r[2] + 10, r[3])
+            4 -> floatArrayOf(r[0], r[1] - 10, r[2], r[3] - 10)
+            5 -> floatArrayOf(r[0], r[1] + 10, r[2], r[3] + 10)
+            6, 7 -> {
+                val k = if (i == 6) 1.1f else 1 / 1.1f
+                val cx = (r[0] + r[2]) / 2
+                val cy = (r[1] + r[3]) / 2
+                floatArrayOf(cx - w * k / 2, cy - h * k / 2, cx + w * k / 2, cy + h * k / 2)
+            }
+            else -> return deleteAnnot(a)
+        }
+        if (to[2] - to[0] > size.width || to[3] - to[1] > size.height) return
+        val dx = (-to[0]).coerceAtLeast(0f) - (to[2] - size.width).coerceAtLeast(0f)
+        val dy = (-to[1]).coerceAtLeast(0f) - (to[3] - size.height).coerceAtLeast(0f)
+        moveAnnot(a, floatArrayOf(to[0] + dx, to[1] + dy, to[2] + dx, to[3] + dy))
     }
 
     // A fresh object, so the view lets go of where it was dropped.

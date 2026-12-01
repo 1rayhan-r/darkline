@@ -1846,11 +1846,11 @@ mobile-reading-mode = Reading mode
 mobile-page-form = This page is a form: fill it in on the page
 # Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
 mobile-insert-blank-page = Insert blank page
-# Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
+# Both apps, the Watermark sheet's style choice: text at an edge of the pages (beside Watermark, across them).
 mobile-stamp = Stamp
 # Both apps, the Stamp sheet's button that stamps the pages.
 mobile-add-stamp = Add stamp
-# Both apps, the Stamp sheet's style choice: large faint text across the page.
+# Both apps, Add's item and the reader's search for text stamped on the pages, its sheet's title, and its style choice: large faint text across the page.
 mobile-watermark = Watermark
 # Both apps, the Stamp sheet's text field's label.
 mobile-stamp-text = Text
@@ -1891,6 +1891,116 @@ mobile-stamp-selected-pages = { $count ->
 }
 # Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
 mobile-stamp-cant-set = Some of these characters can’t be stamped: the stamp’s font has Western European letters only.
+## Stamps on the phones: Add ▸ Stamp's sheet, a new stamp, a placed one. (mobile-stamp and mobile-add-stamp are the watermark sheet's.)
+# Both apps, Add ▸ Stamp (and the iPad's toolbar): puts a stamp, such as Approved or a company seal, on the page.
+mobile-stamps = Stamp
+# Both apps, the stamps sheet's title.
+mobile-stamps-title = Stamps
+# Both apps, the stamps sheet's group of the person's own stamps.
+mobile-stamps-mine = Your stamps
+# Both apps, the stamps sheet's group of built-in stamps (Approved, Draft…).
+mobile-stamps-standard = Standard
+# Both apps, the stamps sheet's header button: a new stamp.
+mobile-stamps-new = New
+# Both apps, the title of the menu (iOS) or sheet (Android) of where a new stamp comes from.
+mobile-stamps-new-from = New stamp from
+# Both apps, a new stamp from a picture in Photos (the gallery).
+mobile-stamps-photos = Photos
+# Both apps, a new stamp from a photo taken now (the paper is taken out).
+mobile-stamps-camera = Camera
+# Both apps, a new stamp from a file (an image or a PDF's first page).
+mobile-stamps-files = Files
+# Both apps, a new stamp from an image copied.
+mobile-stamps-paste = Paste
+# Both apps, a new stamp of words typed.
+mobile-stamps-text = Text
+# Both apps, the new text stamp's title.
+mobile-stamps-new-title = New stamp
+# Both apps, the new text stamp's field: its words (lines after the first are smaller).
+mobile-stamps-words = Words
+# Both apps, the words field's placeholder: an example stamp's word, as on an invoice.
+mobile-stamps-words-empty = Paid
+# Both apps, before the buttons that put a field into the words.
+mobile-stamps-add = Add
+# Both apps, a button: puts the date (filled in when placed) into the words.
+mobile-stamps-field-date = Date
+# Both apps, a button: puts the person's name (filled in when placed) into the words.
+mobile-stamps-field-name = Name
+# Both apps, a button: puts the page number (filled in when placed) into the words.
+mobile-stamps-field-page = Page
+# Both apps, the new text stamp's frame choice.
+mobile-stamps-border = Border
+# Both apps, no frame around the stamp's words.
+mobile-stamps-border-none = None
+# Both apps, one frame around the stamp's words.
+mobile-stamps-border-box = Box
+# Both apps, two frames, one inside the other.
+mobile-stamps-border-double = Double
+# Both apps, the stamp's name in the person's stamps.
+mobile-stamps-name = Name
+# Both apps, the new text stamp's button: keeps it and places it.
+mobile-stamps-save = Save stamp
+# Both apps, under the words field when Save is pressed with none.
+mobile-stamps-need-words = Type the stamp’s words first.
+# Both apps, when Paste finds no image copied.
+mobile-stamps-no-image = There’s no image to paste.
+# Both apps, when an image can't be made a stamp; $error is a technical reason in English.
+mobile-stamps-cant-use = Can’t use this image: { $error }
+# Both apps, deletes one of the person's own stamps (menu item, swipe).
+mobile-stamps-delete = Delete stamp
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-approved = Approved
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-rejected = Rejected
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-draft = Draft
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-final = Final
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-confidential = Confidential
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-received = Received
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-reviewed = Reviewed
+# Both apps, a standard stamp's word, as stamps print it.
+mobile-stamp-for-comment = For comment
+# Both apps, a placed stamp as the screen reader names it; $words are its words or its name.
+mobile-stamps-named = Stamp: { $words }
+# Both apps, a placed stamp's menu: turns it a quarter clockwise.
+mobile-stamps-turn = Turn 90°
+# Both apps, the screen reader's action on a placed stamp: turns it 15° clockwise.
+mobile-stamps-turn-right = Turn clockwise
+# Both apps, the screen reader's action on a placed stamp: turns it 15° anticlockwise.
+mobile-stamps-turn-left = Turn anticlockwise
+# Both apps, a placed stamp's menu: how faint it's drawn.
+mobile-stamps-opacity = Opacity
+# Both apps, a placed stamp's menu: keeps it in the person's stamps.
+mobile-stamps-save-mine = Save to my stamps
+# Both apps, a brief message once Save to my stamps is done.
+mobile-stamps-saved = Saved to your stamps
+# Both apps, the screen reader's action on a placed stamp: moves it up.
+mobile-stamps-move-up = Move up
+# Both apps, the screen reader's action on a placed stamp: moves it down.
+mobile-stamps-move-down = Move down
+# Both apps, the screen reader's action on a placed stamp: makes it bigger.
+mobile-stamps-bigger = Make bigger
+# Both apps, the screen reader's action on a placed stamp: makes it smaller.
+mobile-stamps-smaller = Make smaller
+# Both apps, Settings' section for stamps.
+mobile-stamps-settings = Stamps
+# Both apps, under Settings' name field for stamps.
+mobile-stamps-your-name-about = Standard stamps carry it with the date.
+# Both apps, Settings: writes the person's stamps into one file, to share.
+mobile-stamps-export = Export stamps
+# Both apps, Settings: adds the stamps in such a file.
+mobile-stamps-import = Import stamps
+# Both apps, after Import stamps; $count is how many were added.
+mobile-stamps-imported = { $count ->
+    [one] One stamp imported.
+   *[other] { $count } stamps imported.
+}
+# Both apps, when Export or Import fails; $error is a technical reason in English.
+mobile-stamps-cant-file = Can’t do that: { $error }
 # Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number.
 mobile-go-to-page-number = Go to page { $page }
 # Android, the reader's More menu: saves the changes into the file.

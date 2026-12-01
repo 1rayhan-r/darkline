@@ -106,6 +106,7 @@ private enum class Group(@StringRes val title: Int) {
     GENERAL(R.string.general),
     READING(R.string.reading),
     SIGNATURES(R.string.signatures),
+    STAMPS(R.string.stamps_settings),
     SOUNDS(R.string.sounds),
     STORAGE(R.string.storage),
     TROUBLESHOOTING(R.string.troubleshooting),
@@ -292,6 +293,7 @@ private fun GroupRows(g: Group, v: Values, change: (Values, (Context) -> Unit) -
             val n = v.signatures.size
             ValueRow(stringResource(R.string.saved_signatures), if (n == 0) stringResource(R.string.no_signatures) else pluralStringResource(R.plurals.signatures_kept, n, n)) { onSub(Sub.SIGNATURES) }
         }
+        Group.STAMPS -> StampsSettingsRows()
         Group.SOUNDS -> {
             SwitchRow(stringResource(R.string.play_sounds), stringResource(R.string.play_sounds_about), v.sounds) { on -> change(v.copy(sounds = on)) { c -> Prefs.prefs(c, Feedback.PREFS).edit { putBoolean(Feedback.SOUNDS, on) } } }
             // Under Play sounds: shown while it's on (no greyed switches).

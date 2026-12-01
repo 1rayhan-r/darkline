@@ -335,11 +335,11 @@
     <string name="page_form">This page is a form: fill it in on the page</string>
     <!-- Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page). -->
     <string name="insert_blank_page">Insert blank page</string>
-    <!-- Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice. -->
+    <!-- Both apps, the Watermark sheet's style choice: text at an edge of the pages (beside Watermark, across them). -->
     <string name="stamp">Stamp</string>
     <!-- Both apps, the Stamp sheet's button that stamps the pages. -->
     <string name="add_stamp">Add stamp</string>
-    <!-- Both apps, the Stamp sheet's style choice: large faint text across the page. -->
+    <!-- Both apps, Add's item and the reader's search for text stamped on the pages, its sheet's title, and its style choice: large faint text across the page. -->
     <string name="watermark">Watermark</string>
     <!-- Both apps, the Stamp sheet's text field's label. -->
     <string name="stamp_text">Text</string>
@@ -380,6 +380,115 @@
     </plurals>
     <!-- Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show. -->
     <string name="stamp_cant_set">Some of these characters can’t be stamped: the stamp’s font has Western European letters only.</string>
+    <!-- Both apps, Add ▸ Stamp (and the iPad's toolbar): puts a stamp, such as Approved or a company seal, on the page. -->
+    <string name="stamps">Stamp</string>
+    <!-- Both apps, the stamps sheet's title. -->
+    <string name="stamps_title">Stamps</string>
+    <!-- Both apps, the stamps sheet's group of the person's own stamps. -->
+    <string name="stamps_mine">Your stamps</string>
+    <!-- Both apps, the stamps sheet's group of built-in stamps (Approved, Draft…). -->
+    <string name="stamps_standard">Standard</string>
+    <!-- Both apps, the stamps sheet's header button: a new stamp. -->
+    <string name="stamps_new">New</string>
+    <!-- Both apps, the title of the menu (iOS) or sheet (Android) of where a new stamp comes from. -->
+    <string name="stamps_new_from">New stamp from</string>
+    <!-- Both apps, a new stamp from a picture in Photos (the gallery). -->
+    <string name="stamps_photos">Photos</string>
+    <!-- Both apps, a new stamp from a photo taken now (the paper is taken out). -->
+    <string name="stamps_camera">Camera</string>
+    <!-- Both apps, a new stamp from a file (an image or a PDF's first page). -->
+    <string name="stamps_files">Files</string>
+    <!-- Both apps, a new stamp from an image copied. -->
+    <string name="stamps_paste">Paste</string>
+    <!-- Both apps, a new stamp of words typed. -->
+    <string name="stamps_text">Text</string>
+    <!-- Both apps, the new text stamp's title. -->
+    <string name="stamps_new_title">New stamp</string>
+    <!-- Both apps, the new text stamp's field: its words (lines after the first are smaller). -->
+    <string name="stamps_words">Words</string>
+    <!-- Both apps, the words field's placeholder: an example stamp's word, as on an invoice. -->
+    <string name="stamps_words_empty">Paid</string>
+    <!-- Both apps, before the buttons that put a field into the words. -->
+    <string name="stamps_add">Add</string>
+    <!-- Both apps, a button: puts the date (filled in when placed) into the words. -->
+    <string name="stamps_field_date">Date</string>
+    <!-- Both apps, a button: puts the person's name (filled in when placed) into the words. -->
+    <string name="stamps_field_name">Name</string>
+    <!-- Both apps, a button: puts the page number (filled in when placed) into the words. -->
+    <string name="stamps_field_page">Page</string>
+    <!-- Both apps, the new text stamp's frame choice. -->
+    <string name="stamps_border">Border</string>
+    <!-- Both apps, no frame around the stamp's words. -->
+    <string name="stamps_border_none">None</string>
+    <!-- Both apps, one frame around the stamp's words. -->
+    <string name="stamps_border_box">Box</string>
+    <!-- Both apps, two frames, one inside the other. -->
+    <string name="stamps_border_double">Double</string>
+    <!-- Both apps, the stamp's name in the person's stamps. -->
+    <string name="stamps_name">Name</string>
+    <!-- Both apps, the new text stamp's button: keeps it and places it. -->
+    <string name="stamps_save">Save stamp</string>
+    <!-- Both apps, under the words field when Save is pressed with none. -->
+    <string name="stamps_need_words">Type the stamp’s words first.</string>
+    <!-- Both apps, when Paste finds no image copied. -->
+    <string name="stamps_no_image">There’s no image to paste.</string>
+    <!-- Both apps, when an image can't be made a stamp; $error is a technical reason in English. -->
+    <string name="stamps_cant_use">Can’t use this image: %1$s</string>
+    <!-- Both apps, deletes one of the person's own stamps (menu item, swipe). -->
+    <string name="stamps_delete">Delete stamp</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_approved">Approved</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_rejected">Rejected</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_draft">Draft</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_final">Final</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_confidential">Confidential</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_received">Received</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_reviewed">Reviewed</string>
+    <!-- Both apps, a standard stamp's word, as stamps print it. -->
+    <string name="stamp_for_comment">For comment</string>
+    <!-- Both apps, a placed stamp as the screen reader names it; $words are its words or its name. -->
+    <string name="stamps_named">Stamp: %1$s</string>
+    <!-- Both apps, a placed stamp's menu: turns it a quarter clockwise. -->
+    <string name="stamps_turn">Turn 90°</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: turns it 15° clockwise. -->
+    <string name="stamps_turn_right">Turn clockwise</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: turns it 15° anticlockwise. -->
+    <string name="stamps_turn_left">Turn anticlockwise</string>
+    <!-- Both apps, a placed stamp's menu: how faint it's drawn. -->
+    <string name="stamps_opacity">Opacity</string>
+    <!-- Both apps, a placed stamp's menu: keeps it in the person's stamps. -->
+    <string name="stamps_save_mine">Save to my stamps</string>
+    <!-- Both apps, a brief message once Save to my stamps is done. -->
+    <string name="stamps_saved">Saved to your stamps</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: moves it up. -->
+    <string name="stamps_move_up">Move up</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: moves it down. -->
+    <string name="stamps_move_down">Move down</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: makes it bigger. -->
+    <string name="stamps_bigger">Make bigger</string>
+    <!-- Both apps, the screen reader's action on a placed stamp: makes it smaller. -->
+    <string name="stamps_smaller">Make smaller</string>
+    <!-- Both apps, Settings' section for stamps. -->
+    <string name="stamps_settings">Stamps</string>
+    <!-- Both apps, under Settings' name field for stamps. -->
+    <string name="stamps_your_name_about">Standard stamps carry it with the date.</string>
+    <!-- Both apps, Settings: writes the person's stamps into one file, to share. -->
+    <string name="stamps_export">Export stamps</string>
+    <!-- Both apps, Settings: adds the stamps in such a file. -->
+    <string name="stamps_import">Import stamps</string>
+    <!-- Both apps, after Import stamps; $count is how many were added. -->
+    <plurals name="stamps_imported">
+        <item quantity="one">One stamp imported.</item>
+        <item quantity="other">%1$d stamps imported.</item>
+    </plurals>
+    <!-- Both apps, when Export or Import fails; $error is a technical reason in English. -->
+    <string name="stamps_cant_file">Can’t do that: %1$s</string>
     <!-- Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number. -->
     <string name="go_to_page_number">Go to page %1$d</string>
     <!-- Android, the reader's More menu: saves the changes into the file. -->

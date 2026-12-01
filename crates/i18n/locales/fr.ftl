@@ -1644,7 +1644,7 @@ stamps-import-title = Importer des tampons
 stamps-file-filter = Tampons
 stamps-exported = Vos tampons sont dans { $name }.
 stamps-imported = { $count ->
-    [one] Un tampon importé.
+    [one] { $count } tampon importé.
     [many] { $count } de tampons importés.
    *[other] { $count } tampons importés.
 }
@@ -1654,3 +1654,59 @@ picked-shrink = Réduire le tampon sélectionné
 stamps-turn-right = Pivoter le tampon de 15° dans le sens horaire
 stamps-turn-left = Pivoter le tampon de 15° dans le sens antihoraire
 stamps-place-middle = Placer le tampon au centre de la page
+mobile-stamps = Tampon
+mobile-stamps-title = Tampons
+mobile-stamps-mine = Vos tampons
+mobile-stamps-standard = Standard
+mobile-stamps-new = Nouveau
+mobile-stamps-new-from = Nouveau tampon depuis
+mobile-stamps-photos = Photos
+mobile-stamps-camera = Appareil photo
+mobile-stamps-files = Fichiers
+mobile-stamps-paste = Coller
+mobile-stamps-text = Texte
+mobile-stamps-new-title = Nouveau tampon
+mobile-stamps-words = Libellé
+mobile-stamps-words-empty = Payé
+mobile-stamps-add = Ajouter
+mobile-stamps-field-date = Date
+mobile-stamps-field-name = Nom
+mobile-stamps-field-page = Page
+mobile-stamps-border = Bordure
+mobile-stamps-border-none = Aucune
+mobile-stamps-border-box = Cadre
+mobile-stamps-border-double = Double
+mobile-stamps-name = Nom
+mobile-stamps-save = Enregistrer le tampon
+mobile-stamps-need-words = Saisissez d’abord le libellé du tampon.
+mobile-stamps-no-image = Aucune image à coller.
+mobile-stamps-cant-use = Impossible d’utiliser cette image : { $error }
+mobile-stamps-delete = Supprimer le tampon
+mobile-stamp-approved = Approuvé
+mobile-stamp-rejected = Rejeté
+mobile-stamp-draft = Brouillon
+mobile-stamp-final = Final
+mobile-stamp-confidential = Confidentiel
+mobile-stamp-received = Reçu
+mobile-stamp-reviewed = Vérifié
+mobile-stamp-for-comment = Pour commentaires
+mobile-stamps-named = Tampon : { $words }
+mobile-stamps-turn = Pivoter de 90°
+mobile-stamps-turn-right = Rotation horaire
+mobile-stamps-turn-left = Rotation antihoraire
+mobile-stamps-opacity = Opacité
+mobile-stamps-save-mine = Enregistrer dans mes tampons
+mobile-stamps-saved = Enregistré dans vos tampons
+mobile-stamps-move-up = Monter
+mobile-stamps-move-down = Descendre
+mobile-stamps-bigger = Agrandir
+mobile-stamps-smaller = Réduire
+mobile-stamps-settings = Tampons
+mobile-stamps-your-name-about = Les tampons standard l’affichent avec la date.
+mobile-stamps-export = Exporter les tampons
+mobile-stamps-import = Importer les tampons
+mobile-stamps-imported = { $count ->
+    [one] { $count } tampon importé.
+   *[other] { $count } tampons importés.
+}
+mobile-stamps-cant-file = Action impossible : { $error }

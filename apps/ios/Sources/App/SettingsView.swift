@@ -7,7 +7,7 @@ import SwiftUI
 /// pages and Fit are the same values as its menu's).
 struct SettingsView: View {
     enum Pane: Hashable, CaseIterable, Identifiable {
-        case general, reading, sounds, signatures, troubleshooting, about
+        case general, reading, sounds, signatures, stamps, troubleshooting, about
 
         var id: Self { self }
 
@@ -17,6 +17,7 @@ struct SettingsView: View {
             case .reading: Strings.reading
             case .sounds: Strings.sounds
             case .signatures: Strings.signatures
+            case .stamps: Strings.stampsSettings
             case .troubleshooting: Strings.troubleshooting
             case .about: Strings.about
             }
@@ -28,6 +29,7 @@ struct SettingsView: View {
             case .reading: "book"
             case .sounds: "speaker.wave.2"
             case .signatures: "signature"
+            case .stamps: "seal"
             case .troubleshooting: "stethoscope"
             case .about: "info.circle"
             }
@@ -157,6 +159,8 @@ private struct PaneSection: View {
                     }
                 }
             }
+        case .stamps:
+            StampsSection(title: pane.title)
         case .troubleshooting:
             Section(pane.title) {
                 Toggle(isOn: $debugLogs) {
@@ -227,6 +231,43 @@ private struct ThemeColorRow: View {
 }
 
 /// The signatures kept on this device: each as it's placed, deleted with a swipe.
+/// The name standard stamps carry, and the stamps one has made in one file (to share, or to
+/// bring another device's in).
+private struct StampsSection: View {
+    let title: String
+    @State private var library = StampLibrary.shared
+    @State private var name = StampLibrary.shared.name
+    @State private var file: URL?
+    @State private var importing = false
+    @State private var note: String?
+
+    var body: some View {
+        Section {
+            TextField(Strings.yourName, text: $name)
+                .textContentType(.name)
+                .onSubmit { library.setName(name) }
+                .onChange(of: name) { _, n in library.setName(n) }
+                .accessibilityIdentifier("stamps-name")
+        } header: { Text(title) } footer: { Text(Strings.stampsYourNameAbout) }
+        Section {
+            if let file {
+                ShareLink(item: file) { Label(Strings.stampsExport, systemImage: "square.and.arrow.up") }
+            }
+            Button { importing = true } label: { Label(Strings.stampsImport, systemImage: "square.and.arrow.down") }
+                .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { r in
+                    guard case let .success(url) = r else { return }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do { note = Strings.stampsImported(try library.importFile(url)) } catch { note = Strings.stampsCantFile((error as? DocumentEdit.Failure)?.detail ?? "") }
+                    file = try? library.export()
+                }
+        } footer: {
+            if let note { Text(note) }
+        }
+        .onAppear { file = try? library.export() }
+    }
+}
+
 private struct SavedSignatures: View {
     let library: SignatureLibrary
 

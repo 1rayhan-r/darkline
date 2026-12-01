@@ -1796,3 +1796,64 @@ picked-shrink = تصغير الختم المحدد
 stamps-turn-right = تدوير الختم 15° باتجاه عقارب الساعة
 stamps-turn-left = تدوير الختم 15° عكس اتجاه عقارب الساعة
 stamps-place-middle = وضع الختم في منتصف الصفحة
+
+mobile-stamps = ختم
+mobile-stamps-title = الأختام
+mobile-stamps-mine = أختامي
+mobile-stamps-standard = القياسية
+mobile-stamps-new = جديد
+mobile-stamps-new-from = ختم جديد من
+mobile-stamps-photos = الصور
+mobile-stamps-camera = الكاميرا
+mobile-stamps-files = الملفات
+mobile-stamps-paste = لصق
+mobile-stamps-text = نص
+mobile-stamps-new-title = ختم جديد
+mobile-stamps-words = الكلمات
+mobile-stamps-words-empty = مدفوع
+mobile-stamps-add = إضافة
+mobile-stamps-field-date = التاريخ
+mobile-stamps-field-name = الاسم
+mobile-stamps-field-page = الصفحة
+mobile-stamps-border = الإطار
+mobile-stamps-border-none = بلا
+mobile-stamps-border-box = مربع
+mobile-stamps-border-double = مزدوج
+mobile-stamps-name = الاسم
+mobile-stamps-save = حفظ الختم
+mobile-stamps-need-words = اكتب كلمات الختم أولًا.
+mobile-stamps-no-image = لا توجد صورة في الحافظة.
+mobile-stamps-cant-use = تعذر استخدام هذه الصورة: { $error }
+mobile-stamps-delete = حذف الختم
+mobile-stamp-approved = معتمد
+mobile-stamp-rejected = مرفوض
+mobile-stamp-draft = مسودة
+mobile-stamp-final = نهائي
+mobile-stamp-confidential = سري
+mobile-stamp-received = مستلم
+mobile-stamp-reviewed = تمت المراجعة
+mobile-stamp-for-comment = للتعليق
+mobile-stamps-named = ختم: { $words }
+mobile-stamps-turn = تدوير 90°
+mobile-stamps-turn-right = تدوير مع عقارب الساعة
+mobile-stamps-turn-left = تدوير عكس عقارب الساعة
+mobile-stamps-opacity = العتامة
+mobile-stamps-save-mine = حفظ في أختامي
+mobile-stamps-saved = تم الحفظ في أختامي
+mobile-stamps-move-up = تحريك لأعلى
+mobile-stamps-move-down = تحريك لأسفل
+mobile-stamps-bigger = تكبير
+mobile-stamps-smaller = تصغير
+mobile-stamps-settings = الأختام
+mobile-stamps-your-name-about = تحمله الأختام القياسية مع التاريخ.
+mobile-stamps-export = تصدير الأختام
+mobile-stamps-import = استيراد الأختام
+mobile-stamps-imported = { $count ->
+    [zero] لم يُستورد أي ختم.
+    [one] تم استيراد ختم واحد.
+    [two] تم استيراد ختمين.
+    [few] تم استيراد { $count } أختام.
+    [many] تم استيراد { $count } ختمًا.
+   *[other] تم استيراد { $count } ختم.
+}
+mobile-stamps-cant-file = تعذر تنفيذ ذلك: { $error }

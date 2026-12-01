@@ -155,6 +155,7 @@ struct ReaderScreen: View {
         .sheet(item: $session.choosing) { ChoiceSheet(entry: $0, session: session) }
         .sheet(item: $session.signing) { _ in SignSheet(session: session) }
         .sheet(item: $session.stamping) { StampSheet(entry: $0, session: session) }
+        .sheet(isPresented: $session.stampsOpen) { StampsSheet(session: session) }
         .alert(Strings.goToPage, isPresented: $session.goToShown) {
             TextField(Strings.pageNumber(session.document.pageCount), text: $goToText)
                 .keyboardType(.numberPad)
@@ -359,11 +360,14 @@ private struct ToolGroup: ViewModifier {
                         ToolbarItem(id: "sign", placement: .secondaryAction) {
                             tool(Strings.sign, "signature") { session.sign() }
                         }
+                        ToolbarItem(id: "stamps", placement: .secondaryAction) {
+                            tool(Strings.stamps, "seal") { session.openStamps() }
+                        }
                         ToolbarItem(id: "image", placement: .secondaryAction, showsByDefault: false) {
                             tool(Strings.image, "photo") { session.imagePicking = true }
                         }
                         ToolbarItem(id: "stamp", placement: .secondaryAction, showsByDefault: false) {
-                            tool(Strings.stamp, "seal") { session.stamping = StampEntry() }
+                            tool(Strings.watermark, "drop") { session.stamping = StampEntry() }
                         }
                     }
                     ToolbarItem(id: "reading", placement: .secondaryAction, showsByDefault: false) {

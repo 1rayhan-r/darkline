@@ -48,6 +48,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -95,6 +96,10 @@ class PageView(context: Context) : View(context) {
         fun onPageTap(page: Int, x: Float, y: Float, miss: () -> Unit) = miss()
         /** The selected annotation moved or resized to [rect] (page space). */
         fun onAnnotMoved(annot: Annot, rect: FloatArray) {}
+        /** The selected stamp's round handle turned it [degrees] clockwise (a multiple of 15). */
+        fun onAnnotTurned(annot: Annot, degrees: Float) {}
+        /** A screen reader's action on the selected stamp: one of [STAMP_ACTIONS]' ids. */
+        fun onStampAction(annot: Annot, action: Int) {}
         /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
         fun onMark(kind: Int) {}
         /** Add note on the selection: one highlight carrying the note. */
@@ -524,6 +529,7 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            if (selectedAnnot?.turnable == true && selectedStampName != null) ids += STAMP_ID
             for (i in visible()) {
                 ids += i
                 drawnNotes[i]?.indices?.forEach { if (it < NOTES_A_PAGE) ids += NOTE_ID + i * NOTES_A_PAGE + it }
@@ -534,6 +540,20 @@ class PageView(context: Context) : View(context) {
 
         @Suppress("DEPRECATION") // ExploreByTouchHelper still requires bounds in the parent.
         override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            if (id == STAMP_ID) {
+                val a = selectedAnnot
+                node.contentDescription = selectedStampName ?: ""
+                node.className = "android.view.View"
+                STAMP_ACTIONS.forEachIndexed { i, act -> stampActionLabels.getOrNull(i)?.let { node.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(act, it)) } }
+                if (a != null && a.page in sizes.indices) {
+                    val left = pageLeft(a.page)
+                    val top = pageTop(a.page)
+                    r.set((left + a.rect[0] * scale).toInt(), (top + a.rect[1] * scale).toInt(), (left + a.rect[2] * scale).toInt(), (top + a.rect[3] * scale).toInt())
+                }
+                if (a == null || r.isEmpty) r.set(0, 0, 1, 1)
+                node.setBoundsInParent(r)
+                return
+            }
             if (id >= NOTE_ID) {
                 val d = drawnFor(id)
                 node.contentDescription = d?.let { noteName(it.note) } ?: ""
@@ -556,6 +576,12 @@ class PageView(context: Context) : View(context) {
         }
 
         override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?): Boolean {
+            if (id == STAMP_ID) {
+                val a = selectedAnnot ?: return false
+                if (action !in STAMP_ACTIONS) return false
+                listener?.onStampAction(a, action)
+                return true
+            }
             val d = drawnFor(id) ?: return false
             if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
             listener?.onNoteMarker(d.note, RectF(d.rect))
@@ -1567,7 +1593,12 @@ class PageView(context: Context) : View(context) {
             field = v
             movedTo = null
             invalidate()
+            a11y.invalidateRoot()
         }
+
+    /** The selected stamp as a screen reader names it ("Stamp: Approved, …"), and its actions' names (as [STAMP_ACTIONS]). */
+    var selectedStampName: String? = null
+    var stampActionLabels: Array<String> = emptyArray()
 
     /**
      * Highlight's tool, on while the reader's Highlight is (the mark's kind, Listener.onMark's; 0:
@@ -1805,6 +1836,9 @@ class PageView(context: Context) : View(context) {
     private val dragRect = FloatArray(4)
     private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The selected stamp's round handle held: degrees turned so far (every 15), and the angle the drag began at. */
+    private var turnedBy = 0f
+    private var turnFrom = 0f
 
     /** The frame's colour (the accent), set with the others. */
     var frameColor = Color.BLUE
@@ -1819,6 +1853,8 @@ class PageView(context: Context) : View(context) {
         val left = pageLeft(a.page)
         val top = pageTop(a.page)
         val r = movedTo ?: a.rect
+        val cx = left + (r[0] + r[2]) / 2 * scale
+        val cy = top + (r[1] + r[3]) / 2 * scale
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val slop = 24 * density
@@ -1827,6 +1863,7 @@ class PageView(context: Context) : View(context) {
                 val x1 = left + r[2] * scale
                 val y1 = top + r[3] * scale
                 annotDrag = when {
+                    a.turnable && hypot(e.x - cx, e.y - (y1 + TURN_REACH * density)) < slop -> 6
                     a.resizable && hypot(e.x - x0, e.y - y0) < slop -> 2
                     a.resizable && hypot(e.x - x1, e.y - y0) < slop -> 3
                     a.resizable && hypot(e.x - x0, e.y - y1) < slop -> 4
@@ -1838,10 +1875,18 @@ class PageView(context: Context) : View(context) {
                 downX = e.x
                 downY = e.y
                 r.copyInto(dragRect)
+                turnedBy = 0f
+                turnFrom = Math.toDegrees(atan2((e.y - cy).toDouble(), (e.x - cx).toDouble())).toFloat()
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (annotDrag == 0) return false
+                if (annotDrag == 6) {
+                    val now = Math.toDegrees(atan2((e.y - cy).toDouble(), (e.x - cx).toDouble())).toFloat()
+                    turnedBy = Math.round((now - turnFrom) / 15f) * 15f
+                    invalidate()
+                    return true
+                }
                 val dx = (e.x - downX) / scale
                 val dy = (e.y - downY) / scale
                 when (annotDrag) {
@@ -1856,8 +1901,8 @@ class PageView(context: Context) : View(context) {
                     4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
                     5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
                 }
-                if (annotDrag >= 2 && (a.kind == Edit.SIGNATURE || a.kind == Edit.IMAGE)) {
-                    // A signature or an image keeps its shape: the height follows the width, from the corner held still.
+                if (annotDrag >= 2 && (a.kind == Edit.SIGNATURE || a.kind == Edit.IMAGE || a.kind == Edit.STAMP)) {
+                    // A signature, a stamp or an image keeps its shape: the height follows the width, from the corner held still.
                     val h = abs(dragRect[2] - dragRect[0]) * (r[3] - r[1]) / max(1e-3f, r[2] - r[0])
                     if (annotDrag <= 3) dragRect[1] = dragRect[3] - h else dragRect[3] = dragRect[1] + h
                 }
@@ -1866,6 +1911,13 @@ class PageView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (annotDrag == 0) return false
+                if (annotDrag == 6) {
+                    annotDrag = 0
+                    if (e.actionMasked == MotionEvent.ACTION_UP && turnedBy != 0f) listener?.onAnnotTurned(a, turnedBy)
+                    turnedBy = 0f
+                    invalidate()
+                    return true
+                }
                 annotDrag = 0
                 val moved = hypot(e.x - downX, e.y - downY) > 4 * density && e.actionMasked == MotionEvent.ACTION_UP
                 if (moved) {
@@ -1897,8 +1949,24 @@ class PageView(context: Context) : View(context) {
         val x1 = left + max(r[0], r[2]) * scale + pad
         val y1 = top + max(r[1], r[3]) * scale + pad
         framePaint.strokeWidth = 1.5f * density
-        canvas.drawRect(x0, y0, x1, y1, framePaint)
-        if (a.resizable) {
+        if (annotDrag == 6) {
+            // Turning: the frame as it'll stand.
+            canvas.save()
+            canvas.rotate(turnedBy, (x0 + x1) / 2, (y0 + y1) / 2)
+            canvas.drawRect(x0, y0, x1, y1, framePaint)
+            canvas.restore()
+        } else {
+            canvas.drawRect(x0, y0, x1, y1, framePaint)
+        }
+        if (a.turnable && annotDrag != 6) {
+            // A stamp's round handle below it, on a stem.
+            val kx = (x0 + x1) / 2
+            val ky = y1 - pad + TURN_REACH * density
+            canvas.drawLine(kx, y1, kx, ky - 8 * density, framePaint)
+            knobPaint.color = Color.WHITE
+            drawKnob(canvas, kx, ky, 8 * density)
+        }
+        if (a.resizable && annotDrag != 6) {
             val k = 5 * density
             knobPaint.color = Color.WHITE
             drawKnob(canvas, x0, y0, k)
@@ -2495,6 +2563,12 @@ class PageView(context: Context) : View(context) {
     companion object {
         /** TalkBack's ids for notes' markers: above every page's, room for this many a page. */
         private const val NOTE_ID = 1 shl 24
+        /** The selected stamp, for a screen reader. */
+        private const val STAMP_ID = (1 shl 24) - 1
+        /** How far below a stamp its round handle sits, in dp. */
+        private const val TURN_REACH = 28f
+        /** A screen reader's actions on a selected stamp: turn right, turn left, left, right, up, down, bigger, smaller, delete. */
+        val STAMP_ACTIONS = intArrayOf(R.id.action_stamp_turn_right, R.id.action_stamp_turn_left, R.id.action_stamp_left, R.id.action_stamp_right, R.id.action_stamp_up, R.id.action_stamp_down, R.id.action_stamp_bigger, R.id.action_stamp_smaller, R.id.action_stamp_delete)
         private const val NOTES_A_PAGE = 4096
         private const val SEARCH = 1
         private const val MARK = 10

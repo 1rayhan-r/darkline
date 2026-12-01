@@ -606,8 +606,10 @@ final class ReaderSession: Hashable, Identifiable {
         }
     }
 
-    /// Add ▸ Stamp: its sheet shows.
+    /// Add ▸ Watermark: its sheet shows.
     var stamping: StampEntry?
+    /// Add ▸ Stamp: the stamps sheet shows (Stamps.swift).
+    var stampsOpen = false
 
     /// The stamp as the sheet has it on its pages (all, or those picked), one step to undo; the
     /// sheet stays, saying why, when it can't be (no text, a character the standard fonts lack).
