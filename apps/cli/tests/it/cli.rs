@@ -1762,6 +1762,49 @@ fn an_article_label_at_a_pages_foot_is_kept() {
     assert!(!md.contains("Seite"), "{md}");
 }
 
+/// What a running head or foot is has copies: the same text at its height on other pages, or a
+/// page number moving with them. Dates under articles' titles, a day apart and at their own
+/// heights (Full Circle's news), and a chart's source note on the page number's row (the
+/// Treasury statement's "Source data: Table 1") are the pages' text; the running head and the
+/// page numbers still go.
+#[test]
+fn dates_and_source_notes_are_not_running_heads() {
+    let d = tmp("not-heads");
+    let pages: Vec<String> = (0..8)
+        .map(|p| {
+            let mut c = format!("BT /F1 8 Tf 72 760 Td (Monthly Report of the Survey) Tj ET\nBT /F1 9 Tf 300 30 Td ({}) Tj ET\n", p + 1);
+            if (1..=3).contains(&p) {
+                c.push_str(&format!("BT /F1 9 Tf 72 {} Td (0{}/07/2026) Tj ET\n", 736 - 6 * p, p + 4));
+            }
+            if p == 5 || p == 6 {
+                c.push_str(&format!("BT /F1 9 Tf 430 30 Td (Source data: Table {}) Tj ET\n", p - 4));
+            }
+            for k in 0..30 {
+                c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Text of page {} runs on here, line {k} of the survey's report.) Tj ET\n", 690 - 18 * k, p + 1));
+            }
+            c
+        })
+        .collect();
+    let md = ok(&["export", "--to", "md", s(&pages_pdf(&d, &pages)), "-o", "-"]);
+    for t in ["05/07/2026", "06/07/2026", "07/07/2026", "Source data: Table 1", "Source data: Table 2"] {
+        assert!(md.contains(t), "{t}: {md}");
+    }
+    assert!(!md.contains("Monthly Report"), "{md}");
+}
+
+/// A figure's label on a line of its own over its title set bold is one caption: the census's
+/// "Figure 1." over "Median Household Income and Percent Change…" (checked when `corpus/` is
+/// there: the census's own bold paragraphs keep its titles from being taken for headings).
+#[test]
+fn a_figures_label_and_bold_title_are_one_caption() {
+    let census = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/fidelity/report-census.pdf");
+    if !census.exists() {
+        return;
+    }
+    let md = ok(&["export", "--to", "md", "-p", "8", s(&census), "-o", "-"]);
+    assert!(md.lines().any(|l| l == "Figure 1. **Median Household Income and Percent Change by Selected Characteristics**"), "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.

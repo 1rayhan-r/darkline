@@ -18,3 +18,22 @@ fetch map_sf_north.pdf https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/USTo
 fetch f1040.pdf https://www.irs.gov/pub/irs-pdf/f1040.pdf
 fetch udhr_chn.pdf https://www.ohchr.org/sites/default/files/UDHR/Documents/UDHR_Translations/chn.pdf
 fetch udhr_ar.pdf https://www.un.org/ar/udhrbook/pdf/udhr_booklet_ar_web.pdf
+
+# Everyday documents (the benchmarks' fidelity set), each with its licence: what
+# crates/export/tests/it/furniture.rs reads beside the files above.
+mkdir -p corpus/fidelity
+fetch fidelity/invoice-aws.pdf https://raw.githubusercontent.com/invoice-x/invoice2data/master/tests/compare/AmazonWebServices.pdf # MIT
+fetch fidelity/invoice-coolblue-nl.pdf https://raw.githubusercontent.com/invoice-x/invoice2data/master/tests/compare/coolblue1.pdf # MIT
+fetch fidelity/invoice-de-rabatte.pdf https://raw.githubusercontent.com/ZUGFeRD/corpus/master/XML-Rechnung/FX/EN16931_Rabatte.pdf # Apache-2.0
+fetch fidelity/utility-statement-de.pdf https://raw.githubusercontent.com/ZUGFeRD/corpus/master/XML-Rechnung/FX/EN16931_Betriebskostenabrechnung.pdf # Apache-2.0
+fetch fidelity/bank-statement-1.pdf https://raw.githubusercontent.com/bankstatemently/bank-statement-parsing-benchmark/main/datasets/basic/bsb-002/bsb-002-statement.pdf # MIT
+fetch fidelity/bank-statement-2.pdf https://raw.githubusercontent.com/bankstatemently/bank-statement-parsing-benchmark/main/datasets/basic/bsb-004/bsb-004-statement.pdf # MIT
+fetch fidelity/cv.pdf https://raw.githubusercontent.com/posquit0/Awesome-CV/master/examples/resume.pdf # LPPL-1.3c
+fetch fidelity/letter.pdf https://raw.githubusercontent.com/posquit0/Awesome-CV/master/examples/coverletter.pdf # LPPL-1.3c
+fetch fidelity/paper-plos.pdf 'https://journals.plos.org/plosone/article/file?id=10.1371%2Fjournal.pone.0311493&type=printable' # CC BY 4.0
+fetch fidelity/slides-nasa.pdf 'https://ntrs.nasa.gov/api/citations/20250000528/downloads/Webinar%20presentation_Jan%2023%202025_Final.pdf' # public domain
+fetch fidelity/form-w9.pdf https://www.irs.gov/pub/irs-pdf/fw9.pdf # public domain
+fetch fidelity/magazine-fullcircle.pdf https://dl.fullcirclemagazine.org/issue231_en.pdf # CC BY-SA 3.0
+fetch fidelity/law-de-grundgesetz.pdf https://www.gesetze-im-internet.de/gg/GG.pdf # public domain (UrhG section 5)
+fetch fidelity/wikipedia-ar-cairo.pdf 'https://ar.wikipedia.org/api/rest_v1/page/pdf/%D8%A7%D9%84%D9%82%D8%A7%D9%87%D8%B1%D8%A9' # CC BY-SA 4.0
+fetch fidelity/report-census.pdf https://www2.census.gov/library/publications/2024/demo/p60-282.pdf # public domain
