@@ -144,7 +144,10 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
                 let Some(row) = tab.reading.rows.get(n) else { return el() };
                 let st = super::style(s);
                 let i = ink(&st, dark);
-                block(s, &tab.reading, row, &st, &i, crate::chrome::kit(dark)).key(row.key.clone())
+                // Controls in the column (a table's "As on the page", a form page's "Show on page")
+                // in the reading theme's appearance: in a dark app, Light and Sepia drew them in
+                // the dark theme's light ink, all but invisible on their paper.
+                block(s, &tab.reading, row, &st, &i, crate::chrome::kit(i.dark)).key(row.key.clone())
             },
         )
         .virtual_rows_version((r.lo, r.hi, r.doc, st.size.to_bits(), st.sans, r.regions.len(), r.flipped.len(), tab.search.query.clone(), r.landed.as_ref().map(|l| l.0.clone()), tab.search.current))
