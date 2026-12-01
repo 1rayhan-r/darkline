@@ -499,6 +499,42 @@ enum Pre {
 /// A list item before nesting: its marker's x, its size, numbered, its number, its text, where.
 type ListItem = (f32, f32, bool, Option<u32>, Inline, Src);
 
+/// Each caption's figure region on its page: from the running text above the caption (a paragraph
+/// of more than eight words, or another caption, across it) or the page's top down to the caption,
+/// as wide as the caption and the figures between. None for a caption with no figure there.
+fn figure_regions(out: &[Pre]) -> Vec<(usize, Rect)> {
+    let mut regions = Vec::new();
+    for p in out {
+        let Pre::Block(Block::Caption(_), src) = p else { continue };
+        let Some(page) = src.lines.first().map(|l| l.page) else { continue };
+        let cap = src.lines.iter().filter(|l| l.page == page).fold(Rect::EMPTY, |r, l| r.union(&l.rect));
+        let across = |r: &Rect, x0: f32, x1: f32| r.x1.min(x1) > r.x0.max(x0);
+        let top = out
+            .iter()
+            .filter_map(|q| match q {
+                Pre::Block(Block::Para(t), s) if crate::model::plain(t).split_whitespace().count() > 8 => Some(s),
+                Pre::Block(Block::Caption(_), s) if !std::ptr::eq(s, src) => Some(s),
+                _ => None,
+            })
+            .flat_map(|s| s.lines.iter())
+            .filter(|l| l.page == page && l.rect.y1 <= cap.y0 + 0.5 && across(&l.rect, cap.x0, cap.x1))
+            .map(|l| l.rect.y1)
+            .fold(0.0, f32::max);
+        let figs = out
+            .iter()
+            .filter_map(|q| match q {
+                Pre::Block(Block::Figure { .. }, s) => s.region,
+                _ => None,
+            })
+            .filter(|(pg, f)| *pg == page && f.y0 >= top - 0.5 && f.y1 <= cap.y0 + 1.0 && across(f, cap.x0, cap.x1))
+            .fold(Rect::EMPTY, |r, (_, f)| r.union(&f));
+        if figs.width() > 0.0 {
+            regions.push((page, Rect::new(figs.x0.min(cap.x0), top, figs.x1.max(cap.x1), cap.y0)));
+        }
+    }
+    regions
+}
+
 /// The footnote mark a line starts with, and how many characters it takes.
 fn note_mark(line: &Line) -> Option<(String, usize)> {
     let first = line.spans.first()?;
@@ -985,6 +1021,15 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         }
     }
 
+    // A figure's words that it didn't take in as labels (a legend, a panel's labels beside its
+    // pictures: in its region, set smaller than the body) stay paragraphs of their own: they neither
+    // go on from a paragraph outside the figure nor take one in, and one left open around them stays
+    // open, as around the figure. issue13915's Figure 8 has a "“1”" beside a panel: it took in the
+    // paragraph after the caption (page 22's last, carried over), which then read ahead of the
+    // caption, and page 22's paragraph ran on into the panels' legend instead. A paragraph's last
+    // line over a figure (progit's), an equation the figure's box overlaps, are body size.
+    let regions = figure_regions(&out);
+    let in_region = |s: &Src| s.lines.first().is_some_and(|l| l.rect.height() < 0.9 * body && regions.iter().any(|(p, r)| *p == l.page && r.contains(l.rect.center())));
     // Paragraphs continued across blocks and pages; lists continued; figures' alt text.
     let mut blocks: Vec<Block> = Vec::new();
     let mut sources: Vec<Src> = Vec::new();
@@ -1028,6 +1073,11 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             }
             Pre::Block(Block::Para(text), src) => {
                 finish_list(&mut list, &mut blocks, &mut sources);
+                if in_region(&src) {
+                    blocks.push(Block::Para(tidy(text)));
+                    sources.push(src);
+                    continue;
+                }
                 let t = crate::model::plain(&text);
                 if let Some(i) = open
                     && let Block::Para(prev) = &mut blocks[i]
