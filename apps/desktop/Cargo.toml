@@ -37,11 +37,11 @@ reader-i18n = { path = "../../crates/i18n" }
 tracing = "0.1.44"
 reader-render-gpu = { path = "../../crates/render-gpu", optional = true }
 kurbo = "0.13"
-rune = { git = "https://github.com/anomalyco/rune", rev = "e3e98b7d72e963ada34c47f5640b8115ba0d5866", default-features = false, features = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "native-file-dialog", "svg", "tooling", "wayland-csd-title"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "71add23e500d76f4fc62802b5b8203ed111c6c03", default-features = false, features = ["accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend", "native-file-dialog", "svg", "tooling", "wayland-csd-title"] }
 # The shell components (src/chrome.rs); no syntax highlighting or Markdown.
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "e3e98b7d72e963ada34c47f5640b8115ba0d5866", default-features = false }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "71add23e500d76f4fc62802b5b8203ed111c6c03", default-features = false }
 # The tokens and icons OpenCode (Rune) and Deadbolt use; not its fonts.
-rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "e3e98b7d72e963ada34c47f5640b8115ba0d5866" }
+rune-theme-opencode = { git = "https://github.com/anomalyco/rune", rev = "71add23e500d76f4fc62802b5b8203ed111c6c03" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The settings file (src/config.rs): edits keep the person's comments and entries this version
