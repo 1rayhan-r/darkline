@@ -627,6 +627,18 @@ mod tests {
         assert_eq!(one.finish_markdown(), "ond");
     }
 
+    /// A table cell's dot leader is layout, not text (the census's Table A-1): four dots or more
+    /// at its end go, an ellipsis or a cell of dots alone stays.
+    #[test]
+    fn a_table_cells_dot_leader_is_dropped() {
+        assert_eq!(doc::unleader("All households . . . . . . . . . . .".into()), "All households");
+        assert_eq!(doc::unleader("Female householder, no spouse present . . . . . . . .".into()), "Female householder, no spouse present");
+        assert_eq!(doc::unleader("Total.........".into()), "Total");
+        assert_eq!(doc::unleader("and so on...".into()), "and so on...");
+        assert_eq!(doc::unleader(". . . .".into()), ". . . .");
+        assert_eq!(doc::unleader("4.92".into()), "4.92");
+    }
+
     /// Two pictures side by side over one caption, a paragraph, then a third over its own.
     #[test]
     fn figures_are_listed_in_reading_order_with_their_captions() {
