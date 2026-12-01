@@ -2,7 +2,7 @@
 //! dropped, each sized to its image with the image on it unchanged (one edit; an incremental
 //! update when saved); dropped on an empty window they become a new, untitled document, one page
 //! each, which ⌘S asks where to save. Both make their pages with `reader_ops`' images code, as
-//! `from-images` does.
+//! `images-to-pdf` does.
 
 use reader_i18n::t;
 use crate::app::App;

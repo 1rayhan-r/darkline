@@ -721,15 +721,9 @@ pub fn compress(a: &CompressArgs, g: &Global) -> Result<(), Fail> {
 pub struct OptimizeArgs {
     #[command(flatten)]
     pub files: EditFiles,
-    /// Linearize for fast web view (not supported yet: the writer can't produce hint tables).
-    #[arg(long)]
-    pub linearize: bool,
 }
 
 pub fn optimize(a: &OptimizeArgs, g: &Global) -> Result<(), Fail> {
-    if a.linearize {
-        return Err(Fail::unsupported("linearization isn't supported yet").hint("`optimize` without --linearize compresses losslessly; qpdf --linearize can linearize the result"));
-    }
     compress_run("optimize", &a.files, g, None, false)
 }
 
@@ -937,7 +931,7 @@ pub struct ImagesToPdfArgs {
     /// `fit` (page = image at its resolution), `a4`, `letter`, `legal`, `a3`, `a5`, or `WxH` in points.
     #[arg(long, default_value = "fit")]
     pub page_size: String,
-    /// Resolution for `fit` when the image doesn't record one (and to override it).
+    /// Resolution for `fit`, over the one the image records (without it, the image's own, else 72 dpi).
     #[arg(long)]
     pub dpi: Option<f64>,
     /// Margin on fixed page sizes, in points.
@@ -983,7 +977,8 @@ fn write_images(command: &str, files: Vec<String>, output: &str, size: edit::Pag
 pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
     let files = image_files(&a.images)?;
     let size = match a.page_size.to_ascii_lowercase().as_str() {
-        "fit" => edit::PageSize::Fit { dpi: a.dpi },
+        // The pages the desktop app makes from dropped images, unless --dpi says otherwise.
+        "fit" => a.dpi.map_or(edit::PageSize::Natural, |d| edit::PageSize::Fit { dpi: Some(d) }),
         s => {
             let (w, h) = match s {
                 "a4" => (595.28, 841.89),
@@ -1004,27 +999,6 @@ pub fn images_to_pdf(a: &ImagesToPdfArgs, g: &Global) -> Result<(), Fail> {
         }
     };
     write_images("images-to-pdf", files, &a.output, size, a.dry_run, g)
-}
-
-// ---- from-images ----
-
-#[derive(Args, Debug)]
-pub struct FromImagesArgs {
-    /// The PDF to write.
-    #[arg(value_name = "OUT")]
-    pub output: String,
-    /// JPEG or PNG files (or quoted globs), one page each, in order.
-    #[arg(required = true, num_args = 1.., value_name = "IMAGE")]
-    pub images: Vec<String>,
-    #[arg(long)]
-    pub dry_run: bool,
-}
-
-/// The pages the desktop app makes from dropped images: each the image's size at the resolution
-/// its file records, else 72 dpi (between an inch and 200 inches on its long side), the image
-/// unchanged on it.
-pub fn from_images(a: &FromImagesArgs, g: &Global) -> Result<(), Fail> {
-    write_images("from-images", image_files(&a.images)?, &a.output, edit::PageSize::Natural, a.dry_run, g)
 }
 
 #[derive(Args, Debug)]

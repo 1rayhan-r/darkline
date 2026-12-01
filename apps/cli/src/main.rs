@@ -109,7 +109,7 @@ pub enum Command {
     Resize(cmd::edit::ResizeArgs),
     /// Make the file smaller: recompress streams and images, drop duplicates and unused objects; reports savings.
     Compress(cmd::edit::CompressArgs),
-    /// Rewrite for fast web view (linearized), with compression.
+    /// Compress losslessly, as compress does without --images (fast web view, linearizing, isn't written yet).
     Optimize(cmd::edit::OptimizeArgs),
     /// Remove encryption (needs the password).
     Decrypt(cmd::edit::DecryptArgs),
@@ -130,8 +130,6 @@ pub enum Command {
     EditImage(cmd::edit::EditImageArgs),
     /// Change a run of page text where it stands (given by page and its place among the page's runs): kept glyphs as they were, what its font lacks set down the font chain, which the report says. With --block, set a block of text anew as a paragraph (lines broken one at a time, as the block's lines are spaced and aligned).
     EditText(cmd::edit::EditTextArgs),
-    /// Make a PDF from images, one page each sized to its image (as the desktop app does with dropped images).
-    FromImages(cmd::edit::FromImagesArgs),
     /// Scan into a PDF: one JSON event a page, straightened, cropped, turned upright, blank pages left out, each page black and white (lossless JBIG2), grey or colour (JPEG), its text recognised; `--session` keeps the pages for more runs (the backs, after a jam) until `--finish`; `scan devices` and `scan status` say what is there.
     Scan(cmd::scan::ScanArgs),
     /// EXPERIMENTAL: remove text, image pixels and annotations under areas or search matches, verified by re-extracting.
@@ -189,7 +187,6 @@ pub fn dispatch(c: &Command, g: &Global) -> Result<(), Fail> {
         Command::ImagesToPdf(a) => cmd::edit::images_to_pdf(a, g),
         Command::EditImage(a) => cmd::edit::edit_image(a, g),
         Command::EditText(a) => cmd::edit::edit_text(a, g),
-        Command::FromImages(a) => cmd::edit::from_images(a, g),
         Command::Scan(a) => cmd::scan::run(a, g),
         Command::Redact(a) => cmd::redact::run(a, g),
         Command::Commands(a) => meta::commands(a, g),

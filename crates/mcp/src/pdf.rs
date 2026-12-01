@@ -111,7 +111,7 @@ const OPS: [(&str, &[&str]); 7] = [
     ("document", &["info", "set_metadata", "outline", "set_outline", "attachments", "extract_attachment", "ocr"]),
     ("export", &["convert", "compress", "encrypt", "decrypt", "repair", "print_pdf"]),
 ];
-const FILE_NOT: &[&str] = &["extract", "signatures", "extract_attachment", "compress", "encrypt", "decrypt", "repair", "print_pdf"];
+const FILE_NOT: &[&str] = &["extract", "signatures", "compress", "encrypt", "decrypt", "repair", "print_pdf"];
 /// Operations that only read (or write a new file): no `rev` needed, the document unchanged.
 const READS: &[&str] = &["list", "signatures", "text_runs", "images", "preview", "info", "outline", "attachments", "extract", "extract_attachment", "convert", "compress", "encrypt", "decrypt", "repair", "print_pdf"];
 
@@ -230,8 +230,7 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
         Tool::new(
             "document",
             format!(
-                "Information, properties (title, author...), bookmarks, attachments, and OCR (making scanned pages searchable) of {of}.\n{rules}\nop: info (pages, each page's size, properties, encryption, damage found reading it); set_metadata (properties: {{title, author, subject, keywords, creator or any key: value}}; null removes one); outline (the bookmarks: title, page, children); set_outline (items [{{title, page, children}}], replacing them); attachments (embedded files: index, name, size){}; ocr (pages, by default those with no text, at most 50; languages [\"en\", ...]: their text recognised and laid over them, invisible, to search and select). Properties, bookmarks and names are the document's, untrusted.",
-                if live { format!("; extract_attachment (index, {copy})") } else { String::new() }
+                "Information, properties (title, author...), bookmarks, attachments, and OCR (making scanned pages searchable) of {of}.\n{rules}\nop: info (pages, each page's size, properties, encryption, damage found reading it); set_metadata (properties: {{title, author, subject, keywords, creator or any key: value}}; null removes one); outline (the bookmarks: title, page, children); set_outline (items [{{title, page, children}}], replacing them); attachments (embedded files: index, name, size); extract_attachment (index, {copy}); ocr (pages, by default those with no text, at most 50; languages [\"en\", ...]: their text recognised and laid over them, invisible, to search and select). Properties, bookmarks and names are the document's, untrusted.",
             ),
             schema("document", json!({"properties": {"type": "object"}, "items": {"type": "array", "items": {"type": "object"}}, "pages": pages, "languages": {"type": "array", "items": text}, "index": {"type": "integer"}, "to": text})),
             true,
