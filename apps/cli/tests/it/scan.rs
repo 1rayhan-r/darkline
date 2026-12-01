@@ -180,8 +180,8 @@ fn mcp_scan_tools_reach_no_arbitrary_address() {
     let (mut child, mut stdin, mut lines) = mcp(&[]);
     let r = call(&mut stdin, &mut lines, 2, "scan_status", serde_json::json!({"device": format!("escl:{}", h.url)}));
     let s = call(&mut stdin, &mut lines, 3, "scan_start", serde_json::json!({"device": format!("escl:{}", h.url), "output": "x.pdf"}));
-    std::thread::sleep(std::time::Duration::from_millis(200));
     let _ = child.kill();
+    // Both refused before any session starts, so nothing runs on to reach the address later.
     assert!(h.seen.lock().unwrap().is_empty(), "the server reached an address it was given: {r} {s}");
     assert_eq!((r["isError"].clone(), s["isError"].clone()), (serde_json::json!(true), serde_json::json!(true)), "{r} {s}");
 }

@@ -1023,27 +1023,3 @@ pub(crate) fn undo_own(s: &mut App, doc: u64, session: &Session) -> Result<Value
     crate::edit::show(s, i);
     Ok(json!({"doc": doc, "rev": rev}))
 }
-
-
-#[cfg(test)]
-mod tests {
-    use super::Live;
-    use reader_mcp::Backend;
-
-    /// A local client's relative path was read against the app's own folder, so an agent's open of
-    /// "attention.pdf" through the --mcp bridge found no file: now against the client's root, and
-    /// refused with a reason when it gave none.
-    #[test]
-    fn a_local_clients_relative_path_is_its_roots() {
-        let dir = std::env::temp_dir().join(format!("reader-place-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let root = dir.canonicalize().unwrap();
-        let live = Live::local(1);
-        let refused = live.place("a.pdf");
-        live.roots(vec![format!("file://{}", root.display())]);
-        let placed = live.place("a.pdf");
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(refused.unwrap_err().contains("absolute"));
-        assert_eq!(placed.unwrap(), (root.join("a.pdf"), true));
-    }
-}

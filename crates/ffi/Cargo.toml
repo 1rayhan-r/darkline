@@ -9,6 +9,9 @@ description = "One small C interface over reader-core for the mobile apps (Swift
 [lib]
 name = "reader"
 crate-type = ["cdylib", "staticlib", "lib"]
+# No unit tests (the C interface's tests are integration tests) or doctests.
+test = false
+doctest = false
 
 [features]
 # The Android shim: JNI_OnLoad registers natives on reader.ffi.Native (src/jni.rs).

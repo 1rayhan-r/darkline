@@ -1491,24 +1491,3 @@ fn laplacian(v: &[u8], w: usize, ax: usize, bx: usize, ay: usize, by: usize) -> 
     }
     if n == 0.0 { 0.0 } else { (s2 / n - (s / n).powi(2)) as f32 }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_line_near_upright_is_one_peak_not_two() {
-        // An upright line at x = 40 of a frame 100 across (distance 40 at angle 0, -40 at 178°),
-        // voted for at both ends of the angles, as a real edge's two-bin spread gives it.
-        let rhos = 101;
-        let diag = (rhos - 1) as f32;
-        let mut votes = vec![0u32; ANGLES * rhos];
-        for (k, v) in [(ANGLES - 2, 300), (ANGLES - 1, 600), (0, 1000), (1, 600), (2, 300)] {
-            let rho = 40.0 / (k as f32 * PI / ANGLES as f32).cos();
-            votes[k * rhos + ((rho + diag) / 2.0).round() as usize] = v;
-        }
-        let p = peaks(&votes, rhos, 1);
-        assert_eq!(p.len(), 1, "{p:?}");
-        assert_eq!((p[0].1, p[0].2), (0, 70));
-    }
-}

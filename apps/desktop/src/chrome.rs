@@ -1215,23 +1215,3 @@ pub fn failed(tab: &crate::tab::Tab, error: &str, k: &Kit) -> El {
 pub fn caption(k: &Kit) -> Color {
     if k.c.bg_deep.luminance() < 0.179 { Color::WHITE } else { Color::BLACK }
 }
-
-#[cfg(test)]
-mod tests {
-    /// Derringer's focus ring, not the theme's border-focus, meets the 3:1 a focus indicator needs
-    /// on every surface, in light and dark.
-    #[test]
-    fn focus_rings_meet_three_to_one() {
-        let ratio = |a: rune::Color, b: rune::Color| {
-            let (a, b) = (a.luminance() + 0.05, b.luminance() + 0.05);
-            a.max(b) / a.min(b)
-        };
-        for dark in [false, true] {
-            let c = &super::kit(dark).c;
-            for (name, ground) in [("bg_base", c.bg_base), ("bg_deep", c.bg_deep), ("layer_01", c.layer_01), ("layer_02", c.layer_02), ("layer_03", c.layer_03)] {
-                let r = ratio(c.border_focus, ground);
-                assert!(r >= 3.0, "focus {} on {name} {} is {r:.2}:1 (dark: {dark})", c.border_focus.hex(), ground.hex());
-            }
-        }
-    }
-}

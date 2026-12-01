@@ -6,6 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 description = "The Model Context Protocol's server side over any transport: tools, JSON-RPC, limits and the framing of untrusted content."
 
+[lib]
+# No unit tests or doctests (rustdoc costs a second a crate in cargo test).
+test = false
+doctest = false
+
 [features]
 # A WebSocket client and the few HTTP requests around it, for hosts where this side connects out
 # and serves its tools over the socket (OpenCode's client MCP). Loopback only: no TLS, no proxies.

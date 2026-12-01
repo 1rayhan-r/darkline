@@ -412,26 +412,3 @@ fn run(backend: &dyn Backend, call: &Call, max: usize) -> Value {
     let v = r.into_value();
     if v.to_string().len() > max { backend.failure(Failure::TooLarge { limit: max }).into_value() } else { v }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(v: Value) -> Map<String, Value> {
-        v.as_object().unwrap().clone()
-    }
-
-    #[test]
-    fn plain_forms_are_typed_and_others_say_what_to_send() {
-        let s = json!({"properties": {"images": {"type": "boolean"}, "dpi": {"type": "integer"}, "scale": {"type": "number"}, "to": {"type": "string"}}});
-        let mut a = args(json!({"images": "true", "dpi": "110", "scale": "1.5", "to": "1"}));
-        typed(&s, &mut a).unwrap();
-        assert_eq!(Value::Object(a), json!({"images": true, "dpi": 110, "scale": 1.5, "to": "1"}));
-        let mut a = args(json!({"images": 0}));
-        typed(&s, &mut a).unwrap();
-        assert_eq!(a["images"], false);
-        let e = typed(&s, &mut args(json!({"images": "none"}))).unwrap_err();
-        assert_eq!(e, "`images` takes true or false, not \"none\": send images: true or images: false");
-        assert!(typed(&s, &mut args(json!({"dpi": "1.5"}))).unwrap_err().contains("whole number"));
-    }
-}

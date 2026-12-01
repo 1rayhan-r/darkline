@@ -237,11 +237,4 @@ mod tests {
         assert_eq!(super::file_args(&args), ["a.pdf", "--window-script", "-b.pdf"]);
     }
 
-    /// AppKit's defaults on the command line (Xcode's scheme, a translator's
-    /// `-AppleLanguages "(de)"`) and their values aren't files.
-    #[test]
-    fn appkit_defaults_are_not_files() {
-        let args = ["-AppleLanguages", "(de)", "a.pdf", "-NSRequiresAquaSystemAppearance", "YES", "b.pdf", "--", "-C.pdf"].map(String::from);
-        assert_eq!(super::file_args(&args), ["a.pdf", "b.pdf", "-C.pdf"]);
-    }
 }

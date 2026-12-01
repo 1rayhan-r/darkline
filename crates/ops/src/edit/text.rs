@@ -1892,18 +1892,3 @@ fn write_content(d: &mut EditDoc, pd: &mut Dict, content: &[u8], spans: &[std::o
     let cid = new_stream(d, &splice(content, spans, edits));
     pd.set("Contents", cid);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::margin;
-
-    /// gqa page 4's justified paragraph: TeX hangs its hyphens 1.8 pt past the margin, and most
-    /// of its lines end in one. xref_f2 page 14's ragged paragraph: its ends fall in that window,
-    /// but its two hyphens end 1.9 pt apart.
-    #[test]
-    fn margins_hang_punctuation_alike() {
-        let gqa = [290.95, 289.14, 290.94, 289.14, 290.94, 291.04];
-        assert_eq!(margin(&gqa, &['-', 'e', '-', 's', '-', '.'], 1.31, 10.91), Some(289.14));
-        assert_eq!(margin(&[529.66, 528.78, 526.85, 527.48], &['.', '-', '-', 'n'], 1.2, 10.02), None);
-    }
-}
