@@ -52,7 +52,7 @@ import reader.engine.Cancel
 import reader.engine.Document
 import reader.engine.FlowBlock
 import reader.engine.flow
-import reader.engine.flowCopy
+import reader.engine.flowCopyWithHtml
 
 /**
  * Reading mode: the document's text flowed to the screen's width, the core's blocks in reading order
@@ -990,15 +990,18 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         return -1 to -1
     }
 
-    /** The selection's text as copying gives it (the core's rules, the same on every platform), then [done] with it. */
-    private fun copied(done: (String) -> Unit) {
+    /**
+     * The selection as copying gives it (the core's rules, the same on every platform): its text, and the same as HTML (headings,
+     * lists, tables with their merged cells; empty when the core has none), then [done] with them.
+     */
+    private fun copied(done: (String, String) -> Unit) {
         val doc = host.document ?: return
         val (from, to) = if (all) IntArray(5) to IntArray(5) else selected()?.let { (a, b) -> placeIn(a) to placeIn(b) } ?: return
         // Off the main thread (the windows at its ends are flowed again), not in the flow's (a window waits for nothing).
         Thread({
             val cancel = Cancel()
-            val text = try { doc.flowCopy(from, to, cancel) } finally { cancel.close() }
-            if (text != null) main.post { done(text) }
+            val copy = try { doc.flowCopyWithHtml(from, to, cancel) } finally { cancel.close() }
+            if (copy != null) main.post { done(copy.first, copy.second) }
         }, "reading-copy").start()
     }
 
@@ -1156,8 +1159,12 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                     selectAll()
                     return true
                 }
-                COPY -> copied { text -> context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(null, text)) }
-                SHARE -> copied { text ->
+                // Both, so a paste into a document or a spreadsheet keeps its tables, lists and headings; plain text elsewhere.
+                COPY -> copied { text, html ->
+                    val clip = if (html.isNotEmpty()) android.content.ClipData.newHtmlText(null, text, html) else android.content.ClipData.newPlainText(null, text)
+                    context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                }
+                SHARE -> copied { text, _ ->
                     runCatching {
                         val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text)
                         context.startActivity(android.content.Intent.createChooser(send, null))
