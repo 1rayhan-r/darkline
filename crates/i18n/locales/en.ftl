@@ -2261,7 +2261,7 @@ reading-theme-dark = Dark
 # Settings row's title.
 theme-colour = Theme colour
 # That row's description.
-theme-colour-about = Primary buttons, switches and checkboxes in this colour.
+theme-colour-about = Primary buttons, switches and checkboxes, and the focus, the selection, the current page and the active tool, in this colour.
 # The command palette's command that sets one ($colour: a theme colour's name, below).
 theme-colour-named = Theme colour: { $colour }
 # The theme colours, as their swatches' tooltips and a screen reader name them: Auto is the text colour, as without one; the others are msg-bot's palette, named after things of their colour.
