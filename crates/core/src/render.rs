@@ -14,6 +14,10 @@ pub struct RenderRequest {
     pub region: Option<PixelRect>,
     /// Draw annotation appearances (form fields, stamps). On by default.
     pub annotations: bool,
+    /// Draw the annotations a viewer shows at one size at any zoom: notes (`/Text`) and their
+    /// pop-ups. On by default (printing, export); off where the app draws its own markers for
+    /// them, on screen (`tiles`).
+    pub no_zoom: bool,
     /// Rasteriser threads inside this one render (0: the calling thread only). Worth it for a
     /// whole heavy page; tiles already render in parallel with each other.
     pub threads: u16,
@@ -30,7 +34,7 @@ pub struct RenderRequest {
 
 impl RenderRequest {
     pub fn page(page: usize, scale: f32) -> Self {
-        Self { page, scale, region: None, annotations: true, threads: 0, display_list: true, provisional_ok: false, background: [255, 255, 255, 255] }
+        Self { page, scale, region: None, annotations: true, no_zoom: true, threads: 0, display_list: true, provisional_ok: false, background: [255, 255, 255, 255] }
     }
     pub fn threads(mut self, threads: u16) -> Self {
         self.threads = threads;

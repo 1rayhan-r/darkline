@@ -536,9 +536,10 @@ pub fn at(d: &EditDoc, page: usize, index: usize) -> Option<Ref> {
 
 /// The annotation under page point `pt` of page `page`, topmost first: a text mark by its lines,
 /// anything else by its rectangle, with a little slack (the desktop's and the mobile apps' pick).
+/// A reply (`/IRT`) isn't on the page: it's read with what it answers.
 pub fn pick(d: &EditDoc, page: usize, pt: [f64; 2]) -> Option<Ref> {
     let inside = |r: &[f64; 4], pad: f64| pt[0] >= r[0] - pad && pt[0] <= r[2] + pad && pt[1] >= r[1] - pad && pt[1] <= r[3] + pad;
-    list(d, page).ok()?.into_iter().rev().find(|a| match &a.markup {
+    list(d, page).ok()?.into_iter().rev().filter(|a| d.get_dict(a.annot).is_none_or(|x| x.get(b"IRT").is_none())).find(|a| match &a.markup {
         Some(Markup { shape: Shape::Highlight(rs) | Shape::Underline(rs) | Shape::StrikeOut(rs), .. }) => rs.iter().any(|r| inside(r, 1.0)),
         _ => inside(&a.rect, 2.0),
     }).map(|a| a.annot)
@@ -557,6 +558,8 @@ fn build(d: &mut EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> 
         [q.x, q.y]
     };
     let rect = g.user_rect(bounds(m));
+    // A note keeps the icon it was given (another app's Comment, Key, Help …).
+    let icon = base.get(b"Name").cloned().filter(|_| matches!(m.shape, Shape::Note(_)));
     for k in [b"QuadPoints".as_slice(), b"InkList", b"L", b"LE", b"AP", b"Name", b"BS", b"RD", b"IC", b"AS", b"Border", b"DA", PRESSURE] {
         base.remove(k);
     }
@@ -581,7 +584,7 @@ fn build(d: &mut EditDoc, page: Ref, m: &Markup, mut base: Dict, date: &str) -> 
             let q: Vec<Obj> = rs.iter().flat_map(|r| corners(r).into_iter().flat_map(&u).map(real).collect::<Vec<_>>()).collect();
             base.set("QuadPoints", Obj::Array(q));
         }
-        Shape::Note(_) => base.set("Name", Obj::name(b"Note")),
+        Shape::Note(_) => base.set("Name", icon.unwrap_or_else(|| Obj::name(b"Note"))),
         Shape::Ink(strokes) => {
             base.set("InkList", Obj::Array(strokes.iter().map(|st| Obj::Array(st.iter().flat_map(|p| u(*p)).map(real).collect())).collect()));
             base.set("BS", Obj::Dict(bs));
@@ -683,23 +686,42 @@ pub fn edit(d: &mut EditDoc, page: usize, annot: Ref, m: &Markup, date: &str) ->
         return Err(invalid(format!("that annotation isn't on page {}", page + 1)));
     }
     let old = d.get_dict(annot).ok_or_else(|| invalid("annotation object missing"))?;
+    // Another app's note icon (not our Note) keeps its drawing while its colour does: its text
+    // isn't drawn, and a move maps the drawing onto the new rectangle (ISO 32000-2 12.5.5).
+    let foreign = matches!(m.shape, Shape::Note(_)) && old.name(b"Name").is_some_and(|n| n != b"Note") && color_of(d, &old).is_some_and(|c| (0..3).all(|i| (c[i] - m.color[i]).abs() < 0.002));
+    let kept = old.get(b"AP").cloned().filter(|_| foreign);
     let (a, ap) = build(d, pr, m, old, date)?;
-    let a = with_appearance(d, a, ap);
+    let a = match kept {
+        Some(ap) => {
+            let mut a = a;
+            a.set("AP", ap);
+            a
+        }
+        None => with_appearance(d, a, ap),
+    };
     d.set(annot, Obj::Dict(a));
     Ok(())
 }
 
-/// Remove annotations (and their popups) from their pages.
+/// Remove annotations from their pages, each with its replies (`/IRT`, replies to those too,
+/// review states among them) and their popups: a thread goes as a whole, as other apps delete it.
 pub fn delete(d: &mut EditDoc, items: &[(usize, Ref)]) -> Result<()> {
     for &(page, annot) in items {
         let pr = d.page(page)?;
-        let popup = d.get_dict(annot).and_then(|a| a.get(b"Popup").and_then(|p| p.as_ref()));
         let (holder, mut list) = annots(d, pr);
-        let before = list.len();
-        list.retain(|o| o.as_ref().is_none_or(|r| r != annot && Some(r) != popup));
-        if list.len() == before {
+        if !list.contains(&Obj::Ref(annot)) {
             return Err(invalid(format!("that annotation isn't on page {}", page + 1)));
         }
+        let irt = |r: Ref| d.get_dict(r).and_then(|a| a.get(b"IRT").and_then(Obj::as_ref));
+        let mut gone = vec![annot];
+        let mut i = 0;
+        while i < gone.len() {
+            let parent = gone[i];
+            gone.extend(list.iter().filter_map(Obj::as_ref).filter(|&r| irt(r) == Some(parent) && !gone.contains(&r)).collect::<Vec<_>>());
+            i += 1;
+        }
+        let popups: Vec<Ref> = gone.iter().filter_map(|&r| d.get_dict(r).and_then(|a| a.get(b"Popup").and_then(Obj::as_ref))).collect();
+        list.retain(|o| o.as_ref().is_none_or(|r| !gone.contains(&r) && !popups.contains(&r)));
         set_annots(d, pr, holder, list)?;
     }
     Ok(())

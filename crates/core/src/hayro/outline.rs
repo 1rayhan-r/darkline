@@ -1,6 +1,6 @@
 //! Outline (bookmarks), links within the document, and destinations.
 
-use super::strings::decode_text_string;
+use super::strings::{decode_text_lines, decode_text_string, pdf_date};
 use crate::outline::{LinkTarget, OutlineItem, PageAnnot, PageLink};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::hayro_syntax::Pdf;
@@ -106,23 +106,49 @@ pub(crate) fn annots(pdf: &Pdf, page: usize) -> Vec<PageAnnot> {
         let (xs, ys) = (pts.iter().map(|p| p.x as f32), pts.iter().map(|p| p.y as f32));
         [xs.clone().fold(f32::MAX, f32::min), ys.clone().fold(f32::MAX, f32::min), xs.fold(f32::MIN, f32::max), ys.fold(f32::MIN, f32::max)]
     };
-    let mut out = Vec::new();
     // Every entry counts for its place, whatever it is: the editor's list is the same array.
-    for (index, item) in list.raw_iter().take(MAX_ITEMS).enumerate() {
-        let a = match item {
-            MaybeRef::Ref(r) => pdf.xref().get::<Dict<'_>>(r.into()),
-            MaybeRef::NotRef(Object::Dict(d)) => Some(d),
+    let items: Vec<(usize, Option<ObjRef>, Dict<'_>)> = list
+        .raw_iter()
+        .take(MAX_ITEMS)
+        .enumerate()
+        .filter_map(|(index, item)| match item {
+            MaybeRef::Ref(r) => pdf.xref().get::<Dict<'_>>(r.into()).map(|d| (index, Some(r), d)),
+            MaybeRef::NotRef(Object::Dict(d)) => Some((index, None, d)),
             MaybeRef::NotRef(_) => None,
-        };
-        let Some(a) = a else { continue };
+        })
+        .collect();
+    // A reply names what it answers by object: its place in this list.
+    let places: HashMap<ObjRef, usize> = items.iter().filter_map(|(i, r, _)| r.map(|r| (r, *i))).collect();
+    let mut out = Vec::new();
+    for (index, _, a) in items {
         let Some(subtype) = a.get::<Name<'_>>(b"Subtype").map(|s| s.as_str().to_string()) else { continue };
-        // Hidden (annotation flag 2) draws nothing and takes no clicks.
-        if matches!(subtype.as_str(), "Link" | "Widget" | "Popup") || a.get::<i64>(b"F").is_some_and(|f| f & 2 != 0) {
+        let reply_to = a.get_ref(b"IRT").and_then(|r| places.get(&r).copied()).filter(|&i| i != index);
+        // Hidden (annotation flag 2) draws nothing and takes no clicks; a reply is listed with what
+        // it answers all the same (a review state is always hidden).
+        if matches!(subtype.as_str(), "Link" | "Widget" | "Popup") || (reply_to.is_none() && a.get::<i64>(b"F").is_some_and(|f| f & 2 != 0)) {
             continue;
         }
         let Some(r) = a.get::<Array<'_>>(b"Rect").map(|r| r.iter::<f64>().collect::<Vec<_>>()).filter(|r| r.len() == 4) else { continue };
         let rect = bounds(&[(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])]);
-        let mut annot = PageAnnot { subtype, index, rect, lines: Vec::new() };
+        let text = |k: &[u8]| a.get::<PdfString<'_>>(k).map(|s| decode_text_lines(s.as_bytes())).filter(|s| !s.is_empty());
+        let color = a.get::<Array<'_>>(b"C").map(|c| c.iter::<f32>().map(|v| v.clamp(0.0, 1.0)).collect::<Vec<_>>()).and_then(|c| match c[..] {
+            [g] => Some([g; 3]),
+            [r, g, b] => Some([r, g, b]),
+            [c, m, y, k] => Some([(1.0 - c) * (1.0 - k), (1.0 - m) * (1.0 - k), (1.0 - y) * (1.0 - k)]),
+            _ => None,
+        });
+        let mut annot = PageAnnot {
+            subtype,
+            index,
+            rect,
+            lines: Vec::new(),
+            contents: text(b"Contents"),
+            author: text(b"T"),
+            modified: a.get::<PdfString<'_>>(b"M").and_then(|s| pdf_date(s.as_bytes())),
+            color,
+            reply_to,
+            state: text(b"State"),
+        };
         if annot.text_mark() {
             let q: Vec<f64> = a.get::<Array<'_>>(b"QuadPoints").map(|q| q.iter::<f64>().collect()).unwrap_or_default();
             annot.lines = q.as_chunks::<8>().0.iter().map(|c| bounds(&[(c[0], c[1]), (c[2], c[3]), (c[4], c[5]), (c[6], c[7])])).collect();

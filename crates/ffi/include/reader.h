@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 20
+#define READER_ABI_VERSION 21
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -148,6 +148,18 @@
 #define READER_REPAIR_OBJECT_STREAM 3
 
 #define READER_REPAIR_TRUNCATED 4
+
+/**
+ * `reader_document_annot_text`'s fields: the text (`/Contents`), who wrote it (`/T`), when
+ * it last changed (`/M`, ISO 8601), and a reply's review state (`/State`: Accepted …).
+ */
+#define READER_ANNOT_CONTENTS 0
+
+#define READER_ANNOT_AUTHOR 1
+
+#define READER_ANNOT_MODIFIED 2
+
+#define READER_ANNOT_STATE 3
 
 /**
  * reader_figure_image's formats: the image's own file as stored (JPEG, JPEG 2000), or a PNG of
@@ -548,14 +560,19 @@ typedef struct ReaderOutlineItem {
 } ReaderOutlineItem;
 
 /**
- * An annotation a tap could pick: its place in the page's `/Annots` (`reader_edit_annot_id`
- * gives an edit session's id for it), what it is by its subtype (a READER_MARKUP_ kind; what can
- * be changed comes from `reader_edit_annots`), and its rectangle.
+ * An annotation a tap could pick, or a reply to one: its place in the page's `/Annots`
+ * (`reader_edit_annot_id` gives an edit session's id for it), what it is by its subtype (a
+ * READER_MARKUP_ kind; what can be changed comes from `reader_edit_annots`), its rectangle, the
+ * colour it was given (`/C`, when `has_color`), and the place of the annotation it replies to
+ * (-1: none). Its words come from `reader_document_annot_text`.
  */
 typedef struct ReaderPageAnnot {
   uint32_t index;
   uint32_t kind;
   struct ReaderRect rect;
+  bool has_color;
+  float color[3];
+  int32_t reply_to;
 } ReaderPageAnnot;
 
 /**
@@ -1175,6 +1192,18 @@ size_t reader_document_annots(const struct ReaderDocument *document,
                               uint32_t page,
                               struct ReaderPageAnnot *annots,
                               size_t capacity);
+
+/**
+ * A READER_ANNOT_ field of the annotation at place `index` of page `page` (as
+ * `reader_document_annots` lists it), UTF-8: written into `buf` up to `capacity` bytes; the
+ * whole length in bytes is returned (0: it has none), so a caller can ask again with room enough.
+ */
+size_t reader_document_annot_text(const struct ReaderDocument *document,
+                                  uint32_t page,
+                                  uint32_t index,
+                                  uint32_t field,
+                                  uint8_t *buf,
+                                  size_t capacity);
 
 /**
  * The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a

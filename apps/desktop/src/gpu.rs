@@ -510,7 +510,8 @@ mod imp {
             let key = (id, job.page, job.scale.to_bits());
             let t = std::time::Instant::now();
             let size = job.doc.page_size(job.page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
-            let list = job.doc.display_list(job.page, job.scale, ListOptions::default());
+            // Notes are the viewer's markers (`edit::notes`), as on the CPU tiles.
+            let list = job.doc.display_list(job.page, job.scale, ListOptions { no_zoom: false, ..ListOptions::default() });
             let scene = list.as_ref().map(|l| Arc::new(PageScene::from_list(l, job.page, size)));
             // The scene holds what it draws (its images shared with the list): the list itself
             // would only be read again to encode this page at this scale, which doesn't happen.
@@ -622,6 +623,7 @@ mod imp {
                 && jobs.iter().all(|(d, page, scale, region)| {
                     let mut req = RenderRequest::page(*page, *scale).region(*region);
                     req.threads = threads;
+                    req.no_zoom = false;
                     d.render(&req, &CancelToken::new()).is_ok()
                 });
             let took = t.elapsed();
