@@ -408,7 +408,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     }
 
     /// A window's rows, set and measured on the thread that flowed it.
-    nonisolated private static func rows(_ blocks: [FlowBlock], _ s: Setting, colors: ReadingStyle.Colors, traits: UITraitCollection) -> [Row] {
+    nonisolated private static func rows(_ blocks: [FlowBlock], runs: [FlowRun], _ s: Setting, colors: ReadingStyle.Colors, traits: UITraitCollection) -> [Row] {
         let sizer = Sizer()
         var out = blocks.map { b in
             var r = Row(block: b)
@@ -425,7 +425,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             return r
         }
         tighten(&out, style: s.style, traits: traits)
-        tile(&out, style: s.style, traits: traits, width: s.width, scale: s.scale(traits))
+        tile(&out, runs: runs, style: s.style, traits: traits, width: s.width, scale: s.scale(traits))
         return out
     }
 
@@ -450,7 +450,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    private func make(_ blocks: [FlowBlock]) -> [Row] {
+    private func make(_ blocks: [FlowBlock], runs: [FlowRun]) -> [Row] {
         var out = blocks.map { Row(block: $0) }
         for i in out.indices {
             let t = style.attributed(out[i].block, colors: colors, traits: traitCollection)
@@ -458,7 +458,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             out[i].height = height(of: out[i].block, text: t, asText: out[i].asText)
         }
         Self.tighten(&out, style: style, traits: traitCollection)
-        Self.tile(&out, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
+        Self.tile(&out, runs: runs, style: style, traits: traitCollection, width: textWidth, scale: figureScale)
         // Captions under a picture on its own, as wide as it: known once the runs are set out.
         for i in out.indices {
             if let w = pictureAbove(out, i) { out[i].height = height(of: out[i].block, text: out[i].text, asText: false, width: w) - out[i].trim }
@@ -466,19 +466,19 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         return out
     }
 
-    /// A window's runs of figures as tiles (FigureTiles): each run's first figure set out for the run,
-    /// the other figures and the captions in it no height. A run doesn't cross windows.
-    nonisolated private static func tile(_ rows: inout [Row], style: ReadingStyle, traits: UITraitCollection, width: CGFloat, scale: CGFloat?) {
-        let kinds: [FigureTiles.Kind] = rows.map { r in
-            switch r.block.kind {
-            case .figure where r.block.region != nil: .figure
-            case .caption: .caption
-            case .page: .page
-            default: .other
-            }
-        }
-        for (start, run) in FigureTiles.runs(kinds) {
-            rows[start].tiles = FigureTiles.Layout(run: run, rtl: rightToLeft(rows, near: start))
+    /// A window's runs of figures (the core's) as tiles (FigureTiles): each run's first figure set
+    /// out for the run, the other figures and the captions in it no height. A run doesn't cross
+    /// windows.
+    nonisolated private static func tile(_ rows: inout [Row], runs: [FlowRun], style: ReadingStyle, traits: UITraitCollection, width: CGFloat, scale: CGFloat?) {
+        for r in runs {
+            guard let start = r.figures.first?.block, r.figures.allSatisfy({ rows.indices.contains($0.block) && rows[$0.block].block.region != nil }) else { continue }
+            var run = FigureTiles.Run()
+            run.figures = r.figures.map { $0.block - start }
+            run.captions = r.figures.map { $0.caption.map { $0 - start } }
+            run.shared = r.shared.map { $0 - start }
+            run.end = (run.figures + run.captions.compactMap { $0 } + [run.shared].compactMap { $0 }).max().map { $0 + 1 } ?? 1
+            guard rows.indices.contains(start + run.end - 1) else { continue }
+            rows[start].tiles = FigureTiles.Layout(run: run, rtl: r.rtl)
             for o in run.inside {
                 rows[start + o].inside = true
                 rows[start + o].height = 0
@@ -505,8 +505,9 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         rows[i].trim = 0
     }
 
-    /// Whether the document reads right to left around row `i`: the words from it on, else
-    /// before it (a figure's own words are its alt text, in any language).
+    /// Whether the document reads right to left around row `i` (a figure not in a run, for the
+    /// image viewer): the words from it on, else before it (a figure's own words are its alt text,
+    /// in any language).
     nonisolated private static func rightToLeft(_ rows: [Row], near i: Int) -> Bool {
         func words(_ r: Row) -> String? {
             switch r.block.kind {
@@ -553,13 +554,13 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let ms = (CACurrentMediaTime() - t0) * 1000
             var setting = setting
             if setting.body == nil { setting.body = window?.bodySize }
-            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
+            let made = blocks.map { Self.rows($0, runs: window?.runs ?? [], setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard self.generation == gen, let blocks, let made else { return }
                     self.below = nil
                     if self.bodySize == nil { self.bodySize = window?.bodySize }
-                    self.rows = setting == self.setting ? made : self.make(blocks)
+                    self.rows = setting == self.setting ? made : self.make(blocks, runs: window?.runs ?? [])
                     self.lo = from
                     self.hi = from + count
                     self.measuredWidth = self.textWidth
@@ -610,7 +611,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
             let blocks = window?.blocks
             var setting = setting
             if setting.body == nil { setting.body = window?.bodySize }
-            let made = blocks.map { Self.rows($0, setting, colors: colors, traits: traits) }
+            let made = blocks.map { Self.rows($0, runs: window?.runs ?? [], setting, colors: colors, traits: traits) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // A window no longer wanted (cancelled, or the flow moved on) gives up its place, so the
@@ -620,7 +621,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                         if !isAbove, self.below === cancel { self.below = nil }
                         return
                     }
-                    let rows = setting == self.setting ? made : self.make(blocks)
+                    let rows = setting == self.setting ? made : self.make(blocks, runs: window?.runs ?? [])
                     let t0 = CACurrentMediaTime()
                     var t1 = t0, t2 = t0
                     defer {
@@ -1491,10 +1492,10 @@ final class RegionCell: UITableViewCell {
 /// A table's cells as text: a grid, one line a cell, scrolling sideways when it's wider than the
 /// text; header rows in bold.
 final class TableGrid: UIScrollView {
-    /// A text table set out: each cell shown (a merged one over its columns and rows; those it
-    /// covers not shown), its frame, and the whole size.
+    /// A text table set out: each of the core's cells (a merged one over its columns and rows), its
+    /// text and frame, and the whole size.
     struct Layout {
-        var cells: [(row: Int, col: Int, frame: CGRect)] = []
+        var cells: [(row: Int, text: String, frame: CGRect)] = []
         var size: CGSize = .zero
         var rtl = false
     }
@@ -1508,27 +1509,18 @@ final class TableGrid: UIScrollView {
         return ceil((t as NSString).boundingRect(with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height) + 1
     }
 
-    /// Columns as wide as their longest cell when they all fit `width`; otherwise long cells wrap,
-    /// each column giving up width in proportion to what it can spare down to its longest word (a
-    /// word at most half the width: longer ones break). Only when the longest words alone are too
-    /// wide does the table scroll sideways.
+    /// The core's grid (`cells` over its kept columns) measured: columns as wide as their longest
+    /// cell when they all fit `width`; otherwise long cells wrap, each column giving up width in
+    /// proportion to what it can spare down to its longest word (a word at most half the width:
+    /// longer ones break). Only when the longest words alone are too wide does the table scroll
+    /// sideways.
     nonisolated static func layout(_ b: FlowBlock, font: UIFont, width: CGFloat) -> Layout {
-        let nrows = b.rows.count
-        let ncols = max(b.rows.map(\.count).max() ?? 0, b.merged.filter { $0.row < nrows }.map { $0.col + 1 }.max() ?? 0)
+        let ncols = b.keptColumns, cells = b.cells.filter { $0.at < b.keptColumns }
+        let nrows = cells.map { $0.row + $0.rows }.max() ?? 0
         guard nrows > 0, ncols > 0 else { return Layout() }
         let bold = Self.bold(font)
         func fontOf(_ r: Int) -> UIFont { r < b.headerRows ? bold : font }
-        func text(_ r: Int, _ c: Int) -> String { c < b.rows[r].count ? b.rows[r][c] : "" }
-        // Merged cells, by their top left cell; the cells they cover.
-        var span: [Int: (rows: Int, cols: Int)] = [:]
-        var covered = Set<Int>()
-        for m in b.merged where m.row < nrows && m.col < ncols {
-            let s = (rows: min(m.rows, nrows - m.row), cols: min(m.cols, ncols - m.col))
-            guard s.rows > 1 || s.cols > 1, !covered.contains(m.row * ncols + m.col) else { continue }
-            span[m.row * ncols + m.col] = s
-            for r in m.row..<m.row + s.rows { for c in m.col..<m.col + s.cols where r != m.row || c != m.col { covered.insert(r * ncols + c) } }
-        }
-        func shape(_ r: Int, _ c: Int) -> (rows: Int, cols: Int) { span[r * ncols + c] ?? (1, 1) }
+        func cols(_ c: (row: Int, rows: Int, at: Int, cols: Int, text: String)) -> Range<Int> { c.at..<min(c.at + c.cols, ncols) }
         let cap = max(width * 0.5, 80)
         func one(_ t: String, _ f: UIFont) -> CGFloat { ceil((t as NSString).size(withAttributes: [.font: f]).width) }
         // The longest run a line can't break inside: lines break at spaces and after a dash or slash.
@@ -1550,27 +1542,20 @@ final class TableGrid: UIScrollView {
         }
         // Each column: its longest cell on one line, and its longest word.
         var natural = [CGFloat](repeating: 0, count: ncols), least = natural
-        for r in 0..<nrows {
-            for c in 0..<ncols where !covered.contains(r * ncols + c) && shape(r, c).cols == 1 {
-                let t = text(r, c)
-                guard !t.isEmpty else { continue }
-                natural[c] = max(natural[c], one(t, fontOf(r)))
-                least[c] = max(least[c], longestWord(t, fontOf(r)))
-            }
+        for c in cells where c.cols == 1 && !c.text.isEmpty {
+            natural[c.at] = max(natural[c.at], one(c.text, fontOf(c.row)))
+            least[c.at] = max(least[c.at], longestWord(c.text, fontOf(c.row)))
         }
         // A merged cell's columns together hold its longest word, and its line where there's room.
-        for (k, s) in span where s.cols > 1 {
-            let r = k / ncols, c = k % ncols, cols = c..<c + s.cols, gaps = hpad * CGFloat(s.cols - 1)
-            let t = text(r, c)
-            let need = longestWord(t, fontOf(r)) - (cols.map { least[$0] }.reduce(0, +) + gaps)
-            if need > 0 { for i in cols { least[i] += need / CGFloat(s.cols) } }
-            let line = one(t, fontOf(r)) - (cols.map { natural[$0] }.reduce(0, +) + gaps)
-            if line > 0 { for i in cols { natural[i] += line / CGFloat(s.cols) } }
+        for c in cells where cols(c).count > 1 {
+            let span = cols(c), gaps = hpad * CGFloat(span.count - 1)
+            let need = longestWord(c.text, fontOf(c.row)) - (span.map { least[$0] }.reduce(0, +) + gaps)
+            if need > 0 { for i in span { least[i] += need / CGFloat(span.count) } }
+            let line = one(c.text, fontOf(c.row)) - (span.map { natural[$0] }.reduce(0, +) + gaps)
+            if line > 0 { for i in span { natural[i] += line / CGFloat(span.count) } }
         }
         for c in 0..<ncols { natural[c] = max(natural[c], least[c]) }
-        // Columns empty in every row take no room (as the desktop drops them).
-        let empty = (0..<ncols).map { c in (0..<nrows).allSatisfy { r in covered.contains(r * ncols + c) || text(r, c).isEmpty } }
-        let room = width - hpad * CGFloat(empty.filter { !$0 }.count), most = natural.reduce(0, +), fewest = least.reduce(0, +)
+        let room = width - hpad * CGFloat(ncols), most = natural.reduce(0, +), fewest = least.reduce(0, +)
         let w: [CGFloat]
         if most <= room {
             w = natural
@@ -1581,19 +1566,17 @@ final class TableGrid: UIScrollView {
             w = zip(least, natural).map { floor($0 + ($1 - $0) * k) }
         }
         var xs = [CGFloat](repeating: 0, count: ncols + 1)
-        for c in 0..<ncols { xs[c + 1] = xs[c] + (empty[c] ? 0 : w[c] + hpad) }
-        func cellWidth(_ c: Int, _ cols: Int) -> CGFloat { max(xs[c + cols] - xs[c] - hpad, 0) }
+        for c in 0..<ncols { xs[c + 1] = xs[c] + w[c] + hpad }
+        func cellWidth(_ span: Range<Int>) -> CGFloat { max(xs[span.upperBound] - xs[span.lowerBound] - hpad, 0) }
         // Rows as tall as their tallest cell; a cell over several rows makes its last one taller if it needs to.
         var heights = [CGFloat](repeating: ceil(font.lineHeight) + vpad, count: nrows)
-        for r in 0..<nrows {
-            for c in 0..<ncols where !covered.contains(r * ncols + c) && shape(r, c).rows == 1 {
-                heights[r] = max(heights[r], textHeight(text(r, c), font: fontOf(r), width: cellWidth(c, shape(r, c).cols)) + vpad)
-            }
+        for c in cells where c.rows == 1 {
+            heights[c.row] = max(heights[c.row], textHeight(c.text, font: fontOf(c.row), width: cellWidth(cols(c))) + vpad)
         }
-        for (k, s) in span where s.rows > 1 {
-            let r = k / ncols, c = k % ncols
-            let need = textHeight(text(r, c), font: fontOf(r), width: cellWidth(c, s.cols)) + vpad - heights[r..<r + s.rows].reduce(0, +)
-            if need > 0 { heights[r + s.rows - 1] += need }
+        for c in cells where c.rows > 1 {
+            let last = min(c.row + c.rows, nrows)
+            let need = textHeight(c.text, font: fontOf(c.row), width: cellWidth(cols(c))) + vpad - heights[c.row..<last].reduce(0, +)
+            if need > 0 { heights[last - 1] += need }
         }
         var ys = [CGFloat](repeating: 0, count: nrows + 1)
         for r in 0..<nrows { ys[r + 1] = ys[r] + heights[r] }
@@ -1601,12 +1584,9 @@ final class TableGrid: UIScrollView {
         // A right-to-left table's columns are in reading order: its first at the right.
         let rtl = ReadingStyle.rightToLeft(b.rows.joined().joined(separator: " "))
         out.rtl = rtl
-        for r in 0..<nrows {
-            for c in 0..<ncols where !covered.contains(r * ncols + c) && xs[c + shape(r, c).cols] > xs[c] {
-                let s = shape(r, c)
-                let x = rtl ? xs[ncols] - xs[c + s.cols] : xs[c]
-                out.cells.append((r, c, CGRect(x: x, y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
-            }
+        for c in cells {
+            let span = cols(c), x = rtl ? xs[ncols] - xs[span.upperBound] : xs[span.lowerBound]
+            out.cells.append((c.row, c.text, CGRect(x: x, y: ys[c.row], width: xs[span.upperBound] - xs[span.lowerBound], height: ys[min(c.row + c.rows, nrows)] - ys[c.row])))
         }
         return out
     }
@@ -1627,7 +1607,7 @@ final class TableGrid: UIScrollView {
     nonisolated static func texts(_ b: FlowBlock, layout: Layout, font: UIFont, color: UIColor) -> [(text: NSAttributedString, box: CGRect)] {
         let bold = Self.bold(font)
         return layout.cells.compactMap { cell in
-            let t = (cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let t = cell.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return nil }
             let f = cell.row < b.headerRows ? bold : font
             let inner = cell.frame.width - hpad

@@ -48,9 +48,11 @@ struct FlowBlock: Sendable {
     var alt: String?
     var rows: [[String]] = []
     var headerRows = 0
-    /// A table's cells over several rows or columns: the top left cell's row and column, and how
-    /// many rows and columns it takes.
-    var merged: [(row: Int, col: Int, rows: Int, cols: Int)] = []
+    /// A table's grid as a reading view sets it (the core's `kept` and `cells`): its kept columns
+    /// (those that hold something), and each cell where it starts, over `rows` rows and `cols` kept
+    /// columns from kept column `at`; the cells a merged one covers aren't cells.
+    var keptColumns = 0
+    var cells: [(row: Int, rows: Int, at: Int, cols: Int, text: String)] = []
     /// A table found by its rules (lattice or hybrid), best read as text; an unruled one (stream)
     /// is best shown as its region.
     var ruled = false
@@ -76,6 +78,15 @@ struct FlowBlock: Sendable {
     }
 }
 
+/// Figures a reading view sets together as a gallery (the core's `runs`): each figure's block and
+/// its own caption's, a caption under them all, and whether the tiles start at the right; indices
+/// into the window's blocks as kept here.
+struct FlowRun: Sendable {
+    let figures: [(block: Int, caption: Int?)]
+    let shared: Int?
+    let rtl: Bool
+}
+
 enum Flow {
     /// Pages `first..<first + count` flowed (0-based), or nil when cancelled or failed.
     static func blocks(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> [FlowBlock]? {
@@ -84,7 +95,7 @@ enum Flow {
 
     /// The same, with the document's body text size in points (nil without text): a figure drawn
     /// at its page's scale to the reading text.
-    static func window(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> (blocks: [FlowBlock], bodySize: CGFloat?)? {
+    static func window(_ document: FfiDocument, first: Int, count: Int, cancel: Cancel) -> (blocks: [FlowBlock], bodySize: CGFloat?, runs: [FlowRun])? {
         var s: OpaquePointer?
         guard reader_flow(document.handle, UInt32(first), UInt32(count), cancel.handle, &s) == READER_STATUS_OK, let s else { return nil }
         defer { reader_string_free(s) }
@@ -99,7 +110,22 @@ enum Flow {
             kept.flow = (first, count, i)
             return kept
         } }
-        return (kept, body)
+        // The runs, by the blocks kept here: one with a block that isn't is left out.
+        let at = Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($1.flow.index, $0) })
+        let runs = ((root["runs"] as? [[String: Any]]) ?? []).compactMap { r -> FlowRun? in
+            guard let list = r["figures"] as? [[Any]], !list.isEmpty else { return nil }
+            var figures: [(block: Int, caption: Int?)] = []
+            for f in list {
+                guard let b = (f.first as? Int).flatMap({ at[$0] }) else { return nil }
+                let caption = f.count > 1 ? f[1] as? Int : nil
+                if let c = caption, at[c] == nil { return nil }
+                figures.append((b, caption.flatMap { at[$0] }))
+            }
+            let shared = r["shared"] as? Int
+            if let s = shared, at[s] == nil { return nil }
+            return FlowRun(figures: figures, shared: shared.flatMap { at[$0] }, rtl: r["rtl"] as? Bool ?? false)
+        }
+        return (kept, body, runs)
     }
 
     private static func rect(_ v: Any?) -> CGRect? {
@@ -156,7 +182,11 @@ enum Flow {
         block.alt = b["alt"] as? String
         block.rows = (b["rows"] as? [[String]]) ?? []
         block.headerRows = b["header_rows"] as? Int ?? 0
-        block.merged = ((b["merged"] as? [[Int]]) ?? []).compactMap { m in m.count == 4 && m[0] >= 0 && m[1] >= 0 ? (m[0], m[1], max(m[2], 1), max(m[3], 1)) : nil }
+        block.keptColumns = (b["kept"] as? [Int])?.count ?? 0
+        block.cells = ((b["cells"] as? [[String: Any]]) ?? []).compactMap { c in
+            guard let row = c["row"] as? Int, let at = c["at"] as? Int, row >= 0, at >= 0 else { return nil }
+            return (row, max(c["rows"] as? Int ?? 1, 1), at, max(c["cols"] as? Int ?? 1, 1), c["text"] as? String ?? "")
+        }
         block.ruled = ["lattice", "hybrid"].contains(b["method"] as? String ?? "")
         // A block of unknown kind with no words of its own (and no region to draw) shows nothing.
         if case .para = kind, block.spans.isEmpty, block.items.isEmpty, block.lines.isEmpty { return nil }
