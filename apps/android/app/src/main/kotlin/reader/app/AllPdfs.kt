@@ -150,14 +150,14 @@ internal object AllPdfs {
     private val read = HashMap<Uri, Read>()
 
     /**
-     * The picked folders' PDFs, their subfolders too, each folder read again only when it changed: first only its
-     * folders' dates (a row each), as the provider keeps them; a provider that keeps none, read again at most once a
-     * minute.
+     * The picked folders' PDFs, their subfolders too, each folder read again only when it changed: on the device's
+     * own storage (ExternalStorageProvider, which dates a folder as its files come and go) first only its folders'
+     * dates (a row each); any other provider's (whose dates may not follow), read again whole at most once a minute.
      */
     private fun picked(context: Context): List<Pdf> = folders(context).flatMap { tree ->
         val was = synchronized(read) { read[tree] }
         val now = SystemClock.elapsedRealtime()
-        val same = was != null && if (was.dates.values.all { it > 0 }) dated(context, tree, was.dates) else now - was.at < UNDATED
+        val same = was != null && if (tree.authority == DATED && was.dates.values.all { it > 0 }) dated(context, tree, was.dates) else now - was.at < UNDATED
         if (same) was.pdfs else crawl(context, tree).also { synchronized(read) { read[tree] = it } }.pdfs
     }
 
@@ -219,8 +219,11 @@ internal object AllPdfs {
     fun descending(context: Context) = prefs(context).getBoolean("descending", true)
     fun setSort(context: Context, s: Sort, descending: Boolean) = prefs(context).edit { putString("sort", s.name); putBoolean("descending", descending) }
 
-    /** How often a folder whose provider keeps no folder dates may be read again whole. */
+    /** How often a folder whose provider isn't known to date its folders may be read again whole. */
     private const val UNDATED = 60_000L
+
+    /** The provider known to date a folder as its files come and go: the device's own storage. */
+    private const val DATED = "com.android.externalstorage.documents"
 
     /** A crawl stops at this many PDFs (a folder of a whole drive). */
     private const val MAX_CRAWL = 20_000
