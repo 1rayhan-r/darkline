@@ -25,6 +25,8 @@
 
 ## Merging
 
+- Rust builds, tests, clippy and corpus runs go on `linux` or `mac-mini` (and the M4 through `scripts/m4-run.sh` when no timing runs there). The M5 is for Xcode, simulators, real Mac windows and owner builds only.
+- Every machine's `~/.cargo/config.toml` (Windows: `%USERPROFILE%\.cargo\config.toml`) sets `[build] rustc-wrapper = "sccache"`, with the cache sized to the disk (Linux 60 GiB, the mini 25, Windows 15, the M4 100); `sccache --show-stats` shows its hits.
 - Merge your own branch when it's ready: rebase on `origin/main`, run the tests your change affects and `scripts/guardrails.sh`, then `git merge --no-ff` as "Merge <branch> <hash>: summary" and push `main`. If the push is rejected, fetch, rebase, rerun those tests and push again. Branches waiting for the owner's review never merge themselves.
 - Affected tests: `cargo test` and clippy for the crates you touched; the iOS and Android `cargo check` (`-p reader-core -p reader-ops -p reader-ocr -p reader-export -p reader-ffi --target aarch64-apple-ios`, and `aarch64-linux-android`) when core or FFI changes; the app's build when Swift, Kotlin or shared strings change. An ABI bump is one above `main`'s, the iOS header and `Native.ABI` agreeing.
 - The full gate runs on `main` every ten merges or so (at most every 45 minutes): guardrails, `cargo clippy --workspace --all-targets --release -- -D warnings` and `cargo test --workspace --release` on Linux, macOS and Windows, the iOS build, and the iPhone and iPad smoke tests. A failure is bisected over that window and its merge reverted or fixed forward. Each pass moves `origin/green` to the commit that passed (the one branch force-pushed, a pointer only); owner builds and betas come from it.
