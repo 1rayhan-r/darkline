@@ -1082,6 +1082,35 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     // paragraph after the caption (page 22's last, carried over), which then read ahead of the
     // caption, and page 22's paragraph ran on into the panels' legend instead. A paragraph's last
     // line over a figure (progit's), an equation the figure's box overlaps, are body size.
+    // A short line just under a picture, set no larger than the text, centred on it or flush with
+    // the edge its words start from (closer under it then), is its caption though it doesn't say
+    // "Figure 2" (Wikipedia's: Cairo's "الجامع الأزهر" flush right under its mosque, which a
+    // reading view set apart from the picture as a paragraph). One under a picture of a row of
+    // them is left as it is: it's set beside the others' names.
+    for k in 1..out.len() {
+        let (Pre::Block(Block::Figure { .. }, f), Pre::Block(Block::Para(t), s)) = (&out[k - 1], &out[k]) else { continue };
+        if k >= 2 && matches!(out[k - 2], Pre::Block(Block::Figure { .. }, _)) {
+            continue;
+        }
+        let Some((page, fig)) = f.region else { continue };
+        let cap = s.lines.iter().fold(Rect::EMPTY, |r, l| r.union(&l.rect));
+        let mut rows: Vec<f32> = s.lines.iter().map(|l| l.rect.y0).collect();
+        rows.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+        let height = s.lines.iter().map(|l| l.rect.height()).fold(0.0, f32::max);
+        let short = rows.len() <= 2 && crate::model::plain(t).split_whitespace().count() <= 12;
+        let gap = cap.y0 - fig.y1;
+        let under = s.lines.iter().all(|l| l.page == page) && gap >= -1.0;
+        let centred = ((cap.x0 + cap.x1) / 2.0 - (fig.x0 + fig.x1) / 2.0).abs() <= 0.1 * fig.width() + 2.0 && cap.width() <= 1.1 * fig.width();
+        let inside = cap.x0 >= fig.x0 - 2.0 && cap.x1 <= fig.x1 + 2.0;
+        let flush = if crate::tables::first_strong_rtl(std::iter::once(&crate::model::plain(t))) { (cap.x1 - fig.x1).abs() <= 3.0 } else { (cap.x0 - fig.x0).abs() <= 3.0 };
+        let placed = (centred && gap <= 1.5 * height.max(body)) || (inside && flush && gap <= 0.8 * height.max(body));
+        if short && under && placed && height <= 1.1 * body
+            && let Pre::Block(b, _) = &mut out[k]
+            && let Block::Para(t) = b
+        {
+            *b = Block::Caption(std::mem::take(t));
+        }
+    }
     let regions = figure_regions(&out);
     let in_region = |s: &Src| s.lines.first().is_some_and(|l| l.rect.height() < 0.9 * body && regions.iter().any(|(p, r)| *p == l.page && r.contains(l.rect.center())));
     // Paragraphs continued across blocks and pages; lists continued; figures' alt text.

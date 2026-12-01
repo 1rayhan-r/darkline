@@ -639,6 +639,50 @@ mod tests {
         assert_eq!(doc::unleader("4.92".into()), "4.92");
     }
 
+    /// A short line just under a picture, centred on it or flush with its start edge, is its
+    /// caption, though it doesn't say "Figure 2" (Wikipedia's, as Cairo's mosques' names); a short
+    /// line under a picture but outside it stays a paragraph.
+    #[test]
+    fn a_short_line_centred_under_a_picture_is_its_caption() {
+        let image = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 25 >>\nstream\nff000000ff000000ffffffff>\nendstream".to_string();
+        let line = |x: i32, y: i32, s: &str| format!("BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n");
+        let mut content = String::new();
+        for (k, words) in ["The page reads as a paragraph of running text, long enough to be the body", "of the document and not a label on a figure or the name under a picture."].iter().enumerate() {
+            content += &line(72, 740 - 14 * k as i32, words);
+        }
+        // A picture centred on the page, its name centred under it ("The old mosque", about 70 points).
+        content += "q 150 0 0 150 231 540 cm /Im1 Do Q\n";
+        content += &line(271, 526, "The old mosque");
+        for (k, words) in ["Then more of the document follows as running text, long enough to be the body", "of the page, after the picture and its name and before the next picture."].iter().enumerate() {
+            content += &line(72, 490 - 14 * k as i32, words);
+        }
+        // A picture at the right, a short line under it at the text's left edge.
+        content += "q 150 0 0 150 380 330 cm /Im1 Do Q\n";
+        content += &line(72, 316, "Some words here");
+        for (k, words) in ["And the document goes on as running text, long enough to be the body of", "the page, between the pictures and their names and the lines under them."].iter().enumerate() {
+            content += &line(72, 290 - 14 * k as i32, words);
+        }
+        // A picture at the left, its name flush with its left edge just under it.
+        content += "q 150 0 0 150 72 90 cm /Im1 Do Q\n";
+        content += &line(72, 80, "A bridge at dusk");
+        let bytes = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> /Font << /F1 6 0 R >> >> >>".into(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            image,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        ]);
+        let path = std::env::temp_dir().join(format!("reader-export-named-{}.pdf", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let doc = Document::open(&path).unwrap();
+        let cancel = CancelToken::new();
+        let all = figures(&doc, &Pass::sample(&doc, &cancel).unwrap(), &cancel).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let got: Vec<Option<&str>> = all.iter().map(|f| f.caption.as_deref()).collect();
+        assert_eq!(got, vec![Some("The old mosque"), None, Some("A bridge at dusk")], "{all:#?}");
+    }
+
     /// Two pictures side by side over one caption, a paragraph, then a third over its own.
     #[test]
     fn figures_are_listed_in_reading_order_with_their_captions() {
