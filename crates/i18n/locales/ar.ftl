@@ -1717,3 +1717,5 @@ note-replies = { $count ->
     [many] { $count } ردًا
    *[other] { $count } رد
 }
+note-marker = ملاحظة: { $text }
+comment-marker = تعليق على "{ $quote }": { $text }

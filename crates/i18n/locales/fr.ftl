@@ -1567,3 +1567,5 @@ note-replies = { $count ->
     [one] { $count } réponse
    *[other] { $count } réponses
 }
+note-marker = Note : { $text }
+comment-marker = Commentaire sur « { $quote } » : { $text }

@@ -1437,3 +1437,5 @@ clear-search = 検索を消去
 note-replies = { $count ->
    *[other] 返信{ $count }件
 }
+note-marker = ノート: { $text }
+comment-marker = 「{ $quote }」へのコメント: { $text }

@@ -1518,3 +1518,5 @@ note-replies = { $count ->
     [one] { $count } yanıt
    *[other] { $count } yanıt
 }
+note-marker = Not: { $text }
+comment-marker = “{ $quote }” hakkında yorum: { $text }

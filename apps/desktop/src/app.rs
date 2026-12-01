@@ -485,6 +485,10 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     if std::mem::take(&mut s.edit.mk.focus_note) {
         tx.focus_when_shown("note-text", false);
     }
+    // The notes list's row or field asked for the keys (opened, Return, a delete).
+    if let Some(key) = crate::edit::notes::take_focus(s) {
+        tx.focus_when_shown(key, false);
+    }
     if !s.polled {
         s.polled = true;
         crate::launch::mark("app.poll.first");

@@ -1518,3 +1518,5 @@ note-replies = { $count ->
     [one] { $count } जवाब
    *[other] { $count } जवाब
 }
+note-marker = नोट: { $text }
+comment-marker = “{ $quote }” पर टिप्पणी: { $text }

@@ -1437,3 +1437,5 @@ clear-search = Bersihkan pencarian
 note-replies = { $count ->
    *[other] { $count } balasan
 }
+note-marker = Catatan: { $text }
+comment-marker = Komentar pada “{ $quote }”: { $text }

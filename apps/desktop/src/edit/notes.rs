@@ -13,7 +13,7 @@ use reader_core::Document;
 use reader_i18n::t;
 use reader_ops::edit::annots;
 use reader_ops::edit::Op;
-use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
+use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
 use std::sync::{Arc, Mutex};
@@ -39,7 +39,17 @@ pub struct State {
     /// The listed note whose text is being edited in the list, and its text.
     pub editing: Option<(usize, usize)>,
     pub text: TextEdit,
+    /// Where the keys go on the next poll (`take_focus`): into the list, a row's field, or the
+    /// row now at a place in the list (after a delete).
+    focus: Option<Focus>,
     list: Arc<Mutex<Listed>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Focus {
+    List,
+    Field,
+    Row(usize),
 }
 
 #[derive(Default)]
@@ -82,18 +92,44 @@ fn page_notes(doc: &Document, p: usize) -> Vec<Note> {
         .collect();
     if out.iter().any(|n| n.annot.text_mark()) && let Ok(tp) = doc.text_page(p) {
         for n in out.iter_mut().filter(|n| n.annot.text_mark()) {
-            let inside = |c: &reader_core::text::TextChar| {
-                let m = c.quad.bbox().center();
-                n.annot.lines.iter().any(|r| m.x >= r[0] - 1.0 && m.x <= r[2] + 1.0 && m.y >= r[1] - 1.0 && m.y <= r[3] + 1.0)
-            };
-            let hits: Vec<usize> = tp.chars.iter().enumerate().filter(|(_, c)| inside(c)).map(|(i, _)| i).collect();
-            if let (Some(a), Some(b)) = (hits.first(), hits.last()) {
-                n.quote = Some(tp.text_range(*a..*b + 1).split_whitespace().collect::<Vec<_>>().join(" ")).filter(|q| !q.is_empty());
-            }
+            n.quote = quote(&tp, &n.annot);
         }
     }
     out.sort_by(|a, b| a.annot.rect[1].total_cmp(&b.annot.rect[1]).then(a.annot.rect[0].total_cmp(&b.annot.rect[0])));
     out
+}
+
+/// The text under a text mark's lines.
+fn quote(tp: &reader_core::text::TextPage, a: &PageAnnot) -> Option<String> {
+    let inside = |c: &reader_core::text::TextChar| {
+        let m = c.quad.bbox().center();
+        a.lines.iter().any(|r| m.x >= r[0] - 1.0 && m.x <= r[2] + 1.0 && m.y >= r[1] - 1.0 && m.y <= r[3] + 1.0)
+    };
+    let hits: Vec<usize> = tp.chars.iter().enumerate().filter(|(_, c)| inside(c)).map(|(i, _)| i).collect();
+    let (a, b) = (hits.first()?, hits.last()?);
+    Some(tp.text_range(*a..*b + 1).split_whitespace().collect::<Vec<_>>().join(" ")).filter(|q| !q.is_empty())
+}
+
+/// The first words of `s`, about `n` characters, cut at a word.
+fn first_words(s: &str, n: usize) -> String {
+    let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= n {
+        return flat;
+    }
+    let cut: String = flat.chars().take(n).collect();
+    format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(a, _)| a))
+}
+
+/// What a screen reader calls a marker: its kind and first words ("Note: Check the title…",
+/// "Comment on “transduction”: Is dominant…").
+fn marker_name(doc: &Document, p: usize, a: &PageAnnot) -> String {
+    let words = a.contents.as_deref().map(|w| first_words(w, 60)).unwrap_or_default();
+    let q = (!a.note() && a.text_mark()).then(|| doc.text_page(p).ok().and_then(|tp| quote(&tp, a))).flatten();
+    match q {
+        Some(q) => t::comment_marker(first_words(&q, 30), words),
+        None if words.is_empty() => t::markup_note().to_string(),
+        None => t::note_marker(words),
+    }
 }
 
 fn read_all(doc: &Document) -> Vec<Note> {
@@ -223,6 +259,8 @@ pub fn placed(doc: &Document, p: usize, z: f32, room: f32) -> Vec<Placed> {
         };
         out.push(Placed { annot: a.clone(), x, y, side: SMALL, comment: true });
     }
+    // In page order, the order Tab visits them in.
+    out.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
     out
 }
 
@@ -251,7 +289,8 @@ pub fn under(doc: &Document, page: usize, pt: [f64; 2], z: f32) -> Option<PageAn
     }).cloned()
 }
 
-/// A markup's comment, from its marker: picked, its bubble open beside the marker.
+/// A note or a markup's comment, from its marker (a click, Return or Space): picked, its bubble
+/// open, its words taking the keys.
 fn open_comment(s: &mut App, page: usize, index: usize) {
     select(s, page, index);
     markup::open_picked_bubble(s);
@@ -291,10 +330,33 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
                 *h = None;
             }
         };
-        let mut mk = marker(m.side).key(format!("note-{i}-{}", m.annot.index)).absolute(x, y).on_hover_change(hover);
-        // A comment's marker is beside the text, over nothing to select: it takes its own click.
+        // A button to assistive technology and the keyboard (Tab visits them in page order;
+        // Return or Space opens the bubble), the arrow over it, as a form field's control.
+        let mut mk = marker(m.side)
+            .key(format!("note-{i}-{}", m.annot.index))
+            .absolute(x, y)
+            .role("button")
+            .label(marker_name(doc, i, &m.annot))
+            .focusable(true)
+            .focus_ring(2.0, 1.0, k.c.border_focus)
+            .cursor(Cursor::Default)
+            .on_hover_change(hover);
         if m.comment {
-            mk = mk.role("button").label(t::markup_note()).on_press(move |s: &mut App| open_comment(s, at.0, at.1));
+            // Beside the text, over nothing to select: it takes its own click.
+            mk = mk.on_press(move |s: &mut App| open_comment(s, at.0, at.1)).press_on_return();
+        } else {
+            // A note's press is the pages' (`markup::on_drag`): a drag moves it, a click opens it.
+            mk = mk.on_key(move |s: &mut App, ev: &KeyEvent, _tx: &mut Tx| match &ev.key {
+                Key::Enter => {
+                    open_comment(s, at.0, at.1);
+                    true
+                }
+                Key::Text(t) if t == " " => {
+                    open_comment(s, at.0, at.1);
+                    true
+                }
+                _ => false,
+            });
         }
         e = e.child(mk);
         let pointed = s.edit.nt.hover == Some(at);
@@ -334,6 +396,10 @@ pub fn toggle(s: &mut App) {
     s.edit.nt.open = !s.edit.nt.open;
     if s.edit.nt.open && cramped(s) {
         s.sidebar = false;
+    }
+    // Opened, the keys go to the list: its picked row, else its first.
+    if s.edit.nt.open {
+        s.edit.nt.focus = Some(Focus::List);
     }
     s.mark_dirty();
     crate::tiles::sync(s);
@@ -405,6 +471,7 @@ fn start_edit(s: &mut App, page: usize, index: usize) {
     let words = note(s, page, index).and_then(|n| n.annot.contents).unwrap_or_default();
     s.edit.nt.text = TextEdit::new(words);
     s.edit.nt.editing = Some((page, index));
+    s.edit.nt.focus = Some(Focus::Field);
 }
 
 /// The list's edit, kept: the note's words (an emptied one too, as the bubble keeps it).
@@ -422,6 +489,10 @@ fn commit_edit(s: &mut App) {
 
 fn delete(s: &mut App, page: usize, index: usize) {
     s.edit.nt.editing = None;
+    // The row after it takes the keys (the one before, for the last).
+    if let Some(k) = visible(s).iter().position(|n| n.page == page && n.annot.index == index) {
+        s.edit.nt.focus = Some(Focus::Row(k));
+    }
     if let Some(r) = super::editor(s).and_then(|ed| annots::at(&ed.doc, page, index)) {
         s.edit.mk.picked = None;
         super::apply(s, Op::DeleteAnnots { items: vec![(page, r)] });
@@ -476,7 +547,9 @@ fn row_el(s: &App, n: &Note, selected: bool, k: &Kit) -> El {
         .py(7.0)
         .gap(3.0)
         .radius(k.radius.md)
-        .focusable(!editing)
+        // Focusable while its field is open too: a row that stopped being so sent the keys to
+        // the next row, which picked it.
+        .focusable(true)
         .focus_selected(selected)
         .child(meta);
     if let Some(q) = &n.quote {
@@ -539,6 +612,34 @@ fn row_el(s: &App, n: &Note, selected: bool, k: &Kit) -> El {
             _ => false,
         });
     if selected { r.fill(c.pressed) } else { r }
+}
+
+/// The notes the list shows: all, or those its search finds.
+fn visible(s: &App) -> Vec<Note> {
+    let query = s.edit.nt.query.text.trim().to_lowercase();
+    all(s)
+        .iter()
+        .filter(|n| query.is_empty() || [n.annot.contents.as_deref(), n.quote.as_deref(), n.annot.author.as_deref()].into_iter().flatten().chain(n.replies.iter().filter_map(|r| r.contents.as_deref())).any(|w| w.to_lowercase().contains(&query)))
+        .cloned()
+        .collect()
+}
+
+/// The element that takes the keys now, if the list asked for it (`app::poll`).
+pub fn take_focus(s: &mut App) -> Option<String> {
+    let f = s.edit.nt.focus.take()?;
+    if !shown(s) {
+        return None;
+    }
+    let rows = visible(s);
+    let row = |n: &Note| format!("n-{}-{}", n.page, n.annot.index);
+    match f {
+        Focus::Field => Some("note-row-text".into()),
+        Focus::List => {
+            let p = picked(s);
+            rows.iter().find(|n| Some((n.page, n.annot.index)) == p).or(rows.first()).map(row)
+        }
+        Focus::Row(k) => rows.get(k.min(rows.len().saturating_sub(1))).map(row),
+    }
 }
 
 /// The sidebar on the right: Notes, its count, the search field and the list by page.

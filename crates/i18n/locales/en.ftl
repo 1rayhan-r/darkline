@@ -2507,3 +2507,7 @@ note-replies = { $count ->
     [one] { $count } reply
    *[other] { $count } replies
 }
+# A note's marker on the page, as a screen reader names it; $text is its first words.
+note-marker = Note: { $text }
+# A highlight's comment marker, as a screen reader names it; $quote is the highlighted words, $text the comment's first words.
+comment-marker = Comment on “{ $quote }”: { $text }

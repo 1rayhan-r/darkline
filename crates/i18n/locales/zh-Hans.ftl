@@ -1437,3 +1437,5 @@ clear-search = 清除搜索
 note-replies = { $count ->
    *[other] { $count } 条回复
 }
+note-marker = 备注：{ $text }
+comment-marker = 对“{ $quote }”的评论：{ $text }

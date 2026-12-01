@@ -572,8 +572,10 @@ fn table() -> Vec<Command> {
         // characters on Windows (AltGr), so Ctrl+Shift there.
         item("View", msg::NOTES, per("mod+alt+4", "ctrl+shift+4", "ctrl+alt+4"), |s, _| crate::edit::notes::toggle(s)).doc().id_("notes"),
         item("View", msg::SHOW_NOTES, per("shift+mod+alt+4", "ctrl+shift+5", "ctrl+alt+shift+4"), |s, _| crate::edit::notes::toggle_markers(s)).doc().id_("show-notes"),
-        item("View", msg::NEXT_NOTE, per("mod+alt+bracketright", "ctrl+shift+bracketright", "ctrl+alt+bracketright"), |s, _| crate::edit::notes::step(s, true)).doc().id_("next-note"),
-        item("View", msg::PREVIOUS_NOTE, per("mod+alt+bracketleft", "ctrl+shift+bracketleft", "ctrl+alt+bracketleft"), |s, _| crate::edit::notes::step(s, false)).doc().id_("previous-note"),
+        // LibreOffice's Next/Previous Comment (Ctrl+Alt+Page Down/Up, ⌘⌥ on macOS); Acrobat's Tab
+        // and Shift+Tab move through the page's notes too (notes::markers).
+        item("View", msg::NEXT_NOTE, per("mod+alt+pagedown", "ctrl+alt+pagedown", "ctrl+alt+pagedown"), |s, _| crate::edit::notes::step(s, true)).doc().id_("next-note"),
+        item("View", msg::PREVIOUS_NOTE, per("mod+alt+pageup", "ctrl+alt+pageup", "ctrl+alt+pageup"), |s, _| crate::edit::notes::step(s, false)).doc().id_("previous-note"),
         plain("View", msg::CUSTOMIZE_TOOLBAR, |s, _| crate::tools::customize(s)).when(has_document),
         // VS Code's chord first (the one shown), then ⌘K (Ctrl+K), as web apps and SumatraPDF.
         item("View", msg::ALL_COMMANDS, same("mod+shift+p, mod+k"), crate::palette::open).always_(),

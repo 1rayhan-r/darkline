@@ -1620,3 +1620,5 @@ note-replies = { $count ->
     [many] { $count } ответов
    *[other] { $count } ответа
 }
+note-marker = Примечание: { $text }
+comment-marker = Комментарий к «{ $quote }»: { $text }

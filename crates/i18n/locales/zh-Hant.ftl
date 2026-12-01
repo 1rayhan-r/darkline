@@ -1437,3 +1437,5 @@ clear-search = 清除搜尋
 note-replies = { $count ->
    *[other] { $count } 則回覆
 }
+note-marker = 註記：{ $text }
+comment-marker = 對「{ $quote }」的評論：{ $text }

@@ -1437,3 +1437,5 @@ clear-search = 검색 지우기
 note-replies = { $count ->
    *[other] 답글 { $count }개
 }
+note-marker = 메모: { $text }
+comment-marker = ‘{ $quote }’에 대한 댓글: { $text }

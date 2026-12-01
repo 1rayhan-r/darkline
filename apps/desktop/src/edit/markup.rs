@@ -371,9 +371,10 @@ fn has_bubble(s: &App) -> bool {
     picked_annot(s).and_then(|(_, a)| a.markup).is_some_and(|m| matches!(m.shape, Shape::Note(_)) || (m.contents.is_some() && !matches!(m.shape, Shape::FreeText { .. })))
 }
 
-/// The picked note's or comment's bubble, to read (its marker in the margin was clicked).
+/// The picked note's or comment's bubble, its words taking the keys (its marker was clicked,
+/// or pressed from the keyboard).
 pub fn open_picked_bubble(s: &mut App) {
-    open_bubble(s, false);
+    open_bubble(s, true);
 }
 
 /// A note's bubble is open.
@@ -527,8 +528,8 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                     {
                         super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
                     } else if !moved && has_bubble(s) {
-                        // A click on a note: its words, at once.
-                        open_bubble(s, false);
+                        // A click on a note's marker: its words, at once, taking the keys.
+                        open_bubble(s, true);
                     }
                     true
                 }
@@ -612,6 +613,10 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
 pub fn cursor(s: &App) -> Option<Cursor> {
     if let Some(c) = super::sign::cursor(s) {
         return Some(c);
+    }
+    // Something picked being dragged (a note's marker, a shape): Move.
+    if s.edit.mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) {
+        return Some(Cursor::Move);
     }
     let t = s.edit.mk.tool;
     (!(t == Tool::Select || t == Tool::Text || t.marks())).then_some(Cursor::Crosshair)
