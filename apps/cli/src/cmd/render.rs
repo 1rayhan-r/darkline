@@ -196,7 +196,12 @@ pub fn run(a: &RenderArgs, g: &Global) -> Result<(), Fail> {
                 return Err(Fail::usage("`-o -` writes a single image; select one page with --pages"));
             }
             if pages.len() > 1 && !o.contains("{page}") {
-                return Err(Fail::usage("several pages need `{page}` in --output"));
+                // The name to send, not only what's missing: an agent's pages_vis.png.
+                let eg = match o.rsplit_once('.') {
+                    Some((stem, ext)) if !stem.is_empty() && !ext.contains('/') => format!("{stem}-{{page}}.{ext}"),
+                    _ => format!("{o}-{{page}}"),
+                };
+                return Err(Fail::usage(format!("several pages need `{{page}}` in --output, as in `{eg}`")));
             }
         }
         // Many pages: one page per worker. One page: the rasteriser's own threads.

@@ -131,6 +131,56 @@ impl Reply {
     }
 }
 
+/// A call's arguments as its tool's schema types them, where what was meant is plain: "true",
+/// "false", 1 and 0 for a flag, "110" for a number. Agents sent those, and a flag of "true" read
+/// as no flag at all; any other value is refused, saying what to send.
+pub fn typed(schema: &Value, args: &mut Map<String, Value>) -> Result<(), String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else { return Ok(()) };
+    for (k, v) in args.iter_mut() {
+        let Some(p) = props.get(k) else { continue };
+        let (want, example) = match p.get("type").and_then(Value::as_str) {
+            Some("boolean") if !v.is_boolean() && !v.is_null() => {
+                let b = match &*v {
+                    Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+                        "true" | "yes" | "1" => Some(true),
+                        "false" | "no" | "0" => Some(false),
+                        _ => None,
+                    },
+                    Value::Number(n) => match n.as_u64() {
+                        Some(1) => Some(true),
+                        Some(0) => Some(false),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match b {
+                    Some(b) => {
+                        *v = Value::Bool(b);
+                        continue;
+                    }
+                    None => ("true or false", format!("{k}: true or {k}: false")),
+                }
+            }
+            Some(t @ ("integer" | "number")) if v.is_string() => {
+                let s = v.as_str().unwrap_or_default().trim();
+                let n = if t == "integer" { s.parse::<i64>().ok().map(Value::from) } else { s.parse::<f64>().ok().filter(|f| f.is_finite()).map(Value::from) };
+                match n {
+                    Some(n) => {
+                        *v = n;
+                        continue;
+                    }
+                    None if t == "integer" => ("a whole number", format!("{k}: 2")),
+                    None => ("a number", format!("{k}: 1.5")),
+                }
+            }
+            _ => continue,
+        };
+        let about = p.get("description").and_then(Value::as_str).map(|d| format!(" ({d})")).unwrap_or_default();
+        return Err(format!("`{k}` takes {want}{about}, not {v}: send {example}"));
+    }
+    Ok(())
+}
+
 /// What the server itself refuses or recovers from; a backend says it in its own words.
 pub enum Failure {
     /// Too many calls already waiting.
@@ -223,6 +273,8 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
     let mut notes = Some(notes);
     let mut ask_roots = false;
     let mut asked = 0u32;
+    // Each tool's input schema, read at the first call.
+    let mut schemas: Option<std::collections::HashMap<String, Value>> = None;
     std::thread::scope(|s| {
         // The workers start with the first call: an idle connection (an agent host that hasn't
         // called yet) is one thread blocked on its reads.
@@ -298,9 +350,18 @@ pub fn serve(backend: &dyn Backend, transport: impl Transport, limits: &Limits) 
                 }
                 "tools/call" => {
                     let meta = params.get("_meta").and_then(|m| m.as_object()).cloned().unwrap_or_default();
+                    let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
+                    let mut arguments = params.get("arguments").and_then(|a| a.as_object()).cloned().unwrap_or_default();
+                    let schemas = schemas.get_or_insert_with(|| backend.tools().into_iter().map(|t| (t.name, t.input_schema)).collect());
+                    if let Some(schema) = schemas.get(&name)
+                        && let Err(m) = typed(schema, &mut arguments)
+                    {
+                        send(reply(Ok(Reply::text(m).failed().into_value())));
+                        continue;
+                    }
                     let call = Call {
-                        name: params.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string(),
-                        arguments: params.get("arguments").and_then(|a| a.as_object()).cloned().unwrap_or_default(),
+                        name,
+                        arguments,
                         progress: meta.get("progressToken").filter(|t| t.is_string() || t.is_number()).map(|t| Progress { token: t.clone(), tx: progress.clone() }),
                         meta,
                     };
@@ -350,4 +411,27 @@ fn run(backend: &dyn Backend, call: &Call, max: usize) -> Value {
     });
     let v = r.into_value();
     if v.to_string().len() > max { backend.failure(Failure::TooLarge { limit: max }).into_value() } else { v }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn plain_forms_are_typed_and_others_say_what_to_send() {
+        let s = json!({"properties": {"images": {"type": "boolean"}, "dpi": {"type": "integer"}, "scale": {"type": "number"}, "to": {"type": "string"}}});
+        let mut a = args(json!({"images": "true", "dpi": "110", "scale": "1.5", "to": "1"}));
+        typed(&s, &mut a).unwrap();
+        assert_eq!(Value::Object(a), json!({"images": true, "dpi": 110, "scale": 1.5, "to": "1"}));
+        let mut a = args(json!({"images": 0}));
+        typed(&s, &mut a).unwrap();
+        assert_eq!(a["images"], false);
+        let e = typed(&s, &mut args(json!({"images": "none"}))).unwrap_err();
+        assert_eq!(e, "`images` takes true or false, not \"none\": send images: true or images: false");
+        assert!(typed(&s, &mut args(json!({"dpi": "1.5"}))).unwrap_err().contains("whole number"));
+    }
 }
