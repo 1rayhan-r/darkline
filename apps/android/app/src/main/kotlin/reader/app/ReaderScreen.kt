@@ -83,7 +83,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -97,6 +96,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,9 +170,9 @@ import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 import reader.engine.Annot
 import reader.engine.Edit
-import reader.engine.PageNote
 import reader.engine.Field
 import reader.engine.OutlineItem
+import reader.engine.PageNote
 import reader.engine.Snippet
 import reader.engine.TextRun
 import reader.ffi.Native
@@ -608,6 +608,23 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // The first page scanned in, shown (the pill says how many and offers Undo).
     LaunchedEffect(added) { added?.let { view?.goTo(it.at) } }
 
+    // Rename (the bar's name): the name asked, said under the field when it's taken; where it can't be, Save a copy.
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var cantRename by remember { mutableStateOf(false) }
+    if (renaming) {
+        NameDialog(stringResource(R.string.rename_title), name, stringResource(R.string.rename_title), renameError, onDismiss = { renaming = false; renameError = null }) { to ->
+            model.rename(to) { r ->
+                when (r) {
+                    is Renamed.Done -> { renaming = false; renameError = null }
+                    Renamed.Taken -> renameError = resources.getString(R.string.name_taken, FileNames.pdf(to))
+                    Renamed.Cant -> { renaming = false; cantRename = true }
+                }
+            }
+        }
+    }
+    if (cantRename) CantRenameDialog(onCopy = if (edits != null) ({ cantRename = false; model.askSaveCopy() }) else null) { cantRename = false }
+
     // Saving where the file can't be written: the system asks where the copy goes.
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> if (u != null) model.saveCopyTo(u) else model.dismissSaveCopy() }
     LaunchedEffect(saveCopy) {
@@ -954,6 +971,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     if (reading.on) AaButton(reading.style, wide || book, reading::restyle)
                                 },
                                 subtitle = if (reading.on) ({ ReadingSubtitle(pageState, count) }) else null,
+                                onRename = { renaming = true },
                                 tools = if (!toolRow || reading.on) null else ({ labels ->
                                     ToolRow(
                                         mode, labels, markKind, markColour, tool, colour,
@@ -1317,19 +1335,33 @@ internal fun BarIcon(icon: Int, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, subtitle: (@Composable () -> Unit)? = null, tools: (@Composable (labels: Boolean) -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
+private fun TopBar(name: String, edited: Boolean, onBack: () -> Unit, onUndo: (() -> Unit)?, onSearch: () -> Unit, onContents: (() -> Unit)?, reading: @Composable () -> Unit = {}, subtitle: (@Composable () -> Unit)? = null, tools: (@Composable (labels: Boolean) -> Unit)? = null, onRename: (() -> Unit)? = null, menu: @Composable (close: () -> Unit) -> Unit) {
     val t = LocalTokens.current
     var more by remember { mutableStateOf(false) }
+    // The name tapped or long-pressed: Rename.
+    var nameMenu by remember { mutableStateOf(false) }
     // The tools' names beside their icons where the bar has the room (the pane beside it takes some).
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val labels = maxWidth >= ROW_LABELS
     val under = titleUnder()
     val title: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                // Unsaved edits: a dot after the name until they're saved.
-                if (edited) EditedDot()
+            Box {
+                val rename = stringResource(R.string.rename)
+                val press = if (onRename == null) Modifier else Modifier.combinedClickable(onClickLabel = rename, onLongClickLabel = rename, onLongClick = { nameMenu = true }) { nameMenu = true }
+                Row(press, verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    // Unsaved edits: a dot after the name until they're saved.
+                    if (edited) EditedDot()
+                }
+                if (onRename != null) {
+                    Menu(nameMenu, onDismissRequest = { nameMenu = false }) {
+                        MenuRow(R.drawable.ic_pen, rename) {
+                            nameMenu = false
+                            onRename()
+                        }
+                    }
+                }
             }
             subtitle?.invoke()
         }

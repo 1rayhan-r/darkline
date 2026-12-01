@@ -1189,6 +1189,30 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Renames the file where it is to [to] (".pdf" added): the session reads on from it, its recent renamed in place;
+     * edits not saved yet go into it at once when its URI changed (the journal is the old one's). [done] hears how it
+     * went, on the main thread.
+     */
+    internal fun rename(to: String, done: (Renamed) -> Unit) {
+        val u = uri ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = renameFile(getApplication(), u, to)
+            if (r is Renamed.Done) recents.rename(u, r.uri, r.name)
+            val src = (r as? Renamed.Done)?.let { runCatching { source(it.uri) }.getOrNull() }
+            withContext(Dispatchers.Main) {
+                if (r is Renamed.Done && uri == u) {
+                    uri = r.uri
+                    name = r.name
+                    pages?.let { _state.value = State.Ready(r.name, it) }
+                    if (src != null) _source.value = src
+                    if (r.uri != u && _edits.value?.unsaved == true) save(quiet = true)
+                }
+                done(r)
+            }
+        }
+    }
+
     /** The picker for a copy is up (it stops the reader: leaving doesn't save the file where it is meanwhile). */
     fun pickCopy() {
         _saveCopy.value = null

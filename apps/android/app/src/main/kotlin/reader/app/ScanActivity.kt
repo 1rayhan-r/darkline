@@ -19,6 +19,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -26,9 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +67,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import reader.app.ui.LocalTokens
 import reader.app.ui.ReaderTheme
 import reader.engine.Document
 
@@ -184,7 +188,10 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
     val untitled = stringResource(R.string.scan_untitled, LocalDate.now().toString(), LocalTime.now().format(DateTimeFormatter.ofPattern("HH.mm")))
     // The pages go where they're for, once the last page's words are read: into the open document
     // (the reader adds them, one step to undo), or a new document in Scans, opened at once.
-    val save: () -> Unit = {
+    // A new document's name, asked as Save as PDF is pressed (today's, which Save takes as it is), and one already taken.
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var taken by rememberSaveable { mutableStateOf<String?>(null) }
+    val write: (String, Boolean) -> Unit = { name, replace ->
         error = null
         saving = true
         scope.launch {
@@ -193,9 +200,17 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
             if (t != null) {
                 model.handOver()?.let { added(Intent().putExtra(ScanActivity.RESULT_DRAFT, it)) } ?: run { error = notSaved }
             } else {
-                val file = withContext(Dispatchers.IO) { unused(File(context.filesDir, SCANS), untitled) }
-                if (model.writePdf(file)) {
-                    context.startActivity(Intent(context, ReaderActivity::class.java).setData(FileProvider.getUriForFile(context, context.packageName + SCANS_AUTHORITY, file)))
+                val file = withContext(Dispatchers.IO) {
+                    // Replace: the scan of that name goes first (the app's own, in Documents), and its recent.
+                    if (replace) Scans.find(context, FileNames.pdf(name))?.let { old ->
+                        runCatching { context.contentResolver.delete(old, null, null) }
+                        Recents(context).remove(old)
+                    }
+                    unused(File(context.filesDir, SCANS), name)
+                }
+                val uri = model.writePdf(file, name)
+                if (uri != null) {
+                    context.startActivity(Intent(context, ReaderActivity::class.java).setData(uri))
                     close()
                 } else {
                     error = notSaved
@@ -203,6 +218,30 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
             }
             saving = false
         }
+    }
+    val save: () -> Unit = { if (target != null) write(untitled, false) else naming = true }
+    if (naming) {
+        NameDialog(stringResource(R.string.save_as_pdf), untitled, stringResource(R.string.save), null, onDismiss = { naming = false }) { name ->
+            naming = false
+            scope.launch {
+                if (withContext(Dispatchers.IO) { Scans.find(context, FileNames.pdf(name)) } != null) taken = name else write(name, false)
+            }
+        }
+    }
+    taken?.let { name ->
+        AlertDialog(
+            onDismissRequest = { taken = null },
+            containerColor = LocalTokens.current.bgBase,
+            title = { Text(stringResource(R.string.name_taken_title, FileNames.pdf(name)), color = LocalTokens.current.text) },
+            text = { Text(stringResource(R.string.name_taken_about), color = LocalTokens.current.textMuted) },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { taken = null; scope.launch { write(withContext(Dispatchers.IO) { Scans.unused(context, name) }, false) } }) { Text(stringResource(R.string.keep_both)) }
+                    TextButton(onClick = { taken = null; write(name, true) }) { Text(stringResource(R.string.replace)) }
+                }
+            },
+            dismissButton = { TextButton(onClick = { taken = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     // The shutter confirms its press; Auto, the page once it's in (with its sound).
     val take = { auto: Boolean ->

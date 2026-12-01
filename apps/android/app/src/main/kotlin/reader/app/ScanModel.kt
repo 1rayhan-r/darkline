@@ -1,6 +1,7 @@
 package reader.app
 
 import android.app.Application
+import android.net.Uri
 import android.os.LocaleList
 import android.os.SystemClock
 import android.util.Log
@@ -91,8 +92,8 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     private var leave = false
 
     private val prefs = app.getSharedPreferences("scan", android.content.Context.MODE_PRIVATE)
-    private val _auto = MutableStateFlow(prefs.getBoolean(AUTO, true))
-    /** Auto-capture: on by default, remembered on this device. */
+    private val _auto = MutableStateFlow(prefs.getBoolean(AUTO, false))
+    /** Auto-capture: off until it's chosen (the shutter, Manual, by default), the choice remembered on this device. */
     val auto: StateFlow<Boolean> = _auto
 
     fun setAuto(on: Boolean) {
@@ -298,26 +299,30 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         _reading.first { it == 0 }
     }
 
-    /** The pages as a new document at [file] (in Scans); the draft goes once it's written. */
-    suspend fun writePdf(file: File): Boolean = withContext(disk) {
-        val s = scan ?: return@withContext false
-        val dir = file.parentFile ?: return@withContext false
+    /**
+     * The pages as a new document: written at [file] (in Scans), then put in Documents as [name], where the Files
+     * app shows it (left in Scans when that can't be); the draft goes once it's written. Where it is, or null.
+     */
+    suspend fun writePdf(file: File, name: String): Uri? = withContext(disk) {
+        val s = scan ?: return@withContext null
+        val dir = file.parentFile ?: return@withContext null
         dir.mkdirs()
         // The core writes it beside its name and renames it whole (a kill part way leaves its
         // temporary, swept now); the draft goes only once it returns OK (reader.h).
         dir.listFiles { f -> f.name.endsWith(TEMPORARY) }?.forEach { it.delete() }
         val ok = s.writePdf(file.path) == 0
-        if (ok) {
-            // On Home before the draft goes (the reader lists it too once it opens): a kill in between leaves it findable.
-            val app = getApplication<Application>()
-            val uri = FileProvider.getUriForFile(app, app.packageName + SCANS_AUTHORITY, file)
-            runCatching { Recents(app).put(Recent(uri, file.name, 0, s.pageCount, System.currentTimeMillis())) }
-            s.discard()
-            scan = null
-        } else {
+        if (!ok) {
             Log.w(TAG, "the scan wasn't written: " + Native.lastError())
+            return@withContext null
         }
-        ok
+        val app = getApplication<Application>()
+        val shared = Scans.publish(app, file, name)
+        val uri = shared ?: FileProvider.getUriForFile(app, app.packageName + SCANS_AUTHORITY, file)
+        // On Home before the draft goes (the reader lists it too once it opens): a kill in between leaves it findable.
+        runCatching { Recents(app).put(Recent(uri, shared?.let { Scans.nameOf(app, it) } ?: if (shared != null) FileNames.pdf(name) else file.name, 0, s.pageCount, System.currentTimeMillis())) }
+        s.discard()
+        scan = null
+        uri
     }
 
     /** The draft, closed, for the reader to add its pages: its id. */
