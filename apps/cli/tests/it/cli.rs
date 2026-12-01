@@ -1517,6 +1517,42 @@ fn a_table_ruled_only_round_its_header_has_a_row_a_line() {
     assert_eq!(tables[0][3], ["Married", "129,400", "79,540", "1004"], "{:?}", tables[0]);
 }
 
+/// Every cell of a table is in its sheet's row, empty and covered ones too: a reader that goes by
+/// the cells' order (not their references) put attention's Table 3 "(A)" row's values under the
+/// wrong columns, its empty cells not written.
+#[test]
+fn xlsx_rows_hold_every_cell() {
+    let d = tmp("xlsx-blanks");
+    let mut c = String::from("0.5 w\n");
+    let (xs, top) = ([72, 172, 272, 372, 472], 720);
+    for k in 0..=3 {
+        c.push_str(&format!("72 {y} m 472 {y} l S\n", y = top - 20 * k));
+    }
+    for x in xs {
+        // The rule between the middle columns stops above the last row: a cell over two columns.
+        let foot = if x == 272 { top - 40 } else { top - 60 };
+        c.push_str(&format!("{x} {top} m {x} {foot} l S\n"));
+    }
+    let rows = [vec![(76, "Model"), (176, "Layers"), (276, "Heads"), (376, "Score")], vec![(76, "base"), (376, "4.92")], vec![(76, "big"), (230, "shared setting"), (376, "5.29")]];
+    for (k, row) in rows.iter().enumerate() {
+        for (x, t) in row {
+            c.push_str(&format!("BT /F1 9 Tf {x} {} Td ({t}) Tj ET\n", top - 14 - 20 * k as i32));
+        }
+    }
+    let f = one_page(&d, &c);
+    let out = d.join("t.xlsx");
+    ok(&["export", "--to", "xlsx", s(&f), "-o", s(&out)]);
+    let mut z = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+    let mut sheet = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
+    let rows: Vec<&str> = sheet.split("<row ").skip(1).collect();
+    assert_eq!(rows.len(), 3, "{sheet}");
+    for (k, row) in rows.iter().enumerate() {
+        let refs: Vec<String> = row.split("<c r=\"").skip(1).map(|c| c.chars().take_while(|ch| ch.is_ascii_uppercase()).collect()).collect();
+        assert_eq!(refs, ["A", "B", "C", "D"], "row {k}: {row}");
+    }
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.

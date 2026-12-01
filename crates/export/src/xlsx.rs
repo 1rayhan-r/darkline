@@ -33,6 +33,7 @@ pub(crate) fn write(flow: &Flow, opts: &Options, cancel: &CancelToken) -> Result
     let mut wb = Workbook::new();
     let bold = Format::new().set_bold();
     let plain_format = Format::new();
+    let text_format = Format::new().set_num_format("@");
     let mut chars = 0;
     let x = |e: XlsxError| Error::new(ErrorKind::Io, e.to_string());
     if tables.is_empty() {
@@ -100,10 +101,18 @@ pub(crate) fn write(flow: &Flow, opts: &Options, cancel: &CancelToken) -> Result
                     widths[c] = widths[c].max(((share * 100.0).round() as usize).clamp(MIN_WIDTH, MAX_WIDTH));
                 }
             }
+            // Empty and covered cells written too, blank in their column's format (Excel leaves out a
+            // cell with neither): a reader going by the cells' order, not their references, keeps
+            // each value in its column (attention's Table 3: its "(A)" row's values moved left).
+            let blanks: Vec<Format> = kinds
+                .iter()
+                .map(|k| k.iter().find_map(|c| if let Cell::Number { format, .. } = c { Some(Format::new().set_num_format(format)) } else { None }).unwrap_or_else(|| text_format.clone()))
+                .collect();
             for (j, row) in t.rows.iter().enumerate() {
                 for c in 0..n {
                     let text = row.get(c).map(|s| clean(s.trim())).unwrap_or_default();
                     if text.is_empty() {
+                        ws.write_blank(r, c as u16, if j < t.header_rows { &bold } else { &blanks[c] }).map_err(x)?;
                         continue;
                     }
                     chars += text.chars().count();
