@@ -227,16 +227,10 @@ fn read_pages(doc: &Document, pages: &[usize], ranges: Option<&[Option<std::ops:
 /// `images` when given).
 pub fn convert(doc: &Document, pages: &[usize], opts: &Options, images: Option<&dyn ImageWriter>, cancel: &CancelToken) -> Result<(Vec<Block>, Report)> {
     let t0 = Instant::now();
-    // Tagged headings (two or more in the pages), read with each page's glyphs.
-    let mut tagged: page::Tagged = Default::default();
-    for h in doc.structure_headings() {
-        if let Some(p) = h.page.filter(|p| pages.contains(p)) {
-            tagged.entry(p).or_default().push((h.level, h.mcids, h.text));
-        }
-    }
-    let is_tagged = tagged.values().map(|v| v.len()).sum::<usize>() >= 2;
-    let how = page::Read { tables: opts.tables, headings: !is_tagged, images, tagged: is_tagged.then_some(&tagged) };
-    let (drafts, failed) = read_pages(doc, pages, None, &how, opts.threads, cancel)?;
+    // The flow's blocks, as reading mode, Word and Excel have them: one reading of a document's
+    // headings, lists and tables for every format.
+    let pass = Pass::sample(doc, cancel)?;
+    let (drafts, failed) = flow_drafts(doc, pages, &pass, opts.tables, images, opts.threads, cancel)?;
     let mut report = Report { pages: pages.iter().map(|p| p + 1).collect(), failed_pages: failed, ..Default::default() };
     for d in &drafts {
         if d.source != reader_core::TextSource::Pdf {
@@ -257,12 +251,7 @@ pub fn convert(doc: &Document, pages: &[usize], opts: &Options, images: Option<&
             }
         }
     }
-    // A range of pages: the document's words too (its sample's), so a word hyphenated at a line's
-    // end is joined as the whole document's export joins it ("single-race" on a page that alone
-    // never spells it).
-    let words = (pages.len() < doc.page_count()).then(|| doc::Measures::of_words(text::Vocabulary::sample(doc).0));
-    let context: Vec<&doc::Measures> = words.iter().collect();
-    let built = doc::build(drafts, is_tagged, opts, &context, true);
+    let built = doc::build(drafts, pass.tagged, opts, &[&pass.measures, &flow_edges(doc, pages)], true);
     report.heading_source = built.heading_source.map(|s| match s {
         HeadingSource::Tagged => "tagged".into(),
         HeadingSource::Text => "text".into(),
@@ -419,7 +408,9 @@ impl Pass {
         // and holds none).
         let first: Vec<usize> = (0..n.min(16)).filter(|p| !pages.contains(p)).collect();
         let tagged = pages.iter().chain(&first).map(|&p| doc.page_headings(p).len()).sum::<usize>() >= 2;
-        let how = page::Read { tables: Tables::None, headings: !tagged, images: None, tagged: None };
+        // Read as the flow reads its pages, tables found: a table's header words on several pages
+        // ("This Month" over the Treasury statement's tables) are no running head. No slower.
+        let how = page::Read { tables: Tables::Auto, headings: !tagged, images: None, tagged: None };
         let (drafts, _) = read_pages(doc, &pages, None, &how, 0, cancel)?;
         let mut measures = doc::Measures::default();
         for d in &drafts {
@@ -498,6 +489,16 @@ pub fn figures(doc: &Document, pass: &Pass, cancel: &CancelToken) -> Result<Vec<
 /// document's measures from `pass`.
 pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) -> Result<Flow> {
     let opts = Options::default();
+    let (drafts, _) = flow_drafts(doc, pages, pass, Tables::Auto, None, opts.threads, cancel)?;
+    let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &flow_edges(doc, pages)], false);
+    let blocks = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
+    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size() })
+}
+
+/// `pages` read for the flow: a tagged document's headings from its structure tree, page by page,
+/// else found in the text (`pass` decides which, for the whole document); figures written out
+/// through `images` when given.
+fn flow_drafts(doc: &Document, pages: &[usize], pass: &Pass, tables: Tables, images: Option<&dyn ImageWriter>, threads: usize, cancel: &CancelToken) -> Result<(Vec<page::PageDraft>, Vec<usize>)> {
     let mut tagged: page::Tagged = Default::default();
     if pass.tagged {
         for &p in pages {
@@ -507,9 +508,12 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
             }
         }
     }
-    let how = page::Read { tables: Tables::Auto, headings: !pass.tagged, images: None, tagged: pass.tagged.then_some(&tagged) };
-    let (drafts, _) = read_pages(doc, pages, None, &how, opts.threads, cancel)?;
-    // Running heads and feet on the pages around the window too: a chapter's own.
+    let how = page::Read { tables, headings: !pass.tagged, images, tagged: pass.tagged.then_some(&tagged) };
+    read_pages(doc, pages, None, &how, threads, cancel)
+}
+
+/// Running heads and feet on the pages around `pages` too: a chapter's own.
+fn flow_edges(doc: &Document, pages: &[usize]) -> doc::Measures {
     let mut edges = doc::Measures::default();
     if let (Some(&a), Some(&b)) = (pages.first(), pages.last()) {
         for p in (a.saturating_sub(NEIGHBOURS)..a).chain(b + 1..(b + 1 + NEIGHBOURS).min(doc.page_count())) {
@@ -518,9 +522,7 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
             }
         }
     }
-    let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &edges], false);
-    let blocks = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
-    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size() })
+    edges
 }
 
 #[cfg(feature = "json")]

@@ -42,7 +42,7 @@ pub(crate) fn page_headings(pdf: &Pdf, page: usize) -> Vec<StructHeading> {
     let mut memo = HashMap::new();
     for (mcid, e) in elems.iter::<Object<'_>>().enumerate().take(MAX_ELEMENTS) {
         let Object::Dict(d) = e else { continue };
-        let Some(Some((id, l))) = heading_above(&d, roles.as_ref(), &mut memo, 0) else { continue };
+        let Some(Some((id, l))) = heading_above(xref, &d, root.get_ref(b"StructTreeRoot"), roles.as_ref(), &mut memo, 0) else { continue };
         match out.iter_mut().find(|(i, _)| *i == id) {
             Some((_, s)) => s.mcids.push(mcid as i32),
             None => {
@@ -59,15 +59,25 @@ pub(crate) fn page_headings(pdf: &Pdf, page: usize) -> Vec<StructHeading> {
 /// chain up to the root: the 1040 has headings the tree doesn't hold, which the walk never
 /// meets). Each element is answered once a call (`memo`): a page's marked content shares its
 /// ancestors.
+///
+/// A parent is read afresh from its reference, `tree` the root's: read through its child, an
+/// object in the object stream the child came from is taken for a cycle and not read (NASA's
+/// slides: every element's chain broke at the root, so none was a heading).
 type Above = Option<Option<(ObjectIdentifier, u8)>>;
-fn heading_above(d: &Dict<'_>, roles: Option<&Dict<'_>>, memo: &mut HashMap<ObjectIdentifier, Above>, depth: usize) -> Above {
+fn heading_above(xref: &XRef, d: &Dict<'_>, tree: Option<ObjRef>, roles: Option<&Dict<'_>>, memo: &mut HashMap<ObjectIdentifier, Above>, depth: usize) -> Above {
     let id = d.obj_id();
     if let Some(r) = id.and_then(|id| memo.get(&id)) {
         return *r;
     }
-    let above = match d.get::<Dict<'_>>(b"P") {
-        Some(p) if p.get::<Name<'_>>(b"Type").is_some_and(|t| t.as_ref() == b"StructTreeRoot") => Some(None),
-        Some(p) if depth < 32 => heading_above(&p, roles, memo, depth + 1),
+    let p = match d.get_ref(b"P") {
+        Some(r) if Some(r) == tree => None,
+        Some(r) => xref.get::<Dict<'_>>(r.into()),
+        None => d.get::<Dict<'_>>(b"P"),
+    };
+    let root = d.get_ref(b"P").is_some_and(|r| Some(r) == tree) || p.as_ref().is_some_and(|p| p.get::<Name<'_>>(b"Type").is_some_and(|t| t.as_ref() == b"StructTreeRoot"));
+    let above = match p {
+        _ if root => Some(None),
+        Some(p) if depth < 32 => heading_above(xref, &p, tree, roles, memo, depth + 1),
         _ => None,
     };
     let r = above.map(|a| {
