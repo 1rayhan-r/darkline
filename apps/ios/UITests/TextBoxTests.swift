@@ -96,7 +96,7 @@ final class TextBoxTests: XCTestCase {
     @MainActor
     func testJapaneseComposition() {
         let app = XCUIApplication()
-        app.launchArguments = ["-ReaderSample"]
+        app.launchArguments = ["-ReaderSample", "-AppleKeyboards", "(\"ja_JP-Romaji@sw=QWERTY-Japanese;hw=Automatic\", \"en_US@sw=QWERTY;hw=Automatic\")"]
         app.launch()
         let page = app.descendants(matching: .any)["page-0"]
         XCTAssertTrue(page.waitForExistence(timeout: 10))
@@ -106,13 +106,16 @@ final class TextBoxTests: XCTestCase {
         spot.tap()
         sleep(2)
         // The Japanese keyboard: its space key reads 空白 (or 次候補 while composing).
-        let globe = app.keyboards.buttons["Next keyboard"]
+        let globe = app.buttons.matching(NSPredicate(format: "label == 'Next keyboard' OR identifier == 'Next keyboard'")).firstMatch
+        let space = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'空白', '次候補', 'space'}")).firstMatch
+        print("keyboard: globe \(globe.exists), space \(space.exists ? space.label : "-")")
         var tries = 0
-        while !app.keyboards.buttons["空白"].exists && !app.keyboards.keys["空白"].exists && globe.exists && tries < 4 {
+        while !(space.exists && space.label != "space") && globe.exists && tries < 4 {
             globe.tap()
             tries += 1
             sleep(1)
         }
+        print("keyboard after \(tries): space \(space.exists ? space.label : "-")")
         app.typeText("nihongo")
         sleep(2)
         shot(app, "ime 1 composing")
