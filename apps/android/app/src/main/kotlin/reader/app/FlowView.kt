@@ -116,6 +116,8 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
         var tight = false
         /** A run of figures shown as rows of tiles (see [group]): [block] is its first figure. */
         var tiles: Tiles? = null
+        /** A caption under a picture on its own narrower than the column: the picture's width (see [underPictures]). */
+        var under: Int? = null
     }
 
     /** A figure in a row of tiles: its box in the run (pixels from its top left) and its own caption under it, set and measured. */
@@ -457,7 +459,28 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
             }
             i = j
         }
+        underPictures(out, s, sz, w)
         return out
+    }
+
+    /**
+     * A caption under a picture on its own narrower than the column, set under it: as wide as it and centred (as the
+     * desktop's and iOS's: Attention's Figure 1 had its caption at the column's edge), measured at that width.
+     */
+    private fun underPictures(rows: List<Row>, s: ReadingStyle, sz: Float, w: Int) {
+        for (k in 1 until rows.size) {
+            val r = rows[k]
+            val p = rows[k - 1]
+            val region = p.block.region
+            if (r.block.kind != FlowBlock.Kind.CAPTION || r.text == null || p.block.kind != FlowBlock.Kind.FIGURE || region == null || p.tiles != null) continue
+            val pw = regionSize(region, w, sz).first
+            if (pw <= 0 || pw >= textWidth(w) - 37 * dp) continue
+            val (top, bottom) = s.padding(r.block.kind, sz)
+            val (pre, h) = measureAt(r.text!!, r.block, pw, s, sz)
+            r.text = pre
+            r.height = top + h + bottom
+            r.under = pw
+        }
     }
 
     /** Whether the document reads right to left around row [i]: the words after it, else before (a figure's own text is its alt). */
@@ -1533,7 +1556,10 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 }
                 is TextView -> {
                     configure(v, style.hyphenated(b))
-                    v.setPadding(left, top, max(0, right), bottom)
+                    // A caption under its picture: as wide as it, centred.
+                    val under = r.under
+                    if (under == null) v.setPadding(left, top, max(0, right), bottom) else (left + (textWidth() - under) / 2).let { l -> v.setPadding(l, top, max(0, width - l - under), bottom) }
+                    v.textAlignment = if (under == null) View.TEXT_ALIGNMENT_GRAVITY else View.TEXT_ALIGNMENT_CENTER
                     v.setTextColor(colors.ink)
                     v.setLinkTextColor(colors.ink)
                     // The document's own headings are headings to TalkBack too (its heading navigation
