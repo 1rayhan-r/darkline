@@ -108,6 +108,11 @@
 //!     external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
 //!     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
 //!     external fun editAnnots(edit: Long, page: Int): Long   // annotsItems, annotsStrings, annotsFree
+//!     external fun documentAnnots(doc: Long, page: Int): ByteArray?   // ReaderPageAnnot records
+//!     external fun documentAnnotText(doc: Long, page: Int, index: Int, field: Int): String?
+//!     external fun documentNoteMarkers(doc: Long, page: Int, zoom: Float, room: Float, noteSide: Float, side: Float, badge: Float): ByteArray?   // ReaderNoteMarker records
+//!     external fun editLastAdded(edit: Long, out: LongArray): Boolean   // page, index, id
+//!     external fun editAnnotId(edit: Long, page: Int, index: Int): Long   // -1: none
 //!     external fun annotsItems(annots: Long): ByteBuffer     // ReaderAnnot records
 //!     external fun annotsStrings(annots: Long): ByteBuffer
 //!     external fun annotsFree(annots: Long)
@@ -858,6 +863,75 @@ extern "system" fn edit_dirty(env: *mut JNIEnv, _: jclass, e: jlong) -> jobject 
     })
 }
 
+/// Records copied into a Java byte array the caller owns.
+unsafe fn records<T: Copy>(env: *mut JNIEnv, v: &[T]) -> jobject {
+    // SAFETY: plain #[repr(C)] records, read as their bytes.
+    unsafe {
+        let bytes = std::slice::from_raw_parts(v.as_ptr().cast::<i8>(), std::mem::size_of_val(v));
+        let a = (**env).NewByteArray.unwrap()(env, bytes.len() as jint);
+        if !a.is_null() {
+            (**env).SetByteArrayRegion.unwrap()(env, a, 0, bytes.len() as jint, bytes.as_ptr());
+        }
+        a
+    }
+}
+
+/// Page `page`'s annotations with no edit session (ReaderPageAnnot records).
+extern "system" fn document_annots(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let d = doc as *const ReaderDocument;
+        let mut v = vec![ReaderPageAnnot::default(); reader_document_annots(d, page as u32, ptr::null_mut(), 0)];
+        let n = reader_document_annots(d, page as u32, v.as_mut_ptr(), v.len()).min(v.len());
+        records(env, &v[..n])
+    })
+}
+
+/// A READER_ANNOT_ field of an annotation, or null when it has none.
+extern "system" fn document_annot_text(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, index: jint, field: jint) -> jstring {
+    guard(ptr::null_mut(), || unsafe {
+        let d = doc as *const ReaderDocument;
+        let n = reader_document_annot_text(d, page as u32, index as u32, field as u32, ptr::null_mut(), 0);
+        if n == 0 {
+            return ptr::null_mut();
+        }
+        let mut b = vec![0u8; n];
+        let n = reader_document_annot_text(d, page as u32, index as u32, field as u32, b.as_mut_ptr(), b.len()).min(b.len());
+        new_string(env, &String::from_utf8_lossy(&b[..n]))
+    })
+}
+
+/// Page `page`'s note markers (ReaderNoteMarker records), as reader_document_note_markers.
+#[allow(clippy::too_many_arguments)]
+extern "system" fn document_note_markers(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, zoom: jfloat, room: jfloat, note_side: jfloat, side: jfloat, badge: jfloat) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let d = doc as *const ReaderDocument;
+        let m = |out: *mut ReaderNoteMarker, cap: usize| reader_document_note_markers(d, page as u32, zoom, room, note_side, side, badge, out, cap);
+        let mut v = vec![ReaderNoteMarker::default(); m(ptr::null_mut(), 0)];
+        let n = m(v.as_mut_ptr(), v.len()).min(v.len());
+        records(env, &v[..n])
+    })
+}
+
+/// The session's id for the annotation at place `index` of page `page`'s `/Annots`; -1: none.
+extern "system" fn edit_annot_id(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint) -> jlong {
+    guard(-1, || unsafe {
+        let mut id = 0u64;
+        if reader_edit_annot_id(ed(e), page as u32, index as u32, &mut id) == ReaderStatus::Ok { id as jlong } else { -1 }
+    })
+}
+
+/// The annotation the last change added, into `out` (page, place in `/Annots`, id); false: none.
+extern "system" fn edit_last_added(env: *mut JNIEnv, _: jclass, e: jlong, out: jlongArray) -> jboolean {
+    guard(0, || unsafe {
+        let (mut p, mut i, mut id) = (0u32, 0u32, 0u64);
+        if !reader_edit_last_added(ed(e), &mut p, &mut i, &mut id) {
+            return 0;
+        }
+        set_longs(env, out, &[p as jlong, i as jlong, id as jlong]);
+        1
+    })
+}
+
 extern "system" fn repairs(env: *mut JNIEnv, _: jclass, doc: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
         let d = doc as *const ReaderDocument;
@@ -1577,6 +1651,11 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editAddShape", c"(JIIFFFF[F)I", edit_add_shape as *mut c_void),
             method(c"editAddTextBox", c"(JIFFFFLjava/lang/String;[F)I", edit_add_text_box as *mut c_void),
             method(c"editAnnots", c"(JI)J", edit_annots as *mut c_void),
+            method(c"documentAnnots", c"(JI)[B", document_annots as *mut c_void),
+            method(c"documentAnnotText", c"(JIII)Ljava/lang/String;", document_annot_text as *mut c_void),
+            method(c"documentNoteMarkers", c"(JIFFFFF)[B", document_note_markers as *mut c_void),
+            method(c"editLastAdded", c"(J[J)Z", edit_last_added as *mut c_void),
+            method(c"editAnnotId", c"(JII)J", edit_annot_id as *mut c_void),
             method(c"annotsItems", c"(J)Ljava/nio/ByteBuffer;", annots_items as *mut c_void),
             method(c"annotsStrings", c"(J)Ljava/nio/ByteBuffer;", annots_strings as *mut c_void),
             method(c"annotsFree", c"(J)V", annots_free as *mut c_void),

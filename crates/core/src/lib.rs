@@ -18,6 +18,7 @@ pub mod fonts;
 pub mod geom;
 pub mod memtag;
 mod hayro;
+pub mod notes;
 pub mod ocr;
 pub mod outline;
 pub mod pages;
