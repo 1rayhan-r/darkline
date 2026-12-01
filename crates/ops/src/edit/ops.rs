@@ -120,6 +120,9 @@ impl Op {
         {
             d.st.removes_data.push(why.to_string());
         }
+        if matches!(self, Op::EditText { .. } | Op::EditBlock { .. }) {
+            d.st.text_changed = true;
+        }
         match self {
             Op::Rotate { pages, degrees, absolute } => super::pages::rotate(d, pages, *degrees, *absolute).map(|_| OpResult::None),
             Op::Crop { boxes } => super::pages::crop(d, boxes).map(OpResult::Boxes),
