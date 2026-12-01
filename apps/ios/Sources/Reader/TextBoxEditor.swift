@@ -461,6 +461,7 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     /// its text goes with its frame (drawn as the file will draw it) over the page drawn without it
     /// where it was, as the desktop's; by a corner, set again at the width dragged to. Let go, it's
     /// drawn where it went until the page's tiles show it.
+    @MainActor
     private final class Dragged {
         let page: Int
         let annotation: DocumentEdit.Annotation
