@@ -812,7 +812,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onTextBoxKept(page: Int, id: Long, rect: FloatArray, grows: Boolean, text: String, size: Float, color: Int) =
                                     model.keepTextBox(page, id, rect, grows, text, style(Color(color), size)) { status ->
-                                        if (status == Edit.UNSUPPORTED) Toast.makeText(context, context.getString(R.string.text_unsupported), Toast.LENGTH_LONG).show()
+                                        if (status == Edit.UNSUPPORTED) Toast.makeText(context, resources.getString(R.string.text_unsupported), Toast.LENGTH_LONG).show()
                                     }
 
                                 override fun onTextBoxEmptied(page: Int, id: Long) = model.deleteAnnot(page, id)
