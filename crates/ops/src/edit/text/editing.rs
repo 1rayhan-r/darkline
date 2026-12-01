@@ -1,23 +1,49 @@
-//! Page text being edited ([`Editing`]): the page walked once when editing starts, so each
-//! keystroke's preview sets only the edited text, as the edit will (the same setting, drawn
-//! straight from it: no copy of the document, nothing written, nothing walked again).
+//! Page text being edited ([`Editing`]): the page walked and its fonts loaded once when editing
+//! starts, so each keystroke's preview sets only the edited text, as the edit will (the same
+//! setting, drawn straight from it: no copy of the document, nothing written, nothing walked or
+//! loaded again).
 
 use super::block::Prep;
 use super::*;
 
 /// A run or a block of page text being edited, worked out once.
 pub struct Editing {
-    doc: EditDoc,
     page: usize,
     scale: f64,
     what: What,
+    /// Its copy of the document, and the fonts loaded from it.
+    fonts: Fonts,
 }
 
 enum What {
-    /// A run (as the walk found it), its font's resource entry and dictionary.
-    Run { show: Box<Show>, entry: Obj, dict: Option<Dict> },
+    /// A run (as the walk found it), and its font's dictionary.
+    Run { show: Box<Show>, dict: Option<Dict> },
     Block(Box<Prep>),
 }
+
+/// The fonts an edit sets its text in, loaded once: each style's face (a run's one), what loading
+/// them read (their programs), and the outlines hinted for the screen so far.
+pub(super) struct Loaded<'a> {
+    pub(super) cache: FontCache<'a>,
+    pub(super) faces: Vec<Face<'a>>,
+    pub(super) hinting: hayro_font::HintingCache,
+}
+
+impl<'a> Loaded<'a> {
+    fn new(d: &'a EditDoc, entries: &[Obj]) -> Loaded<'a> {
+        let cache = FontCache::new();
+        let faces = entries.iter().map(|e| Face::load(d, &cache, e)).collect();
+        Loaded { cache, faces, hinting: hayro_font::HintingCache::new() }
+    }
+}
+
+self_cell::self_cell!(
+    struct Fonts {
+        owner: EditDoc,
+        #[not_covariant]
+        dependent: Loaded,
+    }
+);
 
 impl Editing {
     /// Run `index` of page `page` of `d`, its previews drawn for a screen at `scale` device pixels
@@ -35,14 +61,17 @@ impl Editing {
         }
         let entry = w.fonts.get(&s.font).cloned().unwrap_or(Obj::Null);
         let dict = d.resolve(&entry).as_dict().cloned();
-        Ok(Editing { doc: d.clone(), page, scale, what: What::Run { show: Box::new(s.clone()), entry, dict } })
+        let fonts = Fonts::new(d.clone(), |d| Loaded::new(d, std::slice::from_ref(&entry)));
+        Ok(Editing { page, scale, what: What::Run { show: Box::new(s.clone()), dict }, fonts })
     }
 
     /// Block `lines` (its lines' boxes, [`super::blocks`]) of page `page` of `d` as a paragraph,
     /// its previews drawn for a screen at `scale`. Refused, with the reason, where it can't be
     /// edited as one.
     pub fn block(d: &EditDoc, page: usize, lines: &[[f64; 4]], scale: f64) -> Result<Editing> {
-        Ok(Editing { doc: d.clone(), page, scale, what: What::Block(Box::new(Prep::open(d, page, lines)?)) })
+        let p = Prep::open(d, page, lines)?;
+        let fonts = Fonts::new(d.clone(), |d| Loaded::new(d, &p.entries()));
+        Ok(Editing { page, scale, what: What::Block(Box::new(p)), fonts })
     }
 
     /// The text editing starts from (a paragraph's as [`super::block_text`] gives it).
@@ -56,27 +85,26 @@ impl Editing {
     /// The edited text drawn as an edit to `text` would draw it (looking as far as `search` goes for
     /// what its font lacks); refused, with the reason, as the edit would be.
     pub fn preview(&mut self, text: &str, search: Search) -> Result<Preview> {
-        let (d, page, scale) = (&self.doc, self.page, self.scale);
-        match &mut self.what {
-            What::Block(p) => super::block::preview(p, d, page, text, scale, search),
-            What::Run { show, entry, dict } => {
+        let Editing { page, scale, what, fonts } = self;
+        let (page, scale) = (*page, *scale);
+        fonts.with_dependent(|d, l| match what {
+            What::Block(p) => super::block::preview(p, d, page, text, scale, search, l),
+            What::Run { show, dict } => {
                 let s: &Show = show;
-                let cache = FontCache::new();
-                let f = Face::load(d, &cache, entry);
+                let f = &l.faces[0];
                 let kept = ends(s, text);
-                let mut sources = Sources::new(d, page, &cache, dict.clone(), word_gap(s), &f, text, &text[kept.1..kept.3], search);
-                let segs = run_segs(d, &f, &mut sources, s, text, kept)?;
+                let mut sources = Sources::new(d, page, &l.cache, dict.clone(), word_gap(s), f, text, &text[kept.1..kept.3], search);
+                let segs = run_segs(d, f, &mut sources, s, text, kept)?;
                 let y = (s.line * Point::new(0.0, s.rise)).y;
                 let pen = Pen::of(s, s.start, y);
-                let hinting = hayro_font::HintingCache::new();
                 let (mut glyphs, mut at) = (Vec::new(), Vec::new());
-                let end = place(&pen, &segs, &f, &mut sources, scale, &hinting, &mut glyphs, &mut at)?;
+                let end = place(&pen, &segs, f, &mut sources, scale, &l.hinting, &mut glyphs, &mut at)?;
                 let drawn: Vec<(char, f64, f64)> = at.into_iter().map(|(c, x)| (c, x, y)).collect();
                 let (carets, baselines) = carets(text, &drawn, (end, y));
                 let em = s.page_size;
                 let rect = [s.start.min(end), y - f.info.ascent * em, s.start.max(end), y - f.info.descent * em];
                 Ok(Preview { glyphs, colors: Vec::new(), carets, baselines, rect, color: s.color, setting: sources.setting })
             }
-        }
+        })
     }
 }
