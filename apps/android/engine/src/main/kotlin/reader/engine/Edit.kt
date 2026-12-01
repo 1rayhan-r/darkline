@@ -41,6 +41,8 @@ class Annot(val page: Int, val id: Long, val kind: Int, val abilities: Int, val 
     val movable get() = abilities and Edit.MOVABLE != 0
     val resizable get() = abilities and Edit.RESIZABLE != 0
     val restylable get() = abilities and Edit.RESTYLABLE != 0
+    /** A stamp placed here: turned to any angle ([Edit.turnStamp]). */
+    val turnable get() = abilities and Edit.TURNABLE != 0
 }
 
 /**
@@ -69,6 +71,9 @@ class Field(
     /** What people call it: its label, else its name. */
     val title get() = label.ifEmpty { name }
 }
+
+/** A placed stamp: its [angle] (degrees clockwise), its shape ([aspect], width over height before it's turned), its [opacity], whether Save to my stamps [keepable]s it. */
+class StampInfo(val angle: Float, val aspect: Float, val opacity: Float, val keepable: Boolean)
 
 /** A choice field's option: the value it exports, the [text] it shows, whether it's chosen. */
 class FieldOption(val export: String, val text: String, val selected: Boolean)
@@ -225,6 +230,28 @@ class Edit private constructor(private var handle: Long) : Closeable {
     fun addSignatureImage(page: Int, rect: FloatArray, data: ByteBuffer) =
         change(Native.editAddSignatureImage(handle, page, rect[0], rect[1], rect[2], rect[3], data, 0, 0))
 
+/**
+     * Stamp [key] (a standard one's id or one of [stamps]) on [page], centred on [x], [y], [width]
+     * points wide before it's turned [angle] degrees clockwise; its fields from [fill] (word, name, date).
+     */
+    fun placeStamp(stamps: StampLibrary, key: String, fill: Array<String?>, page: Int, x: Float, y: Float, width: Float, angle: Float = 0f) =
+        change(stamps.use { Native.editPlaceStamp(handle, it, key, fill, page, x, y, width, angle) })
+
+    /** A placed stamp ([Annot.turnable]) to [angle] degrees clockwise, about its centre. */
+    fun turnStamp(page: Int, id: Long, angle: Float) = change(Native.editTurnStamp(handle, page, id, angle))
+
+    /** 0.05 to 1. */
+    fun stampOpacity(page: Int, id: Long, opacity: Float) = change(Native.editStampOpacity(handle, page, id, opacity))
+
+    /** A placed stamp now, or null when [id] isn't one. */
+    fun stampInfo(page: Int, id: Long): StampInfo? {
+        val i = FloatArray(5)
+        return if (Native.editStampInfo(handle, page, id, i)) StampInfo(i[0], i[1] / maxOf(i[2], 0.001f), i[3], i[4] != 0f) else null
+    }
+
+    /** Save to my stamps: placed stamp [id] kept in [stamps] (status). */
+    fun keepStamp(stamps: StampLibrary, page: Int, id: Long): Int = stamps.use { Native.stampsAddPlaced(it, handle, page, id, null) }
+
     /** [page]'s text runs touching the area (page space; a point: x0 == x1, y0 == y1), topmost first. */
     fun textRuns(page: Int, x0: Float, y0: Float, x1: Float, y1: Float): List<TextRun> {
         val r = Native.editTextRuns(handle, page, x0, y0, x1, y1)
@@ -347,6 +374,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val ARROW = 7
         const val TEXT_BOX = 8
         const val SIGNATURE = 9
+        const val STAMP = 10
 
         /** Not the core's: an image the page draws, picked in the app as an annotation is (its id the image's index). */
         const val IMAGE = 100
@@ -372,6 +400,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val MOVABLE = 1
         const val RESIZABLE = 2
         const val RESTYLABLE = 4
+        const val TURNABLE = 8
 
         /** READER_STATUS_UNSUPPORTED: a text box's text has letters its font lacks. */
         const val UNSUPPORTED = 8

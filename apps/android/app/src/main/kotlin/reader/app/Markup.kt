@@ -22,6 +22,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,10 +62,12 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import reader.app.ui.LocalTokens
 import reader.app.ui.Menu
 import reader.engine.Annot
 import reader.engine.Edit
+import reader.engine.StampInfo
 import reader.engine.Style
 import reader.engine.TextRun
 import reader.engine.TextSetting
@@ -143,7 +146,10 @@ private fun Modifier.fadedEdges(s: ScrollState) = graphicsLayer { compositingStr
 
 /** A selected annotation's actions: its colours (when it can take another), its words (a note's, a text box's), Delete. */
 @Composable
-internal fun AnnotBar(annot: Annot, onColour: (Int) -> Unit, onEditText: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun AnnotBar(
+    annot: Annot, onColour: (Int) -> Unit, onEditText: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit, modifier: Modifier,
+    stamp: StampInfo? = null, onTurn: () -> Unit = {}, onOpacity: (Float) -> Unit = {}, onKeep: () -> Unit = {},
+) {
     val t = LocalTokens.current
     Surface(modifier, shape = RoundedCornerShape(10.dp), color = t.bgBase, border = BorderStroke(1.dp, t.border)) {
         BarRow {
@@ -160,6 +166,24 @@ internal fun AnnotBar(annot: Annot, onColour: (Int) -> Unit, onEditText: () -> U
             }
             if (annot.kind == Edit.NOTE || annot.kind == Edit.TEXT_BOX) {
                 TextButton(onClick = onEditText, modifier = Modifier.height(48.dp), shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.edit_text), color = t.text) }
+            }
+            if (annot.turnable) {
+                // A stamp placed here: Turn 90°, Opacity, Save to my stamps (one's own).
+                SmallIcon(R.drawable.ic_r_rotate_right, stringResource(R.string.stamps_turn), onTurn)
+                var levels by remember { mutableStateOf(false) }
+                Box {
+                    SmallIcon(R.drawable.ic_opacity, stringResource(R.string.stamps_opacity)) { levels = true }
+                    DropdownMenu(levels, onDismissRequest = { levels = false }) {
+                        for (v in listOf(0.25f, 0.5f, 0.75f, 1f)) {
+                            DropdownMenuItem(text = { Text("${(v * 100).roundToInt()}%") }, trailingIcon = { if (stamp != null && abs(stamp.opacity - v) < 0.01f) Icon(painterResource(R.drawable.ic_m_check), null, Modifier.size(18.dp)) }, onClick = {
+                                levels = false
+                                onOpacity(v)
+                            })
+                        }
+                    }
+                }
+                if (stamp?.keepable == true) SmallIcon(R.drawable.ic_bookmark_add, stringResource(R.string.stamps_save_mine), onKeep)
+                VerticalDivider(Modifier.height(24.dp).padding(horizontal = 4.dp), color = t.border, thickness = 1.dp)
             }
             SmallIcon(R.drawable.ic_trash, stringResource(R.string.delete), onDelete)
             SmallIcon(R.drawable.ic_close, stringResource(R.string.done), onClose)

@@ -36,6 +36,8 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     /// What's picked, and the rectangle it's being dragged to (page points).
     private(set) var picked: (page: Int, item: Pick)?
     private var dragRect: CGRect?
+    /// The picked stamp's angle, shape, opacity and whether it can be kept (read as it's picked).
+    private var stamp: DocumentEdit.StampInfo?
 
     init(host: ReaderController) {
         self.host = host
@@ -48,6 +50,8 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         scroll.addGestureRecognizer(draw)
         frame.isHidden = true
         frame.onDrag = { [weak self] in self?.dragged($0, $1, $2) }
+        frame.onTurn = { [weak self] in self?.turned($0, $1) }
+        frame.onAction = { [weak self] in self?.act($0) ?? false }
         view.addSubview(frame)
         menu = UIEditMenuInteraction(delegate: self)
         frame.addInteraction(menu)
@@ -245,17 +249,33 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
 
     private func pick(_ page: Int, _ item: Pick) {
         picked = (page, item)
+        stamp = nil
+        frame.stampName = nil
         switch item {
         case let .annotation(a):
             frame.resizable = a.resizable
             frame.movable = a.movable
+            frame.turnable = a.turnable
+            if a.turnable {
+                frame.stampName = Strings.stampsNamed(a.text.replacingOccurrences(of: " · ", with: ", "))
+                // Its menu once what it can do is known (Save to my stamps for one's own).
+                session.editing?.run({ $0.stampInfo(page: page, id: a.id) }) { [weak self] r in
+                    if case let .success(info) = r { self?.stamp = info }
+                    self?.showMenu()
+                }
+            }
         case let .image(i):
             frame.resizable = i.movable
             frame.movable = i.movable
+            frame.turnable = false
         }
         frame.isHidden = false
         place()
-        showMenu()
+        if frame.stampName != nil {
+            UIAccessibility.post(notification: .layoutChanged, argument: frame)
+        } else {
+            showMenu()
+        }
     }
 
     func unpick() {
@@ -275,6 +295,11 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             }
         }) { [weak self] r in
             if case let .success(n?) = r { self?.picked = (page, n); self?.place() } else { self?.unpick() }
+        }
+        if case let .annotation(a) = item, a.turnable {
+            editing.run({ $0.stampInfo(page: page, id: a.id) }) { [weak self] r in
+                if case let .success(info) = r { self?.stamp = info }
+            }
         }
     }
 
@@ -298,13 +323,14 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         case .topRight: r = CGRect(x: r.minX, y: r.minY + dy, width: r.width + dx, height: r.height - dy)
         case .bottomLeft: r = CGRect(x: r.minX + dx, y: r.minY, width: r.width - dx, height: r.height + dy)
         case .bottomRight: r = CGRect(x: r.minX, y: r.minY, width: r.width + dx, height: r.height + dy)
+        case .turn: return
         }
         // Within its page (an image within the room its clip leaves it): moved, the whole of it;
         // resized, cut to it.
         var bounds = pageBounds(page)
         let keepsShape: Bool
         switch item {
-        case let .annotation(a): keepsShape = a.kind == .signature
+        case let .annotation(a): keepsShape = a.kind == .signature || a.kind == .stamp
         case let .image(i):
             keepsShape = true
             bounds = bounds.intersection(i.room)
@@ -381,6 +407,19 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
                 }
                 items.append(UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: colours))
             }
+            if a.turnable {
+                items.append(UIAction(title: Strings.stampsTurn, image: UIImage(systemName: "rotate.right")) { [weak self] _ in self?.turn(by: 90) })
+                let now = stamp?.opacity ?? 1
+                let levels = [0.25, 0.5, 0.75, 1.0].map { v in
+                    UIAction(title: "\(Int(v * 100))%", state: abs(now - v) < 0.01 ? .on : .off) { [weak self] _ in
+                        self?.session.edit({ try $0.stampOpacity(page: page, id: a.id, v) }) { _ in self?.refresh() }
+                    }
+                }
+                items.append(UIMenu(title: Strings.stampsOpacity, image: UIImage(systemName: "slider.horizontal.3"), children: levels))
+                if stamp?.keepable == true {
+                    items.append(UIAction(title: Strings.stampsSaveMine, image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in self?.keep() })
+                }
+            }
             if a.kind == .note || a.kind == .textBox {
                 items.append(UIAction(title: Strings.editText, image: UIImage(systemName: "pencil")) { [weak self] _ in
                     self?.session.textEntry = TextEntry(.change(page: page, annotation: a), text: a.text)
@@ -395,6 +434,64 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             self?.session.edit(delete)
         }]))
         return UIMenu(children: items)
+    }
+
+    // MARK: Stamps
+
+    /// The picked stamp turned `by` degrees clockwise from where it stands, to a multiple of 15.
+    private func turn(by degrees: Double) {
+        guard let (page, item) = picked, case let .annotation(a) = item, a.turnable else { return }
+        let to = (((stamp?.angle ?? 0) + degrees) / 15).rounded() * 15
+        session.edit({ try $0.turnStamp(page: page, id: a.id, to: to) }) { [weak self] _ in
+            self?.refresh()
+            self?.showMenu()
+        }
+    }
+
+    /// The round handle dragged `degrees` clockwise (every 15° when let go).
+    private func turned(_ degrees: CGFloat, _ ended: Bool) {
+        menu.dismissMenu()
+        guard ended else { return }
+        turn(by: Double(degrees))
+    }
+
+    private func keep() {
+        guard let (page, item) = picked, case let .annotation(a) = item else { return }
+        let handle = StampLibrary.shared.handle
+        session.editing?.run({ try $0.keepStamp(handle, page: page, id: a.id) }) { [weak self] r in
+            guard case .success = r else { return }
+            StampLibrary.shared.changed()
+            self?.session.show(hint: Strings.stampsSaved)
+        }
+    }
+
+    /// A screen reader's action on the picked stamp.
+    private func act(_ a: AnnotationFrame.Action) -> Bool {
+        guard let (page, item) = picked else { return false }
+        let r = item.rect, bounds = pageBounds(page)
+        var to = r
+        switch a {
+        case .turnRight: turn(by: 15); return true
+        case .turnLeft: turn(by: -15); return true
+        case .left: to = r.offsetBy(dx: -10, dy: 0)
+        case .right: to = r.offsetBy(dx: 10, dy: 0)
+        case .up: to = r.offsetBy(dx: 0, dy: -10)
+        case .down: to = r.offsetBy(dx: 0, dy: 10)
+        case .bigger, .smaller:
+            let k = a == .bigger ? 1.1 : 1 / 1.1
+            to = CGRect(x: r.midX - r.width * k / 2, y: r.midY - r.height * k / 2, width: r.width * k, height: r.height * k)
+        case .delete:
+            guard case let .annotation(an) = item else { return false }
+            unpick()
+            session.edit({ try $0.delete(page: page, ids: [an.id]) })
+            return true
+        }
+        to.origin.x = min(max(to.minX, bounds.minX), bounds.maxX - to.width)
+        to.origin.y = min(max(to.minY, bounds.minY), bounds.maxY - to.height)
+        guard case let .annotation(an) = item, to.width <= bounds.width, to.height <= bounds.height else { return false }
+        let dest = to
+        session.edit({ try $0.move(page: page, id: an.id, to: dest) }) { [weak self] _ in self?.refresh() }
+        return true
     }
 
     /// A colour's swatch for a menu.
@@ -521,17 +618,41 @@ enum Ink {
 
 /// The frame around a picked annotation: drag inside to move it, a corner to resize it.
 final class AnnotationFrame: UIView {
-    enum Grip { case middle, topLeft, topRight, bottomLeft, bottomRight }
+    enum Grip { case middle, topLeft, topRight, bottomLeft, bottomRight, turn }
+    /// What a screen reader does to a picked stamp.
+    enum Action { case turnRight, turnLeft, left, right, up, down, bigger, smaller, delete }
 
     var onDrag: ((Grip, CGPoint, Bool) -> Void)?
+    /// The round handle turned this many degrees clockwise; ended when let go.
+    var onTurn: ((CGFloat, Bool) -> Void)?
+    var onAction: ((Action) -> Bool)?
     var movable = true
     var resizable = true {
         didSet { for k in knobs { k.isHidden = !resizable } }
     }
+    /// A stamp placed here: a round handle below it turns it.
+    var turnable = false {
+        didSet { knob.isHidden = !turnable; stem.isHidden = !turnable }
+    }
+    /// A picked stamp's name, for a screen reader (none: the frame isn't one of its elements).
+    var stampName: String? {
+        didSet {
+            isAccessibilityElement = stampName != nil
+            accessibilityLabel = stampName
+            accessibilityCustomActions = stampName == nil ? nil : [
+                (Strings.stampsTurnRight, Action.turnRight), (Strings.stampsTurnLeft, .turnLeft), (Strings.moveLeft, .left), (Strings.moveRight, .right),
+                (Strings.stampsMoveUp, .up), (Strings.stampsMoveDown, .down), (Strings.stampsBigger, .bigger), (Strings.stampsSmaller, .smaller), (Strings.delete, .delete),
+            ].map { name, a in UIAccessibilityCustomAction(name: name) { [weak self] _ in self?.onAction?(a) ?? false } }
+        }
+    }
     private let border = CAShapeLayer()
+    private let stem = CAShapeLayer()
+    private let knob = UIView(frame: CGRect(x: 0, y: 0, width: 18, height: 18))
     private var knobs: [UIView] = []
     private var grip = Grip.middle
     private var startPoint: CGPoint = .zero
+    /// How far below the frame the round handle sits.
+    private static let reach: CGFloat = 26
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -548,8 +669,20 @@ final class AnnotationFrame: UIView {
             addSubview(k)
             knobs.append(k)
         }
+        stem.lineWidth = 1.5
+        stem.actions = ["path": NSNull()]
+        layer.addSublayer(stem)
+        knob.backgroundColor = .white
+        knob.layer.borderWidth = 1.5
+        knob.layer.cornerRadius = 9
+        knob.isUserInteractionEnabled = false
+        knob.isHidden = true
+        stem.isHidden = true
+        addSubview(knob)
         ThemeColor.observe(self) { [unowned self] in
             border.strokeColor = Palette.handle.cgColor
+            stem.strokeColor = Palette.handle.cgColor
+            knob.layer.borderColor = Palette.handle.cgColor
             for k in knobs { k.layer.borderColor = Palette.handle.cgColor }
         }
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
@@ -558,23 +691,57 @@ final class AnnotationFrame: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Around `r` (in the superview), with 22 points to grab outside it.
+    /// Around `r` (in the superview), with 22 points to grab outside it (and room for the round
+    /// handle below a stamp).
     func place(_ r: CGRect) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        frame = r.insetBy(dx: -22, dy: -22)
+        let below = turnable ? Self.reach + 10 : 0
+        frame = CGRect(x: r.minX - 22, y: r.minY - 22, width: r.width + 44, height: r.height + 44 + below)
         let inner = CGRect(x: 22, y: 22, width: r.width, height: r.height)
+        border.frame = bounds
+        border.setAffineTransform(.identity)
         border.path = CGPath(rect: inner, transform: nil)
+        knob.center = CGPoint(x: inner.midX, y: inner.maxY + Self.reach)
+        let s = CGMutablePath()
+        s.move(to: CGPoint(x: inner.midX, y: inner.maxY))
+        s.addLine(to: CGPoint(x: inner.midX, y: inner.maxY + Self.reach - 9))
+        stem.path = s
         let corners = [CGPoint(x: inner.minX, y: inner.minY), CGPoint(x: inner.maxX, y: inner.minY), CGPoint(x: inner.minX, y: inner.maxY), CGPoint(x: inner.maxX, y: inner.maxY)]
         for (k, c) in zip(knobs, corners) { k.center = c }
         CATransaction.commit()
     }
 
+    /// The frame's own rectangle, the annotation's, inside it.
+    private var inner: CGRect { CGRect(x: 22, y: 22, width: bounds.width - 44, height: bounds.height - 44 - (turnable ? Self.reach + 10 : 0)) }
+
+    /// Degrees clockwise from where the drag began about the middle, every 15 (as the core
+    /// takes them, the frame shown turned meanwhile).
+    private func turning(_ p: CGPoint) -> CGFloat {
+        let c = CGPoint(x: inner.midX, y: inner.midY)
+        let a = atan2(p.y - c.y, p.x - c.x) - atan2(startPoint.y - c.y, startPoint.x - c.x)
+        return ((a * 180 / .pi) / 15).rounded() * 15
+    }
+
     @objc private func pan(_ g: UIPanGestureRecognizer) {
         let p = g.location(in: self)
+        if g.state == .began, turnable, hypot(p.x - knob.center.x, p.y - knob.center.y) < 26 {
+            startPoint = p
+            grip = .turn
+            return
+        }
+        if grip == .turn, g.state != .began {
+            let d = turning(p)
+            let c = CGPoint(x: inner.midX, y: inner.midY)
+            border.setAffineTransform(CGAffineTransform(translationX: c.x - bounds.midX, y: c.y - bounds.midY).rotated(by: d * .pi / 180).translatedBy(x: bounds.midX - c.x, y: bounds.midY - c.y))
+            let done = g.state == .ended || g.state == .cancelled
+            onTurn?(d, g.state == .ended)
+            if done { grip = .middle; border.setAffineTransform(.identity) }
+            return
+        }
         if g.state == .began {
             startPoint = p
-            let inner = bounds.insetBy(dx: 22, dy: 22)
+            let inner = self.inner
             let near = { (c: CGPoint) in hypot(c.x - p.x, c.y - p.y) < 30 }
             // Well inside the annotation moves it, however small it is; near a corner resizes.
             let core = inner.insetBy(dx: 22 + min(14, inner.width / 4 - 6), dy: 22 + min(14, inner.height / 4 - 6))

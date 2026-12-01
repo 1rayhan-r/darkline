@@ -142,7 +142,7 @@ private fun labelsFit(labels: List<String>, width: Dp): Boolean {
  * signatures) and Add (a note, a text box, a picture, a stamp, pages from the camera). [tool] is what's on.
  */
 @Composable
-internal fun Dock(tool: Int, adding: Boolean, onAdding: (Boolean) -> Unit, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
+internal fun Dock(tool: Int, adding: Boolean, onAdding: (Boolean) -> Unit, onPages: () -> Unit, onTool: (Int) -> Unit, onSign: () -> Unit, onImage: () -> Unit, onStamps: () -> Unit, onStamp: () -> Unit, onScan: () -> Unit, modifier: Modifier) {
     val t = LocalTokens.current
     // The dock spans the window: its names fit its cells, or it's icons only.
     val names = listOf(stringResource(R.string.pages), stringResource(R.string.highlight), stringResource(R.string.draw), stringResource(R.string.sign), stringResource(R.string.add))
@@ -168,7 +168,8 @@ internal fun Dock(tool: Int, adding: Boolean, onAdding: (Boolean) -> Unit, onPag
                         item(R.drawable.ic_r_note, R.string.note) { onTool(ON_NOTE) }
                         item(R.drawable.ic_r_text_box, R.string.text_box) { onTool(ON_TEXT_BOX) }
                         item(R.drawable.ic_r_image, R.string.image, onImage)
-                        item(R.drawable.ic_r_stamp, R.string.stamp, onStamp)
+                        item(R.drawable.ic_r_stamp, R.string.stamps, onStamps)
+                        item(R.drawable.ic_r_watermark, R.string.watermark, onStamp)
                         item(R.drawable.ic_r_scan, R.string.scan_pages, onScan)
                     }
                 }

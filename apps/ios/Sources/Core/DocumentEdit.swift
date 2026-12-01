@@ -33,7 +33,7 @@ final class DocumentEdit: @unchecked Sendable {
     }
 
     enum Kind: UInt32, Sendable {
-        case other = 0, highlight, underline, strike, note, ink, rectangle, arrow, textBox, signature
+        case other = 0, highlight, underline, strike, note, ink, rectangle, arrow, textBox, signature, stamp
     }
 
     /// How a mark looks: colour, opacity, and the line's width (a text box's text size).
@@ -51,6 +51,8 @@ final class DocumentEdit: @unchecked Sendable {
         let movable: Bool
         let resizable: Bool
         let restylable: Bool
+        /// A stamp placed here: turned to any angle (turnStamp).
+        let turnable: Bool
         let rect: CGRect
         let style: Style
         let text: String
@@ -226,6 +228,7 @@ final class DocumentEdit: @unchecked Sendable {
                               movable: it.abilities & UInt32(READER_ANNOT_MOVABLE) != 0,
                               resizable: it.abilities & UInt32(READER_ANNOT_RESIZABLE) != 0,
                               restylable: it.abilities & UInt32(READER_ANNOT_RESTYLABLE) != 0,
+                              turnable: it.abilities & UInt32(READER_ANNOT_TURNABLE) != 0,
                               rect: CGRect(x: CGFloat(it.rect.x0), y: CGFloat(it.rect.y0), width: CGFloat(it.rect.x1 - it.rect.x0), height: CGFloat(it.rect.y1 - it.rect.y0)),
                               style: Style(red: it.style.color.0, green: it.style.color.1, blue: it.style.color.2, opacity: it.style.opacity, width: it.style.width),
                               text: text)
@@ -484,6 +487,47 @@ final class DocumentEdit: @unchecked Sendable {
         try change { s in
             image.withUnsafeBytes { b in reader_edit_add_signature_image(handle, UInt32(page), Self.ffi(rect), b.bindMemory(to: UInt8.self).baseAddress, b.count, 0, 0, &s) }
         }
+    }
+
+    // MARK: Stamps
+
+    /// A placed stamp now: its angle (degrees clockwise), its shape (width over height before it's
+    /// turned), its opacity, and whether Save to my stamps keeps it.
+    struct StampInfo: Sendable {
+        let angle: Double
+        let aspect: Double
+        let opacity: Double
+        let keepable: Bool
+    }
+
+    /// Stamp `key` (a standard one's id or one from `stamps`) on `page`, centred on `center`,
+    /// `width` points wide before it's turned `angle` degrees clockwise; its fields from `fill`.
+    func placeStamp(_ stamps: StampLibrary.Handle, key: String, fill: StampLibrary.Fill, page: Int, center: CGPoint, width: Double, angle: Double = 0) throws -> Change {
+        try change { s in
+            fill.withFFI { f in key.withCString { k in
+                reader_edit_place_stamp(handle, stamps.pointer, k, f, UInt32(page), Float(center.x), Float(center.y), Float(width), Float(angle), &s)
+            } }
+        }
+    }
+
+    func turnStamp(page: Int, id: UInt64, to angle: Double) throws -> Change {
+        try change { s in reader_edit_turn_stamp(handle, UInt32(page), id, Float(angle), &s) }
+    }
+
+    func stampOpacity(page: Int, id: UInt64, _ opacity: Double) throws -> Change {
+        try change { s in reader_edit_stamp_opacity(handle, UInt32(page), id, Float(opacity), &s) }
+    }
+
+    func stampInfo(page: Int, id: UInt64) -> StampInfo? {
+        var i = ReaderStampInfo()
+        guard reader_edit_stamp_info(handle, UInt32(page), id, &i) else { return nil }
+        return StampInfo(angle: Double(i.angle), aspect: Double(i.width / max(i.height, 0.001)), opacity: Double(i.opacity), keepable: i.keepable)
+    }
+
+    /// Save to my stamps: placed stamp `id` kept in `stamps`.
+    func keepStamp(_ stamps: StampLibrary.Handle, page: Int, id: UInt64) throws {
+        let st = reader_stamps_add_placed(stamps.pointer, handle, UInt32(page), id, nil)
+        guard st == READER_STATUS_OK else { throw Failure(status: st, detail: FfiDocument.lastError) }
     }
 
     /// Saves into the document's own file: written beside it and renamed over it (atomic), from its

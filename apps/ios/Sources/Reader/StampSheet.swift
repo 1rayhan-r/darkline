@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Add ▸ Stamp as the sheet has it, the desktop's Stamp: a watermark (large, faint, across the
+/// Add ▸ Watermark as the sheet has it, the desktop's Watermark: a watermark (large, faint, across the
 /// middle at 45°) or a stamp at one of nine places, its text ({page}, {pages} and {file} filled in),
 /// colour, size and opacity, on every page or those picked. Each style opens with the desktop's
 /// look for it: a watermark 72 pt black at 25%, a stamp 36 pt red at 60% at the top right.
@@ -76,7 +76,7 @@ struct StampSheet: View {
                         .listRowInsets(EdgeInsets())
                 }
             }
-            .navigationTitle(Strings.stamp)
+            .navigationTitle(Strings.watermark)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(Strings.cancel) { session.stamping = nil } }

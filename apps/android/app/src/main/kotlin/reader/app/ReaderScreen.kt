@@ -8,6 +8,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.Window
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -478,6 +479,10 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     var extracting by remember { mutableStateOf<Pair<List<Int>, String>?>(null) }
     // The Stamp sheet while it shows (the pages picked, if any), and what it keeps between showings.
     var stampFor by remember { mutableStateOf<StampFor?>(null) }
+    // Add ▸ Stamp's sheet (Stamping.kt), and what the picked stamp is now.
+    var stampsOpen by remember { mutableStateOf(false) }
+    val stampInfo by model.stampInfo.collectAsStateWithLifecycle()
+    LaunchedEffect(annot) { model.loadStampInfo(annot) }
     // The dock's Add menu is open (the page pill gives way to it).
     var adding by remember { mutableStateOf(false) }
     val stampChoice = remember { StampChoice() }
@@ -773,6 +778,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
                                 override fun onAnnotMoved(annot: Annot, rect: FloatArray) = model.moveAnnot(annot, rect)
 
+                                // A stamp's round handle, and a screen reader's actions on it.
+                                override fun onAnnotTurned(annot: Annot, degrees: Float) = model.turnStamp(annot, degrees)
+
+                                override fun onStampAction(annot: Annot, action: Int) = model.stampAction(annot, PageView.STAMP_ACTIONS.indexOf(action))
+
                                 // Highlights yellow, underlines and strikes red: the bar that comes up recolours it
                                 // (none with Highlight's tool on, which marks one after another).
                                 override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (mode == ON_HIGHLIGHT) markColour else if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
@@ -815,6 +825,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             noteIcon = ContextCompat.getDrawable(ctx, R.drawable.ic_r_note)?.mutate()
                             noteName = { noteName(it, resources) }
                             editTextLabel = resources.getString(R.string.edit_text)
+                            stampActionLabels = arrayOf(R.string.stamps_turn_right, R.string.stamps_turn_left, R.string.move_left, R.string.move_right, R.string.stamps_move_up, R.string.stamps_move_down, R.string.stamps_bigger, R.string.stamps_smaller, R.string.delete).map(resources::getString).toTypedArray()
                             model.onEditFailed = ::dropPending
                             model.onChanged = {
                                 clearSelection()
@@ -859,6 +870,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         v.toolWidth = if (mode == ON_TEXT_BOX) 1f else LINE
                         v.frameColor = t.accent.toArgb()
                         v.selectedAnnot = annot
+                        v.selectedStampName = annot?.takeIf { it.turnable }?.let { frame.context.getString(R.string.stamps_named, it.text.orEmpty().replace(" · ", ", ")) }
                         v.forms = edits != null
                         v.setFieldColor(t.accent.toArgb())
                         // Read here, a state AndroidView's update observes: a new colour tints them at once.
@@ -982,7 +994,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 if (toolRow && !reading.on) {
                                     MenuDivider()
                                     MenuRow(R.drawable.ic_m_image, stringResource(R.string.image), onClick = act { pickImage() })
-                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamp), onClick = act { stampFor = StampFor(picks.list()) })
+                                    MenuRow(R.drawable.ic_m_stamp, stringResource(R.string.stamps), onClick = act { stampsOpen = true })
+                                    MenuRow(R.drawable.ic_m_watermark, stringResource(R.string.watermark), onClick = act { stampFor = StampFor(picks.list()) })
                                     MenuRow(R.drawable.ic_m_scan, stringResource(R.string.scan_pages), onClick = act { scanIn() })
                                 }
                                 MenuDivider()
@@ -1041,7 +1054,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         )
                     }
                     a != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
-                        AnnotBar(a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier)
+                        AnnotBar(
+                            a, onColour = { i -> model.restyleAnnot(a, style(SWATCHES[i].color, a.width, a.opacity), null) }, onEditText = { wording = a }, onDelete = { model.deleteAnnot(a) }, onClose = model::deselect, modifier = Modifier,
+                            stamp = stampInfo, onTurn = { model.turnStamp(a, 90f) }, onOpacity = { model.stampOpacity(a, it) },
+                            onKeep = { model.keepStamp(a) { ok -> if (ok) Toast.makeText(context, resources.getString(R.string.stamps_saved), Toast.LENGTH_SHORT).show() } },
+                        )
                     }
                     mode == ON_DRAW && edits != null -> Box(Modifier.fillMaxSize().then(above).padding(horizontal = 8.dp), contentAlignment = Alignment.BottomCenter) {
                         DrawPill(tool, colour, canUndo = edits?.canUndo == true, onTool = { tool = it }, onColour = { colour = it }, onUndo = model::undo, onDone = { mode = ON_NONE }, modifier = Modifier)
@@ -1060,7 +1077,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                         mode = on
                                         focus = null
                                         model.deselect()
-                                    }, onSign = signHere, onImage = pickImage, onStamp = { stampFor = StampFor(picks.list()) }, onScan = scanIn,
+                                    }, onSign = signHere, onImage = pickImage, onStamps = { stampsOpen = true }, onStamp = { stampFor = StampFor(picks.list()) }, onScan = scanIn,
                                     modifier = Modifier.background(t.bgBase).then(if (tabletop) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)),
                                 )
                             }
@@ -1168,6 +1185,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
         }, onStay = model::dismissLeaveFailed)
     }
     if (restoredFirst) RestoredFirst(onDismiss = model::dismissRestoredFirst)
+    if (stampsOpen) StampsSheet(model, pageState.intValue, onDismiss = { stampsOpen = false })
     stampFor?.let { at ->
         StampSheet(stampChoice, at.picked, onStamp = { list, text, place, c, size, opacity, done ->
             // {file}: the document's name (the core can't tell it for a file another app handed over).

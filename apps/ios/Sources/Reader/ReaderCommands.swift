@@ -93,7 +93,8 @@ extension ReaderSession {
         add("text-box", Strings.addTextBox, "character.textbox") { self.place(.textBox) }
         add("sign", Strings.sign, "signature") { self.sign() }
         add("image", Strings.addImage, "photo") { self.imagePicking = true }
-        add("stamp", Strings.stamp, "seal") { self.stamping = StampEntry() }
+        add("stamps", Strings.stamps, "seal") { self.openStamps() }
+        add("stamp", Strings.watermark, "drop") { self.stamping = StampEntry() }
         add("scan", Strings.scanPages, "doc.viewfinder") { self.onScan?() }
         add("rotate-left", Strings.rotateLeft, "rotate.left") { self.rotatePages(self.targetPages, by: -90) }
         add("rotate-right", Strings.rotateRight, "rotate.right") { self.rotatePages(self.targetPages, by: 90) }

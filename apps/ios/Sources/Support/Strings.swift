@@ -447,11 +447,11 @@ enum Strings {
     static var pageForm: String { NSLocalizedString("mobile-page-form", comment: "") }
     /// Both apps, the picked pages' More menu and the reader's search: an empty page after the last picked page (else the page in view), its size (the desktop's Insert blank page).
     static var insertBlankPage: String { NSLocalizedString("mobile-insert-blank-page", comment: "") }
-    /// Both apps, Add's item and the reader's search: text stamped on the pages, a watermark or at an edge; also the Stamp sheet's title and its style choice.
+    /// Both apps, the Watermark sheet's style choice: text at an edge of the pages (beside Watermark, across them).
     static var stamp: String { NSLocalizedString("mobile-stamp", comment: "") }
     /// Both apps, the Stamp sheet's button that stamps the pages.
     static var addStamp: String { NSLocalizedString("mobile-add-stamp", comment: "") }
-    /// Both apps, the Stamp sheet's style choice: large faint text across the page.
+    /// Both apps, Add's item and the reader's search for text stamped on the pages, its sheet's title, and its style choice: large faint text across the page.
     static var watermark: String { NSLocalizedString("mobile-watermark", comment: "") }
     /// Both apps, the Stamp sheet's text field's label.
     static var stampText: String { NSLocalizedString("mobile-stamp-text", comment: "") }
@@ -493,6 +493,120 @@ enum Strings {
     }
     /// Both apps, under the Stamp sheet's text field when the core refuses the text: a character the standard fonts (Western European) can't show.
     static var stampCantSet: String { NSLocalizedString("mobile-stamp-cant-set", comment: "") }
+    /// Both apps, Add ▸ Stamp (and the iPad's toolbar): puts a stamp, such as Approved or a company seal, on the page.
+    static var stamps: String { NSLocalizedString("mobile-stamps", comment: "") }
+    /// Both apps, the stamps sheet's title.
+    static var stampsTitle: String { NSLocalizedString("mobile-stamps-title", comment: "") }
+    /// Both apps, the stamps sheet's group of the person's own stamps.
+    static var stampsMine: String { NSLocalizedString("mobile-stamps-mine", comment: "") }
+    /// Both apps, the stamps sheet's group of built-in stamps (Approved, Draft…).
+    static var stampsStandard: String { NSLocalizedString("mobile-stamps-standard", comment: "") }
+    /// Both apps, the stamps sheet's header button: a new stamp.
+    static var stampsNew: String { NSLocalizedString("mobile-stamps-new", comment: "") }
+    /// Both apps, the title of the menu (iOS) or sheet (Android) of where a new stamp comes from.
+    static var stampsNewFrom: String { NSLocalizedString("mobile-stamps-new-from", comment: "") }
+    /// Both apps, a new stamp from a picture in Photos (the gallery).
+    static var stampsPhotos: String { NSLocalizedString("mobile-stamps-photos", comment: "") }
+    /// Both apps, a new stamp from a photo taken now (the paper is taken out).
+    static var stampsCamera: String { NSLocalizedString("mobile-stamps-camera", comment: "") }
+    /// Both apps, a new stamp from a file (an image or a PDF's first page).
+    static var stampsFiles: String { NSLocalizedString("mobile-stamps-files", comment: "") }
+    /// Both apps, a new stamp from an image copied.
+    static var stampsPaste: String { NSLocalizedString("mobile-stamps-paste", comment: "") }
+    /// Both apps, a new stamp of words typed.
+    static var stampsText: String { NSLocalizedString("mobile-stamps-text", comment: "") }
+    /// Both apps, the new text stamp's title.
+    static var stampsNewTitle: String { NSLocalizedString("mobile-stamps-new-title", comment: "") }
+    /// Both apps, the new text stamp's field: its words (lines after the first are smaller).
+    static var stampsWords: String { NSLocalizedString("mobile-stamps-words", comment: "") }
+    /// Both apps, the words field's placeholder: an example stamp's word, as on an invoice.
+    static var stampsWordsEmpty: String { NSLocalizedString("mobile-stamps-words-empty", comment: "") }
+    /// Both apps, before the buttons that put a field into the words.
+    static var stampsAdd: String { NSLocalizedString("mobile-stamps-add", comment: "") }
+    /// Both apps, a button: puts the date (filled in when placed) into the words.
+    static var stampsFieldDate: String { NSLocalizedString("mobile-stamps-field-date", comment: "") }
+    /// Both apps, a button: puts the person's name (filled in when placed) into the words.
+    static var stampsFieldName: String { NSLocalizedString("mobile-stamps-field-name", comment: "") }
+    /// Both apps, a button: puts the page number (filled in when placed) into the words.
+    static var stampsFieldPage: String { NSLocalizedString("mobile-stamps-field-page", comment: "") }
+    /// Both apps, the new text stamp's frame choice.
+    static var stampsBorder: String { NSLocalizedString("mobile-stamps-border", comment: "") }
+    /// Both apps, no frame around the stamp's words.
+    static var stampsBorderNone: String { NSLocalizedString("mobile-stamps-border-none", comment: "") }
+    /// Both apps, one frame around the stamp's words.
+    static var stampsBorderBox: String { NSLocalizedString("mobile-stamps-border-box", comment: "") }
+    /// Both apps, two frames, one inside the other.
+    static var stampsBorderDouble: String { NSLocalizedString("mobile-stamps-border-double", comment: "") }
+    /// Both apps, the stamp's name in the person's stamps.
+    static var stampsName: String { NSLocalizedString("mobile-stamps-name", comment: "") }
+    /// Both apps, the new text stamp's button: keeps it and places it.
+    static var stampsSave: String { NSLocalizedString("mobile-stamps-save", comment: "") }
+    /// Both apps, under the words field when Save is pressed with none.
+    static var stampsNeedWords: String { NSLocalizedString("mobile-stamps-need-words", comment: "") }
+    /// Both apps, when Paste finds no image copied.
+    static var stampsNoImage: String { NSLocalizedString("mobile-stamps-no-image", comment: "") }
+    /// Both apps, when an image can't be made a stamp; $error is a technical reason in English.
+    static func stampsCantUse(_ error: String) -> String {
+        String(format: NSLocalizedString("mobile-stamps-cant-use", comment: ""), locale: locale, error)
+    }
+    /// Both apps, deletes one of the person's own stamps (menu item, swipe).
+    static var stampsDelete: String { NSLocalizedString("mobile-stamps-delete", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampApproved: String { NSLocalizedString("mobile-stamp-approved", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampRejected: String { NSLocalizedString("mobile-stamp-rejected", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampDraft: String { NSLocalizedString("mobile-stamp-draft", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampFinal: String { NSLocalizedString("mobile-stamp-final", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampConfidential: String { NSLocalizedString("mobile-stamp-confidential", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampReceived: String { NSLocalizedString("mobile-stamp-received", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampReviewed: String { NSLocalizedString("mobile-stamp-reviewed", comment: "") }
+    /// Both apps, a standard stamp's word, as stamps print it.
+    static var stampForComment: String { NSLocalizedString("mobile-stamp-for-comment", comment: "") }
+    /// Both apps, a placed stamp as the screen reader names it; $words are its words or its name.
+    static func stampsNamed(_ words: String) -> String {
+        String(format: NSLocalizedString("mobile-stamps-named", comment: ""), locale: locale, words)
+    }
+    /// Both apps, a placed stamp's menu: turns it a quarter clockwise.
+    static var stampsTurn: String { NSLocalizedString("mobile-stamps-turn", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: turns it 15° clockwise.
+    static var stampsTurnRight: String { NSLocalizedString("mobile-stamps-turn-right", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: turns it 15° anticlockwise.
+    static var stampsTurnLeft: String { NSLocalizedString("mobile-stamps-turn-left", comment: "") }
+    /// Both apps, a placed stamp's menu: how faint it's drawn.
+    static var stampsOpacity: String { NSLocalizedString("mobile-stamps-opacity", comment: "") }
+    /// Both apps, a placed stamp's menu: keeps it in the person's stamps.
+    static var stampsSaveMine: String { NSLocalizedString("mobile-stamps-save-mine", comment: "") }
+    /// Both apps, a brief message once Save to my stamps is done.
+    static var stampsSaved: String { NSLocalizedString("mobile-stamps-saved", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: moves it up.
+    static var stampsMoveUp: String { NSLocalizedString("mobile-stamps-move-up", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: moves it down.
+    static var stampsMoveDown: String { NSLocalizedString("mobile-stamps-move-down", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: makes it bigger.
+    static var stampsBigger: String { NSLocalizedString("mobile-stamps-bigger", comment: "") }
+    /// Both apps, the screen reader's action on a placed stamp: makes it smaller.
+    static var stampsSmaller: String { NSLocalizedString("mobile-stamps-smaller", comment: "") }
+    /// Both apps, Settings' section for stamps.
+    static var stampsSettings: String { NSLocalizedString("mobile-stamps-settings", comment: "") }
+    /// Both apps, under Settings' name field for stamps.
+    static var stampsYourNameAbout: String { NSLocalizedString("mobile-stamps-your-name-about", comment: "") }
+    /// Both apps, Settings: writes the person's stamps into one file, to share.
+    static var stampsExport: String { NSLocalizedString("mobile-stamps-export", comment: "") }
+    /// Both apps, Settings: adds the stamps in such a file.
+    static var stampsImport: String { NSLocalizedString("mobile-stamps-import", comment: "") }
+    /// Both apps, after Import stamps; $count is how many were added.
+    static func stampsImported(_ count: Int) -> String {
+        String(format: NSLocalizedString("mobile-stamps-imported", comment: ""), locale: locale, count)
+    }
+    /// Both apps, when Export or Import fails; $error is a technical reason in English.
+    static func stampsCantFile(_ error: String) -> String {
+        String(format: NSLocalizedString("mobile-stamps-cant-file", comment: ""), locale: locale, error)
+    }
     /// Both apps, a command in the reader's search when a page number is typed, and an outline entry's long-press menu: goes to that page; $page is its number.
     static func goToPageNumber(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-go-to-page-number", comment: ""), locale: locale, page)
