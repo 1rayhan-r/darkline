@@ -995,6 +995,7 @@ mobile-remove = Удалить
 mobile-tab-recents = Недавние
 mobile-tab-all-pdfs = Все PDF
 mobile-all-pdfs-about = Просматривайте все PDF на этом устройстве или только из выбранной папки.
+mobile-all-pdfs-about-ios = iOS показывает приложению только выбранные вами папки. Добавьте папку, чтобы её PDF появились здесь.
 mobile-all-pdfs-list-all = Показать все PDF
 mobile-all-pdfs-add-folder = Добавить папку
 mobile-all-pdfs-folders = Папки…

@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct ReaderApp: App {
     @State private var library = Library()
+    @State private var pdfs = PdfIndex()
 
     init() {
         Perf.appInit()
@@ -16,7 +17,7 @@ struct ReaderApp: App {
         // One document a window: the scene keeps which, so a window the system brings back (or
         // a new one opened for a recent document) shows it again.
         WindowGroup(for: DocumentRef.self) { $ref in
-            WindowRoot(library: library, ref: $ref)
+            WindowRoot(library: library, pdfs: pdfs, ref: $ref)
                 .onAppear {
                     guard !pruned else { return }
                     pruned = true
@@ -56,6 +57,7 @@ struct DocumentRef: Codable, Hashable {
 /// One window: the documents list, and the document open in it.
 struct WindowRoot: View {
     let library: Library
+    let pdfs: PdfIndex
     @Binding var ref: DocumentRef?
     @State private var window: WindowModel
     @State private var started = false
@@ -66,15 +68,16 @@ struct WindowRoot: View {
     @AppStorage(ThemeColor.key) private var themeColor: String?
     @Environment(\.scenePhase) private var phase
 
-    init(library: Library, ref: Binding<DocumentRef?>) {
+    init(library: Library, pdfs: PdfIndex, ref: Binding<DocumentRef?>) {
         self.library = library
+        self.pdfs = pdfs
         _ref = ref
         _window = State(initialValue: WindowModel(library: library))
     }
 
     var body: some View {
         NavigationStack {
-            HomeView(library: library, window: window)
+            HomeView(library: library, pdfs: pdfs, window: window)
                 .navigationDestination(item: $window.session) { ReaderScreen(session: $0) }
         }
         .background(Appearance(choice: appearance))

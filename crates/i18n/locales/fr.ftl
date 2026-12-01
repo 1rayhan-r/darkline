@@ -961,6 +961,7 @@ mobile-remove = Retirer
 mobile-tab-recents = Récents
 mobile-tab-all-pdfs = Tous les PDF
 mobile-all-pdfs-about = Affichez tous les PDF de cet appareil, ou seulement ceux d’un dossier de votre choix.
+mobile-all-pdfs-about-ios = iOS ne laisse une app voir que les dossiers que vous choisissez. Ajoutez-en un pour lister ses PDF ici.
 mobile-all-pdfs-list-all = Afficher tous les PDF
 mobile-all-pdfs-add-folder = Ajouter un dossier
 mobile-all-pdfs-folders = Dossiers…

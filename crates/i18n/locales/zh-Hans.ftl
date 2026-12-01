@@ -872,6 +872,7 @@ mobile-remove = 移除
 mobile-tab-recents = 最近使用
 mobile-tab-all-pdfs = 所有 PDF
 mobile-all-pdfs-about = 查看此设备上的所有 PDF，或仅查看您所选文件夹中的 PDF。
+mobile-all-pdfs-about-ios = iOS 只允许 App 查看你选择的文件夹。添加一个文件夹即可在这里列出其中的 PDF。
 mobile-all-pdfs-list-all = 列出所有 PDF
 mobile-all-pdfs-add-folder = 添加文件夹
 mobile-all-pdfs-folders = 文件夹…

@@ -4,12 +4,16 @@ import UniformTypeIdentifiers
 /// Home (docs: first start, Home and Settings, direction A): the first time, three ways in (Open a
 /// PDF, Scan a document, Try a sample); then the scans left unfinished, the documents opened before
 /// (their first page, where they were left, a lock on a protected one), and Open and Scan in the
-/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar.
+/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar; Recents
+/// and All PDFs (every PDF in the app's folder and the folders picked) as tabs at the top.
 struct HomeView: View {
     let library: Library
+    let pdfs: PdfIndex
     @Bindable var window: WindowModel
     @State private var importing = false
     @State private var settings = false
+    /// Recents (0) or All PDFs (1), Home's tabs.
+    @SceneStorage("home-tab") private var tab = 0
     /// The last removal from the list, while its Undo shows.
     @State private var removal: Library.Removal?
     /// Rename…: the sheet's recent; the name chosen (renamed once the sheet's gone); one it couldn't take.
@@ -26,7 +30,9 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if empty {
+            if tab == 1 {
+                AllPDFsView(pdfs: pdfs, window: window)
+            } else if empty {
                 FirstRun(wide: sizeClass == .regular, open: { importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
             } else {
                 list
@@ -193,6 +199,14 @@ struct HomeView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker(Strings.tabRecents, selection: $tab) {
+                Text(Strings.tabRecents).tag(0)
+                Text(Strings.tabAllPdfs).tag(1)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(Strings.settings, systemImage: "gearshape") { settings = true }
         }
