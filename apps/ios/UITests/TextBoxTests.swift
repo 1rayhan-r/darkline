@@ -41,8 +41,8 @@ final class TextBoxTests: XCTestCase {
         shot(app, "3 its size from the bar")
         app.typeText("Set")
         sleep(1)
-        // A tap elsewhere keeps it, picked.
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
+        // A tap elsewhere (above the keyboard) keeps it, picked.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
         sleep(3)
         shot(app, "4 kept")
         // Picked, then tapped again: typed in again, the caret where it's tapped.
@@ -55,7 +55,7 @@ final class TextBoxTests: XCTestCase {
         app.typeText("!")
         sleep(1)
         shot(app, "6 typed in again")
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
         sleep(3)
         shot(app, "7 kept again")
     }

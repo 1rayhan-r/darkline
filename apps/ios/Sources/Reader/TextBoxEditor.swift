@@ -42,6 +42,10 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
         override func firstRect(for range: UITextRange) -> CGRect {
             editor?.rect(offset(from: beginningOfDocument, to: range.start), offset(from: beginningOfDocument, to: range.end), in: self) ?? super.firstRect(for: range)
         }
+
+        // No selection of its own on screen (no highlight, no handles over the page): the box draws
+        // its selection by its glyphs.
+        override func selectionRects(for range: UITextRange) -> [UITextSelectionRect] { [] }
     }
 
     /// The box typed in: `id` nil for a new one; `rect` its top left and the width it wraps at.
