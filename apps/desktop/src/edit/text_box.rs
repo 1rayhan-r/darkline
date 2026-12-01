@@ -2,12 +2,13 @@
 //! the box grows with the text, up to the page's edge; a drag sets the width it wraps at
 //! instead. A picked text box is typed in again with a double-click or Return. The box is drawn
 //! as typed the way the saved file will draw it (`annots::text_box_preview`: Helvetica, its
-//! size and colour, at the zoom), its old drawing covered; a text field under it, its own text
-//! unseen, takes the keys and is what screen readers read. Esc or a click elsewhere keeps it as
-//! one edit, the box picked; a box left empty goes.
+//! size and colour, at the zoom), over the page drawn without it where it was; a text field
+//! under it, its own text unseen, takes the keys and is what screen readers read. Esc or a click
+//! elsewhere keeps it as one edit, the box picked; a box left empty goes.
 
 use crate::app::App;
 use reader_i18n::t;
+use reader_core::{CancelToken, PixelRect, RenderRequest};
 use reader_ops::edit::Op;
 use reader_ops::edit::annots::{self, Markup, Shape, TextBoxPreview};
 use reader_ops::pdf::Ref;
@@ -35,8 +36,8 @@ pub struct Open {
     /// Placed with a click: it grows with its text, to the page's edge, rather than wrapping at
     /// a width it was given.
     grows: bool,
-    /// Its text and rectangle when it was opened: kept as they were, it's no edit.
-    was: Option<(String, [f64; 4])>,
+    /// Its text, rectangle, size and colour when it was opened: kept as they were, it's no edit.
+    was: Option<(String, [f64; 4], f64, [f64; 3])>,
 }
 
 #[derive(Default)]
@@ -49,6 +50,22 @@ pub struct State {
     shown: RefCell<Option<(Key, Rc<Shown>)>>,
     /// A box just kept: drawn over the page until the page's new pixels are on screen.
     linger: Option<Linger>,
+    /// The page under where a box was drawn, without it (none: it couldn't be drawn).
+    under: RefCell<Option<(UnderKey, Option<Rc<Under>>)>>,
+}
+
+/// What the page under a box is drawn for: the shown document, the page, the box's place in its
+/// list, its rectangle (as bits) and the pixels per point.
+type UnderKey = (u64, usize, usize, [u64; 4], u32);
+
+/// The page where a box was drawn, without the box: its annotation left out by the renderer, at
+/// the tiles' pixels, `origin` (view points on the page), `size` big. Over the page's old
+/// drawing of a box being moved or typed in, which shows only what's under it (a plain fill
+/// hid the page's text too).
+pub struct Under {
+    pixels: rune::Pixels,
+    origin: [f32; 2],
+    size: [f32; 2],
 }
 
 /// What a box is drawn for: its text, rectangle, size and colour (as bits) and the pixels per
@@ -71,8 +88,8 @@ struct Linger {
     /// The document the edit made (another edit, or an undo, ends it).
     doc: u64,
     shown: Rc<Shown>,
-    /// Where the box was drawn before (none for a new one): covered until then too.
-    old: Option<[f64; 4]>,
+    /// The page where the box was drawn before, without it (none for a new one).
+    under: Option<Rc<Under>>,
     /// The zoom it was drawn for.
     z: f32,
 }
@@ -109,13 +126,44 @@ pub fn shown(s: &App, text: &str, rect: [f64; 4], size: f64, color: [f64; 3], z:
     Some(d)
 }
 
-/// The shown text over page `e`, with paper over `old` (where the page still draws the box).
-pub fn draw(e: El, key: &str, d: &Shown, old: Option<[f64; 4]>, z: f32) -> El {
-    let e = match old {
-        Some(r) => {
-            let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
-            e.child(el().key(format!("{key}-paper")).absolute(x0 - 1.0, y0 - 1.0).size(x1 - x0 + 2.0, y1 - y0 + 2.0).fill(crate::chrome::kit(false).c.bg_base))
-        }
+/// The page under `rect`, where annotation `annot` of `page` is drawn, without it, for zoom `z`.
+pub fn under(s: &App, page: usize, annot: Ref, rect: [f64; 4], z: f32) -> Option<Rc<Under>> {
+    let tab = s.tab()?;
+    let (doc, ed) = (tab.doc.as_ref()?, tab.edit.editor.as_ref()?);
+    let index = annots::place(&ed.doc, page, annot)?;
+    let (ds, px) = (s.scale, z * s.scale);
+    let key: UnderKey = (doc.id(), page, index, rect.map(f64::to_bits), px.to_bits());
+    let mut cache = s.edit.tb.under.borrow_mut();
+    if let Some((was, u)) = cache.as_ref()
+        && *was == key
+    {
+        return u.clone();
+    }
+    let t0 = std::time::Instant::now();
+    // The box's rectangle and a little over (as its text is drawn, `shown`), in the page's pixels.
+    let (fw, fh) = RenderRequest::full_pixels(doc.page_size(page).ok()?, px);
+    let x0 = ((rect[0] as f32 * z - 2.0) * ds).floor().max(0.0) as u32;
+    let y0 = ((rect[1] as f32 * z - 2.0) * ds).floor().max(0.0) as u32;
+    let x1 = (((rect[2] as f32 * z + 2.0) * ds).ceil().max(0.0) as u32).min(fw);
+    let y1 = (((rect[3] as f32 * z + 2.0) * ds).ceil().max(0.0) as u32).min(fh);
+    let req = RenderRequest { hidden_annot: Some(index), ..RenderRequest::page(page, px).region(PixelRect::new(x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))) };
+    let u = doc.render(&req, &CancelToken::new()).ok().map(|b| {
+        let pixels = rune::Pixels::new();
+        let size = [b.width as f32 / ds, b.height as f32 / ds];
+        pixels.set(b.width, b.height, b.data);
+        Rc::new(Under { pixels, origin: [x0 as f32 / ds, y0 as f32 / ds], size })
+    });
+    if s.trace {
+        eprintln!("trace: text box: the page under it drawn in {:.1} ms", t0.elapsed().as_secs_f32() * 1000.0);
+    }
+    *cache = Some((key, u.clone()));
+    u
+}
+
+/// The shown text over page `e`, over `under` (the page where the box was, without it).
+pub fn draw(e: El, key: &str, d: &Shown, under: Option<&Under>) -> El {
+    let e = match under {
+        Some(u) => e.child(el().key(format!("{key}-under")).absolute(u.origin[0], u.origin[1]).size(u.size[0], u.size[1]).pixels(&u.pixels)),
         None => e,
     };
     e.child(el().key(key.to_string()).absolute(d.origin[0], d.origin[1]).size(d.size[0], d.size[1]).pixels(&d.pixels))
@@ -183,7 +231,7 @@ pub fn edit(s: &mut App, page: usize, annot: Ref, at: Option<[f64; 2]>) -> bool 
     let p = annots::text_box_preview(&text, rect, size).ok();
     // A box its text doesn't wrap in (placed with a click, or never made narrower) goes on growing.
     let grows = p.as_ref().is_some_and(|p| p.lines.len() == text.split('\n').count());
-    let o = Open { tab: tab_id, page, annot: Some(annot), rect, size, color: m.color, grows, was: Some((text.clone(), rect)) };
+    let o = Open { tab: tab_id, page, annot: Some(annot), rect, size, color: m.color, grows, was: Some((text.clone(), rect, size, m.color)) };
     let caret = match (at, p) {
         (Some(pt), Some(p)) => char_at(&p, pt),
         _ => text.chars().count(),
@@ -216,7 +264,7 @@ pub fn commit(s: &mut App) {
     let empty = text.trim().is_empty();
     let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
     let shown = (!empty).then(|| shown(s, &text, layout_rect(s, &o), o.size, o.color, z)).flatten();
-    let old = o.was.as_ref().map(|w| w.1);
+    let under = o.annot.zip(o.was.as_ref()).and_then(|(r, w)| under(s, o.page, r, w.1, z));
     let date = annots::stamp().1;
     let kept = match o.annot {
         None if empty => return,
@@ -233,14 +281,14 @@ pub fn commit(s: &mut App) {
             s.edit.mk.picked = None;
             return;
         }
-        Some(r) if o.was.as_ref().is_some_and(|w| w.0 == text && w.1 == rect) => {
+        Some(r) if o.was.as_ref().is_some_and(|w| (&w.0, w.1, w.2, w.3) == (&text, rect, o.size, o.color)) => {
             s.edit.mk.picked = Some((o.page, r));
             return;
         }
         Some(r) => {
             let was = s.tab().and_then(|t| t.edit.editor.as_ref()).and_then(|ed| annots::list(&ed.doc, o.page).ok()).and_then(|l| l.into_iter().find(|a| a.annot == r)).and_then(|a| a.markup);
             let Some(m) = was else { return };
-            let m = Markup { shape: Shape::FreeText { rect, size: o.size }, contents: Some(text), ..m };
+            let m = Markup { shape: Shape::FreeText { rect, size: o.size }, color: o.color, contents: Some(text), ..m };
             super::apply(s, Op::EditMarkup { page: o.page, annot: r, markup: m, date }).map(|_| r)
         }
     };
@@ -248,7 +296,58 @@ pub fn commit(s: &mut App) {
     s.edit.mk.picked = Some((o.page, r));
     // The page's old pixels stay up until its new ones land: the box as typed stays over them.
     let doc = s.tab().and_then(|t| t.doc.as_ref()).map(|d| d.id());
-    s.edit.tb.linger = shown.zip(doc).map(|(shown, doc)| Linger { tab: o.tab, page: o.page, doc, shown, old, z });
+    s.edit.tb.linger = shown.zip(doc).map(|(shown, doc)| Linger { tab: o.tab, page: o.page, doc, shown, under, z });
+}
+
+/// Apply `op`, which moves picked text box `a` of `page` or makes it wider, to `to`: drawn
+/// where it goes, over the page drawn without it where it was, until the page's new pixels are
+/// on screen (they took a moment: the box jumped back, then went).
+pub fn apply_moved(s: &mut App, page: usize, a: &annots::PageAnnot, to: &Markup, op: Op) {
+    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+    let drawn = match (&a.markup, &to.shape) {
+        (Some(Markup { shape: Shape::FreeText { rect: from, .. }, .. }), Shape::FreeText { rect, size }) => shown(s, to.contents.as_deref().unwrap_or(""), *rect, *size, to.color, z).map(|d| (d, under(s, page, a.annot, *from, z))),
+        _ => None,
+    };
+    super::apply(s, op);
+    let (tab, doc) = (s.tab().map(|t| t.id), s.tab().and_then(|t| t.doc.as_ref()).map(|d| d.id()));
+    s.edit.tb.linger = drawn.zip(tab.zip(doc)).map(|((shown, under), (tab, doc))| Linger { tab, page, doc, shown, under, z });
+}
+
+/// Take the box being typed in away (the strip's Delete): a new one isn't made, one there goes.
+pub fn discard(s: &mut App) {
+    let Some(o) = s.edit.tb.open.take() else { return };
+    s.edit.tb.text = TextEdit::default();
+    s.edit.mk.picked = None;
+    if let Some(r) = o.annot {
+        super::apply(s, Op::DeleteAnnots { items: vec![(o.page, r)] });
+    }
+}
+
+/// The size and colour of the box being typed in.
+pub fn style(s: &App) -> Option<(f64, [f64; 3])> {
+    s.edit.tb.open.as_ref().map(|o| (o.size, o.color))
+}
+
+/// A size or colour from the strip for the box being typed in, which takes the keys again; false
+/// when none is.
+pub fn restyle(s: &mut App, size: Option<f64>, color: Option<[f64; 3]>) -> bool {
+    let Some(o) = s.edit.tb.open.as_mut() else { return false };
+    o.size = size.unwrap_or(o.size);
+    o.color = color.unwrap_or(o.color);
+    s.edit.tb.focus = true;
+    true
+}
+
+/// The box being typed in on page `i`, as drawn at zoom `z`, while text in it is selected: where
+/// the strip goes, its size and colour for the box.
+pub fn selecting(s: &App, i: usize, z: f32) -> Option<([f64; 4], f64)> {
+    let o = s.edit.tb.open.as_ref().filter(|o| o.page == i && s.tab().is_some_and(|t| t.id == o.tab))?;
+    let t = &s.edit.tb.text;
+    if t.anchor == t.focus || t.preedit().is_some() {
+        return None;
+    }
+    let d = shown(s, &t.text, layout_rect(s, o), o.size, o.color, z)?;
+    Some((fitted(o, &d.preview), o.size))
 }
 
 /// A press or drag on the box being typed in: the caret, or a selection, where the glyphs are.
@@ -279,7 +378,8 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
     let Some(d) = shown(s, &text, layout_rect(s, o), o.size, o.color, z) else { return e };
     let p = &d.preview;
     let frame = fitted(o, p);
-    let mut e = draw(e, "text-box-typed", &d, o.was.as_ref().map(|w| w.1), z);
+    let under = o.annot.zip(o.was.as_ref()).and_then(|(r, w)| under(s, i, r, w.1, z));
+    let mut e = draw(e, "text-box-typed", &d, under.as_deref());
     // The caret and selection, from the glyphs' places; while composing, the caret in the
     // composition, which is underlined (the clause being converted thicker), as a native field
     // draws it.
@@ -355,9 +455,9 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
         .on_input_key(|s: &mut App, ev: &rune::KeyEvent, _tx: &mut Tx| up_down(s, ev))
         .on_submit(|s: &mut App, _tx: &mut Tx| s.edit.tb.text.insert("\n"))
         // Esc keeps it, focus going with it (`keymap.rs`'s TextEdit layer); so does a click
-        // elsewhere.
+        // elsewhere. Not the strip's colours or sizes: the keys come back after (`restyle`).
         .on_focus_change(|s: &mut App, on, _tx: &mut Tx| {
-            if !on {
+            if !on && !super::markup::choosing(s) {
                 commit(s);
             }
         });
@@ -415,5 +515,5 @@ fn linger(s: &App, i: usize, z: f32, e: El) -> El {
     if !same || l.z != z || crate::tiles::page_current(s, i) {
         return e;
     }
-    draw(e, "text-box-linger", &l.shown, l.old, z)
+    draw(e, "text-box-linger", &l.shown, l.under.as_deref())
 }

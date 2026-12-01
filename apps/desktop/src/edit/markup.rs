@@ -342,6 +342,9 @@ fn picked_annot(s: &App) -> Option<(usize, annots::PageAnnot)> {
 fn pick_color(s: &mut App, i: usize) {
     s.edit.mk.color = i;
     s.edit.mk.color_open = false;
+    if super::text_box::restyle(s, None, Some(rgb(color(i, false)))) {
+        return;
+    }
     if let Some((page, a)) = picked_annot(s)
         && let Some(mut m) = a.markup
     {
@@ -586,8 +589,15 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                 true
             }
             Phase::Move => match s.edit.mk.moving {
-                Some((from, _)) => {
-                    s.edit.mk.moving = Some((from, [pt[0] - from[0], pt[1] - from[1]]));
+                Some((from, off)) => {
+                    // A click's jitter isn't a move (it moved the box a little and hid its strip
+                    // until the release): none until the press goes a drag's distance on screen
+                    // (`sign::DRAG`), then it follows.
+                    let to = [pt[0] - from[0], pt[1] - from[1]];
+                    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+                    if off != [0.0, 0.0] || to[0].hypot(to[1]) * z as f64 >= super::sign::DRAG {
+                        s.edit.mk.moving = Some((from, to));
+                    }
                     true
                 }
                 None => false,
@@ -595,28 +605,27 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
             Phase::Up if s.edit.mk.sizing.is_some() => {
                 // The text wraps at the new width; the box is as tall as its lines then.
                 if let (Some((_, r)), Some((page, a))) = (s.edit.mk.sizing.take(), picked_annot(s))
-                    && let Some(m) = a.markup
+                    && let Some(m) = a.markup.clone()
                     && let Shape::FreeText { rect, size } = m.shape
                     && r != rect
                     && let Ok(p) = annots::text_box_preview(m.contents.as_deref().unwrap_or(""), r, size)
                 {
-                    let shape = Shape::FreeText { rect: [r[0], r[1], r[2], r[1] + p.height], size };
-                    super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+                    let to = Markup { shape: Shape::FreeText { rect: [r[0], r[1], r[2], r[1] + p.height], size }, ..m };
+                    super::text_box::apply_moved(s, page, &a, &to.clone(), Op::EditMarkup { page, annot: a.annot, markup: to, date: annots::stamp().1 });
                 }
                 true
             }
             Phase::Up => match s.edit.mk.moving.take() {
                 Some((_, off)) => {
-                    // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
-                    let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
-                    let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
-                    if moved
+                    // Moved a drag's distance on screen, not a click's jitter (`Phase::Move`).
+                    if off != [0.0, 0.0]
                         && let Some((page, a)) = picked_annot(s)
-                        && let Some(m) = a.markup
+                        && let Some(m) = a.markup.clone()
                         && let Some(shape) = m.shape.shifted(off)
                     {
-                        super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
-                    } else if !moved && has_bubble(s) {
+                        let to = Markup { shape, ..m };
+                        super::text_box::apply_moved(s, page, &a, &to.clone(), Op::EditMarkup { page, annot: a.annot, markup: to, date: annots::stamp().1 });
+                    } else if off == [0.0, 0.0] && has_bubble(s) {
                         // A click on a note's marker: its words, at once, taking the keys.
                         open_bubble(s, true);
                     }
@@ -918,7 +927,15 @@ fn colours(s: &App, k: &Kit, ink: bool) -> Popover {
         .key(format!("{key}-button"))
         .preserve_focus_on_press(true);
     let placement = if ink { Placement::Top } else { Placement::BottomStart };
-    Popover::new(key).label(t::colour()).trigger(trigger).open(open).placement(placement).on_close(move |s: &mut App| if ink { s.edit.mk.ink_open = false } else { s.edit.mk.color_open = false })
+    // Closed with the box being typed in, its field takes the keys again.
+    Popover::new(key).label(t::colour()).trigger(trigger).open(open).placement(placement).on_close(move |s: &mut App| {
+        if ink {
+            s.edit.mk.ink_open = false
+        } else {
+            s.edit.mk.color_open = false;
+            s.edit.tb.focus |= super::text_box::typing(s);
+        }
+    })
 }
 
 /// The size presets' popover over a text box strip's Size, `size` the picked box's.
@@ -933,13 +950,24 @@ fn sizes(s: &App, k: &Kit, size: f64) -> Popover {
         .build(k)
         .key("strip-sizes-button")
         .preserve_focus_on_press(true);
-    Popover::new("strip-sizes").label(t::markup_text_size()).trigger(trigger).open(s.edit.mk.size_open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.mk.size_open = false)
+    Popover::new("strip-sizes").label(t::markup_text_size()).trigger(trigger).open(s.edit.mk.size_open).placement(Placement::BottomStart).on_close(|s: &mut App| {
+        s.edit.mk.size_open = false;
+        s.edit.tb.focus |= super::text_box::typing(s);
+    })
+}
+
+/// The strip's colours or sizes are open (a text box's field gives them the keys and stays).
+pub fn choosing(s: &App) -> bool {
+    s.edit.mk.color_open || s.edit.mk.size_open
 }
 
 /// A size from the presets: the picked text box takes it (its width kept, as tall as its lines
 /// then), and new boxes after it.
 fn pick_size(s: &mut App, v: f64) {
     (s.edit.mk.size, s.edit.mk.size_open) = (v, false);
+    if super::text_box::restyle(s, Some(v), None) {
+        return;
+    }
     if let Some((page, a)) = picked_annot(s)
         && let Some(m) = a.markup
         && let Shape::FreeText { rect, size } = m.shape
@@ -951,25 +979,42 @@ fn pick_size(s: &mut App, v: f64) {
     }
 }
 
-/// The colour a strip shows: the picked annotation's (as near as the six go), else the last used.
+/// The colour a strip shows: the box being typed in's or the picked annotation's (as near as the
+/// six go), else the last used.
 fn current_color(s: &App) -> usize {
-    let Some(m) = picked_annot(s).and_then(|(_, a)| a.markup) else { return s.edit.mk.color };
+    let (now, light) = match (super::text_box::style(s), picked_annot(s).and_then(|(_, a)| a.markup)) {
+        (Some((_, c)), _) => (c, false),
+        (None, Some(m)) => (m.color, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))),
+        (None, None) => return s.edit.mk.color,
+    };
     let near = |i: usize| {
-        let c = rgb(color(i, matches!(m.shape, Shape::Highlight(_) | Shape::Note(_))));
-        (0..3).map(|j| (c[j] - m.color[j]).abs()).sum::<f64>()
+        let c = rgb(color(i, light));
+        (0..3).map(|j| (c[j] - now[j]).abs()).sum::<f64>()
     };
     (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
 }
 
-/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything.
+/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything; a text
+/// box's being typed in while text in it is selected, for the box.
 fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
     let mk = &s.edit.mk;
-    if mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || mk.sizing.is_some() || mk.note_open || super::text_box::typing(s) {
+    let delete = |f: fn(&mut App)| strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(f).build(k).key("strip-delete").preserve_focus_on_press(true);
+    if mk.note_open {
         return None;
     }
+    if super::text_box::typing(s) {
+        let (frame, size) = super::text_box::selecting(s, i, z)?;
+        let labels = [t::pages_delete(), t::colour(), t::markup_text_size()];
+        let items = vec![colours(s, k, false).build(k, &mut Vec::new()), sizes(s, k, size).build(k, &mut Vec::new()), strip_rule(k), delete(super::text_box::discard)];
+        let (x, y) = strip_at(s, i, frame, z, strip_w(&labels, 1));
+        return Some(strip("annot-strip", k, items).absolute(x, y));
+    }
     let (page, a) = picked_annot(s)?;
+    // Not while it's dragged or made wider; a press on it or a handle that hasn't moved it is no
+    // reason to hide it.
+    let widened = mk.sizing.is_some_and(|(_, r)| a.markup.as_ref().is_none_or(|m| !matches!(m.shape, Shape::FreeText { rect, .. } if rect == r)));
     // A note's Colour, words and Delete are in its bubble.
-    if page != i || a.subtype == "Text" {
+    if page != i || a.subtype == "Text" || mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || widened {
         return None;
     }
     let markup = a.markup.is_some();
@@ -987,7 +1032,7 @@ fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
         items.push(strip_button(k, Some(&super::text_edit::ICON), t::markup_edit_text(), false).on_press(open_note).build(k).key("strip-edit").preserve_focus_on_press(true));
         items.push(strip_rule(k));
     }
-    items.push(strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(delete_picked).build(k).key("strip-delete").preserve_focus_on_press(true));
+    items.push(delete(delete_picked));
     let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, markup as usize));
     Some(strip("annot-strip", k, items).absolute(x, y))
 }
@@ -1050,7 +1095,8 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let _ = colours(s, k, ink).padding(8.0).child(swatches).build(k, layer);
     }
     if mk.size_open {
-        let at = picked_annot(s).and_then(|(_, a)| if let Some(Shape::FreeText { size, .. }) = a.markup.map(|m| m.shape) { Some(size) } else { None }).unwrap_or(mk.size);
+        let picked = || picked_annot(s).and_then(|(_, a)| if let Some(Shape::FreeText { size, .. }) = a.markup.map(|m| m.shape) { Some(size) } else { None });
+        let at = super::text_box::style(s).map(|(size, _)| size).or_else(picked).unwrap_or(mk.size);
         // A roving group, as the colours: Up and Down between them, Space or Return picks.
         let list = rune::col().gap(2.0).focus_group().children(SIZES.iter().enumerate().map(|(i, &v)| {
             let on = (v - at).abs() < 0.01;
@@ -1156,8 +1202,8 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     {
         let off = mk.moving.map_or([0.0, 0.0], |(_, o)| o);
         let mut r = [a.rect[0] + off[0], a.rect[1] + off[1], a.rect[2] + off[0], a.rect[3] + off[1]];
-        // A text box: its text goes with its frame as it's dragged or made wider, its old drawing
-        // covered; and its width's handles, at its left and right.
+        // A text box: its text goes with its frame as it's dragged or made wider, over the page
+        // drawn without it where it was; and its width's handles, at its left and right.
         let text_box = a.markup.as_ref().and_then(|m| if let Shape::FreeText { rect, size } = m.shape { Some((m, rect, size)) } else { None });
         if let Some((m, rect, size)) = text_box {
             r = mk.sizing.map_or([rect[0] + off[0], rect[1] + off[1], rect[2] + off[0], rect[3] + off[1]], |(_, r)| r);
@@ -1165,7 +1211,8 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                 && let Some(d) = super::text_box::shown(s, m.contents.as_deref().unwrap_or(""), r, size, m.color, z)
             {
                 r[3] = r[1] + d.preview.height;
-                e = super::text_box::draw(e, "text-box-moved", &d, Some(rect), z);
+                let under = super::text_box::under(s, i, a.annot, rect, z);
+                e = super::text_box::draw(e, "text-box-moved", &d, under.as_deref());
             }
         }
         let (mut x0, mut y0) = (r[0] as f32 * z - 2.0, r[1] as f32 * z - 2.0);

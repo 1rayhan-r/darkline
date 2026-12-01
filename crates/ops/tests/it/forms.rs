@@ -294,6 +294,34 @@ fn annotations_are_found_where_shown() {
     assert!(shown.annot_at(0, [100.0, 300.0]).is_none());
 }
 
+/// A text box left out of a drawing (`RenderRequest::hidden_annot`, by its place in the page's
+/// list, `annots::place`): where it is, the page as it was without it; another box as drawn.
+/// What a box being moved or typed in is drawn over (a plain fill hid the page's text too).
+#[test]
+fn a_text_box_is_left_out_of_a_drawing() {
+    let bytes = doc();
+    let base = Document::from_bytes(bytes.clone(), None).unwrap();
+    let mut d = open(&bytes);
+    let mut add = |rect: [f64; 4], text: &str| {
+        let m = Markup { shape: Shape::FreeText { rect, size: 12.0 }, color: [0.0; 3], opacity: 1.0, width: 1.0, contents: Some(text.into()) };
+        let edit::OpResult::Annot(a) = d.apply(Op::AddMarkup { page: 0, markup: m, id: format!("reader-{text}"), date: "D:20261201".into() }).unwrap() else { panic!("no annotation") };
+        a
+    };
+    let (one, two) = (add([20.0, 100.0, 200.0, 130.0], "One"), add([20.0, 200.0, 200.0, 230.0], "Two"));
+    let shown = base.with_overlay(d.overlay().unwrap()).unwrap();
+    let i = edit::annots::place(&d, 0, one).expect("the box is in the page's list");
+    assert_eq!(edit::annots::at(&d, 0, i), Some(one));
+    assert!(edit::annots::place(&d, 0, two).is_some_and(|j| j != i));
+    let draw = |doc: &Document, hidden: Option<usize>, y: u32| {
+        let req = RenderRequest { hidden_annot: hidden, display_list: false, ..RenderRequest::page(0, 2.0).region(reader_core::PixelRect::new(36, y, 372, 68)) };
+        doc.render(&req, &CancelToken::new()).unwrap().data
+    };
+    assert!(draw(&shown, None, 196) != draw(&base, None, 196), "the box is drawn");
+    assert!(draw(&shown, Some(i), 196) == draw(&base, None, 196), "where the box left out was, the page as it was");
+    assert!(draw(&shown, Some(i), 396) == draw(&shown, None, 396), "the other box as drawn");
+    assert!(draw(&shown, Some(i), 396) != draw(&base, None, 396));
+}
+
 /// The editor opened on the file reader-core has open (its parse and bytes shared, not read
 /// again) saves as one opened from the file: an incremental update after the file's own bytes.
 #[test]
