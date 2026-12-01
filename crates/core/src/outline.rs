@@ -234,6 +234,17 @@ fn numbering(text: &str) -> Option<(usize, usize)> {
     roman.then_some((1, first.len()))
 }
 
+/// A copy of a line near a page's edge: its page, size, whether at the top, left, and whether a
+/// title goes on from it (`goes_on`).
+type EdgeCopy = (usize, f32, bool, f32, bool);
+
+/// A title going on from line `l` to `n`, the line after it: the same size, right under it, lined
+/// up at its left or centre.
+fn goes_on(l: &Line, n: &Line) -> bool {
+    let aligned = (n.left - l.left).abs() < 0.5 * l.size || ((n.left + n.right) - (l.left + l.right)).abs() < l.size;
+    (n.size - l.size).abs() <= 0.15 * l.size && n.top >= l.bottom - 0.3 * l.size && n.top - l.bottom < 0.5 * l.size && aligned
+}
+
 /// Text normalised for telling repeated headers and footers: a page number at either end left out
 /// when two words remain ("iii" after the title on one page, "iv" before it on the next, then "1";
 /// not "Art 2", "Annex C" or a listing's "11 0 obj"), digits as `#`, lower case.
@@ -311,18 +322,25 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
     // Headers and footers: the same line (numbers aside) near the top or bottom of many pages, set
     // alike or another size at its place (a journal's name larger over the paper). A title set
     // larger elsewhere isn't one (a section's label on its first page, a cover's title).
-    let mut furniture: std::collections::HashMap<String, Vec<(usize, f32, bool, f32)>> = std::collections::HashMap::new();
+    let mut furniture: std::collections::HashMap<String, Vec<EdgeCopy>> = std::collections::HashMap::new();
     for HeadingLines { page: p, height: h, lines: ls } in pages {
-        for l in ls {
+        for (i, l) in ls.iter().enumerate() {
             if l.top < 0.1 * h || l.bottom > 0.9 * h {
-                furniture.entry(furniture_key(&l.text)).or_default().push((*p, l.size, l.top < 0.1 * h, l.left));
+                let opens = ls.get(i + 1).is_some_and(|n| goes_on(l, n));
+                furniture.entry(furniture_key(&l.text)).or_default().push((*p, l.size, l.top < 0.1 * h, l.left, opens));
             }
         }
     }
     let repeated = |l: &Line, h: f32| {
-        let alike = |&&(_, s, top, left): &&(usize, f32, bool, f32)| (s - l.size).abs() <= 0.15 * l.size || (top == (l.top < 0.1 * h) && (left - l.left).abs() <= 0.5 * l.size);
+        let alike = |&&(_, s, top, left, _): &&EdgeCopy| (s - l.size).abs() <= 0.15 * l.size || (top == (l.top < 0.1 * h) && (left - l.left).abs() <= 0.5 * l.size);
         let alike = furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<std::collections::HashSet<usize>>().len());
         (l.top < 0.1 * h || l.bottom > 0.9 * h) && alike >= 3
+    };
+    // A title goes on from it on most of its pages (a deck's two-line titles, not a magazine's
+    // running "NEWS" over the odd article's title).
+    let title_line = |l: &Line| {
+        let same: Vec<bool> = furniture.get(&furniture_key(&l.text)).map_or(Vec::new(), |v| v.iter().filter(|e| (e.1 - l.size).abs() <= 0.15 * l.size).map(|e| e.4).collect());
+        same.iter().filter(|&&o| o).count() * 2 >= same.len()
     };
 
     struct Cand {
@@ -340,7 +358,10 @@ pub fn text_headings(pages: &[HeadingLines]) -> (Vec<Heading>, Option<Heading>) 
         for (i, l) in ls.iter().enumerate() {
             let t = l.text.trim();
             let words = t.split_whitespace().count();
-            if !(2..=160).contains(&t.chars().count()) || words > 24 || !t.chars().any(|c| c.is_alphabetic()) || repeated(l, *h) {
+            // A repeated line a title goes on from (the next line not repeated), as on most of its
+            // pages, is the title's first line, not a running head.
+            let opens = ls.get(i + 1).is_some_and(|n| goes_on(l, n) && !repeated(n, *h)) && title_line(l);
+            if !(2..=160).contains(&t.chars().count()) || words > 24 || !t.chars().any(|c| c.is_alphabetic()) || (repeated(l, *h) && !opens) {
                 continue;
             }
             // A sentence (or a clause of one), not a title.

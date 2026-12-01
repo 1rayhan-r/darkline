@@ -57,8 +57,9 @@ impl Src {
     }
 }
 
-/// A line near a page's edge: its page, size, box, band (`band`) and very text (`exact`).
-type EdgeLine = (usize, f32, Rect, u8, u64);
+/// A line near a page's edge: its page, size, box, band (`band`), very text (`exact`), and whether
+/// a title goes on from it (`goes_on`).
+type EdgeLine = (usize, f32, Rect, u8, u64, bool);
 
 /// The document's own measures, from the pages read: body size, vocabulary (for broken words),
 /// running heads and feet, and the lines the heading heuristic reads. A sample's stand in for the
@@ -97,11 +98,12 @@ impl Measures {
                 self.figures.push((d.page, *bbox));
             }
             let Item::Lines(lines) = it else { continue };
-            for l in lines {
+            for (k, l) in lines.iter().enumerate() {
                 *self.sizes.entry((l.size * 2.0).round() as i32).or_default() += l.text.chars().count();
                 add_words(&mut self.vocab, &l.text);
                 if l.bbox.y0 < 0.2 * d.size.h || l.bbox.y1 > 0.8 * d.size.h || across(l) {
-                    self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text)));
+                    let opens = lines.get(k + 1).is_some_and(|n| goes_on(l, n));
+                    self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text), opens));
                 }
             }
         }
@@ -118,7 +120,7 @@ impl Measures {
             let chars = &tp.chars[l.chars.clone()];
             let text: String = chars.iter().filter(|c| !c.synthetic).map(|c| c.c).collect();
             let size = chars.iter().find(|c| !c.synthetic).map_or(0.0, |c| c.size);
-            self.furniture.entry(furniture_key(&text)).or_default().push((tp.page, size, l.bbox, band(&l.bbox, h), exact(&text)));
+            self.furniture.entry(furniture_key(&text)).or_default().push((tp.page, size, l.bbox, band(&l.bbox, h), exact(&text), false));
         }
     }
 }
@@ -144,6 +146,13 @@ fn median(mut v: Vec<f32>) -> f32 {
     }
     v.sort_by(f32::total_cmp);
     v[v.len() / 2]
+}
+
+/// A title going on from line `l` to `n`, the line after it: the same size, right under it, lined
+/// up at its left or centre.
+fn goes_on(l: &Line, n: &Line) -> bool {
+    let aligned = (n.bbox.x0 - l.bbox.x0).abs() < 0.5 * l.size || (n.bbox.center().x - l.bbox.center().x).abs() < 0.5 * l.size;
+    (n.size - l.size).abs() <= 0.15 * l.size && n.bbox.y0 >= l.bbox.y1 - 0.3 * l.size && n.bbox.y0 - l.bbox.y1 < 0.5 * l.size && aligned
 }
 
 /// A box's band on a page `h` tall: 1 in its top tenth, 2 in its bottom tenth, else 0.
@@ -563,10 +572,14 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     let need = if seen.len() == 2 { 2 } else { 3 };
     let copies = |l: &Line, h: f32, place: bool| {
         let sized = |s: f32, r: &Rect, b: u8| (s - l.size).abs() <= 0.15 * l.size || (b == band(&l.bbox, h) && (r.x0 - l.bbox.x0).abs() <= 0.5 * l.size);
-        let alike = |&&(_, s, r, b, t): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
+        let alike = |&&(_, s, r, b, t, _): &&EdgeLine| sized(s, &r, b) && if place { (t == exact(&l.text) || page_number(&l.text)) && (r.x0 - l.bbox.x0).abs() <= 3.0 && (r.y0 - l.bbox.y0).abs() <= 3.0 } else { b > 0 };
         furniture.get(&furniture_key(&l.text)).map_or(0, |v| v.iter().filter(alike).map(|e| e.0).collect::<HashSet<usize>>().len())
     };
     let repeated = |l: &Line, h: f32| copies(l, h, false) >= need;
+    let title_line = |l: &Line| {
+        let same: Vec<bool> = furniture.get(&furniture_key(&l.text)).map_or(Vec::new(), |v| v.iter().filter(|e| (e.1 - l.size).abs() <= 0.15 * l.size).map(|e| e.5).collect());
+        same.iter().filter(|&&o| o).count() * 2 >= same.len()
+    };
     // Further in, on most pages: a heading or a code line at one place on many pages of a manual
     // (PostgreSQL's "Synopsis") is the text, a statement's account block on all of them isn't.
     let most = seen.len().div_ceil(2).max(need);
@@ -777,9 +790,19 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 }
                 Item::Figure { path, bbox, lines } => runs.push(Run::Float(Block::Figure { path, alt: String::new() }, Src::region(page, bbox, lines))),
                 Item::Lines(lines) => {
+                    // A repeated line a title goes on from (`goes_on`, the next line not repeated), as
+                    // on most of its pages, is the title's, not a running head: a deck's slides under
+                    // one two-line title ("“Designing the NASA Lunar Rescue / System” - The
+                    // Challenge"), not a magazine's "NEWS" over the odd article's title.
+                    let opens: Vec<bool> = (0..lines.len())
+                        .map(|k| {
+                            let (l, next) = (&lines[k], lines.get(k + 1));
+                            next.is_some_and(|n| goes_on(l, n) && !is_furniture(n, h)) && title_line(l)
+                        })
+                        .collect();
                     let mut cur: Vec<Line> = Vec::new();
-                    for mut l in lines {
-                        if !opts.keep_furniture && (is_furniture(&l, h) || beside_head(&l) || lone_foot(&l)) {
+                    for (k, mut l) in lines.into_iter().enumerate() {
+                        if !opts.keep_furniture && (((is_furniture(&l, h) || beside_head(&l)) && !opens[k]) || lone_foot(&l)) {
                             counts.furniture += 1;
                             left_out.extend(Src::of(page, std::slice::from_ref(&l)).lines);
                             continue;
