@@ -1611,6 +1611,36 @@ mobile-cant-rename = This file can’t be renamed
 mobile-cant-rename-about = Where it’s stored doesn’t let it be renamed. Save a copy under a new name instead.
 # Both apps, the button a swipe on a recent document uncovers; tapped, it removes it from the list (the file stays).
 mobile-remove = Remove
+# Both apps, Home's tab of recent documents.
+mobile-tab-recents = Recents
+# Both apps, Home's tab listing every PDF on the device.
+mobile-tab-all-pdfs = All PDFs
+# Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder).
+mobile-all-pdfs-about = See every PDF on this device, or only the ones in a folder you choose.
+# Android, the button asking for access to every file, to list every PDF.
+mobile-all-pdfs-list-all = List all PDFs
+# Both apps, the button picking a folder whose PDFs are listed.
+mobile-all-pdfs-add-folder = Add folder
+# Both apps, the placeholder of All PDFs' search box (filters by name as you type).
+mobile-all-pdfs-search = Search PDFs
+# Both apps, All PDFs' button choosing the order.
+mobile-all-pdfs-sort = Sort
+# Both apps, an All PDFs sort order: by name.
+mobile-sort-name = Name
+# Both apps, an All PDFs sort order: by when each was last changed.
+mobile-sort-date = Date modified
+# Both apps, an All PDFs sort order: by size.
+mobile-sort-size = Size
+# Both apps, an All PDFs sort order: by folder.
+mobile-sort-folder = Folder
+# Both apps, an All PDFs sort order: smallest, earliest or A first.
+mobile-sort-ascending = Ascending
+# Both apps, an All PDFs sort order: largest, latest or Z first.
+mobile-sort-descending = Descending
+# Both apps, All PDFs when there are none.
+mobile-all-pdfs-none = No PDFs found.
+# Both apps, All PDFs when none matches the search; $query is what was typed.
+mobile-all-pdfs-no-match = No PDFs match “{ $query }”.
 # Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More
 # Android, the button that goes back (screen reader).

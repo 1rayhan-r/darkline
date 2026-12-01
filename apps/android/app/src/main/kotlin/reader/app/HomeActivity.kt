@@ -7,9 +7,11 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +55,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +76,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -98,6 +103,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -129,6 +135,15 @@ import reader.app.ui.tabularDigits
  * nothing yet, it says so and offers Open a PDF, Scan a document and Try a sample.
  */
 class HomeActivity : ComponentActivity() {
+    // Ctrl+F (a keyboard): All PDFs, its search box focused.
+    override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_F && event.isCtrlPressed) {
+            findShortcut.intValue++
+            return true
+        }
+        return super.onKeyShortcut(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Feedback.warm(this)
         enableEdgeToEdge()
@@ -136,6 +151,9 @@ class HomeActivity : ComponentActivity() {
         setContent { ReaderTheme { Home() } }
     }
 }
+
+/** Ctrl+F pressed (how many times): All PDFs and its search. */
+private val findShortcut = mutableIntStateOf(0)
 
 /** What Home shows once read (off the main thread). */
 private class Shown(
@@ -195,6 +213,11 @@ private fun Home() {
     val settings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
     val sample: () -> Unit = { scope.launch { read(withContext(Dispatchers.IO) { sampleCopy(context) }) } }
 
+    // Recents (0) or All PDFs (1); Ctrl+F goes to All PDFs and its search.
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val find = findShortcut.intValue
+    LaunchedEffect(find) { if (find > 0) tab = 1 }
+
     // The recent just removed and where it was, while its pill can put it back.
     var removed by remember { mutableStateOf<Pair<Recent, Int>?>(null) }
     val undo = {
@@ -249,7 +272,10 @@ private fun Home() {
     }
 
     /** [uri] to hand to another app while the app may read it; else null (nothing to share). */
-    fun shareable(uri: Uri): Uri? = uri.takeIf { context.checkCallingOrSelfUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED }
+    fun shareable(uri: Uri): Uri? = uri.takeIf { u ->
+        context.checkCallingOrSelfUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED ||
+            (u.authority == MediaStore.AUTHORITY && shown?.scans?.any { it.uri == u } == true)
+    }
 
     fun share(uri: Uri) {
         val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -276,7 +302,11 @@ private fun Home() {
                 }
                 IconButton(onClick = settings) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings), Modifier.size(22.dp), tint = t.icon) }
             }
+            Tabs(tab) { tab = it }
             when {
+                tab == 1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = COLUMN)) { AllPdfsTab(clear, find) { read(it) } }
+                }
                 s == null -> Unit
                 !any -> FirstRun(wide, s.offerDefault, open, scan, sample, onSetUp = settings, onCloseOffer = {
                     shown = Shown(s.recents, s.drafts, s.scans, false)
@@ -444,6 +474,24 @@ private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, wide: Boolean, onResum
             NeutralButton(stringResource(R.string.resume_scan), onResume, Modifier.padding(start = 48.dp, end = 8.dp))
         }
         }
+    }
+}
+
+/** Home's tabs, Recents and All PDFs: the chosen one in the text's colour over a line, at once (nothing slides). */
+@Composable
+private fun Tabs(chosen: Int, onChoose: (Int) -> Unit) {
+    val t = LocalTokens.current
+    Column {
+        Row(Modifier.padding(horizontal = 12.dp).selectableGroup()) {
+            for ((i, label) in listOf(stringResource(R.string.tab_recents), stringResource(R.string.tab_all_pdfs)).withIndex()) {
+                val on = i == chosen
+                Column(Modifier.selectable(on, role = Role.Tab) { onChoose(i) }.padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
+                    Text(label, Modifier.padding(vertical = 13.dp), style = MaterialTheme.typography.labelLarge, color = if (on) t.text else t.textMuted)
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) t.text else Color.Transparent))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(t.borderMuted))
     }
 }
 

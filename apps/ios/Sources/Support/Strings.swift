@@ -183,6 +183,38 @@ enum Strings {
     static var cantRenameAbout: String { NSLocalizedString("mobile-cant-rename-about", comment: "") }
     /// Both apps, the button a swipe on a recent document uncovers; tapped, it removes it from the list (the file stays).
     static var remove: String { NSLocalizedString("mobile-remove", comment: "") }
+    /// Both apps, Home's tab of recent documents.
+    static var tabRecents: String { NSLocalizedString("mobile-tab-recents", comment: "") }
+    /// Both apps, Home's tab listing every PDF on the device.
+    static var tabAllPdfs: String { NSLocalizedString("mobile-tab-all-pdfs", comment: "") }
+    /// Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder).
+    static var allPdfsAbout: String { NSLocalizedString("mobile-all-pdfs-about", comment: "") }
+    /// Android, the button asking for access to every file, to list every PDF.
+    static var allPdfsListAll: String { NSLocalizedString("mobile-all-pdfs-list-all", comment: "") }
+    /// Both apps, the button picking a folder whose PDFs are listed.
+    static var allPdfsAddFolder: String { NSLocalizedString("mobile-all-pdfs-add-folder", comment: "") }
+    /// Both apps, the placeholder of All PDFs' search box (filters by name as you type).
+    static var allPdfsSearch: String { NSLocalizedString("mobile-all-pdfs-search", comment: "") }
+    /// Both apps, All PDFs' button choosing the order.
+    static var allPdfsSort: String { NSLocalizedString("mobile-all-pdfs-sort", comment: "") }
+    /// Both apps, an All PDFs sort order: by name.
+    static var sortName: String { NSLocalizedString("mobile-sort-name", comment: "") }
+    /// Both apps, an All PDFs sort order: by when each was last changed.
+    static var sortDate: String { NSLocalizedString("mobile-sort-date", comment: "") }
+    /// Both apps, an All PDFs sort order: by size.
+    static var sortSize: String { NSLocalizedString("mobile-sort-size", comment: "") }
+    /// Both apps, an All PDFs sort order: by folder.
+    static var sortFolder: String { NSLocalizedString("mobile-sort-folder", comment: "") }
+    /// Both apps, an All PDFs sort order: smallest, earliest or A first.
+    static var sortAscending: String { NSLocalizedString("mobile-sort-ascending", comment: "") }
+    /// Both apps, an All PDFs sort order: largest, latest or Z first.
+    static var sortDescending: String { NSLocalizedString("mobile-sort-descending", comment: "") }
+    /// Both apps, All PDFs when there are none.
+    static var allPdfsNone: String { NSLocalizedString("mobile-all-pdfs-none", comment: "") }
+    /// Both apps, All PDFs when none matches the search; $query is what was typed.
+    static func allPdfsNoMatch(_ query: String) -> String {
+        String(format: NSLocalizedString("mobile-all-pdfs-no-match", comment: ""), locale: locale, query)
+    }
     /// Both apps, the button that opens a menu of more actions (screen reader).
     static var more: String { NSLocalizedString("mobile-more", comment: "") }
     /// Android, the button that goes back (screen reader).
