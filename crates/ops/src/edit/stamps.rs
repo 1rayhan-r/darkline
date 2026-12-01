@@ -155,7 +155,7 @@ pub enum Look {
 }
 
 impl Look {
-    /// What a screen reader (and `/Contents`) says: its words, or an image's label.
+    /// What a screen reader (and `/Subj`) says: its words, or an image's label.
     pub fn words(&self) -> String {
         match self {
             Look::Text { lines, .. } => lines.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(", "),
@@ -518,8 +518,12 @@ pub fn add(d: &mut EditDoc, page: usize, center: [f64; 2], width: f64, angle: f6
     if !author.trim().is_empty() {
         a.set("T", Obj::Str(encode_text(author.trim())));
     }
+    // Its words as Acrobat keeps a stamp's: its subject, for screen readers and comment lists. Not
+    // /Contents, which Acrobat takes for a note written on it (a marker beside it, its comments
+    // pane opened). An intent as PDF 2.0 names a stamp's, as Acrobat sets it.
     let words = look.words();
-    a.set("Contents", Obj::Str(encode_text(if words.is_empty() { "Stamp" } else { &words })));
+    a.set("Subj", Obj::Str(encode_text(if words.is_empty() { "Stamp" } else { &words })));
+    a.set("IT", Obj::name(if matches!(look, Look::Image { .. }) { b"StampImage".as_slice() } else { b"Stamp".as_slice() }));
     if let Look::Text { name: Some(n), .. } = look {
         a.set("Name", Obj::name(n.as_bytes()));
     }
@@ -618,9 +622,9 @@ pub fn design_of_placed(d: &EditDoc, annot: Ref) -> Option<Design> {
     }
 }
 
-/// A placed stamp's words (its `/Contents`), for a screen reader.
+/// A placed stamp's words (its `/Subj`, or `/Contents` for one placed before), for a screen reader.
 pub fn words_of(d: &EditDoc, annot: Ref) -> String {
-    match d.get_dict(annot).and_then(|a| a.get(b"Contents").cloned()) {
+    match d.get_dict(annot).and_then(|a| a.get(b"Subj").or_else(|| a.get(b"Contents")).cloned()) {
         Some(Obj::Str(s)) => crate::util::decode_text(&s),
         _ => String::new(),
     }
