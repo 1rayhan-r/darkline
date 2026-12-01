@@ -953,6 +953,27 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         let mut keyed: Vec<usize> = (0..raws.len()).filter(|&i| raws[i].2.is_some()).collect();
         keyed.sort_by_key(|&i| raws[i].2);
         order = keyed;
+        // On a right-to-left page, a line drawn after the text under it, three lines or more in its
+        // column (the Arabic Wikipedia page's section titles, drawn last): before the nearest of them. (Left to right too it would move a diagram's labels into the text.) Not a
+        // picture's caption, just over or under it: that stays with the picture.
+        let caption = |r: Rect| {
+            raws.iter().any(|f| matches!(f.0, Raw::Figure(..)) && f.1.x1.min(r.x1) - f.1.x0.max(r.x0) > 0.0 && (r.y0 - f.1.y1).abs().min((f.1.y0 - r.y1).abs()) < 1.5 * line_h)
+        };
+        let singles: Vec<usize> = if rtl_page { order.iter().copied().filter(|&i| raws[i].3 == 1 && matches!(raws[i].0, Raw::Block(_)) && !caption(raws[i].1)).collect() } else { Vec::new() };
+        for i in singles {
+            let r = raws[i].1;
+            let below = |j: usize| {
+                let o = raws[j].1;
+                o.y0 >= r.y1 - 1.0 && o.x1.min(r.x1) - o.x0.max(r.x0) > 0.0
+            };
+            let pos = order.iter().position(|&j| j == i).unwrap_or(0);
+            if order[..pos].iter().filter(|&&j| below(j)).map(|&j| raws[j].3).sum::<usize>() >= 3
+                && let Some(at) = (0..pos).filter(|&k| below(order[k])).min_by(|&a, &b| raws[order[a]].1.y0.total_cmp(&raws[order[b]].1.y0))
+            {
+                order.remove(pos);
+                order.insert(at, i);
+            }
+        }
         // Figures go before the first item below their top that they overlap, else last. Figures
         // side by side (a row: their heights overlap by half the shorter's) go in the page's
         // direction, left to right (right to left on a page of right-to-left text). When a picture's
