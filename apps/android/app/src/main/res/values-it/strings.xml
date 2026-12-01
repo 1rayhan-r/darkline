@@ -85,6 +85,13 @@
     <string name="remove">Rimuovi</string>
     <string name="tab_recents">Recenti</string>
     <string name="tab_all_pdfs">Tutti i PDF</string>
+    <string name="scans_empty">I documenti che scansioni e salvi come PDF vengono elencati qui.</string>
+    <string name="clear_search">Cancella ricerca</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF trovato</item>
+        <item quantity="many">%1$d di PDF trovati</item>
+        <item quantity="other">%1$d PDF trovati</item>
+    </plurals>
     <string name="all_pdfs_about">Visualizza tutti i PDF su questo dispositivo o solo quelli in una cartella a tua scelta.</string>
     <string name="all_pdfs_list_all">Mostra tutti i PDF</string>
     <string name="all_pdfs_add_folder">Aggiungi cartella</string>

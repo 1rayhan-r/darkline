@@ -85,6 +85,13 @@
     <string name="remove">Remover</string>
     <string name="tab_recents">Recentes</string>
     <string name="tab_all_pdfs">Todos os PDFs</string>
+    <string name="scans_empty">Os documentos que você digitalizar e salvar como PDF aparecem aqui.</string>
+    <string name="clear_search">Limpar pesquisa</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF encontrado</item>
+        <item quantity="many">%1$d de PDFs encontrados</item>
+        <item quantity="other">%1$d PDFs encontrados</item>
+    </plurals>
     <string name="all_pdfs_about">Veja todos os PDFs deste dispositivo ou só os de uma pasta que você escolher.</string>
     <string name="all_pdfs_list_all">Listar todos os PDFs</string>
     <string name="all_pdfs_add_folder">Adicionar pasta</string>

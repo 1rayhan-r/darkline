@@ -83,6 +83,12 @@
     <string name="remove">Entfernen</string>
     <string name="tab_recents">Zuletzt verwendet</string>
     <string name="tab_all_pdfs">Alle PDFs</string>
+    <string name="scans_empty">Dokumente, die du scannst und als PDF speicherst, werden hier aufgeführt.</string>
+    <string name="clear_search">Suche löschen</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF gefunden</item>
+        <item quantity="other">%1$d PDFs gefunden</item>
+    </plurals>
     <string name="all_pdfs_about">Alle PDFs auf diesem Gerät anzeigen oder nur die in einem ausgewählten Ordner.</string>
     <string name="all_pdfs_list_all">Alle PDFs auflisten</string>
     <string name="all_pdfs_add_folder">Ordner hinzufügen</string>

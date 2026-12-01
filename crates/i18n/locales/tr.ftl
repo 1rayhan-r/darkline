@@ -928,6 +928,12 @@ mobile-cant-rename-about = Dosyanın depolandığı konum yeniden adlandırmaya 
 mobile-remove = Kaldır
 mobile-tab-recents = Son kullanılanlar
 mobile-tab-all-pdfs = Tüm PDF'ler
+mobile-scans-empty = Tarayıp PDF olarak kaydettiğiniz belgeler burada listelenir.
+mobile-clear-search = Aramayı temizle
+mobile-search-results = { $count ->
+    [one] { $count } PDF bulundu
+   *[other] { $count } PDF bulundu
+}
 mobile-all-pdfs-about = Bu cihazdaki tüm PDF'leri veya yalnızca seçtiğiniz bir klasördekileri görün.
 mobile-all-pdfs-about-ios = iOS bir uygulamanın yalnızca seçtiğiniz klasörleri görmesine izin verir. PDF’lerini burada listelemek için bir klasör ekleyin.
 mobile-all-pdfs-list-all = Tüm PDF'leri listele

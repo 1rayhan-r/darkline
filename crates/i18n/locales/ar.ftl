@@ -1054,6 +1054,16 @@ mobile-cant-rename-about = مكان تخزينه لا يسمح بإعادة تس
 mobile-remove = إزالة
 mobile-tab-recents = الحديثة
 mobile-tab-all-pdfs = كل ملفات PDF
+mobile-scans-empty = تظهر هنا المستندات التي تمسحها ضوئيًا وتحفظها بصيغة PDF.
+mobile-clear-search = مسح البحث
+mobile-search-results = { $count ->
+    [zero] لم يُعثر على أي ملف PDF
+    [one] تم العثور على ملف PDF واحد
+    [two] تم العثور على ملفَي PDF
+    [few] تم العثور على { $count } ملفات PDF
+    [many] تم العثور على { $count } ملف PDF
+   *[other] تم العثور على { $count } ملف PDF
+}
 mobile-all-pdfs-about = اعرض كل ملفات PDF على هذا الجهاز، أو الملفات الموجودة في مجلد تختاره فقط.
 mobile-all-pdfs-about-ios = لا يتيح iOS للتطبيق رؤية إلا المجلدات التي تختارها. أضف مجلدًا لعرض ملفات PDF فيه هنا.
 mobile-all-pdfs-list-all = عرض كل ملفات PDF

@@ -81,6 +81,11 @@
     <string name="remove">移除</string>
     <string name="tab_recents">最近使用</string>
     <string name="tab_all_pdfs">所有 PDF</string>
+    <string name="scans_empty">你扫描并存储为 PDF 的文稿会列在这里。</string>
+    <string name="clear_search">清除搜索</string>
+    <plurals name="search_results">
+        <item quantity="other">找到 %1$d 个 PDF</item>
+    </plurals>
     <string name="all_pdfs_about">查看此设备上的所有 PDF，或仅查看您所选文件夹中的 PDF。</string>
     <string name="all_pdfs_list_all">列出所有 PDF</string>
     <string name="all_pdfs_add_folder">添加文件夹</string>

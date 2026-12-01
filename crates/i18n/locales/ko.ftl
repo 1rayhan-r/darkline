@@ -871,6 +871,11 @@ mobile-cant-rename-about = 이 파일이 저장된 위치에서는 이름을 변
 mobile-remove = 제거
 mobile-tab-recents = 최근 항목
 mobile-tab-all-pdfs = 모든 PDF
+mobile-scans-empty = 스캔하여 PDF로 저장한 문서가 여기에 표시됩니다.
+mobile-clear-search = 검색어 지우기
+mobile-search-results = { $count ->
+   *[other] PDF { $count }개 찾음
+}
 mobile-all-pdfs-about = 이 기기의 모든 PDF를 보거나 선택한 폴더의 PDF만 볼 수 있습니다.
 mobile-all-pdfs-about-ios = iOS에서는 앱이 사용자가 선택한 폴더만 볼 수 있습니다. 폴더를 추가하면 그 안의 PDF가 여기에 표시됩니다.
 mobile-all-pdfs-list-all = 모든 PDF 표시

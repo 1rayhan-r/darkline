@@ -994,6 +994,14 @@ mobile-cant-rename-about = Хранилище, в котором находит�
 mobile-remove = Удалить
 mobile-tab-recents = Недавние
 mobile-tab-all-pdfs = Все PDF
+mobile-scans-empty = Здесь будут документы, которые вы отсканируете и сохраните в PDF.
+mobile-clear-search = Очистить поиск
+mobile-search-results = { $count ->
+    [one] Найден { $count } PDF
+    [few] Найдено { $count } PDF
+    [many] Найдено { $count } PDF
+   *[other] Найдено { $count } PDF
+}
 mobile-all-pdfs-about = Просматривайте все PDF на этом устройстве или только из выбранной папки.
 mobile-all-pdfs-about-ios = iOS показывает приложению только выбранные вами папки. Добавьте папку, чтобы её PDF появились здесь.
 mobile-all-pdfs-list-all = Показать все PDF

@@ -871,6 +871,11 @@ mobile-cant-rename-about = 保存場所の制限により、名前を変更で�
 mobile-remove = 削除
 mobile-tab-recents = 最近使った項目
 mobile-tab-all-pdfs = すべてのPDF
+mobile-scans-empty = スキャンしてPDFとして保存した書類がここに表示されます。
+mobile-clear-search = 検索をクリア
+mobile-search-results = { $count ->
+   *[other] { $count }件のPDFが見つかりました
+}
 mobile-all-pdfs-about = このデバイス上のすべてのPDF、または選択したフォルダ内のPDFのみを表示できます。
 mobile-all-pdfs-about-ios = iOSでは、アプリが見られるのは選んだフォルダだけです。フォルダを追加すると、そのPDFがここに表示されます。
 mobile-all-pdfs-list-all = すべてのPDFを表示

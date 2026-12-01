@@ -81,6 +81,11 @@
     <string name="remove">削除</string>
     <string name="tab_recents">最近使った項目</string>
     <string name="tab_all_pdfs">すべてのPDF</string>
+    <string name="scans_empty">スキャンしてPDFとして保存した書類がここに表示されます。</string>
+    <string name="clear_search">検索をクリア</string>
+    <plurals name="search_results">
+        <item quantity="other">%1$d件のPDFが見つかりました</item>
+    </plurals>
     <string name="all_pdfs_about">このデバイス上のすべてのPDF、または選択したフォルダ内のPDFのみを表示できます。</string>
     <string name="all_pdfs_list_all">すべてのPDFを表示</string>
     <string name="all_pdfs_add_folder">フォルダを追加</string>

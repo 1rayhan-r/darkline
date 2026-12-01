@@ -960,6 +960,13 @@ mobile-cant-rename-about = El lugar donde está guardado no permite renombrarlo.
 mobile-remove = Quitar
 mobile-tab-recents = Recientes
 mobile-tab-all-pdfs = Todos los PDF
+mobile-scans-empty = Aquí aparecerán los documentos que escanees y guardes como PDF.
+mobile-clear-search = Borrar búsqueda
+mobile-search-results = { $count ->
+    [one] { $count } PDF encontrado
+    [many] { $count } de PDF encontrados
+   *[other] { $count } PDF encontrados
+}
 mobile-all-pdfs-about = Consulta todos los PDF de este dispositivo o solo los de una carpeta que elijas.
 mobile-all-pdfs-about-ios = iOS solo deja que una app vea las carpetas que elijas. Añade una para ver aquí sus PDF.
 mobile-all-pdfs-list-all = Mostrar todos los PDF

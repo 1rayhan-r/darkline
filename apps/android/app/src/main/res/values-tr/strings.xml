@@ -83,6 +83,12 @@
     <string name="remove">Kaldır</string>
     <string name="tab_recents">Son kullanılanlar</string>
     <string name="tab_all_pdfs">Tüm PDF\'ler</string>
+    <string name="scans_empty">Tarayıp PDF olarak kaydettiğiniz belgeler burada listelenir.</string>
+    <string name="clear_search">Aramayı temizle</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF bulundu</item>
+        <item quantity="other">%1$d PDF bulundu</item>
+    </plurals>
     <string name="all_pdfs_about">Bu cihazdaki tüm PDF\'leri veya yalnızca seçtiğiniz bir klasördekileri görün.</string>
     <string name="all_pdfs_list_all">Tüm PDF\'leri listele</string>
     <string name="all_pdfs_add_folder">Klasör ekle</string>
