@@ -511,6 +511,33 @@ fn a_paragraph_too_long_for_the_room_below_it_is_set_smaller_or_let_overlap() {
 }
 
 #[test]
+fn text_kept_between_two_changes_keeps_its_style() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
+    // A paragraph whose middle line has a word in red.
+    let said = ["ab ba aab abb", "bab aba ab bba", "aab ba abab"];
+    let content = "BT /F1 12 Tf 20 150 Td (ab ba aab abb) Tj 0 -14 Td (bab ) Tj 1 0 0 rg (aba) Tj 0 g ( ab bba) Tj 0 -14 Td (aab ba abab) Tj ET";
+    let lines: Vec<[f64; 4]> = said.iter().enumerate().map(|(k, t)| [20.0, 50.0 + 14.0 * k as f64 - 10.8, 20.0 + w(t), 50.0 + 14.0 * k as f64 + 3.6]).collect();
+    let widths: Vec<String> = (32..=98).map(|c| match c as u8 as char { ' ' | 'a' | 'b' => glyph(c as u8 as char).1.to_string(), _ => "0".into() }).collect();
+    let bytes = pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
+        stream("", content.as_bytes()),
+        format!("<< /Type /Font /Subtype /TrueType /BaseFont /DancingScript /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 98 /Widths [{}] /FontDescriptor 6 0 R >>", widths.join(" ")).into_bytes(),
+        b"<< /Type /FontDescriptor /FontName /DancingScript /Flags 32 /FontBBox [-200 -300 1200 1000] /ItalicAngle 0 /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec(),
+        stream(&format!("/Length1 {}", FONT.len()), FONT),
+    ]);
+    let d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    // Words typed at its start and at its end in one go: the red word between them stays red.
+    let mut e = text::Editing::block(&d, 0, &lines, 1.0).unwrap();
+    let from = e.text();
+    let p = e.preview(&format!("ab {from} ba"), text::Search::Full).unwrap();
+    let red = p.colors.iter().filter(|c| **c == [1.0, 0.0, 0.0]).count();
+    assert_eq!(red, 3, "{} glyphs in red, of {}", red, p.colors.len());
+}
+
+#[test]
 fn saving_after_page_text_edits_rewrites_the_file_so_the_old_text_is_gone() {
     let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(simple_doc())), None, 0).unwrap()));
