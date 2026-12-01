@@ -334,12 +334,17 @@ pub unsafe extern "C" fn reader_edit_stamp_opacity(edit: *mut ReaderEdit, page: 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_stamps_add_placed(stamps: *const ReaderStamps, edit: *const ReaderEdit, page: u32, id: u64, label: *const c_char) -> ReaderStatus {
     call(|| unsafe {
-        let design = session(edit, std::ptr::null_mut(), |s| {
+        let (design, words) = session(edit, std::ptr::null_mut(), |s| {
             let page = s.page(page)?;
             let a = s.annot(page, id)?;
-            stamps::design_of_placed(&s.doc, a.annot).ok_or_else(|| bad("only words of one's own or an image stamp placed here are kept"))
+            let design = stamps::design_of_placed(&s.doc, a.annot).ok_or_else(|| bad("only words of one's own or an image stamp placed here are kept"))?;
+            Ok((design, stamps::words_of(&s.doc, a.annot)))
         })?;
-        let label = text_arg(label, "the label")?.unwrap_or("");
-        lib(stamps)?.add(label, design).map(|_| ()).map_err(Fail::from)
+        // No label: the name it was placed with (an image's, in the app's language), or its first words.
+        let label = match text_arg(label, "the label")?.filter(|l| !l.trim().is_empty()) {
+            Some(l) => l.to_string(),
+            None => words.split(", ").next().unwrap_or("").chars().take(40).collect(),
+        };
+        lib(stamps)?.add(&label, design).map(|_| ()).map_err(Fail::from)
     })
 }

@@ -16,6 +16,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         resValue("string", "app_name", brandConst("NAME"))
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // The ABIs the Rust core is built for (scripts/build-android-libs.sh); anything else would install and crash.
     // Debug: devices and the emulators (x86_64). Release: devices only, arm64-v8a, the APK without the
@@ -67,6 +68,8 @@ androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(sa
 
 dependencies {
     implementation(project(":pages"))
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.activity.compose)

@@ -65,6 +65,16 @@ unsafe fn listed(e: *const ReaderEdit) -> Vec<(u64, u32, u32, String)> {
     out
 }
 
+/// Annotation `id`'s rectangle on page 0.
+unsafe fn rect_of(e: *const ReaderEdit, id: u64) -> ReaderRect {
+    let mut a = ptr::null_mut();
+    assert_eq!(unsafe { reader_edit_annots(e, 0, &mut a) }, ReaderStatus::Ok);
+    let mut n = 0;
+    let r = unsafe { std::slice::from_raw_parts(reader_annots_items(a, &mut n), n) }.iter().find(|i| i.id == id).map(|i| i.rect).unwrap();
+    unsafe { reader_annots_free(a) };
+    r
+}
+
 #[test]
 fn the_library_is_kept_exported_and_imported() {
     let (_, _, dir) = setup("lib");
@@ -167,6 +177,19 @@ fn a_stamp_is_placed_turned_undone_and_recovered() {
         assert_eq!(info(e, id).angle, 90.0);
         assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
         assert_eq!(info(e, id).angle, 0.0);
+        // Moved and made bigger (a phone's drag and its screen reader's actions), and back.
+        let near = |a: ReaderRect, b: ReaderRect| [a.x0 - b.x0, a.y0 - b.y0, a.x1 - b.x1, a.y1 - b.y1].iter().all(|d| d.abs() < 0.01);
+        let r = rect_of(e, id);
+        let moved = ReaderRect { x0: r.x0 + 40.0, y0: r.y0 + 20.0, x1: r.x1 + 40.0, y1: r.y1 + 20.0 };
+        assert_eq!(reader_edit_move_annot(e, 0, id, moved, &mut st), ReaderStatus::Ok);
+        assert!(near(rect_of(e, id), moved));
+        let bigger = ReaderRect { x1: moved.x0 + (r.x1 - r.x0) * 1.5, y1: moved.y0 + (r.y1 - r.y0) * 1.5, ..moved };
+        assert_eq!(reader_edit_move_annot(e, 0, id, bigger, &mut st), ReaderStatus::Ok);
+        assert!(near(rect_of(e, id), bigger));
+        assert_eq!(listed(e)[0].3, "Approved, Ada Lovelace · 1 Dec 2026");
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert_eq!(reader_edit_undo(e, &mut st), ReaderStatus::Ok);
+        assert!(near(rect_of(e, id), r));
         assert_eq!(reader_edit_stamp_opacity(e, 0, id, 0.5, &mut st), ReaderStatus::Ok);
         assert_eq!(info(e, id).opacity, 0.5);
         // A standard stamp isn't kept (it's always there); words of one's own are, as typed.
@@ -199,8 +222,10 @@ fn a_stamp_is_placed_turned_undone_and_recovered() {
         assert_eq!(a.iter().filter(|x| x.1 == READER_MARKUP_STAMP).count(), 2);
         // The image stamp is kept again from the page, its pixels whole.
         let seal_id = a.iter().find(|x| x.1 == READER_MARKUP_STAMP && x.3 == "Seal").map(|x| x.0).unwrap();
-        assert_eq!(reader_stamps_add_placed(l, e, 0, seal_id, c"Seal again".as_ptr()), ReaderStatus::Ok);
+        assert_eq!(reader_stamps_add_placed(l, e, 0, seal_id, ptr::null()), ReaderStatus::Ok);
         assert_eq!(reader_stamps_kind(l, 1), READER_STAMP_IMAGE);
+        // With no label it keeps the name it was placed with.
+        assert_eq!(string(|b, n| reader_stamps_label(l, 1, b, n)), "Seal");
         let again = c(&string(|b, n| reader_stamps_id(l, 1, b, n)));
         let (mut w, mut h) = (0u32, 0u32);
         assert_eq!(reader_stamps_render(l, again.as_ptr(), &fill, 40, 400, ptr::null_mut(), 0, 0, &mut w, &mut h), ReaderStatus::Ok);
