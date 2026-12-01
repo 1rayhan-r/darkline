@@ -84,6 +84,17 @@ pub struct Coverage {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Setting {
     pub fallbacks: Vec<Fallback>,
+    /// What a paragraph's edit that left a line or more of space below it offers: closing it up.
+    pub close_up: Option<CloseUp>,
+}
+
+/// Closing up the space an edit left below a paragraph ([`close_up`]): the paragraph's lines as
+/// they are now (page space), how far up the text below it comes, and its leading.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct CloseUp {
+    pub lines: Vec<[f64; 4]>,
+    pub by: f64,
+    pub leading: f64,
 }
 
 /// A TJ adjustment at least this far right (thousandths of an em) is a word space: TeX and
@@ -1176,7 +1187,7 @@ const BASE: &str = "RdrTBase";
 
 mod block;
 mod editing;
-pub use block::{block_text, edit_block};
+pub use block::{block_text, close_up, edit_block};
 pub use editing::Editing;
 
 /// What a segment of an edited run is set in.

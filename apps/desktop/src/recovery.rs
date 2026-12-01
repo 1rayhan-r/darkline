@@ -356,7 +356,8 @@ fn reason(e: &reader_core::Error, op: Option<&Op>, pages: usize) -> String {
             | Op::MovePageImage { page, .. }
             | Op::RemovePageImage { page, .. }
             | Op::EditText { page, .. }
-            | Op::EditBlock { page, .. },
+            | Op::EditBlock { page, .. }
+            | Op::CloseUp { page, .. },
         ) => vec![*page],
         _ => Vec::new(),
     };
@@ -377,6 +378,7 @@ fn reason(e: &reader_core::Error, op: Option<&Op>, pages: usize) -> String {
                 | Op::RemovePageImage { .. }
                 | Op::EditText { .. }
                 | Op::EditBlock { .. }
+                | Op::CloseUp { .. }
                 | Op::SetFields { .. },
             ),
         ) => t::recovery_reason_gone().into(),
