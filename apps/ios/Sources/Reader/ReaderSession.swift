@@ -125,6 +125,12 @@ final class ReaderSession: Hashable, Identifiable {
         (UserDefaults.standard.stringArray(forKey: Self.readingKey) ?? []).contains(entry.uuidString)
     }
 
+    /// `entry` opens in its pages next time, not in reading mode.
+    static func forgetReading(_ entry: UUID) {
+        let all = UserDefaults.standard.stringArray(forKey: readingKey) ?? []
+        if all.contains(entry.uuidString) { UserDefaults.standard.set(all.filter { $0 != entry.uuidString }, forKey: readingKey) }
+    }
+
     /// Page ⇄ text: into reading mode at the paragraph the pages show; back to the pages at the
     /// one the flow shows.
     func setReadingText(_ on: Bool) {

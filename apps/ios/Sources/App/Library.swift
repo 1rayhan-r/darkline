@@ -38,6 +38,11 @@ final class Library {
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.key), let e = try? JSONDecoder().decode([Entry].self, from: data) { entries = e }
         launchDocument = Self.launchArgument()
+        #if DEBUG
+        // The smoke test's sample opens in its pages every time (a killed run can leave it in reading
+        // mode).
+        if ProcessInfo.processInfo.arguments.contains("-ReaderSample"), let id = entryID("Sample") { ReaderSession.forgetReading(id) }
+        #endif
     }
 
     func entry(_ id: Entry.ID) -> Entry? { entries.first { $0.id == id } }
@@ -187,7 +192,8 @@ final class Library {
     }
 
     /// `-ReaderOpen PATH` (absolute, or in the app's Documents) opens a document at launch, as Files
-    /// would, for measuring; `-ReaderSample` (debug builds) opens a made-up one for the smoke test.
+    /// would, for measuring; `-ReaderSample` (debug builds) opens a made-up one for the smoke test,
+    /// in its pages.
     private static func launchArgument() -> URL? {
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-ReaderOpen"), i + 1 < args.count {
