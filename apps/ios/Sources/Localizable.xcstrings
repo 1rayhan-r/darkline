@@ -1129,6 +1129,102 @@
         }
       }
     },
+    "mobile-all-pdfs-about-ios" : {
+      "comment" : "iOS, All PDFs while no folder is picked, beside Add folder: why it lists only the app's folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يتيح iOS للتطبيق رؤية إلا المجلدات التي تختارها. أضف مجلدًا لعرض ملفات PDF فيه هنا."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS zeigt einer App nur die Ordner, die du auswählst. Einen hinzufügen, um seine PDFs hier aufzulisten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS lets an app see only the folders you choose. Add one to list its PDFs here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS solo deja que una app vea las carpetas que elijas. Añade una para ver aquí sus PDF."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS ne laisse une app voir que les dossiers que vous choisissez. Ajoutez-en un pour lister ses PDF ici."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS किसी ऐप को सिर्फ़ वही फ़ोल्डर देखने देता है जो आप चुनते हैं। उसकी PDF यहाँ दिखाने के लिए एक फ़ोल्डर जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS hanya mengizinkan app melihat folder yang Anda pilih. Tambahkan folder untuk menampilkan PDF-nya di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS consente a un’app di vedere solo le cartelle che scegli. Aggiungine una per elencarne qui i PDF."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOSでは、アプリが見られるのは選んだフォルダだけです。フォルダを追加すると、そのPDFがここに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS에서는 앱이 사용자가 선택한 폴더만 볼 수 있습니다. 폴더를 추가하면 그 안의 PDF가 여기에 표시됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O iOS só deixa um app ver as pastas que você escolhe. Adicione uma para listar os PDFs dela aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS показывает приложению только выбранные вами папки. Добавьте папку, чтобы её PDF появились здесь."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS bir uygulamanın yalnızca seçtiğiniz klasörleri görmesine izin verir. PDF’lerini burada listelemek için bir klasör ekleyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 只允许 App 查看你选择的文件夹。添加一个文件夹即可在这里列出其中的 PDF。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 只允許 App 查看你選擇的資料夾。加入資料夾即可在這裡列出其中的 PDF。"
+          }
+        }
+      }
+    },
     "mobile-all-pdfs-add-folder" : {
       "comment" : "Both apps, the button picking a folder whose PDFs are listed.",
       "extractionState" : "manual",
