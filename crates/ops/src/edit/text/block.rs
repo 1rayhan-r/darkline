@@ -114,6 +114,20 @@ pub(super) struct Prep {
     scales: Vec<f64>,
     /// How far below the block's last line is blank (page space), from its last run's box.
     room: f64,
+    /// The column the block is in (page x, from its left to where its lines end), how far down
+    /// it goes (its runs' boxes), and the page's height.
+    column: [f64; 2],
+    bottom: f64,
+    height: f64,
+    /// How far either side of the column nothing else is set beside the block (page x: one page's
+    /// single column of text, or a paper's column), and where the page's text starts from its top.
+    reach: [f64; 2],
+    top: f64,
+    /// The runs below it in its column, top first, each with its font's resource entry; and (worked
+    /// out once, [`Prep::push`]) which of them a paragraph growing moves down, and how far down they
+    /// may go.
+    under: Vec<(Show, Obj)>,
+    push: Option<(Vec<usize>, f64)>,
 }
 
 /// A line as [`lay`] set it: which line it is, its baseline and where it starts (page space), how
@@ -316,21 +330,28 @@ impl Prep {
         let mut pool: HashMap<(String, usize), Drawn> = HashMap::new();
         // (In order, each word as it may read in the joined text: one a line's end broke by a
         // hyphen, with it or without.)
-        let mut order: Vec<Vec<(String, Drawn)>> = Vec::new();
+        let mut order: Vec<Vec<(String, Option<Drawn>)>> = Vec::new();
         for (k, l) in old.iter().enumerate() {
             let tc = shows[l.runs[0]].tc;
-            let measured = |word: &[(Piece, f64, usize)]| -> Drawn {
+            // (A word drawn by one run, kerned within it: its pieces' adjustments are between them.
+            // One drawn by several, or spread out between its letters, isn't set as it was again:
+            // an adjustment is from its run's glyph before, or spaces its letters for that line.)
+            let measured = |word: &[(Piece, f64, usize)]| -> Option<Drawn> {
+                if word.iter().any(|p| p.2 != word[0].2) || word[1..].iter().any(|p| p.0.pre.abs() >= 150.0) {
+                    return None;
+                }
                 let mut pieces: Vec<(usize, Piece)> = word.iter().map(|p| (style_of[p.2], p.0.clone())).collect();
                 if let Some(first) = pieces.first_mut() {
                     first.1.pre = 0.0;
                 }
                 let count = pieces.iter().filter(|p| matches!(p.1.kind, Kind::Code(_))).count();
                 let width = word.last().map_or(0.0, |e| e.1) - word.first().map_or(0.0, |s| s.0.x);
-                (pieces, width / scales[k] - tc * th * count as f64, count)
+                Some((pieces, width / scales[k] - tc * th * count as f64, count))
             };
             // (A word in one style, pooled by it.)
-            let mut pooled = |key: String, m: Drawn| {
-                if let Some(&(st, _)) = m.0.first()
+            let mut pooled = |key: String, m: Option<Drawn>| {
+                if let Some(m) = m
+                    && let Some(&(st, _)) = m.0.first()
                     && m.0.iter().all(|p| p.0 == st)
                 {
                     pool.entry((key, st)).or_insert(m);
@@ -370,16 +391,18 @@ impl Prep {
         for token in old_text.split([' ', SOFT]) {
             if !token.is_empty() {
                 match words_in.next().and_then(|ways| ways.into_iter().find(|(w, _)| w == token)) {
-                    Some((_, m)) => {
+                    Some((_, Some(m))) => {
                         at_old.insert(pos, m);
                     }
+                    Some((_, None)) => {}
                     None => break,
                 }
             }
             pos += token.len() + 1 + usize::from(old_text[pos + token.len()..].starts_with(SOFT));
         }
-        // A pair is kerned by what it's most often adjusted by, seen twice at least (a producer
-        // spacing a line out between its letters adjusts pairs at random, and most not at all).
+        // A pair is kerned by what it's most often adjusted by, seen twice at least, and less than
+        // 0.15 em (a producer spacing a line out between its letters adjusts pairs at random, and
+        // most not at all).
         let mut seen: HashMap<Pair, HashMap<i64, usize>> = HashMap::new();
         for s in w.shows.iter().filter(|s| styles.iter().any(|t| t.font == s.font)) {
             for p in s.pieces.windows(2) {
@@ -392,7 +415,7 @@ impl Prep {
             .into_iter()
             .filter_map(|(pair, values)| {
                 let (v, n) = values.into_iter().max_by_key(|&(v, n)| (n, -v.abs()))?;
-                (v != 0 && n >= 2).then_some((pair, v as f64 / 100.0))
+                (v != 0 && n >= 2 && v.abs() < 15_000).then_some((pair, v as f64 / 100.0))
             })
             .collect();
         // Each old line's word gaps: from a glyph's end to the next's start, where that's more
@@ -414,7 +437,79 @@ impl Prep {
             })
             .collect();
         let align = b.align.unwrap_or(Align::Left);
-        Ok(Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN })
+        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None };
+        // The column: from its lines' left to where they end; the runs below it there.
+        let tol = (0.12 * em).max(1.0);
+        p.column = [p.old.iter().map(|l| l.left).fold(f64::MAX, f64::min) - tol, p.edge() + tol];
+        p.bottom = p.shows.iter().map(|s| s.rect[3]).fold(f64::MIN, f64::max);
+        p.height = PageGeom::of(d, w.pid).size().1;
+        let mine: HashSet<usize> = p.shows.iter().map(|s| s.op).collect();
+        let span = [p.shows.iter().map(|s| s.rect[1]).fold(f64::MAX, f64::min), p.bottom];
+        let page = PageGeom::of(d, w.pid).size().0;
+        let beside: Vec<&Show> = w.shows.iter().filter(|s| !mine.contains(&s.op) && s.pieces.iter().any(|x| !x.ch.trim().is_empty()) && s.rect[1] < span[1] && s.rect[3] > span[0]).collect();
+        p.reach = [
+            beside.iter().filter(|s| s.rect[2] <= p.column[0]).map(|s| s.rect[2]).fold(0.0, f64::max),
+            beside.iter().filter(|s| s.rect[0] >= p.column[1]).map(|s| s.rect[0]).fold(page, f64::min),
+        ];
+        p.top = w.shows.iter().filter(|s| s.pieces.iter().any(|x| !x.ch.trim().is_empty())).map(|s| s.rect[1]).fold(f64::MAX, f64::min).min(p.height);
+        p.under = w
+            .shows
+            .iter()
+            .filter(|s| !mine.contains(&s.op) && !s.pieces.is_empty() && s.rect[1] >= p.bottom - 0.5 && s.rect[2] > p.column[0] && s.rect[0] < p.column[1])
+            .map(|s| (s.clone(), w.fonts.get(&s.font).cloned().unwrap_or(Obj::Null)))
+            .collect();
+        p.under.sort_by(|a, b| a.0.rect[1].total_cmp(&b.0.rect[1]));
+        Ok(p)
+    }
+
+    /// Which runs below the block (places among `under`) a paragraph growing moves down, and how far
+    /// down they may go (page space): those down the column, as far as a run reaching past where
+    /// nothing is beside the block (another column's), a gap of more than a line and a half (a
+    /// page's foot, its number), something else drawn there (a picture, a rule), or the page's foot
+    /// (its text as far from its bottom as from its top); worked out once.
+    fn push(&mut self, d: &EditDoc, page: usize) -> Result<(Vec<usize>, f64)> {
+        if let Some(p) = &self.push {
+            return Ok(p.clone());
+        }
+        let [x0, x1] = self.column;
+        let em = self.slot().page_size;
+        // (No lower than the page's foot: its text as far from its bottom as from its top.)
+        let (mut moved, mut floor, mut last) = (Vec::new(), self.height - self.top, self.bottom);
+        for (i, (s, _)) in self.under.iter().enumerate() {
+            if s.rect[0] < self.reach[0] - 0.5 * em || s.rect[2] > self.reach[1] + 0.5 * em || s.rect[1] - last > 1.6 * self.leading {
+                floor = s.rect[1];
+                break;
+            }
+            moved.push(i);
+            last = last.max(s.rect[3]);
+        }
+        // (Text's ink may reach past its font's boxes: a descender below them, a mark over them.)
+        let em = self.slot().page_size;
+        let boxes: Vec<[f64; 4]> = self.shows.iter().chain(self.under.iter().map(|u| &u.0)).map(|s| [s.rect[0], s.rect[1] - 0.25 * em, s.rect[2], s.rect[3] + 0.25 * em]).collect();
+        if let Some(y) = super::super::verify::obstacle(d, page, [x0, self.bottom + 0.5, x1, floor], &boxes)? {
+            floor = floor.min(y);
+            moved.retain(|&i| self.under[i].0.rect[3] <= y);
+        }
+        self.push = Some((moved, floor));
+        Ok(self.push.clone().unwrap_or_default())
+    }
+
+    /// How a paragraph growing `below` further down (page space) makes room: the column's text below
+    /// it moved down that far, where there is some and it still fits above what's under it (its
+    /// places among `under`); into blank space, where there's none. Refused when neither fits.
+    fn make_room(&mut self, d: &EditDoc, page: usize, below: f64) -> Result<Vec<usize>> {
+        if below <= 0.0 {
+            return Ok(Vec::new());
+        }
+        let (moved, floor) = self.push(d, page)?;
+        if moved.is_empty() {
+            return if below > self.room(d, page)? { Err(no_room()) } else { Ok(Vec::new()) };
+        }
+        let last = moved.iter().map(|&i| self.under[i].0.rect[3]).fold(f64::MIN, f64::max);
+        if last + below > floor - 0.5 {
+            return Err(invalid("It doesn't fit: the text below it in its column would run into what's under it, or off the page."));
+        }
+        Ok(moved)
     }
 
     /// Block `lines` of page `page` checked ([`gate`]) and worked out, as an edit of it starts.
@@ -884,6 +979,8 @@ struct Done {
     setting: Setting,
     expect: Vec<(f64, String)>,
     area: [f64; 4],
+    /// The runs below it moved down: each one's text and where it now is.
+    moved: Vec<(String, [f64; 4])>,
 }
 
 /// Set block `lines` (its lines' boxes, [`super::blocks`]) on page `page` to `text` as a paragraph,
@@ -891,8 +988,8 @@ struct Done {
 /// doesn't read back as typed, draws a glyph its font hasn't, or changes the page outside it.
 pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) -> Result<Setting> {
     let before = d.clone();
-    let Done { setting, expect, area } = edit_block_with(d, page, lines, text, Search::Full)?;
-    if let Err(e) = check_block(&before, d, page, &expect, area) {
+    let Done { setting, expect, area, moved } = edit_block_with(d, page, lines, text, Search::Full)?;
+    if let Err(e) = check_block(&before, d, page, &expect, area, &moved) {
         *d = before;
         return Err(e);
     }
@@ -903,7 +1000,7 @@ pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) 
 fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str, search: Search) -> Result<Done> {
     let b = gate(d, page, lines)?;
     let text = normalized(text)?;
-    let (content, pid, takens, edits, expect, area) = {
+    let (content, pid, takens, edits, expect, area, moved) = {
         let cache = FontCache::new();
         let mut faces = HashMap::new();
         let w = walk(d, page, &cache, &mut faces)?;
@@ -912,13 +1009,21 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         let by = p.styles_of(&text);
         let mut sources = p.sources_for(d, page, &cache, &faces, &text, &by, search);
         let (lay, below) = lay(&p, d, &faces, &mut sources, &text)?;
-        if below > 0.0 && below > p.room(d, page)? {
-            return Err(no_room());
-        }
-        let edits = emit(&p, &w, &faces, &mut sources, &lay)?;
+        let pushed = p.make_room(d, page, below)?;
+        let mut edits = emit(&p, &w, &faces, &mut sources, &lay)?;
+        edits.extend(push_edits(&w, &p, &pushed, below)?);
+        edits.sort_by_key(|(r, _)| (r.start, r.end));
         let mut expect: Vec<(f64, String)> = lay.lines.iter().filter(|l| l.set).map(|l| (l.baseline, l.text.clone())).collect();
         expect.extend(lay.gone.iter().map(|&k| (p.old[k].baseline, String::new())));
-        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, lay.area)
+        // The area drawn in, the text moved down too (where it was and where it is).
+        let mut area = lay.area;
+        let mut moved = Vec::new();
+        for &i in &pushed {
+            let r = p.under[i].0.rect;
+            area = [area[0].min(r[0]), area[1].min(r[1]), area[2].max(r[2]), area[3].max(r[3] + below)];
+            moved.push((p.under[i].0.pieces.iter().map(|x| x.ch.as_str()).collect(), [r[0], r[1] + below, r[2], r[3] + below]));
+        }
+        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, moved)
     };
     // Nothing to set (the text as it was): nothing written.
     if edits.is_empty() {
@@ -926,10 +1031,10 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         for t in takens {
             setting.fallbacks.extend(t.setting.fallbacks);
         }
-        return Ok(Done { setting, expect, area });
+        return Ok(Done { setting, expect, area, moved });
     }
     let setting = write_set(d, content, pid, takens, edits)?;
-    Ok(Done { setting, expect, area })
+    Ok(Done { setting, expect, area, moved })
 }
 
 /// A line's segments by style: stretches of one style, each its segments by what they're set in.
@@ -1032,6 +1137,41 @@ fn emit(p: &Prep, w: &Walk, faces: &[Face], sources: &mut [Sources], lay: &Lay) 
     Ok(edits)
 }
 
+/// The operators moving runs below block `p` (`moved`: places among its `under`; walked: `w`) down
+/// by `dy` (page space): each stretch of the content between two places text is positioned that
+/// draws them, moved there and back (a Td pair). Refused where such a stretch draws text that
+/// wouldn't move.
+fn push_edits(w: &Walk, p: &Prep, moved: &[usize], dy: f64) -> Result<Vec<(Range<usize>, Vec<Operation>)>> {
+    let places = |o: &str| matches!(o, "BT" | "ET" | "Td" | "TD" | "Tm" | "T*" | "'" | "\"");
+    let shown = |o: &str| matches!(o, "'" | "\"");
+    let moving: HashSet<usize> = moved.iter().map(|&i| p.under[i].0.op).collect();
+    let drawing: HashSet<usize> = w.shows.iter().map(|s| s.op).collect();
+    let mut stretches: std::collections::BTreeMap<usize, (usize, Affine)> = std::collections::BTreeMap::new();
+    for &i in moved {
+        let s = &p.under[i].0;
+        let start = if shown(&w.ops[s.op].operator) { s.op } else { (0..s.op).rev().find(|&k| places(&w.ops[k].operator)).unwrap_or(0) };
+        let end = (s.op + 1..w.ops.len()).find(|&k| places(&w.ops[k].operator)).unwrap_or(w.ops.len());
+        let first = if start == s.op { s.op } else { start + 1 };
+        if (first..end).any(|k| drawing.contains(&k) && !moving.contains(&k)) {
+            return Err(invalid("Text below it shares a line with text that wouldn't move with it: it doesn't fit."));
+        }
+        stretches.entry(start).or_insert((end, s.line));
+    }
+    let mut out = Vec::new();
+    for (start, (end, line)) in stretches {
+        let m = line.as_coeffs();
+        let det = m[0] * m[3] - m[1] * m[2];
+        if det.abs() < 1e-12 {
+            return Err(invalid("Text below it can't be moved."));
+        }
+        let (tx, ty) = (-m[2] * dy / det, m[0] * dy / det);
+        let at = if shown(&w.ops[start].operator) { start } else { start + 1 };
+        out.push((at..at, vec![Operation::new("Td", vec![super::super::real(tx), super::super::real(ty)])]));
+        out.push((end..end, vec![Operation::new("Td", vec![super::super::real(-tx), super::super::real(-ty)])]));
+    }
+    Ok(out)
+}
+
 /// Block `p` (of page `page` of `d`) drawn as an edit to `text` would draw it, for a screen at
 /// `scale`: the glyphs of the lines it sets anew (each in its colour), and carets throughout.
 pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale: f64, search: Search) -> Result<Preview> {
@@ -1041,9 +1181,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
     let by = p.styles_of(&set_text);
     let mut sources = p.sources_for(d, page, &cache, &faces, &set_text, &by, search);
     let (lay, below) = lay(p, d, &faces, &mut sources, &set_text)?;
-    if below > 0.0 && below > p.room(d, page)? {
-        return Err(no_room());
-    }
+    let pushed = p.make_room(d, page, below)?;
     let hinting = hayro_font::HintingCache::new();
     let n = p.old.len();
     let (mut glyphs, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new());
@@ -1071,7 +1209,21 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
         }
     }
     let (carets, baselines) = carets(text, &drawn, end);
-    let rect = if lay.area[0].is_finite() { lay.area } else { [0.0; 4] };
+    let mut rect = if lay.area[0].is_finite() { lay.area } else { [0.0; 4] };
+    // The text below moved down, drawn where it goes.
+    let mut fonts: HashMap<Vec<u8>, Face> = HashMap::new();
+    for &i in &pushed {
+        let (s, entry) = &p.under[i];
+        let f = fonts.entry(s.font.clone()).or_insert_with(|| Face::load(d, &cache, entry));
+        for (code, m) in &s.glyphs {
+            if let Some(path) = outline_at(f.font.as_ref(), f.written.as_ref(), *code, Affine::translate((0.0, below)) * *m, scale, &hinting).filter(|p| !p.elements().is_empty()) {
+                glyphs.push(path);
+                colors.push(s.color);
+            }
+        }
+        let r = s.rect;
+        rect = [rect[0].min(r[0]), rect[1].min(r[1]), rect[2].max(r[2]), rect[3].max(r[3] + below)];
+    }
     let mut setting = Setting::default();
     for s in sources {
         for f in s.setting.fallbacks {
@@ -1086,7 +1238,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
 /// [`edit_block`]'s check: the block's new lines read as `expect` says (each line's baseline and
 /// text), in glyphs their fonts draw, the page's marked content as it was, and nothing changed
 /// outside `area` (padded a quarter of a line up and down and half of one each side).
-fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4]) -> Result<()> {
+fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])]) -> Result<()> {
     let undone = |why: String| Error::new(ErrorKind::Unsupported, format!("the edit was undone: {why}"));
     let (ca, cb) = (FontCache::new(), FontCache::new());
     let (mut fa, mut fb) = (HashMap::new(), HashMap::new());
@@ -1118,6 +1270,13 @@ fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, S
                     return Err(undone(format!("“{}” would be drawn as nothing", p.ch)));
                 }
             }
+        }
+    }
+    // The text below moved down whole, each run where it should be.
+    for (text, r) in moved {
+        let found = wb.shows.iter().any(|s| s.pieces.iter().map(|p| p.ch.as_str()).collect::<String>() == *text && (0..4).all(|k| (s.rect[k] - r[k]).abs() < 0.05));
+        if !found {
+            return Err(undone(format!("“{}” below it wouldn't move down as a whole", text.trim())));
         }
     }
     if super::super::verify::structure(&wa.ops) != super::super::verify::structure(&wb.ops) {
