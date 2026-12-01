@@ -2226,3 +2226,22 @@ fn a_right_to_left_tables_first_column_is_its_rightmost() {
     std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
     assert!(doc.contains("<w:bidiVisual/>"), "{doc}");
 }
+
+/// A borderless right-to-left table's cells read in the line's order too: "مدينة القاهرة", not
+/// "القاهرة مدينة" (the Arabic Wikipedia page's infobox, "محافظة القاهرة").
+#[test]
+fn a_borderless_right_to_left_tables_cells_read_right_to_left() {
+    let d = tmp("rtl-stream-cells");
+    let chars: Vec<(char, u32)> = "اسمالمدينةلبجهوريصرقاهزةي ".chars().map(|c| (c, 500)).collect();
+    let mut c = String::new();
+    let cells = [(700, "اسم البلد", "اسم المدينة"), (680, "جمهورية مصر", "مدينة القاهرة"), (660, "جمهورية مصر", "مدينة الجيزة")];
+    for (y, left, right) in cells {
+        for (x, t) in [(80, left), (244, right)] {
+            let visual: String = t.chars().rev().collect();
+            c.push_str(&format!("BT /F9 10 Tf {x} {y} Td {} Tj ET\n", codes(&chars, &visual)));
+        }
+    }
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let md = ok(&["export", "--to", "md", s(&f)]);
+    assert!(md.contains("| مدينة القاهرة | جمهورية مصر |") && !md.contains("القاهرة مدينة"), "{md}");
+}
