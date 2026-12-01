@@ -30,6 +30,9 @@ harfrust = "0.12"
 unicode-bidi = "0.3"
 # Paragraph edits break lines where Unicode allows (UAX #14; edit/text/block.rs).
 unicode-linebreak = "0.1"
+# A page text editing session keeps the fonts it loaded from its copy of the document, for each
+# keystroke's preview (edit/text/editing.rs).
+self_cell = "1"
 subsetter = { version = "0.2", default-features = false }
 flate2 = { version = "1", features = ["zlib-rs"] }
 jpeg-encoder = "0.6"

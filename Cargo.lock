@@ -3679,6 +3679,7 @@ dependencies = [
  "reader-core",
  "rustc-hash 2.1.3",
  "schemars",
+ "self_cell",
  "serde",
  "serde_json",
  "sha2",

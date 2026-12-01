@@ -799,6 +799,11 @@ impl Prep {
     fn faces<'a>(&self, d: &'a EditDoc, cache: &FontCache<'a>) -> Vec<Face<'a>> {
         self.styles.iter().map(|s| Face::load(d, cache, &s.entry)).collect()
     }
+
+    /// Its styles' fonts' resource entries (in [`Prep::faces`]' order).
+    pub(super) fn entries(&self) -> Vec<Obj> {
+        self.styles.iter().map(|s| s.entry.clone()).collect()
+    }
 }
 
 impl Prep {
@@ -1751,18 +1756,17 @@ fn push_edits(w: &Walk, p: &Prep, moved: &[usize], dy: f64) -> Result<Vec<(Range
 }
 
 /// Block `p` (of page `page` of `d`) drawn as an edit to `text` would draw it, for a screen at
-/// `scale`: the glyphs of the lines it sets anew (each in its colour), and carets throughout.
-pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale: f64, search: Search) -> Result<Preview> {
+/// `scale`, in the fonts the session `loaded` (its styles'): the glyphs of the lines it sets anew
+/// (each in its colour), and carets throughout.
+pub(super) fn preview<'a>(p: &mut Prep, d: &'a EditDoc, page: usize, text: &str, scale: f64, search: Search, loaded: &super::editing::Loaded<'a>) -> Result<Preview> {
     let set_text = normalized(text)?;
-    let cache = FontCache::new();
-    let faces = p.faces(d, &cache);
+    let (cache, faces, hinting) = (&loaded.cache, &loaded.faces, &loaded.hinting);
     let by = p.styles_of(&set_text);
-    let mut sources = p.sources_for(d, page, &cache, &faces, &set_text, &by, search);
-    let (lay, below) = lay(p, d, &faces, &mut sources, &set_text)?;
+    let mut sources = p.sources_for(d, page, cache, faces, &set_text, &by, search);
+    let (lay, below) = lay(p, d, faces, &mut sources, &set_text)?;
     let pushed = p.make_room(d, page, below)?;
     p.anchored(&pushed)?;
-    remarks(p, &faces, &mut sources, &lay, &set_text)?;
-    let hinting = hayro_font::HintingCache::new();
+    remarks(p, faces, &mut sources, &lay, &set_text)?;
     let n = p.old.len();
     let (mut glyphs, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new());
     let mut end = (p.old[0].left, p.old[0].baseline);
@@ -1774,7 +1778,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
             for (st, segs) in by_style(&l.segs) {
                 let mut at = Vec::new();
                 let before = glyphs.len();
-                pen.x = place(&pen, &segs, &faces[st], &mut sources[st], scale, &hinting, &mut glyphs, &mut at)?;
+                pen.x = place(&pen, &segs, &faces[st], &mut sources[st], scale, hinting, &mut glyphs, &mut at)?;
                 colors.resize(glyphs.len().max(before), p.shows[p.styles[st].show].color);
                 drawn.extend(at.into_iter().map(|(c, x)| (c, x, l.baseline)));
             }
@@ -1794,9 +1798,9 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
     let mut fonts: HashMap<Vec<u8>, Face> = HashMap::new();
     for &i in &pushed {
         let (s, entry) = &p.under[i];
-        let f = fonts.entry(s.font.clone()).or_insert_with(|| Face::load(d, &cache, entry));
+        let f = fonts.entry(s.font.clone()).or_insert_with(|| Face::load(d, cache, entry));
         for (code, m) in &s.glyphs {
-            if let Some(path) = outline_at(f.font.as_ref(), f.written.as_ref(), *code, Affine::translate((0.0, below)) * *m, scale, &hinting).filter(|p| !p.elements().is_empty()) {
+            if let Some(path) = outline_at(f.font.as_ref(), f.written.as_ref(), *code, Affine::translate((0.0, below)) * *m, scale, hinting).filter(|p| !p.elements().is_empty()) {
                 glyphs.push(path);
                 colors.push(s.color);
             }
