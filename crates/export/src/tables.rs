@@ -137,6 +137,30 @@ fn cell_text(ws: &mut [&Word]) -> String {
     s
 }
 
+/// Whether cells read right to left: their first strong letter is Arabic or Hebrew, as each
+/// reading view decides a block's direction from its text.
+pub(crate) fn first_strong_rtl<'a>(cells: impl Iterator<Item = &'a String>) -> bool {
+    cells.flat_map(|c| c.chars()).find(|&c| crate::page::is_rtl(c) || c.is_alphabetic()).is_some_and(crate::page::is_rtl)
+}
+
+/// A right-to-left table's columns in reading order, the page's rightmost first; a merged cell's
+/// text moves to its new first column.
+pub(crate) fn mirror(rows: &mut [Vec<String>], spans: &mut [crate::model::CellSpan], widths: &mut [f32]) {
+    let n = rows.iter().map(Vec::len).chain(spans.iter().map(|s| s.col + s.cols)).max().unwrap_or(0);
+    for row in rows.iter_mut() {
+        row.resize(n, String::new());
+        row.reverse();
+    }
+    for s in spans.iter_mut() {
+        let (from, to) = (n - 1 - s.col, n - s.col - s.cols);
+        if let Some(row) = rows.get_mut(s.row).filter(|_| from != to) {
+            row[to] = std::mem::take(&mut row[from]);
+        }
+        s.col = to;
+    }
+    widths.reverse();
+}
+
 /// A horizontal (`y`, `a`..`b` along x) or vertical (`x`, `a`..`b` along y) rule.
 #[derive(Clone, Copy, Debug)]
 struct Seg {

@@ -1413,6 +1413,7 @@ final class TableGrid: UIScrollView {
     struct Layout {
         var cells: [(row: Int, col: Int, frame: CGRect)] = []
         var size: CGSize = .zero
+        var rtl = false
     }
 
     nonisolated private static let hpad: CGFloat = 16, vpad: CGFloat = 10
@@ -1514,10 +1515,14 @@ final class TableGrid: UIScrollView {
         var ys = [CGFloat](repeating: 0, count: nrows + 1)
         for r in 0..<nrows { ys[r + 1] = ys[r] + heights[r] }
         var out = Layout(size: CGSize(width: xs[ncols], height: ys[nrows]))
+        // A right-to-left table's columns are in reading order: its first at the right.
+        let rtl = ReadingStyle.rightToLeft(b.rows.joined().joined(separator: " "))
+        out.rtl = rtl
         for r in 0..<nrows {
             for c in 0..<ncols where !covered.contains(r * ncols + c) && xs[c + shape(r, c).cols] > xs[c] {
                 let s = shape(r, c)
-                out.cells.append((r, c, CGRect(x: xs[c], y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
+                let x = rtl ? xs[ncols] - xs[c + s.cols] : xs[c]
+                out.cells.append((r, c, CGRect(x: x, y: ys[r], width: xs[c + s.cols] - xs[c], height: ys[r + s.rows] - ys[r])))
             }
         }
         return out
@@ -1525,10 +1530,14 @@ final class TableGrid: UIScrollView {
 
     nonisolated static func size(_ b: FlowBlock, font: UIFont, width: CGFloat) -> CGSize { layout(b, font: font, width: width).size }
 
+    private var rtl = false
+    private var started = false
+
     init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors, width: CGFloat) {
         super.init(frame: .zero)
         showsHorizontalScrollIndicator = true
         let layout = Self.layout(b, font: font, width: width)
+        rtl = layout.rtl
         let bold = Self.bold(font)
         for cell in layout.cells {
             let t = cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : ""
@@ -1540,6 +1549,7 @@ final class TableGrid: UIScrollView {
                 l.font = f
                 l.numberOfLines = 0
                 l.lineBreakMode = .byWordWrapping
+                l.textAlignment = layout.rtl ? .right : .natural
                 l.textColor = colors.ink
                 addSubview(l)
             }
@@ -1552,6 +1562,15 @@ final class TableGrid: UIScrollView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    // Sideways, a right-to-left table starts at its first column, at the right.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if rtl, !started, bounds.width > 0 {
+            started = true
+            contentOffset.x = max(0, contentSize.width - bounds.width)
+        }
+    }
 }
 
 /// A footnote by its mark, in a popover: the note as the flow sets it.
