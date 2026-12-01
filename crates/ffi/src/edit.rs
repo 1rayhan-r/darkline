@@ -178,8 +178,6 @@ pub(crate) struct Session {
     moved: bool,
     picks: Vec<Pick>,
     preview: Option<(u64, Document)>,
-    /// The annotation the last change added first (its page and id), for `reader_edit_last_added`.
-    added: Option<(usize, u64)>,
 }
 
 /// Slack around a redrawn rectangle, for antialiasing.
@@ -365,10 +363,6 @@ impl Session {
 
     /// Apply operations as one step.
     pub(crate) fn apply(&mut self, ops: Vec<Op>) -> Result<(), Fail> {
-        // The first annotation added: the page's ids before, to tell it from them after.
-        let ids = |s: &Self, page: usize| annots::list(&s.doc, page).map(|l| l.iter().map(|a| id_of(a.annot)).collect::<Vec<_>>()).unwrap_or_default();
-        let adds = ops.iter().find_map(|o| if let Op::AddMarkup { page, .. } = o { Some(*page) } else { None });
-        let before = adds.map(|p| ids(self, p));
         let mut damage = Vec::new();
         for (i, op) in ops.iter().enumerate() {
             damage.extend(self.damage(op));
@@ -379,7 +373,6 @@ impl Session {
                 return Err(e.into());
             }
         }
-        self.added = adds.zip(before).and_then(|(p, before)| ids(self, p).into_iter().find(|id| !before.contains(id)).map(|id| (p, id)));
         let resized = ops.iter().any(|o| matches!(o, Op::Rotate { .. }));
         self.steps.push(Step { ops: ops.len(), dirty: damage.clone(), resized });
         self.undone.clear();
@@ -543,7 +536,7 @@ pub unsafe extern "C" fn reader_edit_begin(document: *const ReaderDocument, pass
         });
         let picks = doc.picks();
         let n = doc.page_count();
-        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None, added: None };
+        let s = Session { base: rd.doc.clone(), home, password: pw, doc, steps: Vec::new(), undone: Vec::new(), journal, journal_ok: true, found, rev: 0, dirty: Vec::new(), map: (0..n as i32).collect(), moved: false, picks, preview: None };
         unsafe { out(edit, Box::into_raw(Box::new(ReaderEdit { session: Mutex::new(s) }))) }
     })
 }
@@ -713,7 +706,6 @@ pub unsafe extern "C" fn reader_edit_undo(edit: *mut ReaderEdit, state: *mut Rea
             }
             let (damage, resized) = (step.dirty.clone(), step.resized);
             s.undone.push(step);
-            s.added = None;
             s.changed(damage, resized);
             Ok(())
         })
@@ -730,7 +722,6 @@ pub unsafe extern "C" fn reader_edit_redo(edit: *mut ReaderEdit, state: *mut Rea
             }
             let (damage, resized) = (step.dirty.clone(), step.resized);
             s.steps.push(step);
-            s.added = None;
             s.changed(damage, resized);
             Ok(())
         })
@@ -969,37 +960,8 @@ pub unsafe extern "C" fn reader_edit_move_annot(edit: *mut ReaderEdit, page: u32
     })
 }
 
-/// The annotation the last change added (the first, when it added several: a selection marked
-/// over pages): its page, its place in that page's `/Annots` (as `reader_document_annots` lists
-/// it on `reader_edit_document`) and its id. False when the last change added none.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_edit_last_added(edit: *const ReaderEdit, page: *mut u32, index: *mut u32, id: *mut u64) -> bool {
-    let found = unsafe {
-        session(edit, std::ptr::null_mut(), |s| {
-            let (p, a) = s.added.ok_or_else(|| bad("nothing was added"))?;
-            let r = annots::list(&s.doc, p)?.into_iter().map(|x| x.annot).find(|r| id_of(*r) == a).ok_or_else(|| bad("it's gone"))?;
-            let at = annots::place(&s.doc, p, r).ok_or_else(|| bad("it's gone"))?;
-            Ok((p as u32, at as u32, a))
-        })
-    };
-    let Ok((p, at, a)) = found else { return false };
-    // SAFETY: each, when not null, the caller's to write.
-    unsafe {
-        for (o, v) in [(page, p), (index, at)] {
-            if let Some(o) = o.as_mut() {
-                *o = v;
-            }
-        }
-        if let Some(o) = id.as_mut() {
-            *o = a;
-        }
-    }
-    true
-}
-
 /// Restyle annotation `id` of page `page` (READER_ANNOT_RESTYLABLE): its colour, opacity and
-/// width, and its `text` (UTF-8; null keeps it): a note's or a text box's words, a highlight's,
-/// underline's or strike-through's comment.
+/// width, and, for a note or a text box, its `text` (UTF-8; null keeps it).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_restyle_annot(edit: *mut ReaderEdit, page: u32, id: u64, style: *const ReaderMarkupStyle, text: *const c_char, state: *mut ReaderEditState) -> ReaderStatus {
     call(|| unsafe {
@@ -1009,8 +971,7 @@ pub unsafe extern "C" fn reader_edit_restyle_annot(edit: *mut ReaderEdit, page: 
             let page = s.page(page)?;
             let a = s.annot(page, id)?;
             let m = a.markup.clone().ok_or_else(|| Fail(ReaderStatus::Unsupported, "this annotation can't be restyled here".into()))?;
-            // A note's or a text box's words, a text mark's comment.
-            let texty = matches!(m.shape, Shape::Note(_) | Shape::FreeText { .. } | Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_));
+            let texty = matches!(m.shape, Shape::Note(_) | Shape::FreeText { .. });
             let keeps_width = matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) | Shape::FreeText { .. });
             let shape = match m.shape {
                 Shape::FreeText { rect, .. } => Shape::FreeText { rect, size: st.width as f64 },

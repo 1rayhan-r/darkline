@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 22
+    const val ABI = 21
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -184,16 +184,6 @@ object Native {
     external fun editHit(edit: Long, page: Int, x: Float, y: Float): Long
     external fun editMoveAnnot(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float): Int
     external fun editRestyleAnnot(edit: Long, page: Int, id: Long, style: FloatArray, text: String?): Int
-    /** The annotation the last change added into out: page, its place in /Annots, its id; false: none. */
-    external fun editLastAdded(edit: Long, out: LongArray): Boolean
-    /** The session's id for the annotation at place index of page page's /Annots (as documentAnnots lists it); -1: none. */
-    external fun editAnnotId(edit: Long, page: Int, index: Int): Long
-    /** Page page's annotations with no edit session: ReaderPageAnnot records (index, kind, rect, has_color, color, reply_to). */
-    external fun documentAnnots(doc: Long, page: Int): ByteArray?
-    /** A READER_ANNOT_ field (0 contents, 1 author, 2 modified, 3 state, 4 quote), or null. */
-    external fun documentAnnotText(doc: Long, page: Int, index: Int, field: Int): String?
-    /** Page page's note markers, where they never cover text: ReaderNoteMarker records (index, x, y, side, comment). */
-    external fun documentNoteMarkers(doc: Long, page: Int, zoom: Float, room: Float, noteSide: Float, side: Float, badge: Float): ByteArray?
     external fun editDeleteAnnots(edit: Long, page: Int, ids: LongArray): Int
     /** fd -1: the path it was opened from; else a descriptor open read-write on the same file. report: [incremental, bytes]. */
     external fun editSave(edit: Long, fd: Int, report: LongArray?): Int

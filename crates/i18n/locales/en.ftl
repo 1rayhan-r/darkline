@@ -2519,22 +2519,3 @@ note-replies = { $count ->
 note-marker = Note: { $text }
 # A highlight's comment marker, as a screen reader names it; $quote is the highlighted words, $text the comment's first words.
 comment-marker = Comment on “{ $quote }”: { $text }
-# Both apps: the tab beside Contents in the pages sheet listing the document's notes (sticky notes, and highlights with a comment), and its heading.
-mobile-notes = Notes
-# Both apps, the reader's menu (a switch): notes' markers on the pages, on or off; highlights stay.
-mobile-show-notes = Show notes
-# Both apps: the Notes tab's search field, its placeholder.
-mobile-search-notes = Search notes
-# Both apps: the Notes tab of a document without notes.
-mobile-notes-empty = Notes you add show here.
-# Both apps: the Notes tab when its search matches none; $query is what was typed.
-mobile-notes-no-match = No notes match “{ $query }”.
-# Both apps: under a note in the Notes tab and its bubble: how many replies (from other apps) it has.
-mobile-note-replies = { $count ->
-    [one] { $count } reply
-   *[other] { $count } replies
-}
-# Both apps: a note's marker on the page, as VoiceOver and TalkBack name it; $text is its first words.
-mobile-note-marker = Note: { $text }
-# Both apps: a highlight's comment marker, as VoiceOver and TalkBack name it; $quote is the highlighted words, $text the comment's first words.
-mobile-comment-marker = Comment on “{ $quote }”: { $text }

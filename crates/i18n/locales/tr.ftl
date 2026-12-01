@@ -1517,14 +1517,3 @@ note-replies = { $count ->
 }
 note-marker = Not: { $text }
 comment-marker = “{ $quote }” hakkında yorum: { $text }
-mobile-notes = Notlar
-mobile-show-notes = Notları göster
-mobile-search-notes = Notlarda ara
-mobile-notes-empty = Eklediğiniz notlar burada görünür.
-mobile-notes-no-match = “{ $query }” ile eşleşen not yok.
-mobile-note-replies = { $count ->
-    [one] { $count } yanıt
-   *[other] { $count } yanıt
-}
-mobile-note-marker = Not: { $text }
-mobile-comment-marker = “{ $quote }” hakkında yorum: { $text }

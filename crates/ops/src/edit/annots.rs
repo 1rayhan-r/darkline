@@ -534,11 +534,6 @@ pub fn at(d: &EditDoc, page: usize, index: usize) -> Option<Ref> {
     }
 }
 
-/// Where annotation `annot` is in page `page`'s `/Annots` (`at`'s `index`).
-pub fn place(d: &EditDoc, page: usize, annot: Ref) -> Option<usize> {
-    annots(d, d.page(page).ok()?).1.iter().position(|o| matches!(o, Obj::Ref(r) if *r == annot))
-}
-
 /// The annotation under page point `pt` of page `page`, topmost first: a text mark by its lines,
 /// anything else by its rectangle, with a little slack (the desktop's and the mobile apps' pick).
 /// A reply (`/IRT`) isn't on the page: it's read with what it answers.

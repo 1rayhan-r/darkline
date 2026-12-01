@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 22;
+pub const READER_ABI_VERSION: u32 = 21;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -43,9 +43,6 @@ pub const READER_RENDER_BGRX: u32 = 4;
 /// The render stopped at its budget (a hostile or absurdly heavy page) and shows what was drawn
 /// until then: a flag a render reports.
 pub const READER_RENDERED_TRUNCATED: u32 = 1;
-/// Leave notes off the page (sticky notes, drawn at one size at any zoom): the app draws them as
-/// markers (`reader_document_note_markers`). A render flag.
-pub const READER_RENDER_NO_NOTES: u32 = 8;
 /// Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
 /// so an app can show that colour and let go of the pixels. A flag a render reports.
 pub const READER_RENDERED_SOLID: u32 = 2;
@@ -837,7 +834,7 @@ pub unsafe extern "C" fn reader_render(
         }
         let fmt = format(flags)?;
         let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
-        let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, no_zoom: flags & READER_RENDER_NO_NOTES == 0, ..RenderRequest::page(p, scale) };
+        let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, ..RenderRequest::page(p, scale) };
         // Straight into the caller's pixels when its rows are whole pixels and its last row has
         // its padding too: no bitmap of the core's, no copy, no premultiplying (vello's own
         // pixels are). Otherwise a render and a copy.
@@ -1084,27 +1081,11 @@ pub struct ReaderPageAnnot {
 }
 
 /// `reader_document_annot_text`'s fields: the text (`/Contents`), who wrote it (`/T`), when
-/// it last changed (`/M`, ISO 8601), a reply's review state (`/State`: Accepted …), and the
-/// words a highlight, underline or strike-through covers.
+/// it last changed (`/M`, ISO 8601), and a reply's review state (`/State`: Accepted …).
 pub const READER_ANNOT_CONTENTS: u32 = 0;
 pub const READER_ANNOT_AUTHOR: u32 = 1;
 pub const READER_ANNOT_MODIFIED: u32 = 2;
 pub const READER_ANNOT_STATE: u32 = 3;
-pub const READER_ANNOT_QUOTE: u32 = 4;
-
-/// A note's marker, where the app draws it so it never covers text (`reader_document_note_markers`):
-/// its annotation's place in the page's `/Annots`, its top left in view points from the page's
-/// top left (it may lie just outside the page), its side, and `comment` 1 for a markup's comment
-/// (beside its text, not dragged) or 0 for a note (where it was put, dragged to move).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ReaderNoteMarker {
-    pub index: u32,
-    pub x: f32,
-    pub y: f32,
-    pub side: f32,
-    pub comment: u32,
-}
 
 fn page_annot(a: &reader_core::outline::PageAnnot) -> ReaderPageAnnot {
     use edit::*;
@@ -1155,16 +1136,11 @@ pub unsafe extern "C" fn reader_document_annot_text(document: *const ReaderDocum
         let Ok(p) = page_of(d, page) else { return 0 };
         let list = d.annots(p);
         let Some(a) = list.iter().find(|a| a.index == index as usize) else { return 0 };
-        let quote;
         let s = match field {
             READER_ANNOT_CONTENTS => &a.contents,
             READER_ANNOT_AUTHOR => &a.author,
             READER_ANNOT_MODIFIED => &a.modified,
             READER_ANNOT_STATE => &a.state,
-            READER_ANNOT_QUOTE => {
-                quote = a.text_mark().then(|| d.text_page(p).ok().and_then(|tp| reader_core::notes::quote(&tp, a))).flatten();
-                &quote
-            }
             _ => return 0,
         };
         let s = s.as_deref().unwrap_or("");
@@ -1174,30 +1150,6 @@ pub unsafe extern "C" fn reader_document_annot_text(document: *const ReaderDocum
             unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), buf, n) };
         }
         s.len()
-    })
-}
-
-/// Page `page`'s note markers (notes, and highlights, underlines and strike-throughs with a
-/// comment) at `zoom` view points a page point, `room` view points free beside the page, a
-/// note's marker `note_side` view points, a comment's `side`, and `badge` for a comment with no
-/// room anywhere (over its last line's end): the desktop's rules, so a comment's marker never
-/// covers text. In page order. Returns how many there are and writes up to `capacity` of them
-/// into `markers` (null with 0: just the count).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_document_note_markers(document: *const ReaderDocument, page: u32, zoom: f32, room: f32, note_side: f32, side: f32, badge: f32, markers: *mut ReaderNoteMarker, capacity: usize) -> usize {
-    get(0, || {
-        let Ok(d) = (unsafe { doc(document) }) else { return 0 };
-        let Ok(p) = page_of(d, page) else { return 0 };
-        if ![zoom, room, note_side, side, badge].iter().all(|v| v.is_finite() && *v >= 0.0) || zoom <= 0.0 {
-            return 0;
-        }
-        let sizes = reader_core::notes::Sizes { note: note_side, comment: side, badge };
-        let list: Vec<ReaderNoteMarker> = reader_core::notes::markers(d, p, zoom, room, sizes)
-            .into_iter()
-            .map(|m| ReaderNoteMarker { index: m.index as u32, x: m.x, y: m.y, side: m.side, comment: m.comment as u32 })
-            .collect();
-        unsafe { edit::copy_out(&list, markers, capacity) };
-        list.len()
     })
 }
 

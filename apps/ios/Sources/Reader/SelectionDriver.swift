@@ -314,11 +314,13 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
     }
 
     /// A note beside the selection's first line, its text typed next.
-    /// Add note: one highlight that carries the note, its bubble open for the words (as the desktop).
     private func note() {
-        guard let selection, isActive else { return }
+        guard let s = span, let r = rects[s.startPage]?.first else { return }
         hideMenu()
-        host.addNote(selection) { [weak self] in self?.clear() }
+        let page = s.startPage, width = host.session.sizes.indices.contains(page) ? host.session.sizes[page].width : r.maxX
+        let at = CGPoint(x: min(r.maxX + 4, width - 24), y: r.minY)
+        clear()
+        host.session.textEntry = TextEntry(.note(page: page, at: at))
     }
 
     /// Marks the selected text (highlight, underline, strike-through), then lets the selection go.
@@ -339,11 +341,10 @@ final class SelectionDriver: NSObject, @preconcurrency UIEditMenuInteractionDele
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: [
             UIAction(title: Strings.highlight, image: UIImage(systemName: "highlighter")) { [weak self] _ in self?.mark(.highlight) },
-            // Beside Highlight, as the desktop's: a highlight carrying a note.
-            UIAction(title: Strings.addNote, image: UIImage(systemName: "text.bubble")) { [weak self] _ in self?.note() },
             UIAction(title: Strings.underline, image: UIImage(systemName: "underline")) { [weak self] _ in self?.mark(.underline) },
             UIAction(title: Strings.strike, image: UIImage(systemName: "strikethrough")) { [weak self] _ in self?.mark(.strike) },
             UIAction(title: Strings.editText, image: UIImage(systemName: "character.cursor.ibeam")) { [weak self] _ in self?.editText() },
+            UIAction(title: Strings.note, image: UIImage(systemName: "note.text")) { [weak self] _ in self?.note() },
             UIAction(title: Strings.copy, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyText() },
             UIMenu(title: Strings.colour, image: UIImage(systemName: "paintpalette"), children: Palette.Markup.allCases.map { c in
                 UIAction(title: c.name, image: Self.swatch(c.color), state: host.session.marksColour == c ? .on : .off) { [weak self] _ in

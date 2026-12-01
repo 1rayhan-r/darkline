@@ -901,28 +901,4 @@ enum Strings {
     static var imageCopied: String { NSLocalizedString("mobile-image-copied", comment: "") }
     /// Both apps, the image viewer: said when the picture couldn't be saved or shared.
     static var imageSaveFailed: String { NSLocalizedString("mobile-image-save-failed", comment: "") }
-    /// Both apps: the tab beside Contents in the pages sheet listing the document's notes (sticky notes, and highlights with a comment), and its heading.
-    static var notes: String { NSLocalizedString("mobile-notes", comment: "") }
-    /// Both apps, the reader's menu (a switch): notes' markers on the pages, on or off; highlights stay.
-    static var showNotes: String { NSLocalizedString("mobile-show-notes", comment: "") }
-    /// Both apps: the Notes tab's search field, its placeholder.
-    static var searchNotes: String { NSLocalizedString("mobile-search-notes", comment: "") }
-    /// Both apps: the Notes tab of a document without notes.
-    static var notesEmpty: String { NSLocalizedString("mobile-notes-empty", comment: "") }
-    /// Both apps: the Notes tab when its search matches none; $query is what was typed.
-    static func notesNoMatch(_ query: String) -> String {
-        String(format: NSLocalizedString("mobile-notes-no-match", comment: ""), locale: locale, query)
-    }
-    /// Both apps: under a note in the Notes tab and its bubble: how many replies (from other apps) it has.
-    static func noteReplies(_ count: Int) -> String {
-        String(format: NSLocalizedString("mobile-note-replies", comment: ""), locale: locale, count)
-    }
-    /// Both apps: a note's marker on the page, as VoiceOver and TalkBack name it; $text is its first words.
-    static func noteMarker(_ text: String) -> String {
-        String(format: NSLocalizedString("mobile-note-marker", comment: ""), locale: locale, text)
-    }
-    /// Both apps: a highlight's comment marker, as VoiceOver and TalkBack name it; $quote is the highlighted words, $text the comment's first words.
-    static func commentMarker(_ quote: String, _ text: String) -> String {
-        String(format: NSLocalizedString("mobile-comment-marker", comment: ""), locale: locale, quote, text)
-    }
 }

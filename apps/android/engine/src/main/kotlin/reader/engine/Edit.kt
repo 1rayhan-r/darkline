@@ -146,15 +146,6 @@ class Edit private constructor(private var handle: Long) : Closeable {
         }
     }
 
-    /** The session's id for the annotation at place [index] of [page]'s /Annots (as [Document.notes] lists it), or null. */
-    fun annotId(page: Int, index: Int): Long? = Native.editAnnotId(handle, page, index).takeIf { it != -1L }
-
-    /** The annotation the last change added (the first, over pages): page, place in /Annots, id; null when it added none. */
-    fun lastAdded(): Triple<Int, Int, Long>? {
-        val out = LongArray(3)
-        return if (Native.editLastAdded(handle, out)) Triple(out[0].toInt(), out[1].toInt(), out[2]) else null
-    }
-
     /** The topmost annotation under the point (page space), or null. */
     fun hit(page: Int, x: Float, y: Float): Annot? {
         val id = Native.editHit(handle, page, x, y)
@@ -165,7 +156,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
     /** Moves (same size) or stretches annotation [id] to [rect]. */
     fun move(page: Int, id: Long, rect: FloatArray) = change(Native.editMoveAnnot(handle, page, id, rect[0], rect[1], rect[2], rect[3]))
 
-    /** A new look, and new [text] (null keeps it): a note's or text box's words, a text mark's comment. */
+    /** A new look, and for a note or text box new [text] (null keeps it). */
     fun restyle(page: Int, id: Long, style: Style, text: String?) = change(Native.editRestyleAnnot(handle, page, id, style.array(), text))
 
     fun delete(page: Int, ids: LongArray) = change(Native.editDeleteAnnots(handle, page, ids))

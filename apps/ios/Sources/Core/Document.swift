@@ -26,10 +26,6 @@ protocol PdfDocument: AnyObject, Sendable {
     func text(page: Int) -> PageText
     /// A new, empty selection of the document's text.
     func makeSelection() -> TextSelection?
-    /// Page `page`'s notes (sticky notes, and markups with a comment), in reading order.
-    func notes(page: Int, also: Int?) -> [PageNote]
-    /// Where page `page`'s note markers go, never over text (`reader_document_note_markers`).
-    func noteMarkers(page: Int, zoom: CGFloat, room: CGFloat, sizes: NoteSizes) -> [NoteMarker]
     /// Calls `found` (on the calling thread) with the pages that have matches, in page order, a
     /// batch at a time (the pages searched since the last).
     func search(_ query: String, cancel: Cancel, found: ([SearchPage]) -> Void)
@@ -65,8 +61,6 @@ final class Cancel: @unchecked Sendable {
 }
 
 extension PdfDocument {
-    func notes(page: Int) -> [PageNote] { notes(page: page, also: nil) }
-
     func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel) -> RenderedImage? {
         render(page: page, scale: scale, rect: rect, cancel: cancel, annotations: true)
     }

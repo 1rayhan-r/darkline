@@ -1445,13 +1445,3 @@ note-replies = { $count ->
 }
 note-marker = Catatan: { $text }
 comment-marker = Komentar pada “{ $quote }”: { $text }
-mobile-notes = Catatan
-mobile-show-notes = Tampilkan catatan
-mobile-search-notes = Cari catatan
-mobile-notes-empty = Catatan yang Anda tambahkan muncul di sini.
-mobile-notes-no-match = Tidak ada catatan yang cocok dengan “{ $query }”.
-mobile-note-replies = { $count ->
-   *[other] { $count } balasan
-}
-mobile-note-marker = Catatan: { $text }
-mobile-comment-marker = Komentar pada “{ $quote }”: { $text }

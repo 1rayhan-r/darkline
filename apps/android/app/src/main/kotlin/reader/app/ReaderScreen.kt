@@ -1,7 +1,6 @@
 package reader.app
 
 import android.content.Intent
-import android.graphics.RectF
 import android.net.Uri
 import android.print.PrintManager
 import android.view.HapticFeedbackConstants
@@ -82,7 +81,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -148,7 +146,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -169,7 +166,6 @@ import reader.app.ui.mainButtonColors
 import reader.app.ui.rememberOpenSheet
 import reader.engine.Annot
 import reader.engine.Edit
-import reader.engine.PageNote
 import reader.engine.Field
 import reader.engine.OutlineItem
 import reader.engine.Snippet
@@ -290,8 +286,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val resources = LocalResources.current
     val search by model.search.collectAsStateWithLifecycle()
     val dim by model.dim.collectAsStateWithLifecycle()
-    val showNotes by model.showNotes.collectAsStateWithLifecycle()
-    val openNote by model.openNote.collectAsStateWithLifecycle()
     val fitPage by model.fitPage.collectAsStateWithLifecycle()
     val source by model.source.collectAsStateWithLifecycle()
     val edits by model.edits.collectAsStateWithLifecycle()
@@ -777,14 +771,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                 // (none with Highlight's tool on, which marks one after another).
                                 override fun onMark(kind: Int) = model.mark(kind, style(SWATCHES[if (mode == ON_HIGHLIGHT) markColour else if (kind == Edit.HIGHLIGHT) YELLOW else RED].color, 1f), pick = mode != ON_HIGHLIGHT)
 
-                                // Notes: a marker opens its bubble; a sticky note's, held, drags it; Add note on a
-                                // selection makes a highlight carrying the note.
-                                override fun onNoteMarker(note: PageNote, anchor: RectF) = model.openNote(note)
-
-                                override fun onNoteMoved(note: PageNote, dx: Float, dy: Float) = model.moveNote(note, dx, dy)
-
-                                override fun onAddNote() = model.addNoteOnSelection(style(SWATCHES[YELLOW].color, 1f))
-
                                 // A long press on no text, while editing: the image there, picked.
                                 override fun onPressNoText(page: Int, x: Float, y: Float) {
                                     if (edits != null) model.pickImage(page, x, y) {}
@@ -811,9 +797,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             searchLabel = resources.getString(R.string.search)
                             pageLabel = { p, n -> resources.getString(R.string.page_of_count, p + 1, n) }
                             markLabels = arrayOf(resources.getString(R.string.highlight), resources.getString(R.string.underline), resources.getString(R.string.strike_through))
-                            addNoteLabel = resources.getString(R.string.add_note)
-                            noteIcon = ContextCompat.getDrawable(ctx, R.drawable.ic_r_note)?.mutate()
-                            noteName = { noteName(it, resources) }
                             editTextLabel = resources.getString(R.string.edit_text)
                             model.onEditFailed = ::dropPending
                             model.onChanged = {
@@ -864,31 +847,8 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         // Read here, a state AndroidView's update observes: a new colour tints them at once.
                         v.handleTint = if (AppThemeColor.current(frame.context) != null) t.accent.toArgb() else 0
                         v.focusedField = focus
-                        // Notes' markers in the theme's colour (its contrast fill), on or off, the open one kept.
-                        v.noteFill = t.contrast.toArgb()
-                        v.noteInk = t.onContrast.toArgb()
-                        v.notesShown = showNotes
-                        v.openNote = openNote?.let { (it.page.toLong() shl 32) or it.index.toLong() } ?: -1L
                     },
                 )
-                // A note's bubble, by its marker (or under its words, before its marker is drawn). The
-                // note is first brought into the view's upper part: the bubble under it and the keyboard
-                // its words take fit below (a popup's window running under the keyboard is panned).
-                var noteAnchor by remember { mutableStateOf<RectF?>(null) }
-                LaunchedEffect(openNote) {
-                    val n = openNote
-                    val v = view
-                    if (n == null || v == null) {
-                        noteAnchor = null
-                        return@LaunchedEffect
-                    }
-                    v.reveal(n.page, n.rect, (v.height * 0.68f).toInt())
-                    withFrameNanos {}
-                    noteAnchor = v.noteAnchor(n.page, n.index) ?: v.viewRect(n.page, n.rect)
-                }
-                openNote?.let { n ->
-                    noteAnchor?.let { a -> if (!reading.on) NoteBubble(model, n, a) }
-                }
                 if (reading.on) {
                     // Reading mode's image viewer, over everything: a figure or a tile tapped.
                     var viewing by remember { mutableStateOf<FlowView.Opened?>(null) }
@@ -1004,8 +964,6 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                                     // Names what it switches to.
                                     MenuRow(if (fitPage) R.drawable.ic_m_fit_width else R.drawable.ic_m_fit_page, stringResource(if (fitPage) R.string.fit_width else R.string.fit_page), onClick = act { model.setFitPage(!fitPage) })
                                     MenuRow(R.drawable.ic_m_dim, stringResource(R.string.dim_pages), checked = dim, onClick = act { model.setDim(!dim) })
-                                    // Notes' markers on the pages (highlights stay: they're the page's marks).
-                                    MenuRow(R.drawable.ic_r_note, stringResource(R.string.show_notes), checked = showNotes, onClick = act { model.setShowNotes(!showNotes) })
                                 }
                             }
                         }
@@ -1402,25 +1360,20 @@ private fun Contents(model: ReaderModel, pages: Pages, count: Int, current: IntS
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().then(modifier).windowInsetsPadding(WindowInsets.navigationBars)) {
         val items = outline
-        // Pages, Contents (with an outline) and Notes: tab 0, 1 and 2.
-        val tabs = listOfNotNull(0 to R.string.pages, (1 to R.string.outline).takeIf { !items.isNullOrEmpty() }, 2 to R.string.notes)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            tabs.forEachIndexed { i, (id, label) ->
-                SegmentedButton(
-                    selected = tab == id,
-                    onClick = { tab = id },
-                    shape = SegmentedButtonDefaults.itemShape(i, tabs.size, MaterialTheme.shapes.small),
-                    icon = {},
-                    colors = SegmentedButtonDefaults.colors(activeContainerColor = t.layer03, activeContentColor = t.text, inactiveContainerColor = t.bgBase, inactiveContentColor = t.textMuted, activeBorderColor = t.border, inactiveBorderColor = t.border),
-                ) { Text(stringResource(label)) }
+        if (!items.isNullOrEmpty()) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                listOf(R.string.pages, R.string.outline).forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2, MaterialTheme.shapes.small),
+                        icon = {},
+                        colors = SegmentedButtonDefaults.colors(activeContainerColor = t.layer03, activeContentColor = t.text, inactiveContainerColor = t.bgBase, inactiveContentColor = t.textMuted, activeBorderColor = t.border, inactiveBorderColor = t.border),
+                    ) { Text(stringResource(label)) }
+                }
             }
         }
-        if (tab == 2) {
-            NotesList(model, Modifier.weight(1f)) { n ->
-                onGo(n.page, max(0f, n.rect[1] - 60f))
-                model.openNote(n)
-            }
-        } else if (tab == 1 && !items.isNullOrEmpty()) {
+        if (tab == 1 && !items.isNullOrEmpty()) {
             // A section's pages picked go to the Pages tab, where the bar acts on them (editing only).
             Outline(items, count, onGo, onSelect = if (actions == null) null else { range ->
                 picks.start(range.toSet())

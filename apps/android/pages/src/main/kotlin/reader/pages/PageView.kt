@@ -28,7 +28,6 @@ import android.util.SparseArray
 import android.util.TypedValue
 import android.os.Bundle
 import android.view.ActionMode
-import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.ViewConfiguration
@@ -61,7 +60,6 @@ import reader.engine.Annot
 import reader.engine.Document
 import reader.engine.Edit
 import reader.engine.Field
-import reader.engine.PageNote
 import reader.engine.TextSelection
 import reader.engine.SearchHit
 
@@ -98,8 +96,6 @@ class PageView(context: Context) : View(context) {
         fun onAnnotMoved(annot: Annot, rect: FloatArray) {}
         /** Highlight, Underline or Strike through chosen on the selection (Edit.HIGHLIGHT...). */
         fun onMark(kind: Int) {}
-        /** Add note on the selection: one highlight carrying the note. */
-        fun onAddNote() {}
 
         /** A long press at a point (page space) of [page] with no text under it. */
         fun onPressNoText(page: Int, x: Float, y: Float) {}
@@ -113,10 +109,6 @@ class PageView(context: Context) : View(context) {
         /** The keyboard's Next on the field typed in ([step] 1), or its Done. */
         fun onFieldStep(step: Int) {}
         fun onFieldDone() {}
-        /** A note's marker tapped (or clicked with TalkBack): its note, and the marker's place in the view, for the bubble. */
-        fun onNoteMarker(note: PageNote, anchor: RectF) {}
-        /** A sticky note's marker dragged by [dx], [dy] page points and let go. */
-        fun onNoteMoved(note: PageNote, dx: Float, dy: Float) {}
     }
 
     var listener: Listener? = null
@@ -518,34 +510,14 @@ class PageView(context: Context) : View(context) {
      * off the main thread, the node updated when it lands). The view itself scrolls a page at a time.
      */
     private val a11y = object : ExploreByTouchHelper(this) {
-        // A page's id is its index; its notes' markers', NOTE_ID plus page and place (after the page).
-        override fun getVirtualViewAt(x: Float, y: Float): Int {
-            noteAt(x, y)?.let { d -> drawnNotes[d.note.page]?.indexOf(d)?.let { return NOTE_ID + d.note.page * NOTES_A_PAGE + it } }
-            return pageAt(x, y)?.first ?: INVALID_ID
-        }
+        override fun getVirtualViewAt(x: Float, y: Float): Int = pageAt(x, y)?.first ?: INVALID_ID
 
         override fun getVisibleVirtualViews(ids: MutableList<Int>) {
-            for (i in visible()) {
-                ids += i
-                drawnNotes[i]?.indices?.forEach { if (it < NOTES_A_PAGE) ids += NOTE_ID + i * NOTES_A_PAGE + it }
-            }
+            for (i in visible()) ids += i
         }
-
-        private fun drawnFor(id: Int): Drawn? = if (id < NOTE_ID) null else drawnNotes[(id - NOTE_ID) / NOTES_A_PAGE]?.getOrNull((id - NOTE_ID) % NOTES_A_PAGE)
 
         @Suppress("DEPRECATION") // ExploreByTouchHelper still requires bounds in the parent.
         override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
-            if (id >= NOTE_ID) {
-                val d = drawnFor(id)
-                node.contentDescription = d?.let { noteName(it.note) } ?: ""
-                node.className = "android.widget.Button"
-                node.isClickable = true
-                node.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
-                d?.rect?.roundOut(r)
-                if (d == null || r.isEmpty) r.set(0, 0, 1, 1)
-                node.setBoundsInParent(r)
-                return
-            }
             val label = pageLabel(id, sizes.size)
             val text = pages?.pageString(id) { _ -> invalidateVirtualView(id) }
             node.text = if (text.isNullOrBlank()) label else label + "\n" + text
@@ -556,12 +528,7 @@ class PageView(context: Context) : View(context) {
             node.setBoundsInParent(r)
         }
 
-        override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?): Boolean {
-            val d = drawnFor(id) ?: return false
-            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
-            listener?.onNoteMarker(d.note, RectF(d.rect))
-            return true
-        }
+        override fun onPerformActionForVirtualView(id: Int, action: Int, args: Bundle?) = false
     }
 
     init {
@@ -649,7 +616,6 @@ class PageView(context: Context) : View(context) {
             drawFound(canvas, current)
             canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
-            drawNotes(canvas, i, left, top)
         }
         drawMarks(canvas)
         // Over the pages and their highlights, under the handles: dimmed, not recoloured.
@@ -911,174 +877,6 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    // ---- Notes ----
-    //
-    // Notes are left off the pages (READER_RENDER_NO_NOTES) and drawn here as markers of one size at
-    // any zoom, in the theme's colour, where the core puts them (Pages.marks): a markup's comment
-    // never over text, a sticky note where it was put. A tap opens the note's bubble (the app's); a
-    // long press on a sticky note's marker drags it. Each marker is a button for TalkBack.
-
-    /** ⋯ ▸ Show notes: off, no marker shows but the open note's. */
-    var notesShown = true
-        set(v) {
-            field = v
-            invalidate()
-            a11y.invalidateRoot()
-        }
-
-    /** The note whose bubble is open (page and place in /Annots), -1: none. */
-    var openNote = -1L
-        set(v) {
-            field = v
-            invalidate()
-        }
-
-    var noteFill = Color.BLACK
-    var noteInk = Color.WHITE
-    var noteIcon: Drawable? = null
-    /** What TalkBack calls a note's marker (its kind and first words). */
-    var noteName: (PageNote) -> String = { it.words }
-
-    private class Drawn(val note: PageNote, val rect: RectF)
-
-    private val drawnNotes = HashMap<Int, List<Drawn>>()
-    private val noteFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val noteRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE }
-    private val noteSides get() = floatArrayOf(24 * density, 20 * density, 14 * density)
-
-    private fun drawNotes(canvas: Canvas, page: Int, left: Float, top: Float) {
-        val p = pages ?: return
-        val pw = sizes[page].width * scale
-        val room = max(0f, min(left, width - left - pw))
-        val m = p.marks(page, scale, room, noteSides) {
-            invalidate()
-            a11y.invalidateRoot()
-        }
-        if (m == null || m.markers.isEmpty()) return run { drawnNotes.remove(page) }
-        // While fresh places load for a new zoom, the old ones follow it.
-        val k = scale / m.zoom
-        val out = ArrayList<Drawn>(m.markers.size)
-        for (mk in m.markers) {
-            val n = m.notes.firstOrNull { it.index == mk.index } ?: continue
-            if (!notesShown && openNote != key(page, mk.index)) continue
-            var x = left + mk.x * k
-            var y = top + mk.y * k
-            if (noteDrag?.note === n && noteDragging) {
-                x += noteDx
-                y += noteDy
-            }
-            val r = RectF(x, y, x + mk.side, y + mk.side)
-            out += Drawn(n, r)
-            noteFillPaint.color = noteFill
-            canvas.drawRoundRect(r, mk.side / 4, mk.side / 4, noteFillPaint)
-            noteRingPaint.strokeWidth = 1.5f * density
-            canvas.drawRoundRect(r, mk.side / 4, mk.side / 4, noteRingPaint)
-            noteIcon?.let { d ->
-                val inset = mk.side * 0.2f
-                d.setBounds((r.left + inset).toInt(), (r.top + inset).toInt(), (r.right - inset).toInt(), (r.bottom - inset).toInt())
-                d.setTint(noteInk)
-                d.draw(canvas)
-            }
-        }
-        drawnNotes[page] = out
-    }
-
-    private fun key(page: Int, index: Int) = (page.toLong() shl 32) or index.toLong()
-
-    /** The marker under a point of the view, 48 dp around each taking it, the topmost first. */
-    private fun noteAt(x: Float, y: Float): Drawn? {
-        val target = 48 * density
-        for (i in visFirst..visLast) {
-            drawnNotes[i]?.asReversed()?.firstOrNull { d ->
-                val g = max(0f, (target - d.rect.width()) / 2)
-                x >= d.rect.left - g && x <= d.rect.right + g && y >= d.rect.top - g && y <= d.rect.bottom + g
-            }?.let { return it }
-        }
-        return null
-    }
-
-    /** Note [index] of [page]'s marker in the view, if it's drawn. */
-    fun noteAnchor(page: Int, index: Int): RectF? = drawnNotes[page]?.firstOrNull { it.note.index == index }?.rect?.let { RectF(it) }
-
-    /** A rectangle of [page] (page points) in the view. */
-    fun viewRect(page: Int, r: FloatArray): RectF {
-        val left = pageLeft(page)
-        val top = pageTop(page)
-        return RectF(left + r[0] * scale, top + r[1] * scale, left + r[2] * scale, top + r[3] * scale)
-    }
-
-    private var noteDrag: Drawn? = null
-    private var noteDown: MotionEvent? = null
-    private var noteDragging = false
-    private var noteDx = 0f
-    private var noteDy = 0f
-    private val noteHold = Runnable {
-        if (noteDrag?.note?.sticky == true) {
-            noteDragging = true
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        }
-    }
-
-    /** A press on a marker: a tap opens it; held, a sticky note's drags; moved first, the pages scroll. */
-    private fun noteGesture(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                if (selRange != null || tool != TOOL_NONE) return false
-                val d = noteAt(e.x, e.y) ?: return false
-                noteDrag = d
-                noteDown = MotionEvent.obtain(e)
-                noteDragging = false
-                noteDx = 0f
-                noteDy = 0f
-                postDelayed(noteHold, ViewConfiguration.getLongPressTimeout().toLong())
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val down = noteDown ?: return false
-                val dx = e.x - down.x
-                val dy = e.y - down.y
-                if (noteDragging) {
-                    noteDx = dx
-                    noteDy = dy
-                    invalidate()
-                    return true
-                }
-                if (hypot(dx, dy) > ViewConfiguration.get(context).scaledTouchSlop) {
-                    // Not a tap: the pages take the gesture from its start.
-                    removeCallbacks(noteHold)
-                    noteDrag = null
-                    noteDown = null
-                    gestures.onTouchEvent(down)
-                    down.recycle()
-                    return false
-                }
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                val d = noteDrag ?: return false
-                removeCallbacks(noteHold)
-                if (noteDragging) listener?.onNoteMoved(d.note, noteDx / scale, noteDy / scale) else listener?.onNoteMarker(d.note, RectF(d.rect))
-                endNoteGesture()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                if (noteDrag == null) return false
-                removeCallbacks(noteHold)
-                endNoteGesture()
-                return true
-            }
-        }
-        return noteDrag != null
-    }
-
-    private fun endNoteGesture() {
-        noteDrag = null
-        noteDown?.recycle()
-        noteDown = null
-        noteDragging = false
-        invalidate()
-    }
-
     // ---- Selection ----
     //
     // The core keeps the selection (reader_core::Selection, as the desktop's): a long press selects
@@ -1328,10 +1126,8 @@ class PageView(context: Context) : View(context) {
                 menu.add(Menu.NONE, android.R.id.shareText, 1, shareLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(Menu.NONE, SEARCH, 2, searchLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 menu.add(Menu.NONE, android.R.id.selectAll, 3, android.R.string.selectAll).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                // Highlight, Add note (beside it, as on the desktop and the iPhone), Underline, Strike through.
-                if (markable) for (k in 0 until 3) menu.add(Menu.NONE, MARK + k, if (k == 0) 4 else 5 + k, markLabels[k]).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                if (markable) menu.add(Menu.NONE, ADD_NOTE, 5, addNoteLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
-                if (markable) menu.add(Menu.NONE, EDIT_TEXT, 8, editTextLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                if (markable) for (k in 0 until 3) menu.add(Menu.NONE, MARK + k, 4 + k, markLabels[k]).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                if (markable) menu.add(Menu.NONE, EDIT_TEXT, 7, editTextLabel).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 return true
             }
 
@@ -1351,11 +1147,6 @@ class PageView(context: Context) : View(context) {
                     MARK, MARK + 1, MARK + 2 -> {
                         // The app marks it, then lets the selection go (marking reads it).
                         listener?.onMark(item.itemId - MARK + 1)
-                        mode?.hide(Long.MAX_VALUE)
-                    }
-                    ADD_NOTE -> {
-                        // A highlight carrying the note, made by the app (marking reads the selection).
-                        listener?.onAddNote()
                         mode?.hide(Long.MAX_VALUE)
                     }
                     EDIT_TEXT -> {
@@ -1518,7 +1309,6 @@ class PageView(context: Context) : View(context) {
     var markable = false
     var markLabels = arrayOf("Highlight", "Underline", "Strike through")
     var editTextLabel = "Edit text"
-    var addNoteLabel = "Add note"
 
     private var marking = false
     private var markPage = 0
@@ -2379,7 +2169,7 @@ class PageView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         // Input stops a zoom onto a field where it is: it lands 1:1 from there.
         if (e.actionMasked == MotionEvent.ACTION_DOWN) zoomAnim?.cancel()
-        if (noteGesture(e) || annotGesture(e) || markGesture(e) || stickyStart(e)) return true
+        if (annotGesture(e) || markGesture(e) || stickyStart(e)) return true
         if (dragHandle(e)) {
             // A drag after a long press began as the detector's; it hears the gesture end.
             if (e.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
@@ -2401,13 +2191,9 @@ class PageView(context: Context) : View(context) {
     }
 
     companion object {
-        /** TalkBack's ids for notes' markers: above every page's, room for this many a page. */
-        private const val NOTE_ID = 1 shl 24
-        private const val NOTES_A_PAGE = 4096
         private const val SEARCH = 1
         private const val MARK = 10
         private const val EDIT_TEXT = 20
-        private const val ADD_NOTE = 30
 
         /** A field's text sits this far inside its box, in points (reader-ops' forms PAD). */
         private const val FIELD_PAD = 2f

@@ -1523,14 +1523,3 @@ note-replies = { $count ->
 }
 note-marker = नोट: { $text }
 comment-marker = “{ $quote }” पर टिप्पणी: { $text }
-mobile-notes = नोट
-mobile-show-notes = नोट दिखाएँ
-mobile-search-notes = नोट खोजें
-mobile-notes-empty = आपके जोड़े गए नोट यहाँ दिखते हैं।
-mobile-notes-no-match = “{ $query }” से कोई नोट मेल नहीं खाता।
-mobile-note-replies = { $count ->
-    [one] { $count } जवाब
-   *[other] { $count } जवाब
-}
-mobile-note-marker = नोट: { $text }
-mobile-comment-marker = “{ $quote }” पर टिप्पणी: { $text }

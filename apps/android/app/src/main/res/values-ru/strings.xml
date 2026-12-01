@@ -394,17 +394,4 @@
     <string name="image_file_name">%1$s изображение %2$s</string>
     <string name="image_copied">Скопировано</string>
     <string name="image_save_failed">Не удалось сохранить изображение</string>
-    <string name="notes">Примечания</string>
-    <string name="show_notes">Показывать примечания</string>
-    <string name="search_notes">Искать в примечаниях</string>
-    <string name="notes_empty">Добавленные примечания появятся здесь.</string>
-    <string name="notes_no_match">Нет примечаний, совпадающих с «%1$s».</string>
-    <plurals name="note_replies">
-        <item quantity="one">%1$d ответ</item>
-        <item quantity="few">%1$d ответа</item>
-        <item quantity="many">%1$d ответов</item>
-        <item quantity="other">%1$d ответа</item>
-    </plurals>
-    <string name="note_marker">Примечание: %1$s</string>
-    <string name="comment_marker">Комментарий к «%1$s»: %2$s</string>
 </resources>

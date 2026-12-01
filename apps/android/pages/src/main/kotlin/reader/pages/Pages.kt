@@ -14,7 +14,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -23,8 +22,6 @@ import reader.engine.Cancel
 import reader.engine.Dirty
 import reader.engine.Document
 import reader.engine.Link
-import reader.engine.NoteMarker
-import reader.engine.PageNote
 import reader.engine.PageSize
 import reader.engine.SearchHit
 import reader.engine.TextSelection
@@ -300,32 +297,6 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
             main.post { landed(s) }
         }
         return null
-    }
-
-    /** A page's notes and where their markers go, read at [zoom] pixels a point with [room] pixels beside the page. */
-    class Marks(val zoom: Float, val room: Float, val generation: Long, val notes: List<PageNote>, val markers: List<NoteMarker>)
-
-    private val marks = ConcurrentHashMap<Int, Marks>()
-    private val loadingMarks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
-
-    /**
-     * [page]'s notes and markers as last read (null: none yet). When they're of an older document or
-     * another zoom, fresh ones load on the data thread and [landed] runs on the main thread; the old
-     * ones show meanwhile, so nothing blinks. [sides]: a note's, a comment's and the badge's, in pixels.
-     */
-    fun marks(page: Int, zoom: Float, room: Float, sides: FloatArray, landed: () -> Unit): Marks? {
-        val have = marks[page]
-        val fresh = have != null && have.generation == generation && abs(have.zoom - zoom) <= zoom * 1e-3f && abs(have.room - room) < 1f
-        if (!fresh && loadingMarks.add(page)) {
-            val g = generation
-            data.execute {
-                val d = doc
-                runCatching { Marks(zoom, room, g, d.notes(page), d.noteMarkers(page, zoom, room, sides[0], sides[1], sides[2])) }.getOrNull()?.let { marks[page] = it }
-                loadingMarks.remove(page)
-                main.post(landed)
-            }
-        }
-        return have
     }
 
     /** The page's links if they're loaded; else they load and null comes back. */

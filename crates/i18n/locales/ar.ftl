@@ -1710,18 +1710,3 @@ note-replies = { $count ->
 }
 note-marker = ملاحظة: { $text }
 comment-marker = تعليق على "{ $quote }": { $text }
-mobile-notes = الملاحظات
-mobile-show-notes = إظهار الملاحظات
-mobile-search-notes = البحث في الملاحظات
-mobile-notes-empty = تظهر هنا الملاحظات التي تضيفها.
-mobile-notes-no-match = لا توجد ملاحظات تطابق "{ $query }".
-mobile-note-replies = { $count ->
-    [zero] لا ردود
-    [one] رد واحد
-    [two] ردّان
-    [few] { $count } ردود
-    [many] { $count } ردًا
-   *[other] { $count } رد
-}
-mobile-note-marker = ملاحظة: { $text }
-mobile-comment-marker = تعليق على "{ $quote }": { $text }

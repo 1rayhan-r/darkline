@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 22
+#define READER_ABI_VERSION 21
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -59,12 +59,6 @@
  * until then: a flag a render reports.
  */
 #define READER_RENDERED_TRUNCATED 1
-
-/**
- * Leave notes off the page (sticky notes, drawn at one size at any zoom): the app draws them as
- * markers (`reader_document_note_markers`). A render flag.
- */
-#define READER_RENDER_NO_NOTES 8
 
 /**
  * Every pixel of the tile is the same (blank paper, a margin): its colour is the first pixel's,
@@ -157,8 +151,7 @@
 
 /**
  * `reader_document_annot_text`'s fields: the text (`/Contents`), who wrote it (`/T`), when
- * it last changed (`/M`, ISO 8601), a reply's review state (`/State`: Accepted …), and the
- * words a highlight, underline or strike-through covers.
+ * it last changed (`/M`, ISO 8601), and a reply's review state (`/State`: Accepted …).
  */
 #define READER_ANNOT_CONTENTS 0
 
@@ -167,8 +160,6 @@
 #define READER_ANNOT_MODIFIED 2
 
 #define READER_ANNOT_STATE 3
-
-#define READER_ANNOT_QUOTE 4
 
 /**
  * reader_figure_image's formats: the image's own file as stored (JPEG, JPEG 2000), or a PNG of
@@ -583,20 +574,6 @@ typedef struct ReaderPageAnnot {
   float color[3];
   int32_t reply_to;
 } ReaderPageAnnot;
-
-/**
- * A note's marker, where the app draws it so it never covers text (`reader_document_note_markers`):
- * its annotation's place in the page's `/Annots`, its top left in view points from the page's
- * top left (it may lie just outside the page), its side, and `comment` 1 for a markup's comment
- * (beside its text, not dragged) or 0 for a note (where it was put, dragged to move).
- */
-typedef struct ReaderNoteMarker {
-  uint32_t index;
-  float x;
-  float y;
-  float side;
-  uint32_t comment;
-} ReaderNoteMarker;
 
 /**
  * A link: its area, and a page (0-based, with `top` or NaN) or a URI (`page` -1, `uri_len` > 0)
@@ -1229,24 +1206,6 @@ size_t reader_document_annot_text(const struct ReaderDocument *document,
                                   size_t capacity);
 
 /**
- * Page `page`'s note markers (notes, and highlights, underlines and strike-throughs with a
- * comment) at `zoom` view points a page point, `room` view points free beside the page, a
- * note's marker `note_side` view points, a comment's `side`, and `badge` for a comment with no
- * room anywhere (over its last line's end): the desktop's rules, so a comment's marker never
- * covers text. In page order. Returns how many there are and writes up to `capacity` of them
- * into `markers` (null with 0: just the count).
- */
-size_t reader_document_note_markers(const struct ReaderDocument *document,
-                                    uint32_t page,
-                                    float zoom,
-                                    float room,
-                                    float note_side,
-                                    float side,
-                                    float badge,
-                                    struct ReaderNoteMarker *markers,
-                                    size_t capacity);
-
-/**
  * The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a
  * text mark by its lines, the rest by their rectangles, a little slack around (as
  * `reader_edit_hit`). Writes it to `annot` and returns true, or false when there's none.
@@ -1667,19 +1626,8 @@ enum ReaderStatus reader_edit_move_annot(struct ReaderEdit *edit,
                                          struct ReaderEditState *state);
 
 /**
- * The annotation the last change added (the first, when it added several: a selection marked
- * over pages): its page, its place in that page's `/Annots` (as `reader_document_annots` lists
- * it on `reader_edit_document`) and its id. False when the last change added none.
- */
-bool reader_edit_last_added(const struct ReaderEdit *edit,
-                            uint32_t *page,
-                            uint32_t *index,
-                            uint64_t *id);
-
-/**
  * Restyle annotation `id` of page `page` (READER_ANNOT_RESTYLABLE): its colour, opacity and
- * width, and its `text` (UTF-8; null keeps it): a note's or a text box's words, a highlight's,
- * underline's or strike-through's comment.
+ * width, and, for a note or a text box, its `text` (UTF-8; null keeps it).
  */
 enum ReaderStatus reader_edit_restyle_annot(struct ReaderEdit *edit,
                                             uint32_t page,

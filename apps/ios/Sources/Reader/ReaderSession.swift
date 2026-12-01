@@ -1046,12 +1046,10 @@ struct PageSurface: UIViewControllerRepresentable {
     let session: ReaderSession
     let dimmed: Bool
     let fitPage: Bool
-    var showNotes = true
     func makeUIViewController(context: Context) -> ReaderController { ReaderController(session: session) }
     func updateUIViewController(_ controller: ReaderController, context: Context) {
         controller.setDimmed(dimmed)
         controller.setFitPage(fitPage)
-        controller.notes.setShown(showNotes)
     }
 }
 

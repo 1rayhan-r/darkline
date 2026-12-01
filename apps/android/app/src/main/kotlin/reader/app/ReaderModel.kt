@@ -46,7 +46,6 @@ import reader.engine.Cancel
 import reader.engine.Change
 import reader.engine.Document
 import reader.engine.Edit
-import reader.engine.PageNote
 import reader.engine.EditState
 import reader.engine.EngineException
 import reader.engine.Field
@@ -100,9 +99,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     private val _dim = MutableStateFlow(false)
     /** Whether the pages are dimmed (remembered for every document). */
     val dim: StateFlow<Boolean> = _dim
-    private val _showNotes = MutableStateFlow(true)
-    /** ⋯ ▸ Show notes: notes' markers on the pages (remembered for every document; highlights stay). */
-    val showNotes: StateFlow<Boolean> = _showNotes
     private val _outline = MutableStateFlow<List<OutlineItem>?>(null)
     val outline: StateFlow<List<OutlineItem>?> = _outline
 
@@ -154,7 +150,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val p = trace("open document") {
                     // Read before the document shows, so dimmed pages never show undimmed first.
                     _dim.value = settings.getBoolean(DIM, false)
-                    _showNotes.value = settings.getBoolean(SHOW_NOTES, true)
                     _fitPage.value = settings.getBoolean(FIT_PAGE, false)
                     Document.setMemoryBudget(coreBudget(app))
                     // A save into the document's descriptor never changes bytes a page being drawn reads.
@@ -588,11 +583,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(FIT_PAGE, on) } }
     }
 
-    fun setShowNotes(on: Boolean) {
-        _showNotes.value = on
-        viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(SHOW_NOTES, on) } }
-    }
-
     fun setDim(on: Boolean) {
         _dim.value = on
         viewModelScope.launch(Dispatchers.IO) { settings.edit { putBoolean(DIM, on) } }
@@ -761,56 +751,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }) { c ->
             if (c != null && c.ok && pick) _annot.value = made
         }
-    }
-
-    // ---- Notes ----
-
-    private val _openNote = MutableStateFlow<PageNote?>(null)
-    /** The note whose bubble is open (its marker tapped, picked in the Notes tab, or just made). */
-    val openNote: StateFlow<PageNote?> = _openNote
-
-    fun openNote(n: PageNote?) {
-        _openNote.value = n
-    }
-
-    /** Add note on the selection: one highlight carrying the note (as the desktop), its bubble open for the words. */
-    fun addNoteOnSelection(style: Style) {
-        val p = pages ?: return
-        var added: Triple<Int, Int, Long>? = null
-        change({ e ->
-            p.withSelection { sel -> sel?.let { e.markSelection(it, Edit.HIGHLIGHT, style) } }?.also { c -> if (c.ok) added = e.lastAdded() }
-        }) { c ->
-            val a = added ?: return@change
-            if (c == null || !c.ok) return@change
-            viewModelScope.launch(Dispatchers.IO) {
-                val n = pages?.doc?.notes(a.first, also = a.second)?.firstOrNull { it.index == a.second } ?: return@launch
-                withContext(Dispatchers.Main) { _openNote.value = n }
-            }
-        }
-    }
-
-    /** An edit of note [n], by its id in the session and as it is there. */
-    private fun changeNote(n: PageNote, f: (Edit, Long, Annot) -> Change?) = change({ e ->
-        val id = e.annotId(n.page, n.index) ?: return@change null
-        e.annots(n.page).firstOrNull { it.id == id }?.let { f(e, id, it) }
-    })
-
-    fun setNoteWords(n: PageNote, words: String) = changeNote(n) { e, id, a -> e.restyle(n.page, id, Style(a.color[0], a.color[1], a.color[2], a.opacity, a.width), words) }
-
-    fun recolourNote(n: PageNote, rgb: FloatArray, words: String) = changeNote(n) { e, id, a -> e.restyle(n.page, id, Style(rgb[0], rgb[1], rgb[2], a.opacity, a.width), words) }
-
-    fun deleteNote(n: PageNote) {
-        _openNote.value = null
-        changeNote(n) { e, id, _ -> e.delete(n.page, longArrayOf(id)) }
-    }
-
-    /** A sticky note dragged by [dx], [dy] page points. */
-    fun moveNote(n: PageNote, dx: Float, dy: Float) = changeNote(n) { e, id, a -> e.move(n.page, id, floatArrayOf(a.rect[0] + dx, a.rect[1] + dy, a.rect[2] + dx, a.rect[3] + dy)) }
-
-    /** Every page's notes as edited now, read off the main thread. */
-    suspend fun allNotes(): List<PageNote> = withContext(Dispatchers.IO) {
-        val d = pages?.doc ?: return@withContext emptyList()
-        (0 until d.pageCount).flatMap { runCatching { d.notes(it) }.getOrDefault(emptyList()) }
     }
 
     fun addInk(page: Int, points: FloatArray, style: Style) = change({ it.addInk(page, points, intArrayOf(points.size / 3), style) })
@@ -1445,7 +1385,6 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         /** How long the pill after scanned pages were added stays. */
         const val ADDED_MS = 6000L
         const val DIM = "dim"
-        const val SHOW_NOTES = "show-notes"
         const val STATUS_OK = 0 // READER_STATUS_OK
         const val STATUS_IO = 2 // READER_STATUS_IO
         const val STATUS_CANCELLED = 6 // READER_STATUS_CANCELLED

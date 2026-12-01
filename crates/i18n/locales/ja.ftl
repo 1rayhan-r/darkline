@@ -1445,13 +1445,3 @@ note-replies = { $count ->
 }
 note-marker = ノート: { $text }
 comment-marker = 「{ $quote }」へのコメント: { $text }
-mobile-notes = ノート
-mobile-show-notes = ノートを表示
-mobile-search-notes = ノートを検索
-mobile-notes-empty = 追加したノートがここに表示されます。
-mobile-notes-no-match = 「{ $query }」に一致するノートはありません。
-mobile-note-replies = { $count ->
-   *[other] 返信{ $count }件
-}
-mobile-note-marker = ノート: { $text }
-mobile-comment-marker = 「{ $quote }」へのコメント: { $text }

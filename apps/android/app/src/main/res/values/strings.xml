@@ -696,23 +696,4 @@
     <string name="image_copied">Copied</string>
     <!-- Both apps, the image viewer: said when the picture couldn't be saved or shared. -->
     <string name="image_save_failed">Couldn’t save the image</string>
-    <!-- Both apps: the tab beside Contents in the pages sheet listing the document's notes (sticky notes, and highlights with a comment), and its heading. -->
-    <string name="notes">Notes</string>
-    <!-- Both apps, the reader's menu (a switch): notes' markers on the pages, on or off; highlights stay. -->
-    <string name="show_notes">Show notes</string>
-    <!-- Both apps: the Notes tab's search field, its placeholder. -->
-    <string name="search_notes">Search notes</string>
-    <!-- Both apps: the Notes tab of a document without notes. -->
-    <string name="notes_empty">Notes you add show here.</string>
-    <!-- Both apps: the Notes tab when its search matches none; $query is what was typed. -->
-    <string name="notes_no_match">No notes match “%1$s”.</string>
-    <!-- Both apps: under a note in the Notes tab and its bubble: how many replies (from other apps) it has. -->
-    <plurals name="note_replies">
-        <item quantity="one">%1$d reply</item>
-        <item quantity="other">%1$d replies</item>
-    </plurals>
-    <!-- Both apps: a note's marker on the page, as VoiceOver and TalkBack name it; $text is its first words. -->
-    <string name="note_marker">Note: %1$s</string>
-    <!-- Both apps: a highlight's comment marker, as VoiceOver and TalkBack name it; $quote is the highlighted words, $text the comment's first words. -->
-    <string name="comment_marker">Comment on “%1$s”: %2$s</string>
 </resources>

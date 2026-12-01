@@ -40,8 +40,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     private static let linksKept = 32
     private lazy var selection = SelectionDriver(host: self, document: doc)
     private lazy var markup = MarkupDriver(host: self)
-    /// Notes' markers and bubbles.
-    private(set) lazy var notes = NoteDriver(host: self)
     private let fieldTap = UITapGestureRecognizer()
     private lazy var fieldEditor = FieldEditor(host: self)
     private lazy var textEditor = TextEditor(host: self)
@@ -322,7 +320,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
         }
         let kept = store.sync(wants) { work($0) }
         if !kept.isEmpty { show(kept) }
-        layoutNotes()
         trackPage(vis)
         if scroll.isDragging || scroll.isDecelerating, pages(meeting: vis).contains(where: { views[$0].map { !$0.hasPreview } ?? true }) {
             Perf.blankFrames += 1
@@ -823,7 +820,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        layoutNotes()
         selection.placeHandles()
         markup.place()
         fieldEditor.place()
@@ -1018,17 +1014,6 @@ final class ReaderController: UIViewController, UIScrollViewDelegate, UIGestureR
     }
 
     /// Marks a selection's text in the current colour.
-    /// The shown pages' note markers, placed for the zoom now (one size at any zoom).
-    func layoutNotes() {
-        let z = max(scroll.zoomScale, 0.01), width = scroll.bounds.width
-        for (i, v) in views where frames.indices.contains(i) {
-            notes.layout(v, zoom: z, screen: fit * z, room: max(0, (width - frames[i].width * z) / 2))
-        }
-    }
-
-    /// Add note on the selection: a highlight carrying it, its bubble open (`NoteDriver`).
-    func addNote(_ selection: TextSelection, then: @escaping @MainActor () -> Void) { notes.addNote(selection, then: then) }
-
     func mark(_ selection: TextSelection, _ kind: DocumentEdit.Kind, then: @escaping @MainActor () -> Void) {
         let style = session.marksColour.style(kind)
         session.edit({ try $0.mark(selection, kind, style) }) { _ in then() }
