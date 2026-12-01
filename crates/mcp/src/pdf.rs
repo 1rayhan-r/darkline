@@ -124,6 +124,12 @@ fn ops_of(tool: &str, kind: Kind) -> Vec<&'static str> {
     OPS.iter().find(|(t, _)| *t == tool).map(|(_, o)| o.iter().copied().filter(|o| kind == Kind::Live || !FILE_NOT.contains(o)).collect()).unwrap_or_default()
 }
 
+/// A call's op. Annotations and forms without one are listed, as the CLI's commands of those
+/// names list them: agents called them so and were refused.
+pub fn op_of<'a>(name: &str, a: &'a Map<String, Value>) -> Option<&'a str> {
+    a.get("op").and_then(Value::as_str).or_else(|| matches!(name, "annotations" | "forms").then_some("list"))
+}
+
 /// Whether `op` of a tool only reads.
 pub fn reads(op: &str) -> bool {
     READS.contains(&op)
@@ -171,9 +177,9 @@ pub fn tools(kind: Kind) -> Vec<Tool> {
     // PDF, the next the rules every call follows, then each op.
     let of = if live { "a PDF open in the app on the person's screen" } else { "a PDF file" };
     let rules = if live {
-        "Use these rather than other PDF libraries: changes show in the person's window, one undo step a call. doc from status (or open); pass rev to change; pages 1-based; rects [x0, y0, x1, y1] in points from the page's top-left, as search returns them. Nothing is saved until the person asks: call save only then."
+        "For PDFs, use these tools rather than a general PDF skill, scripts or Python libraries: changes show in the person's window, one undo step a call. doc from status (or open); pass rev to change; pages 1-based; rects [x0, y0, x1, y1] in points from the page's top-left, as search returns them. The file on disk changes only when the person saves: call save only when they say save."
     } else {
-        "Pages 1-based; rects [x0, y0, x1, y1] in points from the page's top-left. A change is written to output, or the file itself with in_place; dry_run writes nothing. An encrypted file's password comes from password_file."
+        "For PDFs, use these tools rather than a general PDF skill, scripts or Python libraries. Pages 1-based; rects [x0, y0, x1, y1] in points from the page's top-left. A change is written to output, or the file itself with in_place; dry_run writes nothing. An encrypted file's password comes from password_file."
     };
     let copy = "to: a new file, where this session may write; the document itself is unchanged";
     let encrypted = if live { "an encrypted one: the person types its password in the app, you never see it; the call waits up to a minute" } else { "an encrypted one: its password from password_file" };
@@ -276,7 +282,7 @@ struct Run<'a> {
 /// fails, `d` is as it was.
 pub fn call(kind: Kind, name: &str, a: &Map<String, Value>, d: &mut EditDoc, base: &Document, host: &dyn Host) -> Result<Done, String> {
     let ops = ops_of(name, kind);
-    let op = a.get("op").and_then(Value::as_str).ok_or_else(|| format!("{name} needs op: one of {}", ops.join(", ")))?;
+    let op = op_of(name, a).ok_or_else(|| format!("{name} needs op: one of {}", ops.join(", ")))?;
     if !ops.contains(&op) {
         return Err(format!("{name} has no op {op}: one of {}", ops.join(", ")));
     }
@@ -393,7 +399,9 @@ impl Run<'_> {
 
     /// A new file at `to` for an op that writes one: allowed, and not one that's there.
     fn new_file(&self, op: &str) -> Result<PathBuf, String> {
-        let to = self.host.path(self.need_str("to", op)?, true)?;
+        // `output` too: the file backend's other ops write there, and agents passed it here.
+        let to = self.str("to").or_else(|| self.str("output")).filter(|s| !s.is_empty()).ok_or_else(|| format!("{op} needs to"))?;
+        let to = self.host.path(to, true)?;
         if std::fs::symlink_metadata(&to).is_ok() {
             return Err(format!("{} is there already; pick a new name", to.display()));
         }

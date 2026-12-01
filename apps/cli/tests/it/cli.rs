@@ -312,13 +312,14 @@ fn agent_surface() {
     assert_eq!(lines[2]["id"], 7);
     // "page" on pages 1 and 2, and both lines of the rotated page 3.
     assert_eq!(lines[2]["records"][0]["hit_count"], 4);
-    // MCP: initialize, list tools, call one.
+    // MCP: initialize, list tools, call one (with json, which agents pass and the command was
+    // refused for, as given twice).
     let msgs = format!(
         "{}\n{}\n{}\n{}\n",
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
-        serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"info","arguments":{"files":[f],"no_analysis":true}}})
+        serde_json::json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"info","arguments":{"file":[f],"no_analysis":true,"json":true}}})
     );
     // Calls read and write only inside the server's root (security.rs has the rest).
     let o = run_stdin(&["mcp", "--root", s(&d)], msgs.as_bytes());
@@ -332,6 +333,11 @@ fn agent_surface() {
     let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     names.sort_unstable();
     assert!(names.windows(2).all(|w| w[0] != w[1]), "a tool listed twice: {names:?}");
+    // One name for the input file in every tool, and numbers typed as numbers: agents passed files
+    // where file was asked, and a dpi of 110 was refused as not a string.
+    assert!(tools.iter().all(|t| t["inputSchema"]["properties"].get("files").is_none()), "a tool names its input files");
+    let render = tools.iter().find(|t| t["name"] == "render").unwrap();
+    assert_eq!(render["inputSchema"]["properties"]["dpi"]["type"], "number");
     let call = by_id(3)["result"].clone();
     assert_eq!(call["isError"], false);
     assert_eq!(call["structuredContent"]["page_count"], 3);
