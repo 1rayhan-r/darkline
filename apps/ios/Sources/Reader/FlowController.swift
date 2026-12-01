@@ -1370,7 +1370,8 @@ final class RegionCell: UITableViewCell {
         picture.isHidden = asText
         CATransaction.commit()
         let page = (b.region?.page ?? b.page) + 1
-        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + (captioned || b.kind == .table || (b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
+        let alt = b.alt.flatMap { $0.isEmpty || $0 == "Figure" ? nil : $0 }
+        picture.accessibilityLabel = (b.kind == .table ? Strings.tablePage(page) : Strings.figurePage(page)) + (captioned || b.kind == .table ? "" : alt.map { ", " + $0 } ?? "")
         picture.accessibilityHint = b.kind == .figure ? Strings.openImage : Strings.showOnPage
         region = b.region
         grid?.removeFromSuperview()

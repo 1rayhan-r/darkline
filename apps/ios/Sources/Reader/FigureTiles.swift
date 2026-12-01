@@ -214,8 +214,12 @@ final class GalleryCell: UITableViewCell {
             t.region = b.region
             t.sharp = false
             let page = (b.region?.page ?? b.page) + 1
-            let captioned = captions[n] != nil || shared != nil
-            t.accessibilityLabel = Strings.figurePage(page) + (captioned || (b.alt?.isEmpty ?? true) ? "" : ", " + b.alt!)
+            // Named with what's said of it, as the viewer reads it: its own caption, else the shared
+            // one (neither read again after it), else its alt text; never the core's placeholder alt,
+            // "Figure".
+            let alt = b.alt.flatMap { $0.isEmpty || $0 == "Figure" ? nil : $0 }
+            let said = captions[n]?.string ?? shared?.string ?? alt
+            t.accessibilityLabel = Strings.figurePage(page) + (said.map { ", " + $0 } ?? "")
             t.accessibilityHint = Strings.openImage
             t.onOpen = { [weak self] in self?.onOpen?(n) }
             t.accessibilityIdentifier = "figure-tile-\(n)"
@@ -224,7 +228,6 @@ final class GalleryCell: UITableViewCell {
                 labels[n].isHidden = false
                 labels[n].attributedText = c
                 labels[n].frame = f.offsetBy(dx: origin.x, dy: origin.y)
-                order.append(labels[n])
             }
         }
         if let shared, let f = l.shared {
@@ -232,7 +235,6 @@ final class GalleryCell: UITableViewCell {
             label.isHidden = false
             label.attributedText = shared
             label.frame = f.offsetBy(dx: origin.x, dy: origin.y)
-            order.append(label)
         }
         CATransaction.commit()
         accessibilityElements = order

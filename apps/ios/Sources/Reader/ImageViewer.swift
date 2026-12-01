@@ -272,7 +272,7 @@ final class ImageViewerController: UIViewController, UICollectionViewDataSource,
     /// "Image 3 of 17 · page 5" (just "Page 5" until the document's whole list is in).
     private func position(_ i: Int) -> String {
         let f = figures[i]
-        return complete ? Strings.imagePosition((i + 1).formatted(), figures.count, f.page + 1) : Strings.page(f.page + 1)
+        return complete ? Strings.imagePosition(String(i + 1), figures.count, f.page + 1) : Strings.page(f.page + 1)
     }
 
     /// The picture as VoiceOver names it: its place and its caption, else its alt text.
@@ -326,6 +326,14 @@ final class ImageViewerController: UIViewController, UICollectionViewDataSource,
         c.accessibilityCustomActions = actions(ip.item)
         if c.image == nil { render(f) }
         return c
+    }
+
+    /// A cell made ahead of time (prefetched, or its neighbour drawn by `preload`) wasn't among the
+    /// visible cells when its picture landed: it takes it here, as it comes into view.
+    func collectionView(_ cv: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt ip: IndexPath) {
+        guard let c = cell as? ZoomPage, c.image == nil else { return }
+        let f = figures[ip.item]
+        if let image = pictures.object(forKey: key(f) as NSString) { c.set(image) } else { render(f) }
     }
 
     func scrollViewDidEndDecelerating(_ s: UIScrollView) { settle() }

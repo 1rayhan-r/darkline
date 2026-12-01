@@ -240,7 +240,7 @@ fn main() {
     out.push('\n');
     write(&ios_dir.join("InfoPlist.xcstrings"), &out);
 
-    let mut sw = String::from("// The mobile apps' words, from crates/i18n/locales (en.ftl's mobile-* messages and their\n// translations), made by scripts/mobile-strings.sh with Localizable.xcstrings; don't edit.\n\nimport Foundation\n\nenum Strings {\n    /// The language the app shows (its per-app setting, else the system's): plurals and numbers\n    /// follow it, not the region's locale.\n    private static let locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? \"en\")\n\n");
+    let mut sw = String::from("// The mobile apps' words, from crates/i18n/locales (en.ftl's mobile-* messages and their\n// translations), made by scripts/mobile-strings.sh with Localizable.xcstrings; don't edit.\n\nimport Foundation\n\nenum Strings {\n    /// The language the app shows (its per-app setting, else the system's): plurals and numbers\n    /// follow it, not the region's locale. Its numbers in CLDR's default digits for each of the\n    /// apps' languages, Latin (Arabic's too, since CLDR 46), as the desktop and Android write them;\n    /// Apple's data still gives Arabic Arabic-Indic digits.\n    private static let locale = Locale(identifier: (Bundle.main.preferredLocalizations.first ?? \"en\") + \"@numbers=latn\")\n\n");
     for m in &messages {
         let name = camel(m.id.trim_start_matches("mobile-"));
         if !m.comment.is_empty() {
