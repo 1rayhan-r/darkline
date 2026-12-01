@@ -66,6 +66,7 @@
     <string name="just_now">たった今</string>
     <string name="remove_recent">最近使った項目から削除</string>
     <string name="removed_recent">最近使った項目から削除しました</string>
+    <string name="scan_deleted">スキャンを削除しました</string>
     <string name="rename">名前を変更…</string>
     <string name="rename_title">名前を変更</string>
     <string name="file_name">名前</string>

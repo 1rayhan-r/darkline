@@ -913,6 +913,7 @@ mobile-page-count = { $count ->
 mobile-just-now = Az önce
 mobile-remove-recent = Son kullanılanlardan kaldır
 mobile-removed-recent = Son kullanılanlardan kaldırıldı
+mobile-scan-deleted = Tarama silindi
 mobile-rename = Yeniden adlandır…
 mobile-rename-title = Yeniden adlandır
 mobile-file-name = Ad

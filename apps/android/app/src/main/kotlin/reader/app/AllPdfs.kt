@@ -240,7 +240,7 @@ internal object AllPdfs {
  * (refreshed a second after it changes); it's read again as it shows and as the app comes back.
  */
 @Composable
-internal fun AllPdfsTab(bottom: Dp, query: String, onOpen: (Uri) -> Unit) {
+internal fun AllPdfsTab(bottom: Dp, query: String, hidden: Uri?, onOpen: (Uri) -> Unit) {
     val t = LocalTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -345,9 +345,9 @@ internal fun AllPdfsTab(bottom: Dp, query: String, onOpen: (Uri) -> Unit) {
     }
     val collator = remember { Collator.getInstance().apply { strength = Collator.PRIMARY } }
     // Filtered and sorted in memory: no query as it's typed.
-    val shown = remember(pdfs, query, sort, descending) {
+    val shown = remember(pdfs, query, sort, descending, hidden) {
         val q = query.trim()
-        val l = pdfs.orEmpty().let { all -> if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) } }
+        val l = pdfs.orEmpty().let { all -> if (q.isEmpty()) all else all.filter { it.name.contains(q, ignoreCase = true) } }.filterNot { p -> hidden?.let { sameFile(p.uri, it) } == true }
         val by: Comparator<Pdf> = when (sort) {
             AllPdfs.Sort.NAME -> Comparator { a, b -> collator.compare(a.name, b.name) }
             AllPdfs.Sort.DATE -> compareBy { it.modified }

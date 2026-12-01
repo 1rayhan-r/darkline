@@ -913,6 +913,7 @@ mobile-page-count = { $count ->
 mobile-just-now = अभी-अभी
 mobile-remove-recent = हाल की फ़ाइलों से हटाएँ
 mobile-removed-recent = हाल की फ़ाइलों से हटाया गया
+mobile-scan-deleted = स्कैन हटाया गया
 mobile-rename = नाम बदलें…
 mobile-rename-title = नाम बदलें
 mobile-file-name = नाम

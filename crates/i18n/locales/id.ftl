@@ -856,6 +856,7 @@ mobile-page-count = { $count ->
 mobile-just-now = Baru saja
 mobile-remove-recent = Hapus dari daftar terbaru
 mobile-removed-recent = Dihapus dari daftar terbaru
+mobile-scan-deleted = Pindaian dihapus
 mobile-rename = Ganti nama…
 mobile-rename-title = Ganti nama
 mobile-file-name = Nama

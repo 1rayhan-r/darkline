@@ -129,6 +129,8 @@
     <string name="remove_recent">Remove from recents</string>
     <!-- Android, the pill after a recent document was removed from the list (beside Undo). -->
     <string name="removed_recent">Removed from recents</string>
+    <!-- Both apps, the pill after a scan was deleted in Home's Scans tab (beside Undo; the file goes once it closes). -->
+    <string name="scan_deleted">Scan deleted</string>
     <!-- Both apps, the menu item (a recent's long press, the document's name in its bar) that renames the file. -->
     <string name="rename">Rename…</string>
     <!-- Both apps, the title and button of the prompt for a file's new name. -->

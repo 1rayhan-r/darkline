@@ -1,5 +1,6 @@
 package reader.app
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -236,6 +238,7 @@ private fun Home() {
     val q = query.trim()
     fun matches(name: String) = q.isEmpty() || name.contains(q, ignoreCase = true)
 
+    var swiped by remember { mutableStateOf<Uri?>(null) }
     // The recent just removed and where it was, while its pill can put it back.
     var removed by remember { mutableStateOf<Pair<Recent, Int>?>(null) }
     val undo = {
@@ -251,8 +254,51 @@ private fun Home() {
         removed?.let { (r, _) -> scope.launch(Dispatchers.IO) { recents.forgetHidden(r.uri) } }
         removed = null
     }
+    // The scan deleted: out of every list at once, its file deleted only once its pill runs out or another removal
+    // replaces the pill (Undo: as it was; the app killed meanwhile: nothing deleted). Where Android asks first (another
+    // install's file), it asks once; refused, the scan's back.
+    var deleted by remember { mutableStateOf<ScanEntry?>(null) }
+    fun refreshScans() = scope.launch {
+        val l = withContext(Dispatchers.IO) { Scans.list(context) }
+        shown = shown?.let { s -> Shown(s.recents, s.drafts, l, s.offerDefault) }
+    }
+    fun deletedFile(uri: Uri) = scope.launch {
+        withContext(Dispatchers.IO) { recents.remove(uri) }
+        val l = withContext(Dispatchers.IO) { Scans.list(context) }
+        shown = shown?.let { s -> Shown(s.recents.filterNot { sameFile(it.uri, uri) }, s.drafts, l, s.offerDefault) }
+    }
+    var asking by remember { mutableStateOf<Uri?>(null) }
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val u = asking
+        asking = null
+        if (u != null) if (result.resultCode == Activity.RESULT_OK) deletedFile(u) else refreshScans()
+    }
+    val commitDelete = {
+        deleted?.let { f ->
+            deleted = null
+            scope.launch {
+                when (val done = withContext(Dispatchers.IO) { deleteScan(context, f.uri) }) {
+                    is ScanDeleted.Done -> deletedFile(f.uri)
+                    is ScanDeleted.Ask -> {
+                        asking = f.uri
+                        consent.launch(IntentSenderRequest.Builder(done.sender).build())
+                    }
+                    ScanDeleted.Failed -> refreshScans()
+                }
+            }
+        }
+        Unit
+    }
+    val deleteScanRow = { f: ScanEntry ->
+        swiped = null
+        // Another pill's removal is final now: one pill at a time.
+        commitDelete()
+        gone()
+        deleted = f
+    }
+    fun hidden(uri: Uri) = deleted?.let { sameFile(it.uri, uri) } == true
+
     // The recent whose Remove a swipe uncovered (one at a time), and the one being renamed (its name said wrong, or it can't be).
-    var swiped by remember { mutableStateOf<Uri?>(null) }
     var renaming by remember { mutableStateOf<Recent?>(null) }
     var renameError by remember { mutableStateOf<String?>(null) }
     var cantRename by remember { mutableStateOf<Recent?>(null) }
@@ -326,14 +372,14 @@ private fun Home() {
             Tabs(tab) { tab = it }
             when {
                 tab == 2 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = COLUMN)) { AllPdfsTab(clear, query) { read(it) } }
+                    Box(Modifier.widthIn(max = COLUMN)) { AllPdfsTab(clear, query, deleted?.uri) { read(it) } }
                 }
                 s == null -> Unit
                 tab == 1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    // The scans (newest first), as recents' rows: Rename and Share in the menu; no Remove (it would delete the file).
-                    val scans = s.scans.filter { matches(it.name) }
+                    // The scans (newest first), as recents' rows: Rename, Share and Delete (a swipe uncovers it too).
+                    val scans = s.scans.filter { matches(it.name) && !hidden(it.uri) }
                     when {
-                        s.scans.isEmpty() -> Column(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                        s.scans.none { !hidden(it.uri) } -> Column(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
                             Text(stringResource(R.string.scans_empty), style = MaterialTheme.typography.bodyLarge, color = t.text)
                             // Scan a document is in the bar below (or the top bar) once there's anything; with nothing, here.
                             if (!any) {
@@ -345,10 +391,10 @@ private fun Home() {
                         else -> LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), contentPadding = PaddingValues(bottom = clear)) {
                             items(scans, key = { "file:" + it.uri }) { f ->
                                 val r = s.recents.firstOrNull { it.uri == f.uri } ?: Recent(f.uri, f.name, 0, 0, f.modified)
-                                Row(r, thumbs[f.uri], false, onSwiped = {}, onOpen = { read(f.uri) }, onShare = shareable(f.uri)?.let { u -> { share(u) } }, onRename = {
+                                Row(r, thumbs[f.uri], swiped == f.uri, onSwiped = { swiped = if (it) f.uri else null }, onOpen = { if (swiped != null) swiped = null else read(f.uri) }, onShare = shareable(f.uri)?.let { u -> { share(u) } }, onRename = {
                                     renameError = null
                                     renaming = r
-                                }, onRemove = null)
+                                }, onRemove = { deleteScanRow(f) }, deletes = true)
                             }
                         }
                     }
@@ -359,7 +405,7 @@ private fun Home() {
                     scope.launch(Dispatchers.IO) { Prefs.prefs(context, Prefs.APP).edit { putBoolean(Prefs.DEFAULT_OFFER_CLOSED, true) } }
                 })
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    val shownRecents = s.recents.filter { matches(it.name) }
+                    val shownRecents = s.recents.filter { matches(it.name) && !hidden(it.uri) }
                     // A draft that wasn't there (a scan closed before its pages went anywhere): the list
                     // goes to the top, its card in full view. Left where it was, the list keeps its first
                     // row in place and the new card above it comes in half hidden or out of sight.
@@ -389,6 +435,8 @@ private fun Home() {
                                 renaming = r
                             }, onRemove = {
                                 swiped = null
+                                // A scan's deletion pending is final now: one pill at a time.
+                                commitDelete()
                                 // Out of the list at once; its thumbnail and copy stay while the pill's Undo can bring it back.
                                 removed?.let { gone -> scope.launch(Dispatchers.IO) { recents.forgetHidden(gone.first.uri) } }
                                 removed = r to s.recents.indexOf(r)
@@ -405,7 +453,11 @@ private fun Home() {
         removed?.let { (r, _) ->
             // Long enough to read and reach (longer when an accessibility service asks for it).
             val wait = remember(r) { context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(PILL_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS) ?: PILL_MS }
-            key(r) { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), wait, undo, gone) }
+            key(r) { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), stringResource(R.string.removed_recent), wait, undo, gone) }
+        }
+        deleted?.let { f ->
+            val wait = remember(f) { context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(PILL_MS, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS) ?: PILL_MS }
+            key(f.uri) { RemovedPill(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = clear - 8.dp), stringResource(R.string.scan_deleted), wait, onUndo = { deleted = null }, onGone = commitDelete) }
         }
         // Open and Scan within the thumb's reach, once there are documents (a phone).
         if (any && !wide) {
@@ -614,12 +666,13 @@ private val COLUMN = 680.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Boolean) -> Unit, onOpen: () -> Unit, onShare: (() -> Unit)?, onRename: () -> Unit, onRemove: (() -> Unit)?) {
+private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Boolean) -> Unit, onOpen: () -> Unit, onShare: (() -> Unit)?, onRename: () -> Unit, onRemove: (() -> Unit)?, deletes: Boolean = false) {
     val t = LocalTokens.current
     val view = LocalView.current
     var menu by remember { mutableStateOf(false) }
     var pressAt by remember { mutableStateOf(Offset.Zero) }
-    val removeRecent = stringResource(R.string.remove_recent)
+    // A scan's row deletes it (with Undo); a recent's takes it off the list.
+    val removeRecent = stringResource(if (deletes) R.string.delete else R.string.remove_recent)
     val share = stringResource(R.string.share)
     val rename = stringResource(R.string.rename)
     // How far the row is moved toward the start (pixels, 0 to Remove's width), and Remove's width.
@@ -636,7 +689,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
                     .clickable(onClickLabel = removeRecent, onClick = onRemove).clearAndSetSemantics {}.padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.remove), style = MaterialTheme.typography.labelLarge, color = t.danger, maxLines = 1)
+                Text(stringResource(if (deletes) R.string.delete else R.string.remove), style = MaterialTheme.typography.labelLarge, color = t.danger, maxLines = 1)
             }
         }
         Box(
@@ -716,12 +769,12 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
 }
 
 /**
- * After a recent was removed: saying so, and Undo, over a thin bar that drains for its [millis] (held while it's
+ * After a recent was removed or a scan deleted: saying so ([text]), and Undo, over a thin bar that drains for its [millis] (held while it's
  * touched or a screen reader's finger is on it; with animations off, no bar, the same time). Complete on its first
  * frame, as every pill; [onGone] when its time is up.
  */
 @Composable
-private fun RemovedPill(modifier: Modifier, millis: Int, onUndo: () -> Unit, onGone: () -> Unit) {
+private fun RemovedPill(modifier: Modifier, text: String, millis: Int, onUndo: () -> Unit, onGone: () -> Unit) {
     val t = LocalTokens.current
     val context = LocalContext.current
     val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
@@ -757,7 +810,7 @@ private fun RemovedPill(modifier: Modifier, millis: Int, onUndo: () -> Unit, onG
     ) {
         Box {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.removed_recent), style = MaterialTheme.typography.labelLarge, color = t.text)
+                Text(text, style = MaterialTheme.typography.labelLarge, color = t.text)
                 TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.undo), style = MaterialTheme.typography.labelLarge, color = t.text)
                 }

@@ -76,6 +76,7 @@
     <string name="just_now">الآن</string>
     <string name="remove_recent">إزالة من الحديثة</string>
     <string name="removed_recent">أُزيل من الحديثة</string>
+    <string name="scan_deleted">حُذف المسح</string>
     <string name="rename">إعادة تسمية…</string>
     <string name="rename_title">إعادة تسمية</string>
     <string name="file_name">الاسم</string>

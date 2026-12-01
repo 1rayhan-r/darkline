@@ -945,6 +945,7 @@ mobile-page-count = { $count ->
 mobile-just-now = À l’instant
 mobile-remove-recent = Retirer des récents
 mobile-removed-recent = Retiré des récents
+mobile-scan-deleted = Scan supprimé
 mobile-rename = Renommer…
 mobile-rename-title = Renommer
 mobile-file-name = Nom

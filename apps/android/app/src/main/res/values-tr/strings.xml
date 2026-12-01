@@ -68,6 +68,7 @@
     <string name="just_now">Az önce</string>
     <string name="remove_recent">Son kullanılanlardan kaldır</string>
     <string name="removed_recent">Son kullanılanlardan kaldırıldı</string>
+    <string name="scan_deleted">Tarama silindi</string>
     <string name="rename">Yeniden adlandır…</string>
     <string name="rename_title">Yeniden adlandır</string>
     <string name="file_name">Ad</string>

@@ -66,6 +66,7 @@
     <string name="just_now">방금</string>
     <string name="remove_recent">최근 항목에서 제거</string>
     <string name="removed_recent">최근 항목에서 제거됨</string>
+    <string name="scan_deleted">스캔 삭제됨</string>
     <string name="rename">이름 변경…</string>
     <string name="rename_title">이름 변경</string>
     <string name="file_name">이름</string>
