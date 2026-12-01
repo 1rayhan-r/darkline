@@ -128,7 +128,9 @@ fn stamp_annotations() {
     let stamps: Vec<_> = j["annotations"].as_array().unwrap().iter().filter(|x| x["subtype"] == "Stamp").collect();
     assert_eq!(stamps.len(), 4, "one approved, one on each of three pages");
     assert_eq!(stamps[0]["raw"]["Name"], "/Approved");
-    assert!(stamps.iter().any(|x| x["contents"] == "Paid 2026-12-01, Page 3 of 3"));
+    // Its words its subject; no contents, which viewers show as a note written on it.
+    assert!(stamps.iter().any(|x| x["subject"] == "Paid 2026-12-01, Page 3 of 3"));
+    assert!(stamps.iter().all(|x| x["contents"].is_null()));
     assert!(stamps.iter().all(|x| x["appearance"] == true));
     // An image stamp, its own transparency kept.
     let png = d.join("seal.png");
