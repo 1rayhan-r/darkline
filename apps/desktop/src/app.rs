@@ -628,8 +628,10 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     {
         s.session_dirty = None;
         s.save_session(false);
-    } else if s.session_dirty.is_some() {
-        tx.wake_after(Duration::from_millis(900));
+    } else if let Some(t) = s.session_dirty {
+        // The time left, so every poll asks for the same moment: 900 ms from each frame of an
+        // animation (an agent's pill) came due as that many frames again, 900 ms later.
+        tx.wake_after(Duration::from_millis(900).saturating_sub(t.elapsed()));
     }
     changed
 }

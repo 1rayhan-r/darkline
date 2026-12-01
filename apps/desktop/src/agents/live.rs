@@ -618,7 +618,10 @@ pub(crate) fn run(s: &mut App, r: Request) {
         let same = s.agents.working.as_ref().filter(|w| w.session == session && w.tab == tab);
         let keep = same.and_then(|w| w.message.clone());
         let figure = figure.or(same.map(|w| w.figure)).unwrap_or_default();
-        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: std::time::Instant::now(), figure, finished: false });
+        let landed = same.and_then(|w| w.landed);
+        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: std::time::Instant::now(), figure, ended: None, landed });
+        // What an earlier pill left pointed at goes by this one's times now.
+        s.agents.unpoint = None;
         if let Some(o) = s.agents.owners.get_mut(&tab).filter(|o| o.session == session) {
             o.at = Instant::now();
         }
@@ -723,7 +726,12 @@ pub(crate) fn run(s: &mut App, r: Request) {
         Action::Apply { doc, rev, label, ops, sources, first_source } => tab_index(s, doc).and_then(|i| {
             claim(s, doc, &session)?;
             busy(s, doc, None, None);
-            apply(s, i, rev, &label, ops, sources, first_source, &session).map(Answer::Json)
+            let done = apply(s, i, rev, &label, ops, sources, first_source, &session)?;
+            // The edit landed: its grid rings once.
+            if let Some(w) = &mut s.agents.working {
+                w.landed = Some((w.landed.map_or(0, |l| l.0.wrapping_add(1)), Instant::now()));
+            }
+            Ok(Answer::Json(done))
         }),
         Action::ScanOpen { doc, before, rev } => (|| {
             let st = crate::scan::agent_state(s);
@@ -784,12 +792,12 @@ pub(crate) fn run(s: &mut App, r: Request) {
         }
         Action::Undo { doc } => tab_index(s, doc).and_then(|_| {
             claim(s, doc, &session)?;
-            busy(s, doc, None, Some(Figure::Scan));
+            busy(s, doc, None, None);
             undo_own(s, doc, &session).map(Answer::Json)
         }),
         Action::Save { doc, to } => tab_index(s, doc).and_then(|i| {
             claim(s, doc, &session)?;
-            busy(s, doc, None, Some(Figure::Scan));
+            busy(s, doc, None, None);
             if crate::edit::save(s, i, to.clone()) {
                 let i = tab_index(s, doc)?;
                 Ok(Answer::Json(json!({"doc": doc, "saved": shown(&to.unwrap_or_else(|| s.tabs[i].path.clone()))})))

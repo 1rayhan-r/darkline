@@ -321,7 +321,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     // redaction their pill.
     over.extend(crate::edit::pages::strip(app, k));
     let drawing = crate::edit::markup::pill(app, k);
-    // The status pills (an agent's among them) stack over Drawing's or redaction's pill.
+    // An agent's pill and the status pills stack over Drawing's or redaction's pill.
     let foot = if drawing.is_some() { 76.0 } else { 12.0 };
     over.extend(drawing);
     over.extend(crate::chrome::find_bar(app, k));
@@ -359,8 +359,12 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     notes.extend(crate::scan::pill(app));
     #[cfg(windows)]
     notes.extend(crate::ocr_models::pill());
-    let below = [crate::repair::notice(app, k).or_else(|| crate::scan::notice(app, k)), crate::agents::view::pill(app, k)];
-    over.extend(crate::chrome::pills(&notes, below.into_iter().flatten().collect(), foot, k));
+    // An agent's pill is the lowest, an overlay of its own (it leaves fading: `agents::view::pill`).
+    let agent = crate::agents::view::pill(app, k, foot);
+    let foot = if agent.is_some() { foot + crate::agents::view::H + 6.0 } else { foot };
+    let below = crate::repair::notice(app, k).or_else(|| crate::scan::notice(app, k));
+    over.extend(crate::chrome::pills(&notes, below.into_iter().collect(), foot, k));
+    over.extend(agent);
     if side.is_none() {
         over.extend(crate::split::drop_tint(app, k));
     }

@@ -720,7 +720,7 @@ pub fn find_bar(s: &App, k: &Kit) -> Option<El> {
 
 /// Quiet notes over the bottom of the pages, stacked: the first lowest, each later one above it
 /// (none overlaps another), `foot` points off the bottom. They take no input and don't animate;
-/// `below`, notices that do (repair.rs, an agent's pill), go under them all.
+/// `below`, notices that do (repair.rs, a scan's), go under them all.
 pub fn pills(notes: &[String], below: Vec<El>, foot: f32, k: &Kit) -> Option<El> {
     if notes.is_empty() && below.is_empty() {
         return None;
