@@ -252,7 +252,7 @@ fn offer_primary(s: &App, tx: &mut rune::Tx) {
 }
 
 /// Hold Space and drag, or drag with the middle button: the pages follow the hand, as in
-/// Acrobat and design tools. A markup drawing tool keeps Space-drag for drawing.
+/// PDF editors and design tools. A markup drawing tool keeps Space-drag for drawing.
 fn pan_drag(s: &mut App, d: &Drag, button: PointerButton, tx: &mut rune::Tx) -> bool {
     if d.phase == Phase::Down {
         let space = s.space.is_some() && crate::edit::markup::cursor(s).is_none() && !s.edit.cr.on;

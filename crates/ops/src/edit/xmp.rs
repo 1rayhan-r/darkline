@@ -1,5 +1,5 @@
 //! Keeping a document's XMP packet in step with its info dictionary: readers that find XMP
-//! (Acrobat, macOS) show its title, author, subject and keywords rather than the info
+//! (macOS, major PDF viewers) show its title, author, subject and keywords rather than the info
 //! dictionary's, so changing only one would show the old values there. Only the properties
 //! changed are touched; everything else in the packet (PDF/A identification, custom schemas)
 //! stays as it was.

@@ -680,7 +680,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     SideEffect { model.where = if (reading.on) ({ reading.flow?.pagePlace() ?: (model.page to 0f) }) else view?.let { v -> v::position } }
 
     // A keyboard: the activity hands every key here first. Reading mode as off the Mac on the desktop:
-    // Ctrl+H toggles it (Acrobat's Read Mode; Ctrl+Alt+R is AltGr+R on most layouts), Esc goes back
+    // Ctrl+H toggles it (Ctrl+Alt+R is AltGr+R on most layouts), Esc goes back
     // to the page, Ctrl+= and Ctrl+− step its text.
     DisposableEffect(keys) {
         keys.handler = handler@{ e ->

@@ -111,4 +111,10 @@ bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 # 7. The mobile apps' colours are what scripts/mobile-theme.sh makes of Rune's theme, at Cargo.lock's rev (its stamp).
 [ "$(mobile_theme_sum)" = "$(cat apps/mobile-theme.sum 2>/dev/null)" ] || fail "the mobile apps' colours are out of date with Rune's theme" "scripts/mobile-theme.sh"
 
+# 8. Adobe's PDF editor isn't named anywhere in the tree (code, comments, tests, docs, scripts),
+# any case; vendor/ (others' code) and binary files (a PDF's own producer string) aside. The
+# pattern is spelled so this line doesn't match itself.
+named=$(git grep -n -i -I -E 'acro[b]at' -- . ':!vendor')
+[ -z "$named" ] || fail "Adobe's PDF editor named (AGENTS.md: say what the behaviour is, or name another app)" "$named"
+
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

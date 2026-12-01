@@ -1,5 +1,5 @@
 //! Images added to pages: drawn in the page's content (so they print, flatten and stay put in
-//! every reader, as Acrobat's Add Image does), each in a marked-content section of its own,
+//! every reader, as PDF editors' Add Image does), each in a marked-content section of its own,
 //! `/RdrImage <</Id (…)>> BDC q … cm /Im… Do Q EMC`, which lets them be found again (also in a
 //! saved file) to be moved, resized or removed. JPEG is embedded as it is, PNG losslessly with
 //! its alpha as a soft mask. An image stands upright on the page as shown, whatever its

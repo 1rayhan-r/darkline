@@ -9,8 +9,8 @@ use reader_ops::edit::{self, EditDoc, Op, SaveOptions};
 use reader_ops::pdf::Obj;
 use std::sync::Arc;
 
-/// One 300 x 400 page with an Acrobat-style note (a Comment icon drawn black, a pop-up, a reply
-/// and a hidden Accepted state) and a second note of ours.
+/// One 300 x 400 page with a note as PDF editors write one (a Comment icon drawn black, a pop-up,
+/// a reply and a hidden Accepted state) and a second note of ours.
 fn doc() -> Vec<u8> {
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>",

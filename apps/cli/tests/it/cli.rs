@@ -441,7 +441,7 @@ fn a_tagged_heading_over_four_lines_is_not_doubled() {
     }
 }
 
-/// A tagged document's headings held in an object stream, as Acrobat writes them (NASA's slides):
+/// A tagged document's headings held in an object stream, as many PDF writers keep them (NASA's slides):
 /// every format has the tagged headings, Markdown's the flow's. Each element's chain up to the
 /// root broke there (read through its child, the root in the child's object stream was taken for
 /// a cycle), so reading mode and Word found none, while Markdown, from the tree walked whole, had

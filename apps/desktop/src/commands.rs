@@ -519,7 +519,7 @@ fn table() -> Vec<Command> {
         // document's (an insert with no gap pointed at goes where `page_commands::insert_gap` says).
         plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().layer_(PagesSelected).when(has_document),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
-        // Acrobat's.
+        // ⇧⌘I, Ctrl+Shift+I off macOS: the chord PDF editors commonly give it.
         item("Edit", msg::INSERT_FROM_FILE, same("mod+shift+i"), crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
         plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT).layer_(PagesSelected),
@@ -553,7 +553,7 @@ fn table() -> Vec<Command> {
         item("Edit", msg::AGENTS_STOP_MENU, same("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
         plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
         // Reading mode (Page | Text): the same id, reading-mode, on every platform. Off macOS
-        // Acrobat's Read Mode, Ctrl+H, as Android's hardware keyboards (Ctrl+Alt is AltGr).
+        // Ctrl+H, as on Android's hardware keyboards (Ctrl+Alt is AltGr).
         item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+h", "ctrl+h"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document).doc(),
         // ⌘+ and ⌘− are these while reading (`App::zoom_step`).
         plain("View", msg::READING_BIGGER, |s, _| crate::reading::bigger(s)).when(crate::reading::active).layer_(Reading),
@@ -658,8 +658,8 @@ fn table() -> Vec<Command> {
         key(Document, msg::PREVIOUS_SCREEN, same("pageup, shift+space"), |s, tx| screen(s, tx, false)),
         key(Document, msg::NEXT_SCREEN, same("pagedown"), |s, tx| screen(s, tx, true)),
         key(Document, msg::NEXT_SCREEN_OR_PAN, same("space"), |s, tx| screen(s, tx, true)).on_release_().id_("next-screen-or-pan"),
-        // Off macOS Ctrl+Home and Ctrl+End too (Acrobat, Evince); a page at a time with ⌥↑ and
-        // ⌥↓ (Preview), Ctrl+Page Up and Down elsewhere (Acrobat, Evince).
+        // Off macOS Ctrl+Home and Ctrl+End too (Evince); a page at a time with ⌥↑ and
+        // ⌥↓ (Preview), Ctrl+Page Up and Down elsewhere (Evince).
         key(Document, msg::FIRST_PAGE, per("home, mod+up", "home, ctrl+home", "home, ctrl+home"), |s, _| end(s, false)),
         key(Document, msg::LAST_PAGE, per("end, mod+down", "end, ctrl+end", "end, ctrl+end"), |s, _| end(s, true)),
         key(Document, msg::PREVIOUS_PAGE, per("alt+up", "ctrl+pageup", "ctrl+pageup"), |s, _| by_page(s, false)),
