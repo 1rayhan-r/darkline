@@ -606,6 +606,27 @@ mod tests {
         out
     }
 
+    /// Copy as Markdown: the blocks taken, cut where the copy starts and ends, a paragraph's bold
+    /// kept; part of one list item alone is a paragraph; part of a table keeps the rows taken, the
+    /// cells not taken empty.
+    #[test]
+    fn a_copy_as_markdown_cuts_its_blocks_where_it_starts_and_ends() {
+        let bold = |t: &str| Span { text: t.into(), bold: true, ..Default::default() };
+        let para = Block::Para(vec![Span::plain("Read "), bold("this"), Span::plain(" twice.")]);
+        let list = Block::List { ordered: true, items: vec![(0, Some(1), vec![Span::plain("first item")]), (0, Some(2), vec![Span::plain("second item")])] };
+        let rows = vec![vec!["Name".to_string(), "Q1".to_string()], vec!["A".to_string(), "1".to_string()], vec!["B".to_string(), "2".to_string()]];
+        let table = Block::Table { rows, header_rows: 1, method: TableMethod::Lattice, spans: vec![], widths: vec![] };
+        let mut c = Copy::markdown();
+        c.block(&para, Some((0, 2)), None);
+        c.block(&list, None, None);
+        // To the third cell's end ("A"): the header row, then A beside an empty cell.
+        c.block(&table, None, Some((2, 1)));
+        assert_eq!(c.finish_markdown(), "ad **this** twice.\n\n1. first item\n2. second item\n\n| Name | Q1 |\n| --- | --- |\n| A |  |");
+        let mut one = Copy::markdown();
+        one.block(&list, Some((1, 3)), Some((1, 6)));
+        assert_eq!(one.finish_markdown(), "ond");
+    }
+
     /// Two pictures side by side over one caption, a paragraph, then a third over its own.
     #[test]
     fn figures_are_listed_in_reading_order_with_their_captions() {

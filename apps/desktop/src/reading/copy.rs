@@ -7,19 +7,26 @@
 //!
 //! Cmd+A selects the loaded windows only; its copy is the whole document's
 //! (`reader_export::copy_pages`, on a worker).
+//!
+//! The selection's menu (a right-click on the column, the menu key, Shift+F10): Copy, Copy as
+//! Markdown (`reader_export::Copy::markdown`), Select all. The pages' markup tools don't apply.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use reader_core::CancelToken;
 use reader_export::{Block, Pass};
+use reader_i18n::t;
 use rune::{TextSelection, Tx};
+use rune_theme_opencode::icons as ic;
 
 use super::Reading;
 use crate::app::App;
+use crate::own_menu::{At, Item};
 
 /// The key of piece `piece` of the block in row `row`.
 pub fn piece_key(row: &str, piece: usize) -> String {
@@ -57,6 +64,13 @@ pub fn rows(r: &Reading) -> Blocks {
 
 /// The selection's text and HTML: from its first place to its last, the rows between whole.
 pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<Copied> {
+    let mut c = reader_export::Copy::default();
+    fill(sel, rows, &mut c)?;
+    Some(c.finish_with_html()).filter(|(t, _)| !t.is_empty())
+}
+
+/// The selection's rows into `c`: from its first place to its last, the rows between whole.
+fn fill(sel: &TextSelection, rows: &[(String, Block)], c: &mut reader_export::Copy) -> Option<()> {
     let at: HashMap<&str, usize> = rows.iter().enumerate().map(|(i, (k, _))| (k.as_str(), i)).collect();
     let mut ends: Option<(Place, Place)> = None;
     for t in sel.texts().iter().filter(|t| t.is_selected()) {
@@ -69,11 +83,93 @@ pub fn join(sel: &TextSelection, rows: &[(String, Block)]) -> Option<Copied> {
         });
     }
     let ((r0, p0, o0), (r1, p1, o1)) = ends?;
-    let mut c = reader_export::Copy::default();
     for (i, (_, b)) in rows.iter().enumerate().take(r1 + 1).skip(r0) {
         c.block(b, (i == r0).then_some((p0, o0)), (i == r1).then_some((p1, o1)));
     }
-    Some(c.finish_with_html()).filter(|(t, _)| !t.is_empty())
+    Some(())
+}
+
+/// The column's selection, while reading.
+pub fn selected(s: &App) -> Option<Rc<TextSelection>> {
+    s.tab().filter(|t| t.reading.shows()).and_then(|t| t.reading.selection.clone())
+}
+
+/// The selection's menu at `at`: Copy and Copy as Markdown with text selected, then Select all.
+pub fn menu(s: &mut App, at: At) {
+    let sel = selected(s);
+    let copy = |id: &str, label: String, icon| Item::new(id, label).icon(icon).shortcut_of(id);
+    let rows = crate::own_menu::Rows::new()
+        .item_if(sel.is_some(), copy("copy", t::copy().to_string(), &ic::OUTLINE_COPY))
+        .item_if(sel.is_some(), copy("copy-as-markdown", t::copy_as_markdown().to_string(), &ic::CODE))
+        .group()
+        .item(Item::new("select-all", t::select_all()).shortcut_of("select-all"))
+        .done();
+    // The selection as the menu opened on it.
+    crate::own_menu::open(s, t::copy(), rows, at, move |s, picked, tx| match (picked, &sel) {
+        ("copy", Some(sel)) => copy_text(s, sel, tx),
+        ("copy-as-markdown", Some(sel)) => copy_markdown(s, sel, tx),
+        ("select-all", _) => {
+            if let Some(c) = crate::commands::by_id("select-all") {
+                c.run(s, tx);
+            }
+        }
+        _ => {}
+    });
+}
+
+/// The selection's menu from the keyboard, under its last line.
+pub fn menu_under_selection(s: &mut App) {
+    let Some(sel) = selected(s) else { return };
+    let last = sel.texts().iter().rfind(|t| t.is_selected()).and_then(|t| t.key()).unwrap_or_default().to_string();
+    menu(s, At::Selection(last));
+}
+
+/// `sel`'s text and HTML on the clipboard, as Cmd+C copies it (Cmd+A's: the whole document's).
+fn copy_text(s: &mut App, sel: &TextSelection, tx: &mut Tx) {
+    let Some(tab) = s.tab_mut() else { return };
+    let r = &mut tab.reading;
+    if r.all.on && is_all(sel) {
+        match &r.all.text {
+            Some(t) => tx.copy_rich(rune::ClipboardContent::new(t.0.clone()).with_html(t.1.clone())),
+            // `poll` copies it once built.
+            None => {
+                r.all.wanted.store(true, Ordering::Relaxed);
+                crate::ocr::wake();
+            }
+        }
+        return;
+    }
+    if let Some((text, html)) = join(sel, &rows(r)) {
+        tx.copy_rich(rune::ClipboardContent::new(text).with_html(html));
+    }
+}
+
+/// `sel` as Markdown on the clipboard (Cmd+A's: the whole document's, built on a worker).
+pub fn copy_markdown(s: &mut App, sel: &TextSelection, tx: &mut Tx) {
+    let Some(tab) = s.tab_mut() else { return };
+    let (doc, r) = (tab.doc.clone(), &mut tab.reading);
+    if r.all.on && is_all(sel) {
+        let (Some(doc), pass) = (doc, r.pass.clone()) else { return };
+        let (send, rx) = channel();
+        s.copy_rx = Some(rx);
+        let _ = std::thread::Builder::new().name("reading-copy-markdown".into()).spawn(move || {
+            let cancel = CancelToken::new();
+            let mut c = reader_export::Copy::markdown();
+            let built = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| reader_export::copy_pages(&doc, 0..doc.page_count(), &p, &cancel, &mut c));
+            if built.is_ok() {
+                let _ = send.send(c.finish_markdown());
+                crate::ocr::wake();
+            }
+        });
+        return;
+    }
+    let mut c = reader_export::Copy::markdown();
+    if fill(sel, &rows(r), &mut c).is_some() {
+        let md = c.finish_markdown();
+        if !md.is_empty() {
+            tx.copy(md);
+        }
+    }
 }
 
 /// All of a selection's texts whole: Cmd+A's (a drag or Shift-click since takes less).
