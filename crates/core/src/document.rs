@@ -185,6 +185,12 @@ impl Document {
         Ok(Self::from_backend(Box::new(backend)))
     }
 
+    /// A file already parsed (an editor's: `reader-ops`'s sources), shared, not read again.
+    pub fn from_engine(pdf: std::sync::Arc<hayro_interpret::hayro_syntax::Pdf>) -> Result<Self> {
+        let backend = crate::error::contained(ErrorKind::InvalidPdf, "reading the document", || HayroBackend::from_engine(pdf))?;
+        Ok(Self::from_backend(Box::new(backend)))
+    }
+
     /// This document with an edit's objects in place of (or beside) its own (`reader-ops`'s
     /// `EditDoc::overlay`), for showing the edit without writing the file. The file's bytes and
     /// parsed structure are shared; text, OCR and rendered pages start afresh (it is another

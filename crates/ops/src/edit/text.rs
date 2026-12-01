@@ -16,7 +16,7 @@
 //! edits again before it's saved.
 
 use super::chain::{self, Style};
-use super::content::{Operation, encode, parse};
+use super::content::{Operation, encode, parse, parse_complete};
 use super::redact::{FontInfo, font_info};
 use super::scripts::Setter;
 use super::stamp::{add_resource, new_stream, win_ansi};
@@ -581,6 +581,9 @@ fn affine_of(ops: &[Obj]) -> Option<Affine> {
 /// A page's content, parsed, with its text runs.
 struct Walk {
     ops: Vec<Operation>,
+    /// Whether the content parsed to its end (only then is writing it back safe: what follows a
+    /// malformed part would be lost).
+    complete: bool,
     shows: Vec<Show>,
     fonts: Dict,
     pid: Ref,
@@ -605,7 +608,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
     }
     let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
     let fonts = d.dget(&res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
-    let ops = parse(&content);
+    let (ops, complete) = parse_complete(&content);
     let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill: [0.0; 3] };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
@@ -754,7 +757,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
             _ => {}
         }
     }
-    Ok(Walk { ops, shows, fonts, pid })
+    Ok(Walk { ops, complete, shows, fonts, pid })
 }
 
 /// The page's text runs, in content order.
@@ -922,9 +925,75 @@ enum Set {
     Chain,
 }
 
-/// Set run `index` of page `page` to `text` (see the module's notes).
+/// Set run `index` of page `page` to `text` (see the module's notes), checked ([`super::verify`]):
+/// an edit that doesn't read back as typed, draws a glyph its font hasn't, or changes the page
+/// beyond the run is undone, and the error says why.
 pub fn edit(d: &mut EditDoc, page: usize, index: usize, text: &str) -> Result<Setting> {
-    edit_with(d, page, index, text, Search::Full)
+    let before = d.clone();
+    let setting = edit_with(d, page, index, text, Search::Full)?;
+    if let Err(e) = check(&before, d, page, index, text) {
+        *d = before;
+        return Err(e);
+    }
+    Ok(setting)
+}
+
+/// Spaces in a row as one: an edit sets them as one word space, as PDF text has them.
+fn spaced(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if !(c == ' ' && out.ends_with(' ')) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// [`edit`]'s check of what it wrote over run `index` of page `page`.
+fn check(before: &EditDoc, after: &EditDoc, page: usize, index: usize, text: &str) -> Result<()> {
+    let undone = |why: String| Error::new(ErrorKind::Unsupported, format!("the edit was undone: {why}"));
+    let (ca, cb) = (FontCache::new(), FontCache::new());
+    let (mut fa, mut fb) = (HashMap::new(), HashMap::new());
+    let wa = walk(before, page, &ca, &mut fa)?;
+    let wb = walk(after, page, &cb, &mut fb)?;
+    let old = wa.shows.get(index).ok_or_else(|| invalid("there's no such text on the page"))?;
+    // The run's operators now: as many more as there are more runs (a font switched to and back
+    // makes three of one; an emptied run, none).
+    let n = (wb.shows.len() + 1).checked_sub(wa.shows.len()).ok_or_else(|| undone("runs of text went missing".into()))?;
+    let new = wb.shows.get(index..index + n).ok_or_else(|| undone("runs of text went missing".into()))?;
+    let read: String = new.iter().flat_map(|s| s.pieces.iter().map(|p| p.ch.as_str())).collect();
+    if spaced(&read) != spaced(text) {
+        return Err(undone(format!("it would read “{read}”, not “{text}”")));
+    }
+    // Each glyph the edit put there (not the run's own it kept) drawn by its font.
+    let kept: HashSet<(&[u8], &[u8])> = old.pieces.iter().filter_map(|p| if let Kind::Code(b) = &p.kind { Some((old.font.as_slice(), b.as_slice())) } else { None }).collect();
+    for s in new {
+        let f = &fb[&s.font];
+        for p in &s.pieces {
+            let Kind::Code(b) = &p.kind else { continue };
+            let code = b.iter().fold(0u32, |a, &x| a << 8 | x as u32);
+            if !kept.contains(&(s.font.as_slice(), b.as_slice())) && !f.draws(code, p.ch.chars().next().unwrap_or(' ')) {
+                return Err(undone(format!("“{}” would be drawn as nothing", p.ch)));
+            }
+        }
+    }
+    if super::verify::structure(&wa.ops) != super::verify::structure(&wb.ops) {
+        return Err(undone("the page's marked content (what its tags point at) would change".into()));
+    }
+    // Drawn the same outside the line, as it was and as it is (a glyph's ink past its box: a
+    // quarter of the line's height up and down, half of it each side).
+    let mut r = old.rect;
+    for s in new {
+        r = [r[0].min(s.rect[0]), r[1].min(s.rect[1]), r[2].max(s.rect[2]), r[3].max(s.rect[3])];
+    }
+    let h = r[3] - r[1];
+    let area = [r[0] - h / 2.0, r[1] - h / 4.0, r[2] + h / 2.0, r[3] + h / 4.0];
+    if let Some(px) = super::verify::changed_outside(before, after, page, area)?
+        && px > 0
+    {
+        return Err(undone(format!("it would change the page outside the line ({px} pixels)")));
+    }
+    Ok(())
 }
 
 /// A new Type0 font that sets glyphs of a run's fully embedded two-byte TrueType program its text
@@ -961,6 +1030,9 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
         let s = w.shows.get(index).ok_or_else(|| invalid("there's no such text on the page"))?;
         if let Some(b) = &s.blocked {
             return Err(invalid(b.clone()));
+        }
+        if !w.complete {
+            return Err(invalid("This page's content can't be read to its end, so its text can't be changed without losing what follows."));
         }
         let f = &faces[&s.font];
         // The pieces the edit keeps at each end.
@@ -1107,6 +1179,18 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
             }
             if k == last {
                 num(&mut items, s.trailing);
+            }
+            if items.is_empty() {
+                continue;
+            }
+            // A segment's leading word space (after words another font set, in a font with no
+            // space glyph) goes after the glyphs before it, where it reads as a space: ahead of a
+            // run's first glyph it reads as kerning, and alone, as nothing.
+            let lead = items.iter().take_while(|i| !matches!(i, Obj::Str(_))).count();
+            if lead > 0
+                && let Some(Obj::Array(arr)) = new_ops.iter_mut().rev().find(|o| o.operator == "TJ").and_then(|o| o.operands.first_mut())
+            {
+                arr.extend(items.drain(..lead));
             }
             if items.is_empty() {
                 continue;
