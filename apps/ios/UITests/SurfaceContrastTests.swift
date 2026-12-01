@@ -18,14 +18,15 @@ final class SurfaceContrastTests: XCTestCase {
         bars(app)
         check(app, "tool bar", app.buttons.matching(identifier: "tool-pages").firstMatch, text: true, phoneOnly: true)
         // A text box's hint: in the iPad's bar, or in the phone's Add.
-        let textBox = app.buttons.matching(NSPredicate(format: "label == 'Text box'")).firstMatch
-        if !textBox.exists {
-            let add = app.buttons.matching(NSPredicate(format: "label == 'Add'")).firstMatch
-            XCTAssertTrue(add.waitForExistence(timeout: 5))
-            add.tap()
+        check(app, "hint pill", app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tap where'")).firstMatch, text: true) {
+            let textBox = app.buttons.matching(NSPredicate(format: "label == 'Text box'")).firstMatch
+            if !textBox.exists {
+                let add = app.buttons.matching(NSPredicate(format: "label == 'Add'")).firstMatch
+                XCTAssertTrue(add.waitForExistence(timeout: 5))
+                add.tap()
+            }
+            textBox.tap()
         }
-        textBox.tap()
-        check(app, "hint pill", app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tap where'")).firstMatch, text: true)
         search(app)
         assertNoFailures()
     }
@@ -87,14 +88,25 @@ final class SurfaceContrastTests: XCTestCase {
     }
 
     /// The element's words (or icon) against its ground: the ground the most common luminance in its
-    /// frame, the words the pixel farthest from it.
+    /// frame, the words the pixel farthest from it. `show`: what brings up an element that's there only
+    /// for a moment (a hint, 2.4 s), which a busy machine's accessibility snapshots can miss altogether:
+    /// done again, up to three times, until it's seen.
     @MainActor
-    private func check(_ app: XCUIApplication, _ name: String, _ element: XCUIElement, text: Bool, phoneOnly: Bool = false) {
+    private func check(_ app: XCUIApplication, _ name: String, _ element: XCUIElement, text: Bool, phoneOnly: Bool = false, show: (() -> Void)? = nil) {
         if phoneOnly && app.windows.firstMatch.horizontalSizeClass == .regular { return }
-        guard element.waitForExistence(timeout: 5) else { return failures.append("\(name): not found") }
-        // Its frame first: a hint goes on its own.
-        let frame = element.frame
-        let screen = XCUIScreen.main.screenshot()
+        // Its frame (a snapshot, which throws rather than fails when it's just gone), the screen, and it
+        // still there after: the screen has it, not the page it was over.
+        var seen: (frame: CGRect, screen: XCUIScreenshot)?
+        for _ in 0..<(show == nil ? 1 : 3) where seen == nil {
+            show?()
+            // What's there for a moment looked for at once and again (waitForExistence first looks a second
+            // in, after the tap's own wait for the app to settle: past a hint's 2.4 s on a busy machine).
+            let there = show == nil ? element.waitForExistence(timeout: 5) : (0..<8).contains { _ in element.exists }
+            guard there, let snapshot = try? element.snapshot() else { continue }
+            let screen = XCUIScreen.main.screenshot()
+            if element.exists { seen = (snapshot.frame, screen) }
+        }
+        guard let (frame, screen) = seen else { return failures.append("\(name): not found") }
         let attachment = XCTAttachment(screenshot: screen)
         attachment.name = name
         // Kept only when a check fails, or with KEEP_SHOTS=1 (TEST_RUNNER_KEEP_SHOTS) to look at them.
