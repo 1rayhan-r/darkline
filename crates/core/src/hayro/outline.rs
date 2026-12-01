@@ -142,9 +142,8 @@ pub(crate) fn annots(pdf: &Pdf, page: usize) -> Vec<PageAnnot> {
             index,
             rect,
             lines: Vec::new(),
-            // A stamp placed by the editor (reader-ops' edit/stamps.rs, its /ReaderStamp): its words
-            // are for screen readers, not a comment on it (in /Contents when placed before they
-            // went to /Subj).
+            // A stamp placed by the editor (reader-ops' edit/stamps.rs, its /ReaderStamp): its
+            // /Contents are the words it shows, for screen readers, not a comment on it.
             contents: text(b"Contents").filter(|_| a.get::<Dict<'_>>(b"ReaderStamp").is_none()),
             author: text(b"T"),
             modified: a.get::<PdfString<'_>>(b"M").and_then(|s| pdf_date(s.as_bytes())),

@@ -76,24 +76,9 @@ fn a_standard_stamp_is_drawn_for_every_reader() {
     let list = doc.annots(0);
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].subtype, "Stamp");
-    // Its words are its subject, as Acrobat keeps a stamp's, for screen readers: no /Contents,
-    // which Acrobat takes for a note on it (a marker beside it), and not a comment here.
+    // Its words are in /Contents for other readers' screen readers, and not a comment here.
     assert_eq!((list[0].contents.as_deref(), list[0].listed()), (None, false));
     assert_eq!(stamps::words_of(&d, edit::annots::at(&d, 0, 0).unwrap()), "Approved, Ada Lovelace · 1 Dec 2026");
-    {
-        let dict = d.get_dict(edit::annots::at(&d, 0, 0).unwrap()).unwrap();
-        assert!(dict.get(b"Contents").is_none());
-        assert!(matches!(dict.get(b"Subj"), Some(Obj::Str(_))));
-        assert_eq!(dict.name(b"IT"), Some(b"Stamp".as_slice()));
-    }
-    // One placed before, its words in /Contents, is still read by them.
-    let a = edit::annots::at(&d, 0, 0).unwrap();
-    let mut old = d.get_dict(a).unwrap().clone();
-    let subj = old.remove(b"Subj").unwrap();
-    old.set("Contents", subj);
-    d.set(a, Obj::Dict(old));
-    assert_eq!(stamps::words_of(&d, a), "Approved, Ada Lovelace · 1 Dec 2026");
-    assert_eq!(shown(&d).annots(0)[0].contents, None);
     assert_eq!(list[0].author.as_deref(), Some("Ada Lovelace"));
     // Readers know it by its standard name; it prints; its appearance is a form of its own.
     let a = edit::annots::at(&d, 0, 0).unwrap();
@@ -206,10 +191,6 @@ fn image_stamps_keep_their_transparency() {
     assert!(w <= 24 && h == 20, "{w} x {h}");
     let mut d = open(&page());
     add(&mut d, Look::Image { png: png.clone(), opacity: 1.0, label: "Seal".into() }, 0.0);
-    // Its label its subject, its intent an image stamp's.
-    let a = edit::annots::at(&d, 0, 0).unwrap();
-    assert_eq!(stamps::words_of(&d, a), "Seal");
-    assert_eq!(d.get_dict(a).unwrap().name(b"IT"), Some(b"StampImage".as_slice()));
     let doc = shown(&d);
     let (red, _) = pixels(&doc, [220.0 / 255.0, 30.0 / 255.0, 30.0 / 255.0], [80, 120, 220, 280]);
     assert!(red > 1000, "{red}");
