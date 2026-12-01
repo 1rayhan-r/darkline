@@ -408,6 +408,127 @@ fn a_tagged_heading_over_four_lines_is_not_doubled() {
     }
 }
 
+/// A tagged document's headings held in an object stream, as Acrobat writes them (NASA's slides):
+/// every format has the tagged headings, Markdown's the flow's. Each element's chain up to the
+/// root broke there (read through its child, the root in the child's object stream was taken for
+/// a cycle), so reading mode and Word found none, while Markdown, from the tree walked whole, had
+/// them.
+#[test]
+fn tagged_headings_in_an_object_stream_reach_every_format() {
+    let d = tmp("tagged-objstm");
+    let mut content = String::new();
+    for (k, (mcid, title)) in [(0, "Mission Overview"), (2, "Crew Survival")].iter().enumerate() {
+        let top = 720 - 200 * k as i32;
+        content.push_str(&format!("/H2 << /MCID {mcid} >> BDC BT /F1 12 Tf 72 {top} Td ({title}) Tj ET EMC\n"));
+        for l in 1..8 {
+            content.push_str(&format!("BT /F1 12 Tf 72 {} Td (The lunar south pole is cold and dark, and rescue must reach a crew fast.) Tj ET\n", top - 18 * l));
+        }
+    }
+    let plain = [
+        "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo << /Marked true >> >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /StructParents 0 /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    // Objects 6-10 in object stream 11: the root, the document element, the parent tree, two H2s.
+    let packed = [
+        "<< /Type /StructTreeRoot /K 7 0 R /ParentTree 8 0 R >>",
+        "<< /S /Document /P 6 0 R /K [9 0 R 10 0 R] >>",
+        "<< /Nums [0 [9 0 R null 10 0 R null]] >>",
+        "<< /S /H2 /P 7 0 R /Pg 3 0 R /K 0 >>",
+        "<< /S /H2 /P 7 0 R /Pg 3 0 R /K 2 >>",
+    ];
+    let mut body = String::new();
+    let mut header = String::new();
+    for (i, o) in packed.iter().enumerate() {
+        header.push_str(&format!("{} {} ", 6 + i, body.len()));
+        body.push_str(o);
+        body.push(' ');
+    }
+    let stm = format!("<< /Type /ObjStm /N {} /First {} /Length {} >>\nstream\n{header}{body}\nendstream", packed.len(), header.len(), header.len() + body.len());
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut at = Vec::new();
+    for (i, o) in plain.iter().chain([&stm]).enumerate() {
+        at.push(pdf.len());
+        let n = if i < plain.len() { i + 1 } else { 11 };
+        pdf.extend(format!("{n} 0 obj\n{o}\nendobj\n").as_bytes());
+    }
+    // A cross-reference stream (rows: type, offset or stream, index), unfiltered.
+    let x = pdf.len();
+    let mut rows: Vec<u8> = vec![0, 0, 0, 0, 0, 0xff, 0xff];
+    let row = |t: u8, a: usize, b: u16| [vec![t], (a as u32).to_be_bytes().to_vec(), b.to_be_bytes().to_vec()].concat();
+    for &o in &at[..plain.len()] {
+        rows.extend(row(1, o, 0));
+    }
+    for i in 0..packed.len() {
+        rows.extend(row(2, 11, i as u16));
+    }
+    rows.extend(row(1, at[plain.len()], 0));
+    rows.extend(row(1, x, 0));
+    pdf.extend(format!("12 0 obj\n<< /Type /XRef /Size 13 /W [1 4 2] /Root 1 0 R /Length {} >>\nstream\n", rows.len()).as_bytes());
+    pdf.extend(&rows);
+    pdf.extend(format!("\nendstream\nendobj\nstartxref\n{x}\n%%EOF\n").as_bytes());
+    let f = d.join("tagged.pdf");
+    std::fs::write(&f, pdf).unwrap();
+
+    let md = ok(&["export", "--to", "md", s(&f), "-o", "-"]);
+    let md_heads: Vec<&str> = md.lines().filter(|l| l.starts_with('#')).collect();
+    assert_eq!(md_heads, ["## Mission Overview", "## Crew Survival"], "{md}");
+    let flow = json(&["export", "--to", "json", s(&f)]);
+    let flow_heads: Vec<String> = flow["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["kind"] == "heading")
+        .map(|b| format!("{} {}", "#".repeat(b["level"].as_u64().unwrap() as usize), b["spans"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect::<String>()))
+        .collect();
+    assert_eq!(flow_heads, md_heads, "{flow}");
+}
+
+/// A page exported alone has the headings the flow gives it: Markdown decided "tagged" from the
+/// pages exported (none on page 2), so a large line there became a heading that the whole
+/// document's export, reading mode and Word didn't have (the document's tags say what its headings
+/// are).
+#[test]
+fn a_page_range_has_the_flows_headings() {
+    let d = tmp("range-headings");
+    let mut p1 = String::new();
+    for (k, (mcid, t)) in [(0, "Getting Started"), (1, "Installing")].iter().enumerate() {
+        let top = 720 - 300 * k as i32;
+        p1.push_str(&format!("/H1 << /MCID {mcid} >> BDC BT /F1 18 Tf 72 {top} Td ({t}) Tj ET EMC\n"));
+        for l in 1..10 {
+            p1.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text on the first page, set as every page's text is set here.) Tj ET\n", top - 14 * l));
+        }
+    }
+    let mut p2 = String::from("BT /F1 20 Tf 72 720 Td (A Pull Quote Set Large) Tj ET\n");
+    for l in 1..20 {
+        p2.push_str(&format!("BT /F1 10 Tf 72 {} Td (Body text on the second page, set as every page's text is set here.) Tj ET\n", 700 - 14 * l));
+    }
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 8 0 R /MarkInfo << /Marked true >> >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /StructParents 0 /Resources << /Font << /F1 7 0 R >> >> >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{p1}\nendstream", p1.len()),
+        format!("<< /Length {} >>\nstream\n{p2}\nendstream", p2.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        "<< /Type /StructTreeRoot /K [9 0 R 10 0 R] /ParentTree 11 0 R >>".to_string(),
+        "<< /S /H1 /P 8 0 R /Pg 3 0 R /K 0 >>".to_string(),
+        "<< /S /H1 /P 8 0 R /Pg 3 0 R /K 1 >>".to_string(),
+        "<< /Nums [0 [9 0 R 10 0 R]] >>".to_string(),
+    ];
+    let f = write_pdf(&d, &objs);
+    let heads = |args: &[&str]| -> Vec<String> {
+        let flow = json(args);
+        flow["blocks"].as_array().unwrap().iter().filter(|b| b["kind"] == "heading" || b["kind"] == "title").map(|b| b["spans"].as_array().unwrap().iter().map(|s| s["text"].as_str().unwrap()).collect()).collect()
+    };
+    let md = ok(&["export", "--to", "md", "-p", "2", s(&f), "-o", "-"]);
+    let md_heads: Vec<String> = md.lines().filter(|l| l.starts_with('#')).map(|l| l.trim_start_matches('#').trim().to_string()).collect();
+    assert_eq!(md_heads, heads(&["export", "--to", "json", "-p", "2", s(&f)]), "{md}");
+    assert!(md.contains("A Pull Quote Set Large") && md_heads.is_empty(), "{md}");
+}
+
 /// The running head beside a section's (repeated) is left out, as that one: the PDF Reference's
 /// "Lexical Conventions", set only on page 49, was glued to the paragraph carried over to it.
 #[test]
