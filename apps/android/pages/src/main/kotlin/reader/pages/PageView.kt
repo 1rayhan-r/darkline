@@ -731,15 +731,20 @@ class PageView(context: Context) : View(context) {
 
     private fun previewKey(i: Int): TileKey = previewKeys.get(i) ?: TileKey(i, 0, -1, -1).also { previewKeys.put(i, it) }
 
+    private fun addPreviewIfNeeded(p: Pages, page: Int) {
+        val k = previewKey(page)
+        if (!p.has(k) || p.isStale(k)) want += k
+    }
+
     private fun request(p: Pages) {
         // Visible tiles first, nearest the middle first; then a tile's height ahead in the
-        // direction of travel (reading on finds them sharp); then the previews of the pages on
-        // screen and of the three below and two above (the fallback a fling shows first).
-        want.sortWith(byDistance)
-        wantAt(p, sy + scrollDir * TILE.toFloat())
-        for (i in visFirst..visLast) want += previewKey(i)
-        for (i in visLast + 1..min(sizes.size - 1, visLast + 3)) want += previewKey(i)
-        for (i in max(0, visFirst - 2) until visFirst) want += previewKey(i)
+        // direction of travel (reading on finds them sharp, skipped while flinging fast so off-screen
+        // tiles aren't rendered and immediately cancelled); then missing previews around the view.
+        if (want.size > 1) want.sortWith(byDistance)
+        if (scroller.isFinished || scroller.currVelocity <= 2500f) wantAt(p, sy + scrollDir * TILE.toFloat())
+        for (i in visFirst..visLast) addPreviewIfNeeded(p, i)
+        for (i in visLast + 1..min(sizes.size - 1, visLast + 3)) addPreviewIfNeeded(p, i)
+        for (i in max(0, visFirst - 2) until visFirst) addPreviewIfNeeded(p, i)
         // Most frames want what the last one did: the workers' list changes only when this does.
         if (!same(want, asked)) {
             asked = ArrayList(want)
