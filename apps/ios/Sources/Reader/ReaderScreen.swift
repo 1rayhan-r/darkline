@@ -88,11 +88,7 @@ struct ReaderScreen: View {
             // menu, which keeps its width and pushed Search and ⋯ into the overflow on a 390-point
             // phone): it's cut short as the plain title was.
             if !ownTitle {
-                ToolbarItem(placement: .principal) {
-                    Menu { renameItem } label: { BarTitle(session: session) }
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                }
+                ToolbarItem(placement: .principal) { BarTitle(session: session) { renaming = true } }
                 .sharedBackgroundVisibility(.hidden)
             }
             if regular {
@@ -522,19 +518,31 @@ private struct HintPill: View {
 /// while scrolling re-evaluates it and not the whole screen.
 private struct BarTitle: View {
     let session: ReaderSession
+    let rename: () -> Void
 
     var body: some View {
         let page = Strings.pageOfCount(session.currentPage + 1, session.document.pageCount)
-        VStack(alignment: .leading, spacing: 0) {
-            Text(session.title).font(.headline).lineLimit(1).truncationMode(.middle)
-            Text(page).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+        Menu {
+            Button(Strings.rename, systemImage: "pencil", action: rename)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                // In the title's colour, smaller: .secondary went to 3.5:1 over a dark page, and Apple's
+                // audit failed it dimmed.
+                Text(page).font(.caption).monospacedDigit().lineLimit(1)
+            }
+            .foregroundStyle(.primary)
+            // The menu's button is the one element: its words aren't read again.
+            .accessibilityHidden(true)
         }
-        .foregroundStyle(.primary)
-        // Read as the document's name and the page it's at, a heading; its menu is its action.
-        .accessibilityElement(children: .ignore)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        // Read as the document's name and the page it's at, a heading; its menu is its action. The bar
+        // grows its words only so far: a long press shows them large.
         .accessibilityLabel(session.title)
         .accessibilityValue(page)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityShowsLargeContentViewer { Text(session.title) }
     }
 }
 
@@ -550,7 +558,6 @@ private struct ReaderTitle: View {
             Text(Strings.pageOfCount(session.currentPage + 1, session.document.pageCount))
                 .font(.caption)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
