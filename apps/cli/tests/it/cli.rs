@@ -1408,6 +1408,96 @@ fn a_titles_repeated_first_line_stays_in_the_title() {
     assert!(!blocks.iter().any(|b| text(b).contains("Lunar Webinar")), "{heads:?}");
 }
 
+/// One page of `content` (Helvetica as F1) as a PDF in `d`.
+fn one_page(d: &Path, content: &str) -> std::path::PathBuf {
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_string(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+    ];
+    write_pdf(d, &objs)
+}
+
+/// The flow's tables (rows of cells) and its text, of `export --to json`.
+fn tables_and_text(f: &Path) -> (Vec<Vec<Vec<String>>>, String) {
+    let flow = json(&["export", "--to", "json", s(f)]);
+    let mut tables = Vec::new();
+    let mut text = String::new();
+    for b in flow["blocks"].as_array().unwrap() {
+        if b["kind"] == "table" {
+            tables.push(b["rows"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|c| c.as_str().unwrap().to_string()).collect()).collect());
+        }
+        for sp in b["spans"].as_array().into_iter().flatten() {
+            text.push_str(sp["text"].as_str().unwrap_or(""));
+            text.push(' ');
+        }
+    }
+    (tables, text)
+}
+
+/// A list of short phrases set justified in a narrow column, each line underlined as a link, is
+/// text, not a table: Cairo's mosques ("Mosque Qaytbay,"...) split into a borderless table and a
+/// ruled one around a photo.
+#[test]
+fn a_justified_list_under_link_rules_is_text() {
+    let d = tmp("justified-list");
+    let mut c = String::from("0.5 w\n");
+    let names = ["Qaytbay,", "Qalawun,", "Ghuri,", "Sarghatmish,", "Rifai,", "Hussein,", "Zainab,", "Ruqayya,", "Aisha,", "Fatima,"];
+    for (k, name) in names.iter().enumerate() {
+        let y = 700.0 - 16.0 * k as f32;
+        c.push_str(&format!("BT /F1 10 Tf 72 {y} Td (Mosque) Tj ET\nBT /F1 10 Tf {} {y} Td ({name}) Tj ET\n72 {} m 180 {} l S\n", 180.0 - 5.0 * name.len() as f32, y - 3.0, y - 3.0));
+    }
+    let (tables, text) = tables_and_text(&one_page(&d, &c));
+    assert!(tables.is_empty(), "{tables:?}");
+    assert!(text.contains("Mosque Qaytbay,") && text.contains("Mosque Fatima,"), "{text}");
+}
+
+/// Columns of running text between two rules are prose, not a table of a line a cell: census
+/// page 9's three columns under its chart, their words cut at the line ends.
+#[test]
+fn prose_columns_between_rules_are_text() {
+    let d = tmp("prose-columns");
+    let mut c = String::from("0.5 w\n72 720 m 540 720 l S\n72 590 m 540 590 l S\n");
+    for col in 0..3 {
+        for k in 0..8 {
+            c.push_str(&format!("BT /F1 9 Tf {} {} Td (household income rose in most of the) Tj ET\n", 72 + 160 * col, 705 - 14 * k));
+        }
+    }
+    let (tables, text) = tables_and_text(&one_page(&d, &c));
+    assert!(tables.is_empty(), "{tables:?}");
+    assert_eq!(text.matches("household income rose").count(), 24, "{text}");
+}
+
+/// A grid ruled only round its header, its columns ruled down the body, has a row for each line
+/// of the body where the lines line up across the columns: census Table A-1's body came out as one
+/// row holding every line.
+#[test]
+fn a_table_ruled_only_round_its_header_has_a_row_a_line() {
+    let d = tmp("header-ruled");
+    let mut c = String::from("0.5 w\n");
+    for y in [720, 700, 600] {
+        c.push_str(&format!("72 {y} m 472 {y} l S\n"));
+    }
+    for x in [72, 172, 272, 372, 472] {
+        c.push_str(&format!("{x} 600 m {x} 720 l S\n"));
+    }
+    for (x, t) in [(76, "Group"), (176, "Number"), (276, "Median"), (376, "Error")] {
+        c.push_str(&format!("BT /F1 9 Tf {x} 706 Td ({t}) Tj ET\n"));
+    }
+    for (k, g) in ["All", "Family", "Married", "Female", "Male"].iter().enumerate() {
+        let y = 684 - 16 * k as i32;
+        for (x, t) in [(76, g.to_string()), (176, format!("{},400", 131 - k)), (276, format!("{},540", 77 + k)), (376, format!("{}", 1006 - k))] {
+            c.push_str(&format!("BT /F1 9 Tf {x} {y} Td ({t}) Tj ET\n"));
+        }
+    }
+    let (tables, _) = tables_and_text(&one_page(&d, &c));
+    assert_eq!(tables.len(), 1, "{tables:?}");
+    assert_eq!(tables[0].len(), 6, "{:?}", tables[0]);
+    assert_eq!(tables[0][3], ["Married", "129,400", "79,540", "1004"], "{:?}", tables[0]);
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
