@@ -1674,6 +1674,37 @@ fn xlsx_rows_hold_every_cell() {
     }
 }
 
+/// A row of a ruled table whose column rules the drawing left out has its cells all the same,
+/// where the rules run on above and below it: ISO 32000's Table D.2 row 149 (its glyph missing too)
+/// came out as one cell holding the row.
+#[test]
+fn a_row_its_rules_left_out_of_keeps_its_cells() {
+    let d = tmp("rules-left-out");
+    let mut c = String::from("0.5 w\n");
+    let (xs, top) = ([72, 152, 232, 312, 472], 720);
+    for k in 0..=4 {
+        let y = top - 20 * k;
+        c.push_str(&format!("72 {y} m 472 {y} l S\n"));
+    }
+    for x in xs {
+        if x == 72 || x == 472 {
+            c.push_str(&format!("{x} {top} m {x} {} l S\n", top - 80));
+        } else {
+            // The columns down every row but the third: they stop at its top, start at its foot.
+            c.push_str(&format!("{x} {top} m {x} {} l S\n{x} {} m {x} {} l S\n", top - 40, top - 60, top - 80));
+        }
+    }
+    let rows = [["Glyph", "Dec", "Hex", "Name"], ["fi", "147", "0x93", "SMALL LIGATURE FI"], ["", "149", "0x95", "CAPITAL L WITH STROKE"], ["OE", "150", "0x96", "CAPITAL LIGATURE OE"]];
+    for (k, row) in rows.iter().enumerate() {
+        for (x, t) in xs.iter().zip(row) {
+            c.push_str(&format!("BT /F1 9 Tf {} {} Td ({t}) Tj ET\n", x + 4, top - 14 - 20 * k as i32));
+        }
+    }
+    let (tables, _) = tables_and_text(&one_page(&d, &c));
+    assert_eq!(tables.len(), 1, "{tables:?}");
+    assert_eq!(tables[0][2], ["", "149", "0x95", "CAPITAL L WITH STROKE"], "{:?}", tables[0]);
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.

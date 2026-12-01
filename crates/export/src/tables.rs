@@ -304,9 +304,23 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         ys.sort_by(f32::total_cmp);
         let (nr, nc) = (ys.len() - 1, xs.len() - 1);
         // Is the boundary at column `c` (rows) / row `r` (columns) drawn for this cell?
-        let v_drawn = |c: usize, r: usize| {
+        let ruled = |c: usize, r: usize| {
             let (y0, y1) = (ys[r], ys[r + 1]);
             vi.iter().any(|&i| (vs[i].at - xs[c]).abs() <= 3.0 && vs[i].b.min(y1) - vs[i].a.max(y0) >= 0.5 * (y1 - y0))
+        };
+        // A row the drawing left its rules out of (ISO 32000's Table D.2: row 149, its glyph and
+        // rules missing) still has its columns where they're drawn above and below it, when it's
+        // one line with words in three columns or more and none running across: a row of cells,
+        // not a label over the table's width or a form's block of text (the 1040's).
+        let row_words: Vec<Vec<&Word>> = (0..nr).map(|r| words.iter().enumerate().filter(|(k, w)| !used[*k] && bbox.contains(w.bbox.center()) && w.bbox.center().y >= ys[r] && w.bbox.center().y < ys[r + 1]).map(|(_, w)| w).collect()).collect();
+        let cells_row = |r: usize| {
+            let ws = &row_words[r];
+            let line = ws.iter().map(|w| w.bbox.height()).fold(0.0, f32::max);
+            let (lo, hi) = ws.iter().fold((f32::MAX, f32::MIN), |(a, b), w| (a.min(w.bbox.center().y), b.max(w.bbox.center().y)));
+            hi - lo < 0.6 * line && xs.windows(2).filter(|col| ws.iter().any(|w| w.bbox.center().x > col[0] && w.bbox.center().x < col[1])).count() >= 3
+        };
+        let v_drawn = |c: usize, r: usize| {
+            ruled(c, r) || (r > 0 && r + 1 < nr && ruled(c, r - 1) && ruled(c, r + 1) && cells_row(r) && !row_words[r].iter().any(|w| w.bbox.x0 < xs[c] - 1.0 && w.bbox.x1 > xs[c] + 1.0))
         };
         let h_drawn = |r: usize, c: usize| {
             let (x0, x1) = (xs[c], xs[c + 1]);
