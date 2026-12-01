@@ -177,14 +177,19 @@ pub struct PaddleConfig {
     pub det_max_side_accurate: u32,
     /// Lines per recognition batch.
     pub rec_batch: usize,
-    /// Inference threads. `None` uses rten's default (the performance cores).
-    /// Set it lower to leave room for the UI while OCR runs in the background.
+    /// Inference threads. `None` uses rten's default: every physical core (only on macOS just
+    /// the performance ones). Set it lower to leave room for the UI while OCR runs in the background.
     pub threads: Option<usize>,
 }
 
 impl Default for PaddleConfig {
     fn default() -> Self {
-        PaddleConfig { det_max_side_fast: 1280, det_max_side_accurate: 2048, rec_batch: 6, threads: None }
+        // Android: two. rten's default there is every core, a phone's little ones too, and its scans
+        // read each page in the background as the next is taken: a page took 45-50% more CPU on 9
+        // threads (the Pixel 8a's cores) than on 2, for an answer no one waits for (the owner's
+        // Pixel 8a grew hot scanning; reading the words is most of a page's work).
+        let threads = if cfg!(target_os = "android") { Some(2) } else { None };
+        PaddleConfig { det_max_side_fast: 1280, det_max_side_accurate: 2048, rec_batch: 6, threads }
     }
 }
 
