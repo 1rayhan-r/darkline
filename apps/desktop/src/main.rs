@@ -256,7 +256,6 @@ fn main() {
         .on_window(print::on_window)
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_focus(|s: &mut App, focused: bool, _tx: &mut Tx| {
-            s.agents.away = !focused;
             if focused {
                 // The settings file again, if it was edited while the window was away.
                 app::reload_config(s);

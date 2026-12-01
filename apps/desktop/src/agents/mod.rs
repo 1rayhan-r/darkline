@@ -65,9 +65,10 @@ pub struct Agents {
     pub idle: bool,
     /// The working agent's latest call was less than `ACT` ago: its grid plays the call's figure.
     pub acting: bool,
-    /// Another window or app is in front: the grid holds still, so the app draws no frames for it
-    /// (the words still change as the agent's calls come).
-    pub away: bool,
+    /// The window can't be seen (hidden, minimised, covered whole or on another desktop, as
+    /// `Tx::window_visible` says): the grid holds still and a new step lands at once. Seen but not
+    /// in front, beside the agent's terminal say, it is as alive as in front.
+    pub unseen: bool,
     /// Just stopped: the pose its grid was moving in, fading away over the stop square, and when.
     pub fading: Option<(grid::Pose, Instant)>,
     /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
@@ -202,6 +203,9 @@ pub fn set_local(on: bool) {
 pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     let shown = view::line(s);
     let mut changed = opencode::news() | local::news();
+    // Rune polls once as the window goes out of sight and once as it comes back.
+    let unseen = !tx.window_visible();
+    changed |= std::mem::replace(&mut s.agents.unseen, unseen) != unseen;
     let requests = std::mem::take(&mut *QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
     for r in requests {
         live::run(s, r);
@@ -290,9 +294,9 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
     changed |= undo_title(s);
     let line = view::line(s);
     // No input caused this, so it would all land at once: the pill's width glides to a new
-    // step's words, and it leaves fading (`view::pill`). It still appears whole. Behind another
-    // window nothing moves: a new step is one frame.
-    if shown.is_some() && shown != line && !s.agents.away {
+    // step's words, and it leaves fading (`view::pill`). It still appears whole. Out of sight
+    // nothing moves: a new step is there whole when the window shows again.
+    if shown.is_some() && shown != line && !s.agents.unseen {
         tx.animated();
     }
     // A screen reader hears each new step, never the grid's frames.

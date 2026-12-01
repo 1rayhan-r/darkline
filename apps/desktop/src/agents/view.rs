@@ -149,7 +149,7 @@ pub fn pill(s: &App, k: &Kit, foot: f32) -> Option<El> {
             .on_press(f)
             .child(text(words).font(BUTTON).color(white.alpha(if solid { 1.0 } else { 0.72 })))
     };
-    let mark = super::grid::grid(pose(s, w), s.agents.fading.map(|f| f.0), w.landed.map(|l| l.0), s.agents.away, 20.0, white);
+    let mark = super::grid::grid(pose(s, w), s.agents.fading.map(|f| f.0), w.landed.map(|l| l.0), s.agents.unseen, 20.0, white);
     let mut inner = row().key("agent-pill-line").h(H).pl(14.0).center_y().shrink().min_w(0.0).instant_changes().child(mark).child(text(agent.clone()).font(NAME).color(white).ml(10.0));
     if !words.is_empty() {
         let ink = match state {
@@ -223,7 +223,7 @@ pub(super) fn pose(s: &App, w: &Working) -> Pose {
 /// grid, in phase with it, at the tab ring's size and ink (rune-kit's `busy_ring`).
 pub fn tab_mark(s: &App, tab: u64, k: &Kit) -> Option<El> {
     let w = s.agents.working.as_ref().filter(|w| w.tab == tab && !s.agents.stopped.contains(&w.session))?;
-    Some(super::grid::grid(pose(s, w), None, None, s.agents.away, 14.0, k.c.icon_base))
+    Some(super::grid::grid(pose(s, w), None, None, s.agents.unseen, 14.0, k.c.icon_base))
 }
 
 /// The outlines an agent points at on page `i` (at zoom `z`), as the app marks what has focus:

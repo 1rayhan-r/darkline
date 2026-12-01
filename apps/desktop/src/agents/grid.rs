@@ -18,9 +18,9 @@
 //! window is composited whole (Rune draws every frame of an app that composites its own content
 //! whole), the pages from the texture `gpu` keeps, never rendered again. Rune holds loops while
 //! the window is hidden, covered or minimised, and each dot's `still` pose under Reduce Motion;
-//! the grid is still too while another window is in front (`away`). Waiting, counting, stopped,
-//! done and failed are still poses: no frames at all. Spinner's dots aren't public, so the
-//! geometry is repeated here; its radar is no figure of this design.
+//! out of sight the grid shows its still poses too (`unseen`). Waiting, counting, stopped, done
+//! and failed are still poses: no frames at all. Spinner's dots aren't public, so the geometry is
+//! repeated here; its radar is no figure of this design.
 
 use rune::{Beat, Color, Cycle, Easing, El, Sequence, Spring, el};
 use std::sync::OnceLock;
@@ -79,15 +79,15 @@ const DOT: f32 = 2.3;
 
 /// The grid at `size` points in `ink`. `fading`: stopped this moment, the pose it was moving in.
 /// `flash`: an edit of the agent's just landed (which, counted), ringing the grid once.
-/// `away`: the window isn't the one in front, so nothing moves: a figure and breathing show their
-/// still poses, and there is no ring.
+/// `unseen`: the window can't be seen, so nothing moves: a figure and breathing show their still
+/// poses, and there is no ring.
 ///
 /// A figure's dots and breathing are one layer, each still pose a layer of its own, so it lands
 /// whole (kept, its dots would each spring to their new level). Stop lands the square at once and
 /// the moving layer, its loops still running, fades away over it from where its dots were, for
 /// [`FADE`] (then `agents::poll` drops it). Its fade has its own motion: the pill's contents
 /// change at once (`view::pill`). Nothing fades in.
-pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, away: bool, size: f32, ink: Color) -> El {
+pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, unseen: bool, size: f32, ink: Color) -> El {
     let u = size / 16.0;
     let side = DOT * u;
     let at = |g: f32| (7.0 + g * 3.0 - (DOT - 2.0) / 2.0) * u;
@@ -100,7 +100,7 @@ pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, away: bool, si
         l
     };
     // Away, a loop is its still pose: no frames.
-    let play = |d: El, c: Cycle| if away { d.opacity(c.still) } else { d.cycle(c) };
+    let play = |d: El, c: Cycle| if unseen { d.opacity(c.still) } else { d.cycle(c) };
     let moving = |p: Pose| match p {
         Pose::Acting(f) => Some(layer("moving".into(), &|i, d| play(d, tables().figures[f as usize][i]))),
         Pose::Breathing => Some(layer("moving".into(), &|i, d| play(d, tables().breath[i]))),
@@ -109,7 +109,7 @@ pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, away: bool, si
     let e = el().key("agent-grid").size(size, size).pixel_snap(false).a11y_hidden();
     let key = match pose {
         // The ring plays once a layer: a new one for each edit that lands.
-        Pose::Acting(_) | Pose::Breathing => return e.children(moving(pose)).children(flash.filter(|_| !away).map(|n| layer(format!("flash-{n}"), &|i, d| d.sequence(ring(i))))),
+        Pose::Acting(_) | Pose::Breathing => return e.children(moving(pose)).children(flash.filter(|_| !unseen).map(|n| layer(format!("flash-{n}"), &|i, d| d.sequence(ring(i))))),
         Pose::Asking => "asking".into(),
         Pose::Counting(n) => format!("counting-{n}"),
         Pose::Stopped => "stopped".into(),
@@ -124,7 +124,7 @@ pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, away: bool, si
         }
         .opacity(level)
     });
-    e.child(dots).children(fading.filter(|_| pose == Pose::Stopped && !away).and_then(moving).map(|l| l.opacity(0.0).opacity_motion(SETTLE).animated_changes()))
+    e.child(dots).children(fading.filter(|_| pose == Pose::Stopped && !unseen).and_then(moving).map(|l| l.opacity(0.0).opacity_motion(SETTLE).animated_changes()))
 }
 
 /// How long the moving layer stays after Stop, fading: its spring's time and a little more.
