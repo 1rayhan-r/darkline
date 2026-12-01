@@ -2,9 +2,11 @@
 //! text colour as without one, or one of msg-bot's palette (`colors.rs`, made with the mobile
 //! apps' by scripts/mobile-theme.sh). It fills the primary buttons (Submit) and the checked
 //! switches and checkboxes (`chrome::kit`, `chrome::switch_kit`), white on it: 4.66:1 or more in
-//! light, 6.21:1 or more in dark. The selection and focus stay Rune's blue (the kit's `bg_accent`,
-//! `border_focus`; DESIGN.md), so the colour is a choice of look, never a meaning.
-//! Decided by the owner 2026-11-30: the colour stays apart from the selection and focus blue.
+//! light, 6.21:1 or more in dark. Its accent (msg-bot's `--accent`, lightness .50 in light and .80
+//! in dark: 5.5:1 or more on every surface) marks meaning in place of Rune's blue: the selection,
+//! focus rings, the current page, the active tool (`chrome::on_kit`), reading mode on and progress
+//! (`chrome::progress`). Auto keeps the blue.
+//! Decided by the owner 2026-12-01: the colour defines meaning, as msg-bot's does.
 //!
 //! `theme-color` in settings.toml (shared with the file), absent for Auto. Kept here as an index
 //! that `chrome::kit` reads each frame: a change shows whole on the next.
@@ -23,13 +25,15 @@ pub use colors::ALL;
 pub const KEY: &str = "theme-color";
 
 /// A colour of the palette: its id (the setting's value), its name, its primary in light and dark
-/// (sRGB), and what's on it.
+/// (sRGB), what's on it, and its accent in light and dark (what marks meaning).
 pub struct ThemeColor {
     pub id: &'static str,
     pub name: fn() -> &'static str,
     pub light: &'static str,
     pub dark: &'static str,
     pub ink: &'static str,
+    pub accent_light: &'static str,
+    pub accent_dark: &'static str,
 }
 
 /// The colour chosen: 0 for Auto, else `ALL[n - 1]`. Read from the file the first time a kit
@@ -76,6 +80,13 @@ pub fn primary(n: usize, dark: bool) -> Option<(Color, Color)> {
     let c = ALL.get(n.checked_sub(1)?)?;
     let hex = |h: &str| rune::color::hex(h).unwrap_or(Color::BLACK);
     Some((hex(if dark { c.dark } else { c.light }), hex(c.ink)))
+}
+
+/// Colour `n`'s accent in an appearance, msg-bot's `--accent`: the selection, focus, the current
+/// page, the active tool and progress take it; none for Auto (Rune's blue, and the muted ink).
+pub fn accent(n: usize, dark: bool) -> Option<Color> {
+    let c = ALL.get(n.checked_sub(1)?)?;
+    rune::color::hex(if dark { c.accent_dark } else { c.accent_light })
 }
 
 /// Settings ▸ General's row: Auto, then the palette, a swatch each (Auto's the primary button's

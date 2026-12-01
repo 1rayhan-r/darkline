@@ -967,12 +967,22 @@ class PageView(context: Context) : View(context) {
     private val handleDrawables: Pair<Drawable?, Drawable?> by lazy {
         fun handle(attr: Int): Drawable? {
             val v = TypedValue()
-            return if (context.theme.resolveAttribute(attr, v, true)) context.getDrawable(v.resourceId) else null
+            // Its own copy, so a tint (handleTint) stays off every other user of the drawable.
+            return if (context.theme.resolveAttribute(attr, v, true)) context.getDrawable(v.resourceId)?.mutate() else null
         }
         handle(android.R.attr.textSelectHandleLeft) to handle(android.R.attr.textSelectHandleRight)
     }
     private var startHandle: Drawable? = null
     private var endHandle: Drawable? = null
+
+    /** The handles' tint: 0 keeps the platform's (Auto), else the theme colour's accent. */
+    var handleTint = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            for (d in handleDrawables.toList()) if (v == 0) d?.setTintList(null) else d?.setTint(v)
+            invalidate()
+        }
 
     /** 1: the start handle, 2: the end handle, 3: the finger still down after a long press (extends by words). */
     private var dragging = 0

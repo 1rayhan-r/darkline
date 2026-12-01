@@ -6,10 +6,15 @@ import UIKit
 /// search hits amber 9 at 40%, the current hit ember 9 at 45%, the selection the accent at 28%.
 /// The theme's own colours are the asset catalog's, made by scripts/mobile-theme.sh from Rune's.
 enum Palette {
-    /// Rune's accent, blue: the text selection and focus only, never a control.
-    static let accent = UIColor(named: "RuneAccent")!
+    /// What marks the selection and focus: Rune's accent, blue, or the theme colour's accent in
+    /// light's tone (it marks paper). UIKit views read it when they draw and again on
+    /// `ThemeColor.didChange`; SwiftUI views read it through `WithThemeColor`.
+    static var accent: UIColor { accent(ThemeColor.chosen) }
+    static func accent(_ c: ThemeColor?) -> UIColor { c.map { ThemeColor.rgb($0.accentLight) } ?? UIColor(named: "RuneAccent")! }
+    /// The current page's ring: the app's tint (Rune's text), or the theme colour's accent.
+    static var current: UIColor { ThemeColor.chosen.map { c in UIColor { $0.userInterfaceStyle == .dark ? ThemeColor.rgb(c.accentDark) : ThemeColor.rgb(c.accentLight) } } ?? .tintColor }
     /// The primary action's fill without a theme colour (Rune's contrast) and what's on it: views
-    /// take `.primaryFill` and `.onPrimary`, which are the theme colour's when one is chosen.
+    /// take `primaryTint()`, `onPrimaryInk()` and the like, the theme colour's when one is chosen.
     static let contrast = UIColor(named: "Contrast")!
     static let onContrast = UIColor(named: "OnContrast")!
     static let paper = UIColor.white
@@ -17,7 +22,7 @@ enum Palette {
     static let canvas = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : UIColor(white: 0.93, alpha: 1) }
     static let hit = UIColor(red: 1.0, green: 0.773, blue: 0.239, alpha: 0.40)
     static let currentHit = UIColor(red: 0.969, green: 0.420, blue: 0.082, alpha: 0.45)
-    static let selection = accent.withAlphaComponent(0.28)
+    static var selection: UIColor { accent.withAlphaComponent(0.28) }
     /// Markup colours, the desktop's six (apps/desktop/src/edit/markup.rs, the theme's light scales:
     /// annotations sit on paper in both appearances): highlights and notes take a colour's step 9,
     /// highlights at 40% as search hits are; ink, shapes, lines and text its step 11, opaque.
@@ -79,27 +84,61 @@ enum Palette {
     }
 
     /// A form's fields to fill: a faint tint of the accent's blue; the one typed in, outlined.
-    static let field = accent.withAlphaComponent(0.08)
-    static let fieldFocus = accent
+    static var field: UIColor { accent.withAlphaComponent(0.08) }
+    static var fieldFocus: UIColor { accent }
     /// Paper with that tint over it: what covers a field's value while it's typed over.
-    static let fieldPaper: UIColor = {
+    static var fieldPaper: UIColor {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         accent.getRed(&r, green: &g, blue: &b, alpha: &a)
         return UIColor(red: 0.92 + 0.08 * r, green: 0.92 + 0.08 * g, blue: 0.92 + 0.08 * b, alpha: 1)
-    }()
+    }
 
     /// The selection's handles: its colour, solid.
-    static let handle = accent
+    static var handle: UIColor { accent }
 }
 
 /// The theme colour (Settings ▸ Theme colour, `theme-color`; none: Auto, as without one): its
-/// primary fills the main actions (`.primaryFill`, `.onPrimary` on it) and the switches
-/// (`ControlTint`). The accent's blue stays the selection's and focus's. Each window's root
+/// primary fills the main actions and the switches (`primaryTint()`, `controlTint()`, white on it);
+/// its accent marks the selection, focus and the current page (`Palette.accent`). Each window's root
 /// reads the setting into the environment, so a change shows at once, in its sheets too.
 extension ThemeColor {
     static let key = "theme-color"
 
-    private static func rgb(_ v: UInt32) -> UIColor {
+    /// The colour chosen, read now.
+    static var chosen: ThemeColor? { UserDefaults.standard.string(forKey: key).flatMap(ThemeColor.init(rawValue:)) }
+
+    /// Posted on the main thread when the colour chosen changes, so the UIKit views that drew with
+    /// its accent recolour on the next frame (without an implicit fade).
+    static let didChange = Notification.Name("ThemeColorDidChange")
+    @MainActor private static var last = chosen
+
+    /// Watches the setting, once, at launch: Settings writes it through `@AppStorage`.
+    @MainActor static func watch() {
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard chosen != last else { return }
+                last = chosen
+                NotificationCenter.default.post(name: didChange, object: nil)
+            }
+        }
+    }
+
+    /// Runs `recolour` now and again whenever the colour changes, with layer animations off.
+    @MainActor static func observe(_ owner: AnyObject, _ recolour: @escaping @MainActor () -> Void) {
+        recolour()
+        // Removed with its owner (the associated Observer), so it never outlives it.
+        let token = NotificationCenter.default.addObserver(forName: didChange, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                recolour()
+                CATransaction.commit()
+            }
+        }
+        objc_setAssociatedObject(owner, &observerKey, Observer(token), .OBJC_ASSOCIATION_RETAIN)
+    }
+
+    static func rgb(_ v: UInt32) -> UIColor {
         UIColor(red: CGFloat(v >> 16 & 0xFF) / 255, green: CGFloat(v >> 8 & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 
@@ -112,25 +151,38 @@ extension EnvironmentValues {
     @Entry var themeColor: ThemeColor?
 }
 
-/// The main action's fill: the theme colour, else Rune's contrast.
-struct PrimaryFill: ShapeStyle {
-    func resolve(in e: EnvironmentValues) -> Color { Color(e.themeColor?.fill ?? Palette.contrast) }
+/// Removes its observer when its owner goes.
+private final class Observer {
+    let token: NSObjectProtocol
+    init(_ token: NSObjectProtocol) { self.token = token }
+    deinit { NotificationCenter.default.removeObserver(token) }
 }
 
-/// What's on the main action's fill.
-struct OnPrimary: ShapeStyle {
-    func resolve(in e: EnvironmentValues) -> Color { Color(e.themeColor?.onFill ?? Palette.onContrast) }
+nonisolated(unsafe) private var observerKey: UInt8 = 0
+
+extension Palette {
+    /// The main action's fill: the theme colour, else Rune's contrast; and what's on it.
+    static func primary(_ c: ThemeColor?) -> Color { Color(c?.fill ?? contrast) }
+    static func onPrimary(_ c: ThemeColor?) -> Color { Color(c?.onFill ?? onContrast) }
+    /// Switches: the theme colour, else the main action's fill (a near-white track in dark, under
+    /// the system's white knob, hid that a switch was on).
+    static func control(_ c: ThemeColor?) -> Color { primary(c) }
 }
 
-/// Switches and checked controls: the theme colour, else the app's tint (Rune's text).
-struct ControlTint: ShapeStyle {
-    func resolve(in e: EnvironmentValues) -> Color { e.themeColor.map { Color($0.fill) } ?? .accentColor }
+/// `content` built with the theme colour read through `@Environment`, so it follows a change at
+/// once: a custom ShapeStyle reading the same value isn't resolved again when only it changes.
+struct WithThemeColor<Content: View>: View {
+    @Environment(\.themeColor) private var colour
+    let content: (ThemeColor?) -> Content
+
+    var body: some View { content(colour) }
 }
 
-extension ShapeStyle where Self == PrimaryFill {
-    static var primaryFill: PrimaryFill { PrimaryFill() }
-}
-
-extension ShapeStyle where Self == OnPrimary {
-    static var onPrimary: OnPrimary { OnPrimary() }
+extension View {
+    func primaryTint() -> some View { WithThemeColor { self.tint(Palette.primary($0)) } }
+    func onPrimaryTint() -> some View { WithThemeColor { self.tint(Palette.onPrimary($0)) } }
+    func onPrimaryInk() -> some View { WithThemeColor { self.foregroundStyle(Palette.onPrimary($0)) } }
+    func primaryBackground(in shape: some Shape) -> some View { WithThemeColor { self.background(Palette.primary($0), in: shape) } }
+    func controlTint() -> some View { WithThemeColor { self.tint(Palette.control($0)) } }
+    func accentInk() -> some View { WithThemeColor { self.foregroundStyle(Color(Palette.accent($0))) } }
 }

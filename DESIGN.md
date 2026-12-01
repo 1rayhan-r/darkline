@@ -34,7 +34,7 @@ How Derringer moves, looks and reads. One rule a line; the note after it says wh
 - No greyed-out buttons: show the step that unblocks the action; a running action keeps its button's width, with a spinner. *(abattoir UI)*
 - A switch applies at once; a choice that waits for Apply is a checkbox. *(abattoir UI)*
 - Destructive items go last in a menu, after a separator, in the danger colour. *(abattoir UI)*
-- One theme colour, from msg-bot's palette, fills the primary buttons and the checked switches and checkboxes, white on it; Auto, the default, is the text colour. Blue stays the selection's and focus's. *(owner; msg-bot)*
+- One theme colour, from msg-bot's palette, fills the primary buttons and the checked switches and checkboxes, white on it; its accent marks meaning (the selection, focus, the current page, the active tool, progress). Auto, the default, keeps the text colour and Rune's blue. *(owner; msg-bot)*
 
 ### Words
 

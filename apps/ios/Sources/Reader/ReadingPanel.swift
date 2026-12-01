@@ -80,7 +80,7 @@ struct ReadingPanel: View {
                     }
                 }
                 .clipShape(.rect(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color(Palette.accent) : Color(.separator), lineWidth: on ? 2 : 1))
+                .overlay(WithThemeColor { c in RoundedRectangle(cornerRadius: 10).strokeBorder(on ? Color(Palette.accent(c)) : Color(.separator), lineWidth: on ? 2 : 1) })
                 .contentShape(.rect)
                 // Auto's halves light then dark in every language.
                 .environment(\.layoutDirection, .leftToRight)

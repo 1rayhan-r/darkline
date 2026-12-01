@@ -1,7 +1,7 @@
 // Made by scripts/mobile-theme.sh from msg-bot's palette: edit the script, not this.
 
 /// The theme colours: each one's id (the setting's value), its name, its primary in light and dark
-/// (sRGB), and what's on it.
+/// (sRGB), what's on it, and its accent in light and dark.
 enum ThemeColor: String, CaseIterable, Identifiable, Sendable {
     case harbor, lagoon, sage, lavender, rose, clay, slate, heather
 
@@ -43,6 +43,32 @@ enum ThemeColor: String, CaseIterable, Identifiable, Sendable {
         case .clay: 0x864C36
         case .slate: 0x4F5F74
         case .heather: 0x6D5276
+        }
+    }
+
+    var accentLight: UInt32 {
+        switch self {
+        case .harbor: 0x32669A
+        case .lagoon: 0x007176
+        case .sage: 0x3E7050
+        case .lavender: 0x635898
+        case .rose: 0x894E66
+        case .clay: 0x8C523B
+        case .slate: 0x54657A
+        case .heather: 0x73577B
+        }
+    }
+
+    var accentDark: UInt32 {
+        switch self {
+        case .harbor: 0x8CC3FC
+        case .lagoon: 0x77CFD3
+        case .sage: 0x97CDA9
+        case .lavender: 0xBCB3FA
+        case .rose: 0xEAA7C0
+        case .clay: 0xEDAC93
+        case .slate: 0xADC0D8
+        case .heather: 0xD0B1D9
         }
     }
 

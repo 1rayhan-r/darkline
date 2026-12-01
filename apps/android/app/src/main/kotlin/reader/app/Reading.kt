@@ -73,6 +73,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import reader.app.ui.DarkTokens
 import reader.app.ui.LightTokens
+import reader.app.ui.themed
 import reader.app.ui.LocalTokens
 import reader.app.ui.TokensTheme
 import reader.app.ui.rememberOpenSheet
@@ -203,7 +204,7 @@ fun ReadingToggle(on: Boolean, onClick: () -> Unit) {
     // 48 dp to touch, the lit circle 40 dp inside it.
     Box(Modifier.size(48.dp).toggleable(on, role = Role.Switch) { onClick() }.semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) t.layer03 else Color.Transparent), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_article), null, Modifier.size(22.dp), tint = if (on) t.text else t.icon)
+            Icon(painterResource(R.drawable.ic_article), null, Modifier.size(22.dp), tint = if (on) t.active else t.icon)
         }
     }
 }
@@ -364,7 +365,7 @@ fun ReadingChrome(reading: Reading, window: android.view.Window, bars: Boolean =
         }
         dark -> DarkTokens
         else -> LightTokens
-    }
+    }.let { themed(it, AppThemeColor.current(LocalContext.current), dark) }
     // The status and navigation bars' icons readable on the theme's paper; as they were once reading ends.
     if (bars) DisposableEffect(dark, window) {
         val c = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)

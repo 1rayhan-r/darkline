@@ -35,10 +35,12 @@ final class PageView: UIView {
         previewLayer.zPosition = 0
         hitsLayer.fillColor = Palette.hit.cgColor
         currentHitLayer.fillColor = Palette.currentHit.cgColor
-        selectionLayer.fillColor = Palette.selection.cgColor
-        fieldsLayer.fillColor = Palette.field.cgColor
         focusLayer.fillColor = nil
-        focusLayer.strokeColor = Palette.fieldFocus.cgColor
+        ThemeColor.observe(self) { [unowned self] in
+            selectionLayer.fillColor = Palette.selection.cgColor
+            fieldsLayer.fillColor = Palette.field.cgColor
+            focusLayer.strokeColor = Palette.fieldFocus.cgColor
+        }
         focusLayer.lineWidth = 2
         for (l, z) in [(fieldsLayer, 9.0), (hitsLayer, 10.0), (currentHitLayer, 11.0), (selectionLayer, 12.0), (focusLayer, 12.5)] as [(CALayer, CGFloat)] {
             l.zPosition = z

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Settings (Home's gear; docs: first start, Home and Settings, direction A): the desktop's groups
-/// in the platform's grouped list, switches in the text colour (or the theme colour: `ControlTint`, on
-/// the switches alone). On iPad the groups on the left and
+/// in the platform's grouped list, switches in the main action's colour (the theme colour's when one
+/// is chosen: `controlTint()`, on the switches alone). On iPad the groups on the left and
 /// the one picked on the right. Each setting is the one the app already keeps (the reader's Dim
 /// pages and Fit are the same values as its menu's).
 struct SettingsView: View {
@@ -113,13 +113,13 @@ private struct PaneSection: View {
                     Text(Strings.dimPages)
                     Text(Strings.dimPagesAbout)
                 }
-                .tint(ControlTint())
+                .controlTint()
                 Picker(Strings.fit, selection: $fitPage) {
                     Text(Strings.fitWidthChoice).tag(false)
                     Text(Strings.fitPageChoice).tag(true)
                 }
                 Toggle(Strings.keepScreenOn, isOn: $screenOn)
-                    .tint(ControlTint())
+                    .controlTint()
                     .onChange(of: screenOn) { ScreenOn.update() }
             }
         case .sounds:
@@ -128,20 +128,20 @@ private struct PaneSection: View {
                     Text(Strings.playSounds)
                     Text(Strings.playSoundsAbout)
                 }
-                .tint(ControlTint())
+                .controlTint()
                 // Only while sounds play; there at once, as the switch flips.
                 if sounds {
                     Toggle(isOn: $pageAddedSound) {
                         Text(Strings.soundPageAdded)
                         Text(Strings.soundPageAddedAbout)
                     }
-                    .tint(ControlTint())
+                    .controlTint()
                 }
                 Toggle(isOn: $haptics) {
                     Text(Strings.haptics)
                     Text(Strings.hapticsAbout)
                 }
-                .tint(ControlTint())
+                .controlTint()
             }
             .transaction { $0.animation = nil }
         case .signatures:
@@ -163,7 +163,7 @@ private struct PaneSection: View {
                     Text(Strings.debugLogs)
                     Text(Strings.debugLogsAbout)
                 }
-                .tint(ControlTint())
+                .controlTint()
                 .onChange(of: debugLogs) { _, on in if on { DebugLog.started() } }
                 if DebugLog.hasContent {
                     ShareLink(item: DebugLog.url) { Text(Strings.shareLog) }

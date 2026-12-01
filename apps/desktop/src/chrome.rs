@@ -38,7 +38,15 @@ pub fn kit(dark: bool) -> &'static Kit {
         // a surface, 4.47:1 on layer 03), a step darker than its border-focus (v2-blue-500,
         // #7698fd: 2.73:1 and 2.62:1, under the 3:1 a focus indicator needs). Dark's are the same
         // (#a2bcff, 9.63:1 on the page). The mobile apps' focus is the same token (mobile-theme.sh).
+        // Once Derringer pins a Rune dev with anomalyco/rune#2998, this line can go (the token passes).
         k.c.border_focus = k.c.text_accent;
+        // A theme colour's accent in place of Rune's blue (msg-bot's --accent: 5.5:1 or more on
+        // every surface), so the selection, focus rings and the current page's ring are the
+        // colour's too.
+        if let Some(accent) = crate::theme_color::accent(colour, dark) {
+            let c = &mut k.c;
+            (c.bg_accent, c.text_accent, c.icon_accent, c.border_focus) = (accent, accent, accent, accent);
+        }
         // A checked box in the primary button's colours, not the kit's neutral grey, which read
         // as disabled.
         let c = &k.c;
@@ -59,6 +67,27 @@ pub fn switch_kit(dark: bool) -> &'static Kit {
         k.c.knob_on = k.c.submit_fg;
         k
     })
+}
+
+/// The kit a toggle that's on is built with (the active tool, reading mode): with a theme colour,
+/// its accent's words and icon over a wash of it (msg-bot's checked option); Auto, `kit` itself.
+pub fn on_kit(dark: bool) -> &'static Kit {
+    static KITS: Kits = kits();
+    let colour = crate::theme_color::chosen();
+    if colour == 0 {
+        return kit(dark);
+    }
+    KITS[colour][dark as usize][rune::theme::blends_srgb() as usize].get_or_init(|| {
+        let mut k = kit(dark).clone();
+        let c = &mut k.c;
+        (c.text_base, c.text_muted, c.icon_base, c.icon_muted, c.pressed) = (c.text_accent, c.text_accent, c.icon_accent, c.icon_accent, c.bg_accent.alpha(0.14));
+        k
+    })
+}
+
+/// A spinner's colour: the theme colour's accent, else `muted` as before.
+pub fn progress(k: &Kit, muted: Color) -> Color {
+    if crate::theme_color::chosen() == 0 { muted } else { k.c.text_accent }
 }
 
 /// The titlebar the window declares (`App::titlebar`), as OpenCode (Rune) does for top tabs:
@@ -114,7 +143,7 @@ pub fn help_look(k: &Kit) -> rune::HelpLook {
 /// so nothing around it moves; busy, the spinner shows and it waits, disabled, for the action.
 pub fn busy_button(label: &str, busy: bool, k: &Kit) -> Button {
     let label = label.to_string();
-    let spin = busy.then(|| rune_kit::Spinner::new().size(12.0).color(k.c.text_muted).build(k));
+    let spin = busy.then(|| rune_kit::Spinner::new().size(12.0).color(progress(k, k.c.text_muted)).build(k));
     Button::new(label.clone()).disabled(busy).label_with(move |font, ink| {
         let room = row().gap(6.0).child(el().size(12.0, 12.0)).child(text(label.clone()).font(font).color(Color::TRANSPARENT)).a11y_hidden();
         let shown = row().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).gap(6.0).center().children(spin).child(text(label).font(font).color(ink)).a11y_hidden();
@@ -125,7 +154,7 @@ pub fn busy_button(label: &str, busy: bool, k: &Kit) -> Button {
 /// An icon button busy with its own action: a spinner in its icon's place, at its size.
 pub fn busy_icon(k: &Kit, size: ControlSize, help: &str) -> El {
     let side = k.metrics.icon_button.unwrap_or_else(|| rune_kit::IconButtonMetrics::kit(k)).get(size).size;
-    el().size(side, side).center().role("button").label(help.to_string()).child(rune_kit::Spinner::new().size(14.0).color(k.c.icon_muted).build(k))
+    el().size(side, side).center().role("button").label(help.to_string()).child(rune_kit::Spinner::new().size(14.0).color(progress(k, k.c.icon_muted)).build(k))
 }
 
 /// An overlay (a dialog, a popover, a menu, a backdrop) as it comes and goes: whole on the next

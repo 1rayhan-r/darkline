@@ -536,19 +536,21 @@ final class AnnotationFrame: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         border.fillColor = nil
-        border.strokeColor = Palette.handle.cgColor
         border.lineWidth = 1.5
         border.actions = ["path": NSNull()]
         layer.addSublayer(border)
         for _ in 0..<4 {
             let k = UIView(frame: CGRect(x: 0, y: 0, width: 12, height: 12))
             k.backgroundColor = .white
-            k.layer.borderColor = Palette.handle.cgColor
             k.layer.borderWidth = 1.5
             k.layer.cornerRadius = 6
             k.isUserInteractionEnabled = false
             addSubview(k)
             knobs.append(k)
+        }
+        ThemeColor.observe(self) { [unowned self] in
+            border.strokeColor = Palette.handle.cgColor
+            for k in knobs { k.layer.borderColor = Palette.handle.cgColor }
         }
         addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
         isAccessibilityElement = false
