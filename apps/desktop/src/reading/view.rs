@@ -108,7 +108,7 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     // Cmd+C (copy.rs: a blank line between paragraphs, a table's rows with tabs). Cmd+A's copy is
     // the whole document's: built on a worker the first time (reading/mod.rs), the loaded windows'
     // on the clipboard until it's in.
-    let (all, all_text, wanted) = (r.all.on, r.all.text.clone(), r.all.wanted.clone());
+    let (all, all_text, wanted, rows) = (r.all.on, r.all.text.clone(), r.all.wanted.clone(), super::copy::rows(r));
     let list = col()
         .key("reading-rows")
         .selection_group(true)
@@ -120,7 +120,7 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
                 wanted.store(true, std::sync::atomic::Ordering::Relaxed);
                 crate::ocr::wake();
             }
-            super::copy::join(sel)
+            super::copy::join(sel, &rows)
         })
         .on_selection_change(|s: &mut App, change: &rune::SelectionChange, _: &mut Tx| {
             if change.cleared()
@@ -176,7 +176,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
     let query = tab.map_or("", |t| t.search.query.as_str());
     let current = tab.and_then(|t| t.search.current).and_then(|(p, n)| super::hit_row(r, query, p, n));
     let landed = r.landed.as_ref().is_some_and(|(k, _)| *k == key);
-    let para = |spans: &[FlowSpan], font: TextStyle, ink: Color| inline(spans, font, ink, i, &key, &rw.text, query, current.as_ref());
+    // A block's text is its first piece (copy.rs).
+    let para = |spans: &[FlowSpan], font: TextStyle, ink: Color| inline(spans, font, ink, i, &key, &rw.text, query, current.as_ref()).key(super::copy::piece_key(&key, 0));
     let e = match &rw.block.block {
         Block::Page { page, reflows, empty } => {
             let rule = || el().h(1.0).grow(1.0).fill(i.line);
@@ -270,7 +271,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .mb(em * 0.6)
                 .child(el().w(2.0).h_full().fill(i.line).a11y_hidden())
                 .child(text(mark.clone()).font(sans(em * 0.78, 650.0)).color(i.accent))
-                .child(para(t_, f, i.muted).key(super::copy::note_key(&format!("{mark} "))).grow(1.0).shrink().min_w(0.0))
+                .child(para(t_, f, i.muted).grow(1.0).shrink().min_w(0.0))
                 .key(format!("fn{n}"))
         }
         Block::List { ordered, items } => {
@@ -278,8 +279,11 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             // both linked): the title, its number at the right in even figures, no bullet; a
             // press goes there.
             let mut c = col().w_full().gap(em * 0.15).mb(em * 0.7).role("list");
+            // Its pieces: an item each, a contents entry two (its title and number).
+            let mut piece = 0;
             for (n, (depth, number, t_)) in items.iter().enumerate() {
-                if let Some((title, num, p, top)) = contents_entry(t_) {
+                if let Some((title, num, p, top)) = reader_export::contents_entry(t_) {
+                    piece += 2;
                     let go = move |s: &mut App| crate::nav::jump(s, move |s| super::go(s, p, top));
                     c = c.child(
                         row()
@@ -288,8 +292,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                             .gap(em * 0.6)
                             .cursor(rune::Cursor::Pointer)
                             .on_press(go)
-                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::ENTRY).grow(1.0).shrink().min_w(0.0))
-                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted).selectable(true).key(super::copy::ENTRY_PAGE))
+                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, piece - 2)).grow(1.0).shrink().min_w(0.0))
+                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted).selectable(true).key(super::copy::piece_key(&key, piece - 1)))
                             .role("listitem")
                             .key(format!("li{n}")),
                     );
@@ -300,8 +304,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     _ => "•".to_string(),
                 };
                 // Its marker isn't selectable: a copy that takes the item whole puts it back.
-                let prefix = super::copy::item_prefix(*ordered, *number);
-                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::item_key(&prefix)).grow(1.0).shrink().min_w(0.0);
+                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, piece)).grow(1.0).shrink().min_w(0.0);
+                piece += 1;
                 c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
             }
             c
@@ -310,7 +314,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let mut f = TextStyle::new(em * 0.82, 400.0);
             f.family = Family::SystemMono;
             f.line_height = (em * 0.82 * 1.45).round();
-            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true))
+            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, 0)))
         }
         Block::Figure { .. } => match r.rows.iter().position(|x| x.key == rw.key).map(|n| super::images::at(&r.rows, n)) {
             // Figures with no words between them: tiles side by side, at the first.
@@ -319,7 +323,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     Block::Caption(t_) => {
                         let mut f = sans(em * 0.85, 400.0);
                         f.italic = true;
-                        Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()))
+                        Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()).key(super::copy::piece_key(&r.rows[c].key, 0)))
                     }
                     _ => None,
                 };
@@ -566,12 +570,18 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
         // Left to right whatever the document's direction: the flow gives the columns in the
         // page's order, left first (Cairo's tables were mirrored); each cell's words in their own.
         let mut grid = col().dir(rune::Direction::Ltr).role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
+        // The cells that hold something are the block's pieces, in this order (copy.rs).
+        let mut piece = 0;
         for c in &g.cells {
             let mut cf = f;
             if c.row < header {
                 cf.weight = 650.0;
             }
-            let words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().selectable(true).key(super::copy::cell_key(key, c.row, c.at)).min_w(0.0).dir(direction(&c.text));
+            let mut words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0).dir(direction(&c.text));
+            if !c.text.is_empty() {
+                words = words.selectable(true).key(super::copy::piece_key(key, piece));
+                piece += 1;
+            }
             // A label over several rows sits in their middle, as the page sets it (attention.pdf's
             // Table 3: "(A)" beside its four rows, not atop them with blank rows under it).
             let cell = if c.rows > 1 { col().justify_center().child(words) } else { words }.min_w(0.0).pr(12.0).py(5.0).border_sides([0.0, 0.0, 1.0, 0.0], i.line);
@@ -603,22 +613,12 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
 
 fn flip(s: &mut App, key: &str) {
     if let Some(tab) = s.tab_mut() {
-        // The whole document's copy has the table the other way now.
-        tab.reading.all.text = None;
         let f = &mut tab.reading.flipped;
         if !f.remove(key) {
             f.insert(key.to_string());
         }
     }
     s.mark_dirty();
-}
-
-/// A contents page's entry as the flow gives it (a title, " … ", its page number, both linked):
-/// the title, the number, and where it goes.
-pub(super) fn contents_entry(t_: &[FlowSpan]) -> Option<(String, String, usize, Option<f32>)> {
-    let [.., dots, num] = t_ else { return None };
-    let Some(FlowLink::Page(p, top)) = &num.link else { return None };
-    (dots.text.trim() == "…" && num.text.chars().count() <= 6).then(|| (reader_export::plain(&t_[..t_.len() - 2]), num.text.clone(), *p, *top))
 }
 
 // ---- The toolbar ----

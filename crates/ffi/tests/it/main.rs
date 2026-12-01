@@ -7,6 +7,7 @@
 #![cfg(not(windows))]
 
 mod content;
+mod copy;
 mod edit;
 mod figures;
 mod header;

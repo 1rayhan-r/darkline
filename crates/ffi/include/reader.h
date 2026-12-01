@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 17
+#define READER_ABI_VERSION 19
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -580,6 +580,31 @@ typedef struct ReaderSelectionRange {
   uint32_t end_page;
   uint32_t end_index;
 } ReaderSelectionRange;
+
+/**
+ * A place in reading mode's text, for reader_flow_copy: in the flow of `page_count` pages from
+ * `first_page` (0-based, as reader_flow was called for the window the place is in), block `block`
+ * (its index in that flow's `blocks`), its piece `piece`, `offset` UTF-16 code units into the
+ * piece's text. A block's pieces are the texts a reading view draws for it, in reading order:
+ * - `title`, `heading`, `para`, `caption`: one, its spans' text;
+ * - `footnote`: one, its spans' text (the mark drawn apart);
+ * - `code`: one, its lines joined by "\n";
+ * - `list`: one per item, its spans' text (the marker drawn apart), except a contents entry (spans
+ *   ending " … " and a page number linked to a page): two, its title and its number;
+ * - `table`: one per cell that holds something, row by row, a merged cell where it starts, each
+ *   cell's text trimmed (whether the table is shown as text or as its region);
+ * - `page` and `figure`: none.
+ *
+ * `page_count` 0 is the document's start (as `from`) or its end (as `to`); `block`, `piece` or
+ * `offset` past the end is clamped (`u32::MAX` is the end of the block, its piece, its text).
+ */
+typedef struct ReaderFlowPlace {
+  uint32_t first_page;
+  uint32_t page_count;
+  uint32_t block;
+  uint32_t piece;
+  uint32_t offset;
+} ReaderFlowPlace;
 
 /**
  * What an export wrote: the pages exported, the tables found (none: an Excel file holds the
@@ -1301,6 +1326,26 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
                               uint32_t page_count,
                               const struct ReaderCancel *cancel,
                               struct ReaderString **json);
+
+/**
+ * The text from `from` to `to` (see ReaderFlowPlace) as copying it gives, in `text` (free it with
+ * reader_string_free), the same on every platform: a blank line between paragraphs, headings and
+ * such; a list's items a line each, their marker ("- ", "1. ") put back when an item is copied from
+ * its start; a footnote with its mark ("5 We used…"); a contents entry's title and number
+ * tab-separated; a table's rows a line each with a tab between cells, as many as the columns
+ * between them, so an empty cell or one a merged cell covers keeps its place when pasted into a
+ * spreadsheet (a merged cell's text in its first row and column). Figures have no text. Part of one
+ * list item alone comes without its marker.
+ *
+ * The windows of `from` and `to` are flowed as reader_flow flows them, the pages between six at a
+ * time (their blocks whole). Everything: `from` and `to` with `page_count` 0. Off the main thread;
+ * `cancel` may be null.
+ */
+enum ReaderStatus reader_flow_copy(const struct ReaderDocument *document,
+                                   struct ReaderFlowPlace from,
+                                   struct ReaderFlowPlace to,
+                                   const struct ReaderCancel *cancel,
+                                   struct ReaderString **text);
 
 /**
  * Every figure of the document in reading order, as reading mode shows them (an image viewer
