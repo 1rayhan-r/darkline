@@ -96,8 +96,10 @@ impl HayroBackend {
         }
         // A tree whose counts lie (a node listing itself as a kid) is walked in full by the first
         // lookup that finds out. Looking up the last page too makes the count the one the pages
-        // resolve to.
+        // resolve to. Then the pages keep their places: a lie found later, by whichever thread
+        // reads its page first, would renumber the pages the others read after.
         let _ = pages.get(pages.len() - 1);
+        pages.settle();
         let count = pages.len();
         LIVE.fetch_add(1, Ordering::Relaxed);
         Ok(Self { id: NEXT.fetch_add(1, Ordering::Relaxed), pdf: Arc::new(pdf), settings: settings(), count, sizes: OnceLock::new(), alive: Arc::new(()), edited, page_refs: OnceLock::new() })
