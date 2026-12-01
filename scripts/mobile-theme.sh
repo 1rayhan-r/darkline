@@ -16,8 +16,8 @@ rev=$(grep -A2 '^name = "rune-theme-opencode"' Cargo.lock | sed -n 's/.*#\([0-9a
 
 # The colours taken: the apps' name, then the theme's key in each appearance's section; a key
 # "shadow:<name>:<n>" is the n-th colour of one of the theme's shadows (its layers, in order).
-# focus is Rune's border-focus, as the desktop's ring is (chrome::kit): 3:1 or more on every
-# surface in light and dark.
+# focus is Rune's text accent, as the desktop's ring is (chrome::kit): its border-focus is 2.73:1 on
+# white in light, under the 3:1 a focus indicator needs; the accent is 5.19:1, and the same in dark.
 COLOURS='
 bgBase v2-background-bg-base
 bgDeep v2-background-bg-deep
@@ -33,7 +33,7 @@ borderMuted v2-border-border-muted
 borderStrong v2-border-border-strong
 accent v2-background-bg-accent
 textAccent v2-text-text-accent
-focus v2-border-border-focus
+focus v2-text-text-accent
 danger v2-state-fg-danger
 dangerBg v2-state-bg-danger
 contrast v2-background-bg-contrast
