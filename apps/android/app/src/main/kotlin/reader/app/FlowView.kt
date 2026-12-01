@@ -1644,17 +1644,19 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
                 val p = Picture(context)
                 p.placeholder = c.line
                 p.key = regionKey(tile.block, tile.w)
-                val alt = tile.block.alt?.takeIf { it.isNotBlank() && it != "Figure" && tile.caption == null && t.shared == null }
-                p.contentDescription = host.strings.figurePage(r.page + 1) + (alt?.let { ", $it" } ?: "")
+                // Named with what's said of it, as the viewer reads it: its own caption, else the shared
+                // one (neither read again after it), else its alt text; never the core's placeholder, "Figure".
+                val said = tile.caption?.toString() ?: t.shared?.toString() ?: tile.block.alt?.takeIf { it.isNotBlank() && it != "Figure" }
+                p.contentDescription = host.strings.figurePage(r.page + 1) + (said?.let { ", $it" } ?: "")
                 p.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
                 opens(p, host.strings.openImage)
                 p.setOnClickListener { open(tile.block, t.rtl) }
                 addView(p, at(tile.w, tile.h, tile.x, tile.y))
                 pictures += p
                 p.key?.let { regions.get(it) }?.let { p.bitmap = it } ?: render(tile.block, tile.w)
-                tile.caption?.let { addView(caption(it, tile.captionBlock!!, c), at(tile.w, tile.captionH, tile.x, tile.y + tile.h + (4 * dp).roundToInt())) }
+                tile.caption?.let { addView(caption(it, tile.captionBlock!!, c).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, at(tile.w, tile.captionH, tile.x, tile.y + tile.h + (4 * dp).roundToInt())) }
             }
-            t.shared?.let { addView(caption(it, t.sharedBlock!!, c), LayoutParams(LayoutParams.MATCH_PARENT, t.sharedH).apply { topMargin = t.sharedY }) }
+            t.shared?.let { addView(caption(it, t.sharedBlock!!, c).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, LayoutParams(LayoutParams.MATCH_PARENT, t.sharedH).apply { topMargin = t.sharedY }) }
             minimumHeight = t.height
         }
 
