@@ -37,25 +37,6 @@ find-hit-page = pagina { $page }
 previous-match = Risultato precedente
 next-match = Risultato successivo
 outline = Indice
-outline-made-from-links = { $count ->
-    [one] { $count } voce creata dai link del sommario.
-    [many] { $count } di voci create dai link del sommario.
-   *[other] { $count } voci create dai link del sommario.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } voce creata dai titoli con tag del documento.
-    [many] { $count } di voci create dai titoli con tag del documento.
-   *[other] { $count } voci create dai titoli con tag del documento.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } voce creata dalle righe che sembrano titoli.
-    [many] { $count } di voci create dalle righe che sembrano titoli.
-   *[other] { $count } voci create dalle righe che sembrano titoli.
-}
-outline-made-replaces = { $made } Sostituisce l’indice del documento.
-outline-use = Usa
-from-headings = Dai titoli
-from-contents = Dal sommario
 add-bookmark = Aggiungi segnalibro
 generate-outline = Genera indice
 filter = Filtra
@@ -1555,3 +1536,22 @@ shortcuts-option-types = ⌥ da solo digita un carattere: aggiungi ⌘ o ⌃.
 shortcuts-set-by-windows = Impostata da Windows
 swap-shortcuts = Scambia scorciatoie
 selection-menu = Mostra il menu della selezione
+
+suggested-outline = Struttura suggerita
+suggested-outline-entries = { $count ->
+    [one] { $count } voce
+   *[other] { $count } voci
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } di { $count } voce
+   *[other] { $kept } di { $count } voci
+}
+outline-source = Creata da
+outline-source-headings = Titoli
+outline-source-contents = Indice
+outline-replaces = Sostituisce la struttura attuale ({ $count })
+use-outline = Usa struttura
+outline-none-kept = Nessuna voce selezionata.
+keep-all-entries = Seleziona tutte le voci
+outline-replaced = Struttura sostituita.
+outline-added = Struttura aggiunta.

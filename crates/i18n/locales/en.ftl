@@ -79,29 +79,6 @@ previous-match = Previous match
 next-match = Next match
 # The sidebar's outline (bookmarks) panel: its heading and the segmented control's choice.
 outline = Outline
-# A generated outline under review, made from the links on the contents pages.
-outline-made-from-links = { $count ->
-    [one] { $count } entry made from the contents pages’ links.
-   *[other] { $count } entries made from the contents pages’ links.
-}
-# A generated outline under review, made from the document's tagged headings.
-outline-made-from-tags = { $count ->
-    [one] { $count } entry made from the document’s tagged headings.
-   *[other] { $count } entries made from the document’s tagged headings.
-}
-# A generated outline under review, made from lines that look like headings.
-outline-made-from-text = { $count ->
-    [one] { $count } entry made from lines that look like headings.
-   *[other] { $count } entries made from lines that look like headings.
-}
-# The note above, when the document already has an outline; $made is one of the three above.
-outline-made-replaces = { $made } It replaces the outline the document has.
-# Button: keep the generated outline.
-outline-use = Use
-# Button: generate the outline from the document's headings instead.
-from-headings = From headings
-# Button: generate the outline from the contents pages instead.
-from-contents = From contents
 # Tooltip and Bookmarks menu item.
 add-bookmark = Add bookmark
 # Tooltip and Bookmarks menu item.
@@ -2486,3 +2463,34 @@ shortcuts-set-by-windows = Set by Windows
 swap-shortcuts = Swap shortcuts
 # The palette and Settings: opens the right-click menu of the selected text, under it (Shift+F10 or the Menu key on Windows and Linux).
 selection-menu = Show the selection’s menu
+
+# Outline panel: the heading over a generated outline under review.
+suggested-outline = Suggested outline
+# Under that heading: how many entries it has.
+suggested-outline-entries = { $count ->
+    [one] { $count } entry
+   *[other] { $count } entries
+}
+# Under that heading, when some entries are unticked: how many are kept of how many.
+suggested-outline-kept = { $kept } of { $count ->
+    [one] { $count } entry
+   *[other] { $count } entries
+}
+# The screen reader's name of the choice between Headings and Contents page.
+outline-source = Made from
+# Segmented choice: make the outline from the headings.
+outline-source-headings = Headings
+# Segmented choice: make the outline from the contents page's links.
+outline-source-contents = Contents
+# Caption under the suggested outline's header, only when the document already has an outline; $count is its entries. One short line.
+outline-replaces = Replaces the current outline ({ $count })
+# Button: keep the generated outline (its ticked entries).
+use-outline = Use outline
+# Instead of Use outline, when every entry is unticked.
+outline-none-kept = No entries ticked.
+# Button beside that: tick every entry again.
+keep-all-entries = Tick all entries
+# Note after using a generated outline in place of one (with Undo).
+outline-replaced = Outline replaced.
+# Note after using a generated outline where there was none (with Undo).
+outline-added = Outline added.

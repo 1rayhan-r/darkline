@@ -37,25 +37,6 @@ find-hit-page = page { $page }
 previous-match = Résultat précédent
 next-match = Résultat suivant
 outline = Plan
-outline-made-from-links = { $count ->
-    [one] { $count } entrée créée à partir des liens des pages de sommaire.
-    [many] { $count } d’entrées créées à partir des liens des pages de sommaire.
-   *[other] { $count } entrées créées à partir des liens des pages de sommaire.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } entrée créée à partir des titres balisés du document.
-    [many] { $count } d’entrées créées à partir des titres balisés du document.
-   *[other] { $count } entrées créées à partir des titres balisés du document.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } entrée créée à partir des lignes ressemblant à des titres.
-    [many] { $count } d’entrées créées à partir des lignes ressemblant à des titres.
-   *[other] { $count } entrées créées à partir des lignes ressemblant à des titres.
-}
-outline-made-replaces = { $made } Ce plan remplace le plan existant du document.
-outline-use = Utiliser
-from-headings = À partir des titres
-from-contents = À partir du sommaire
 add-bookmark = Ajouter un signet
 generate-outline = Générer le plan
 filter = Filtrer
@@ -1555,3 +1536,22 @@ shortcuts-option-types = ⌥ seul tape un caractère : ajoutez ⌘ ou ⌃.
 shortcuts-set-by-windows = Défini par Windows
 swap-shortcuts = Permuter les raccourcis
 selection-menu = Afficher le menu de la sélection
+
+suggested-outline = Plan suggéré
+suggested-outline-entries = { $count ->
+    [one] { $count } entrée
+   *[other] { $count } entrées
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } sur { $count } entrée
+   *[other] { $kept } sur { $count } entrées
+}
+outline-source = Créé à partir de
+outline-source-headings = Titres
+outline-source-contents = Sommaire
+outline-replaces = Remplace le plan actuel ({ $count })
+use-outline = Utiliser le plan
+outline-none-kept = Aucune entrée cochée.
+keep-all-entries = Cocher toutes les entrées
+outline-replaced = Plan remplacé.
+outline-added = Plan ajouté.

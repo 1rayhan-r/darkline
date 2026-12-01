@@ -27,6 +27,11 @@ pub struct State {
     pub preview: Option<Preview>,
     /// Generating: the tab, and where the result arrives.
     job: Option<Job>,
+    /// The other source, tried once the first found something, so the preview can offer it.
+    alt: Option<Job>,
+    /// A generated outline just used, on this tab: whether it replaced one (its note offers
+    /// Undo until the next edit).
+    pub applied: Option<(u64, bool)>,
     /// The outline's filter: what's typed, and the tab it's open for.
     pub filter: TextEdit,
     pub filter_tab: Option<u64>,
@@ -44,17 +49,38 @@ impl Default for State {
             name: TextEdit::default(),
             preview: None,
             job: None,
+            alt: None,
+            applied: None,
             filter: TextEdit::default(),
             filter_tab: None,
         }
     }
 }
 
+/// A generated outline under review: what each source found (the headings first, then the
+/// contents pages), and the one shown.
 pub struct Preview {
     pub tab: u64,
+    pub found: Vec<Found>,
+    pub pick: usize,
+}
+
+/// One source's outline: its entries, its rows as the sidebar lists them, and the rows left out.
+pub struct Found {
+    pub source: OutlineSource,
     pub items: Vec<Entry>,
     pub rows: Vec<OutlineRow>,
-    pub source: OutlineSource,
+    pub off: Vec<bool>,
+}
+
+impl Preview {
+    pub fn shown(&self) -> &Found {
+        &self.found[self.pick.min(self.found.len() - 1)]
+    }
+    /// The entries kept: those not left out.
+    pub fn kept(&self) -> usize {
+        self.shown().off.iter().filter(|&&o| !o).count()
+    }
 }
 
 /// The active tab's preview, when it has one.
@@ -249,19 +275,20 @@ pub fn generate(s: &mut App) {
     generate_from(s, GenerateFrom::Auto);
 }
 
-/// The preview's other source: the headings for an outline made from the contents pages, and
-/// the other way round.
-pub fn generate_other(s: &mut App) {
-    let from = if preview(s).is_some_and(|p| p.source == OutlineSource::Toc) { GenerateFrom::Headings } else { GenerateFrom::Toc };
-    generate_from(s, from);
+pub fn generate_from(s: &mut App, from: GenerateFrom) {
+    let Some(job) = spawn(s, from) else { return };
+    s.edit.ol.job = Some(job);
+    s.edit.ol.alt = None;
+    s.edit.ol.preview = None;
+    s.edit.ol.applied = None;
+    crate::edit::show_panel(s, crate::edit::Panel::Outline);
 }
 
-pub fn generate_from(s: &mut App, from: GenerateFrom) {
-    let Some(tab) = s.tab() else { return };
-    let (Some(doc), id) = (tab.doc.clone(), tab.id) else { return };
+/// Generating from `from` off the main thread, for the active tab.
+fn spawn(s: &App, from: GenerateFrom) -> Option<Job> {
+    let tab = s.tab()?;
+    let (doc, id) = (tab.doc.clone()?, tab.id);
     let (tx, rx) = channel();
-    s.edit.ol.job = Some((id, rx, from));
-    s.edit.ol.preview = None;
     let waker = s.waker.clone();
     std::thread::spawn(move || {
         let r = doc.generate_outline(from, &reader_core::CancelToken::new()).map_err(|e| e.to_string());
@@ -270,38 +297,137 @@ pub fn generate_from(s: &mut App, from: GenerateFrom) {
             w();
         }
     });
-    crate::edit::show_panel(s, crate::edit::Panel::Outline);
+    Some((id, rx, from))
 }
 
-/// A generated outline arrived: true when the view changed.
+/// What a source found, for the preview: every entry kept.
+fn found(g: &Generated) -> Found {
+    let rows = crate::app::outline_rows(&g.items);
+    Found { source: g.source, items: outline::from_items(&g.items), off: vec![false; rows.len()], rows }
+}
+
+/// A generated outline arrived: true when the view changed. The first shows for review and
+/// starts the other source; that one joins the preview when it finds something (otherwise the
+/// preview offers no choice).
 pub fn poll(s: &mut App) -> bool {
-    let Some((tab, rx, from)) = &s.edit.ol.job else { return false };
-    let Ok(r) = rx.try_recv() else { return false };
-    let (tab, from) = (*tab, *from);
-    s.edit.ol.job = None;
-    match r {
-        Ok(g) if g.items.is_empty() && from == GenerateFrom::Toc => s.edit.error = Some(t::outline_no_contents().into()),
-        Ok(g) if g.items.is_empty() => s.edit.error = Some(t::outline_no_headings().into()),
-        Ok(g) => {
-            s.edit.ol.preview = Some(Preview { tab, items: outline::from_items(&g.items), rows: crate::app::outline_rows(&g.items), source: g.source });
-            s.edit.error = None;
+    let mut changed = false;
+    if let Some((tab, rx, from)) = &s.edit.ol.job
+        && let Ok(r) = rx.try_recv()
+    {
+        let (tab, from) = (*tab, *from);
+        s.edit.ol.job = None;
+        changed = true;
+        match r {
+            Ok(g) if g.items.is_empty() && from == GenerateFrom::Toc => s.edit.error = Some(t::outline_no_contents().into()),
+            Ok(g) if g.items.is_empty() => s.edit.error = Some(t::outline_no_headings().into()),
+            Ok(g) => {
+                let other = if g.source == OutlineSource::Toc { GenerateFrom::Headings } else { GenerateFrom::Toc };
+                s.edit.ol.preview = Some(Preview { tab, found: vec![found(&g)], pick: 0 });
+                s.edit.error = None;
+                s.edit.ol.alt = spawn(s, other).filter(|(id, ..)| *id == tab);
+            }
+            Err(e) => s.edit.error = Some(t::outline_cant_make(e)),
         }
-        Err(e) => s.edit.error = Some(t::outline_cant_make(e)),
     }
-    true
+    if let Some((tab, rx, _)) = &s.edit.ol.alt
+        && let Ok(r) = rx.try_recv()
+    {
+        let tab = *tab;
+        s.edit.ol.alt = None;
+        if let (Ok(g), Some(p)) = (r, s.edit.ol.preview.as_mut().filter(|p| p.tab == tab))
+            && !g.items.is_empty()
+        {
+            // The headings before the contents pages, as the choice lists them.
+            let f = found(&g);
+            if f.source == OutlineSource::Toc {
+                p.found.push(f);
+            } else {
+                p.found.insert(0, f);
+                p.pick += 1;
+            }
+            changed = true;
+        }
+    }
+    changed
 }
 
-/// Use the generated outline in place of the document's.
-pub fn accept(s: &mut App) {
-    let Some(p) = s.edit.ol.preview.take() else { return };
-    if s.tab().is_some_and(|t| t.id == p.tab) {
-        commit(s, p.items, None);
+/// Show what source `i` found (the headings, 0, or the contents pages, 1).
+pub fn pick_source(s: &mut App, i: usize) {
+    if let Some(p) = s.edit.ol.preview.as_mut() {
+        p.pick = i.min(p.found.len().saturating_sub(1));
     }
+    s.mark_dirty();
+}
+
+/// Keep or leave out row `i` of the preview, and everything under it.
+pub fn toggle(s: &mut App, i: usize) {
+    let Some(p) = s.edit.ol.preview.as_mut() else { return };
+    let pick = p.pick.min(p.found.len() - 1);
+    let f = &mut p.found[pick];
+    let Some(depth) = f.rows.get(i).map(|r| r.depth) else { return };
+    let off = !f.off[i];
+    let end = f.rows[i + 1..].iter().position(|r| r.depth <= depth).map_or(f.rows.len(), |n| i + 1 + n);
+    f.off[i..end].fill(off);
+    s.mark_dirty();
+}
+
+/// Keep every entry of the preview.
+pub fn keep_all(s: &mut App) {
+    if let Some(p) = s.edit.ol.preview.as_mut() {
+        for f in &mut p.found {
+            f.off.fill(false);
+        }
+    }
+    s.mark_dirty();
+}
+
+/// `items` without the entries left out (`off`, one flag per entry in reading order); a left-out
+/// entry's kept children take its place.
+fn kept(items: Vec<Entry>, off: &[bool]) -> Vec<Entry> {
+    fn walk(items: Vec<Entry>, off: &[bool], at: &mut usize, out: &mut Vec<Entry>) {
+        for mut e in items {
+            let skip = off.get(*at).copied().unwrap_or(false);
+            *at += 1;
+            let children = std::mem::take(&mut e.children);
+            if skip {
+                walk(children, off, at, out);
+            } else {
+                walk(children, off, at, &mut e.children);
+                out.push(e);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(items, off, &mut 0, &mut out);
+    out
+}
+
+/// Use the generated outline's kept entries in place of the document's; a note offers Undo.
+pub fn accept(s: &mut App) {
+    let Some(mut p) = s.edit.ol.preview.take() else { return };
+    s.edit.ol.alt = None;
+    let Some(tab) = s.tab().filter(|t| t.id == p.tab) else { return };
+    let replaced = !tab.outline.is_empty();
+    let f = p.found.swap_remove(p.pick.min(p.found.len() - 1));
+    commit(s, kept(f.items, &f.off), None);
+    s.edit.ol.applied = Some((p.tab, replaced));
 }
 
 pub fn dismiss(s: &mut App) {
     s.edit.ol.preview = None;
+    s.edit.ol.alt = None;
     s.mark_dirty();
+}
+
+/// The note after using a generated outline, on the active tab: whether it replaced one.
+pub fn applied(s: &App) -> Option<bool> {
+    s.edit.ol.applied.filter(|(t, _)| s.tab().is_some_and(|tab| tab.id == *t)).map(|(_, r)| r)
+}
+
+/// The note's Undo: the outline as it was.
+pub fn undo_applied(s: &mut App) {
+    s.edit.ol.applied = None;
+    super::undo(s);
 }
 
 /// ← and → while the outline has the keyboard (`open`: →): fold an open entry, else up to its
