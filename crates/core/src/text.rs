@@ -482,6 +482,14 @@ struct G {
     under: bool,
 }
 
+/// A list's marker drawn as a piece of its own: a number of up to three digits with its full stop or
+/// bracket ("2.", ".2", "(3)"), or a bullet.
+fn marker(r: &[G]) -> bool {
+    let t: String = r.iter().map(|g| g.c).filter(|c| !c.is_whitespace()).collect();
+    let digits = t.chars().filter(char::is_ascii_digit).count();
+    matches!(t.as_str(), "•" | "◦" | "▪" | "–") || (1..=3).contains(&digits) && t.chars().any(|c| matches!(c, '.' | ')' | '(')) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ')' | '('))
+}
+
 /// An n-ary operator (∑, ∏, ∐, the integrals, ⋀ ⋁ ⋂ ⋃, ⨀ to ⨌): set large, off the line's baseline.
 fn big_op(c: char) -> bool {
     matches!(c as u32, 0x220F..=0x2211 | 0x222B..=0x2233 | 0x22C0..=0x22C3 | 0x2A00..=0x2A0C)
@@ -563,7 +571,9 @@ fn join_pieces(runs: Vec<Vec<G>>) -> Vec<Vec<G>> {
                         !sp && !sq && (p.c.is_alphanumeric() && q.c.is_alphanumeric() && q.along - p.end < WORD_GAP * s || (q.along - p.end).abs() < 0.1 * s && (rtl(l) || rtl(r)))
                     }
                     _ => false,
-                };
+                // Or a list's marker at a right-to-left line's start, a word space to the right of its
+                // words, drawn before them (the Arabic Wikipedia page's references: ".2" a line of its own).
+                } || rtl(l) && marker(&runs[r]);
                 joins.push((i, j, word));
             }
         }
