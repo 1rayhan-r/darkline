@@ -213,6 +213,9 @@ fn a_stamp_is_placed_turned_undone_and_recovered() {
         assert_eq!(reader_stamps_add_image(l, c"Seal".as_ptr(), png.as_ptr(), png.len(), false, 1.0), ReaderStatus::Ok);
         let seal = c(&string(|b, n| reader_stamps_id(l, 0, b, n)));
         assert_eq!(reader_edit_place_stamp(e, l, seal.as_ptr(), &fill, 0, 300.0, 500.0, 80.0, -15.0, &mut st), ReaderStatus::Ok);
+        // Listed by its label, what the phones' screen readers call it ("Stamp: Seal").
+        assert!(reader_edit_last_added(e, &mut page, &mut index, &mut placed));
+        assert_eq!(listed(e).iter().find(|a| a.0 == placed).map(|a| a.3.as_str()), Some("Seal"));
         reader_edit_end(e);
         let mut e = ptr::null_mut();
         assert_eq!(reader_edit_begin(d, ptr::null(), 0, jc.as_ptr(), ptr::null(), &mut e), ReaderStatus::Ok);

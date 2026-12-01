@@ -19,6 +19,12 @@ final class StampsTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
+    /// What the stamps on screen are called, for a failure to say.
+    @MainActor
+    private func stampsShown() -> [String] {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Stamp'")).allElementsBoundByIndex.map { $0.label }
+    }
+
     /// A standard stamp's cell, scrolled to when one's own fill the sheet (its grid makes cells as they show).
     private func standard(_ key: String) -> XCUIElement {
         let cell = any("stamp-\(key)")
@@ -198,7 +204,7 @@ final class StampsTests: XCTestCase {
         app.launch()
         XCTAssertTrue(any("page-0").waitForExistence(timeout: 10))
         newFrom("Paste")
-        XCTAssertTrue(named("Stamp: Image").waitForExistence(timeout: 10), "the pasted image placed and picked")
+        XCTAssertTrue(named("Stamp: Image").waitForExistence(timeout: 10), "the pasted image placed and picked; stamps shown: \(stampsShown())")
         any("undo").tap()
         forget("Image")
     }
@@ -218,7 +224,7 @@ final class StampsTests: XCTestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "the photo in the picker")
         // The picker's header may lie over its first row: a tap where a finger would.
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
-        XCTAssertTrue(named("Stamp: Image").waitForExistence(timeout: 10), "the photo placed and picked")
+        XCTAssertTrue(named("Stamp: Image").waitForExistence(timeout: 10), "the photo placed and picked; stamps shown: \(stampsShown())")
         any("undo").tap()
         forget("Image")
     }
