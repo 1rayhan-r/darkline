@@ -121,6 +121,14 @@ fn copies_pages(s: &App) -> bool {
     crate::export::has_selection(s) && !reading(s)
 }
 
+/// While reading, the column's selection as Markdown, not the pages'.
+fn copy_markdown(s: &mut App, tx: &mut Tx) {
+    match crate::reading::copy::selected(s) {
+        Some(sel) => crate::reading::copy::copy_markdown(s, &sel, tx),
+        None => s.copy_markdown(),
+    }
+}
+
 /// While reading, all of the column's text (reading/view.rs's one selection), not the pages'.
 fn select_all(s: &mut App, tx: &mut Tx) {
     if reading(s) {
@@ -500,7 +508,7 @@ fn table() -> Vec<Command> {
         item("Edit", msg::REDO, per("mod+shift+z", "ctrl+y", "ctrl+shift+z"), |s, _| crate::edit::redo(s)).popup_only_().when(crate::edit::can_redo),
         separator("Edit").popup_only_(),
         item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_().when(copies_pages),
-        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), |s, _| s.copy_markdown()).after_("copy:").when(copies_pages).doc(),
+        item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), copy_markdown).after_("copy:").when(|s| copies_pages(s) || crate::reading::copy::selected(s).is_some()).doc(),
         item("Edit", msg::SELECT_ALL, same("mod+a"), select_all).popup_only_().when(has_document),
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
@@ -663,6 +671,8 @@ fn table() -> Vec<Command> {
         // The selection's menu from the keyboard, under its last line: the system's menu keys on
         // Windows and Linux (macOS has none for a window's content; the palette has it).
         key(TextSelection, msg::SELECTION_MENU, per("", "shift+f10, contextmenu", "shift+f10, contextmenu"), crate::chrome::selection_menu).when(crate::export::has_selection).listed().menu_key().id_("selection-menu"),
+        // Reading mode's selection has its own (reading/copy.rs), under its last line.
+        key(Reading, msg::SELECTION_MENU, per("", "shift+f10, contextmenu", "shift+f10, contextmenu"), |s, _| crate::reading::copy::menu_under_selection(s)).when(|s| crate::reading::copy::selected(s).is_some()).listed().menu_key().id_("reading-selection-menu"),
         // The page grid: arrows by a cell (mirrored right to left), Return opens the page.
         // Reading mode's image viewer: the document's pictures in reading order (← and → as they
         // lie, mirrored right to left; Space and Shift+Space onward and back), zoom, save, copy.

@@ -128,11 +128,15 @@ pub fn pieces(block: &Block) -> Vec<Piece> {
 /// headings as `<h1>` to `<h6>`, paragraphs and captions `<p>`, code `<pre>`, lists `<ul>` or
 /// `<ol>`, tables `<table>` with their header rows' cells `<th>` and merged cells' `colspan` and
 /// `rowspan` (part of a table keeps its grid: the cells not taken are empty), so a word processor
-/// or a spreadsheet pastes the structure.
+/// or a spreadsheet pastes the structure. `Copy::markdown` gives it as Markdown instead
+/// (`finish_markdown`), as the document's export writes it: the blocks taken, cut where the copy
+/// starts and ends (a paragraph's emphasis and links kept; part of one list item alone a paragraph).
 #[derive(Default)]
 pub struct Copy {
     out: String,
     html: String,
+    /// `Copy::markdown`: the blocks taken, cut to what's taken, for `finish_markdown`.
+    md: Option<Vec<Block>>,
     /// The last piece's kind and its block (`block`'s call).
     prev: Option<(PieceKind, usize)>,
     blocks: usize,
@@ -142,6 +146,11 @@ pub struct Copy {
 }
 
 impl Copy {
+    /// A copy that keeps its blocks for `finish_markdown`.
+    pub fn markdown() -> Self {
+        Self { md: Some(Vec::new()), ..Self::default() }
+    }
+
     /// Adds `block`'s text from `from` (a piece and a byte offset in its text; the block's start
     /// when None) to `to` (its end when None), each clamped to the block. Blocks come in reading
     /// order, each once.
@@ -152,16 +161,23 @@ impl Copy {
         let (p0, o0) = from.unwrap_or((0, 0));
         let (p1, o1) = to.unwrap_or((usize::MAX, usize::MAX));
         let mut taken: Vec<(PieceKind, String, bool)> = Vec::new();
-        for (k, p) in ps.into_iter().enumerate().filter(|(k, _)| *k >= p0 && *k <= p1) {
+        let mut cuts: Vec<(usize, usize, usize)> = Vec::new();
+        for (k, p) in ps.iter().enumerate().filter(|(k, _)| *k >= p0 && *k <= p1) {
             let a = if k == p0 { floor(&p.text, o0) } else { 0 };
             let b = if k == p1 { floor(&p.text, o1) } else { p.text.len() };
             if a >= b {
                 continue;
             }
             self.piece(p.kind.clone(), &p.text[a..b], a == 0, a == 0 && b == p.text.len(), id);
-            taken.push((p.kind, p.text[a..b].to_string(), a == 0));
+            taken.push((p.kind.clone(), p.text[a..b].to_string(), a == 0));
+            cuts.push((k, a, b));
         }
         self.block_html(block, &taken);
+        if let Some(md) = &mut self.md
+            && let Some(b) = cut_block(block, &ps, &cuts)
+        {
+            md.push(b);
+        }
     }
 
     /// `block`'s pieces `taken` (kind, text, from its start) as HTML.
@@ -278,6 +294,12 @@ impl Copy {
         self.finish_with_html().0
     }
 
+    /// The blocks taken as Markdown (a `Copy::markdown`; empty for any other).
+    pub fn finish_markdown(self) -> String {
+        let blocks = self.md.unwrap_or_default();
+        crate::markdown::write(&blocks, &crate::Options::default(), &reader_core::DocInfo::default()).trim_end().to_string()
+    }
+
     /// The text and the same as HTML (a fragment, its blocks one after another).
     pub fn finish_with_html(mut self) -> (String, String) {
         // Part of one item alone: without its marker.
@@ -286,6 +308,78 @@ impl Copy {
         }
         (self.out, self.html)
     }
+}
+
+/// Bytes `a..b` of inline text's plain text, its spans' styles and links kept.
+fn cut(t: &[Span], a: usize, b: usize) -> Vec<Span> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for s in t {
+        let (s0, s1) = (at, at + s.text.len());
+        at = s1;
+        let (x, y) = (a.max(s0), b.min(s1));
+        if x < y {
+            out.push(Span { text: s.text[x - s0..y - s0].to_string(), ..s.clone() });
+        }
+    }
+    out
+}
+
+/// `block` cut to pieces `cuts` (a piece of `ps` and its bytes taken), for Markdown: none for a
+/// figure, a page's start, or a block nothing was taken from.
+fn cut_block(block: &Block, ps: &[Piece], cuts: &[(usize, usize, usize)]) -> Option<Block> {
+    let &(_, a, b) = cuts.first()?;
+    if cuts.len() == ps.len() && cuts.iter().all(|&(k, a, b)| a == 0 && b == ps[k].text.len()) && !matches!(block, Block::Figure { .. } | Block::Page { .. }) {
+        return Some(block.clone());
+    }
+    Some(match block {
+        Block::Title(t) => Block::Title(cut(t, a, b)),
+        Block::Para(t) => Block::Para(cut(t, a, b)),
+        Block::Caption(t) => Block::Caption(cut(t, a, b)),
+        Block::Heading { level, text } => Block::Heading { level: *level, text: cut(text, a, b) },
+        Block::Footnote { n, mark, text, referenced } => Block::Footnote { n: *n, mark: mark.clone(), text: cut(text, a, b), referenced: *referenced },
+        Block::Code(lines) => Block::Code(lines.join("\n")[a..b].split('\n').map(str::to_string).collect()),
+        Block::List { ordered, items } => {
+            // Each item's pieces: a contents entry's two (its title and number, kept whole), else one.
+            let mut k = 0;
+            let mut kept = Vec::new();
+            for (depth, number, t) in items {
+                let n = if contents_entry(t).is_some() { 2 } else { 1 };
+                let mine: Vec<_> = cuts.iter().filter(|c| c.0 >= k && c.0 < k + n).collect();
+                if let Some(&&(_, a, b)) = mine.first() {
+                    kept.push((*depth, *number, if n == 1 { cut(t, a, b) } else { t.clone() }));
+                }
+                k += n;
+            }
+            match kept.as_slice() {
+                // Part of one item alone: its text, without the list.
+                [(_, _, t)] if cuts.len() == 1 && (a > 0 || b < ps[cuts[0].0].text.len()) => Block::Para(t.clone()),
+                _ => Block::List { ordered: *ordered, items: kept },
+            }
+        }
+        Block::Table { rows, header_rows, method, spans, widths } => {
+            // The rows taken, each cell taken as it was, the others empty (the grid kept).
+            let kept = table_cells(rows, spans).kept;
+            let text = |r: usize, c: usize| {
+                let at = kept.iter().position(|&k| k == c)?;
+                cuts.iter().find(|&&(k, ..)| ps[k].kind == PieceKind::Cell { row: r, at }).map(|&(k, a, b)| ps[k].text[a..b].to_string())
+            };
+            let picked: Vec<usize> = cuts.iter().filter_map(|&(k, ..)| match ps[k].kind {
+                PieceKind::Cell { row, .. } => Some(row),
+                _ => None,
+            }).collect();
+            let (r0, r1) = (picked.iter().copied().min()?, picked.iter().copied().max()?);
+            let m = rows.iter().map(Vec::len).max().unwrap_or(0);
+            Block::Table {
+                rows: (r0..=r1).map(|r| (0..m).map(|c| text(r, c).unwrap_or_default()).collect()).collect(),
+                header_rows: header_rows.saturating_sub(r0),
+                method: *method,
+                spans: spans.iter().filter(|s| s.row >= r0 && s.row <= r1).map(|s| CellSpan { row: s.row - r0, rows: s.rows.min(r1 + 1 - s.row), ..*s }).collect(),
+                widths: widths.clone(),
+            }
+        }
+        _ => return None,
+    })
 }
 
 fn escape(s: &str) -> String {

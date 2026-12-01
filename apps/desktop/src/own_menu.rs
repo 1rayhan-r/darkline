@@ -91,6 +91,9 @@ impl Rows {
 pub enum At {
     Point(f32, f32),
     Under(String),
+    /// Under the text selection's last line (reading mode's column), else under the element keyed
+    /// so (the selection's last text) once the selection's gone.
+    Selection(String),
 }
 
 impl From<rune::PointerPress> for At {
@@ -129,13 +132,13 @@ pub fn open(s: &mut App, label: impl Into<String>, rows: Vec<Row>, at: impl Into
     s.mark_dirty();
 }
 
-/// The open menu, over the window. `under`: the box of the element an `At::Under` menu opens
+/// The open menu, over the window. `under`: the box an `At::Under` or `At::Selection` menu opens
 /// beneath, from the layout (none yet: it opens next frame).
 pub fn layer(s: &App, k: &Kit, under: Option<[f32; 4]>, layer: &mut Vec<El>) {
     let Some(o) = &s.own_menu else { return };
     let (x, y) = match &o.at {
         At::Point(x, y) => (*x, *y),
-        At::Under(_) => match under {
+        At::Under(_) | At::Selection(_) => match under {
             Some([x, y, _, h]) => (x, y + h + 4.0),
             None => return,
         },

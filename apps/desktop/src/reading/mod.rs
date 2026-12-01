@@ -11,7 +11,7 @@
 //! Switching keeps the place: the paragraph at the top of the column is the one the page view
 //! opens on, and back; a mark in its margin shows it for `MARK`.
 
-mod copy;
+pub mod copy;
 mod grid;
 pub mod images;
 pub mod view;
@@ -193,6 +193,8 @@ pub struct Reading {
     pub page_mark: Option<(usize, [f32; 4], Instant)>,
     /// Cmd+A over the column and the whole document's text for its copy.
     pub all: copy::All,
+    /// The column's text selection, as it last changed (its menu and Copy as Markdown read it).
+    pub selection: Option<std::rc::Rc<rune::TextSelection>>,
     /// The loaded rows for the copy handler.
     copy_rows: copy::Rows,
 }

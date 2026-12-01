@@ -138,6 +138,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     // The app's own pop-up menu (a right-click's, a button's), over everything but Rune's own.
     let under = match s.own_menu.as_ref().map(|o| o.at.clone()) {
         Some(own_menu::At::Under(key)) => cx.layout_with(key.as_str(), |r| [r[0], r[1], r[2], r[3]]),
+        Some(own_menu::At::Selection(key)) => cx.selection_rects().last().copied().or_else(|| cx.layout_with(key.as_str(), |r| [r[0], r[1], r[2], r[3]])),
         _ => None,
     };
     own_menu::layer(s, k, under, &mut layer);

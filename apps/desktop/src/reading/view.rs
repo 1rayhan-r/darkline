@@ -134,13 +134,16 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
             Some(text)
         })
         .selection_copy_html(move |_| html_out.take())
-        .on_selection_change(|s: &mut App, change: &rune::SelectionChange, _: &mut Tx| {
-            if change.cleared()
-                && let Some(t) = s.tab_mut()
-            {
+        .on_selection_change(|s: &mut App, change: &rune::SelectionChange, tx: &mut Tx| {
+            let Some(t) = s.tab_mut() else { return };
+            t.reading.selection = change.selection().map(|sel| std::rc::Rc::new(sel.clone()));
+            if change.cleared() {
                 t.reading.all.on = false;
+            } else {
+                tx.live_only();
             }
         })
+
         .w_full()
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -171,7 +174,8 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
     // switch lands its paragraph at the top at once, without waiting for the window below, and
     // the rows put back above it can't pull it down (the scroll is never clamped).
     let room = if tab.doc.as_ref().is_some_and(|d| r.more_below(d)) { app.viewport[1].max(72.0) } else { 72.0 };
-    pane.child(
+    // A right-click anywhere in it: the selection's menu (copy.rs), as the pages have theirs.
+    pane.on_secondary_press(|s: &mut App, p: rune::PointerPress, _: &mut Tx| super::copy::menu(s, p.into())).child(
         col()
             .key("reading")
             .grow(1.0)
