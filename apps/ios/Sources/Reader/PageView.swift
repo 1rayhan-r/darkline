@@ -61,6 +61,8 @@ final class PageView: UIView {
             layer.shadowPath = UIBezierPath(rect: bounds).cgPath
             previewLayer.frame = bounds
             if changed {
+                for m in markers { m.removeFromSuperview() }
+                markers = []
                 for o in overlays { o.layer.removeFromSuperlayer() }
                 overlays = []
                 previewLayer.contents = nil
@@ -128,8 +130,50 @@ final class PageView: UIView {
     }
 
     override var accessibilityElements: [Any]? {
-        get { [heading] + reading }
+        get {
+            // Its notes' markers where they fall among the lines (top to bottom).
+            guard !markers.isEmpty else { return [heading] + reading }
+            var out: [Any] = [heading], pending = markers.sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            for e in reading {
+                while let m = pending.first, m.frame.minY / max(scale, 0.01) <= e.pageRect.minY {
+                    out.append(pending.removeFirst())
+                }
+                out.append(e)
+            }
+            return out + pending
+        }
         set {}
+    }
+
+    // MARK: Notes
+
+    /// A note's marker (`NoteDriver`): its annotation's place, its frame in this view, its name.
+    struct Marker {
+        let index: Int
+        let frame: CGRect
+        let name: String
+        let sticky: Bool
+    }
+
+    private var markers: [NoteMarkerView] = []
+
+    func setMarkers(_ items: [Marker], zoom: CGFloat, driver: NoteDriver) {
+        while markers.count > items.count { markers.removeLast().removeFromSuperview() }
+        while markers.count < items.count {
+            let v = NoteMarkerView(frame: .zero)
+            addSubview(v)
+            markers.append(v)
+        }
+        without {
+            for (v, m) in zip(markers, items) { v.set(m, zoom: zoom, driver: driver) }
+        }
+    }
+
+    func markerView(_ index: Int) -> NoteMarkerView? { markers.first { $0.index == index } }
+
+    /// A marker just outside the page takes its taps too.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        super.point(inside: point, with: event) || markers.contains { $0.point(inside: convert(point, to: $0), with: event) }
     }
 
     func setPreview(_ r: RenderedImage, rev: Int = 0) {

@@ -8,9 +8,9 @@ import SwiftUI
 struct DocumentSidebar: View {
     static let width: CGFloat = 300
     @Bindable var session: ReaderSession
-    @SceneStorage("sidebar-outline") private var outlineShown = false
+    @SceneStorage("sidebar-tab") private var tab = SideTab.pages
 
-    private var thumbnails: Bool { !outlineShown || session.outline.isEmpty || session.selectingPages }
+    private var thumbnails: Bool { tab == .pages || (tab == .outline && session.outline.isEmpty) || session.selectingPages }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,14 +22,8 @@ struct DocumentSidebar: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .frame(maxWidth: .infinity)
-                } else if !session.outline.isEmpty {
-                    Picker(selection: $outlineShown) {
-                        Text(Strings.pages).tag(false)
-                        Text(Strings.outline).tag(true)
-                    } label: { EmptyView() }
-                        .pickerStyle(.segmented)
                 } else {
-                    Spacer()
+                    SideTabPicker(tab: $tab, outline: !session.outline.isEmpty)
                 }
                 if thumbnails {
                     InsertMenu(session: session) { session.onScan?() }
@@ -46,9 +40,11 @@ struct DocumentSidebar: View {
                     .safeAreaInset(edge: .bottom) {
                         if session.selectingPages, !session.selectedPages.isEmpty { PageActions(session: session).padding(.bottom, 8) }
                     }
+            } else if tab == .notes {
+                NotesList(session: session) { session.surface?.notes.reveal($0) }
             } else {
                 OutlineList(session: session, pick: { session.go(to: $0) }, select: { pages in
-                    outlineShown = false
+                    tab = .pages
                     session.pick(section: pages)
                 })
             }

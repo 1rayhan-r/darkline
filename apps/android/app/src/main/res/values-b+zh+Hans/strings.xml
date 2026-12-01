@@ -355,4 +355,14 @@
     <string name="image_file_name">%1$s 图像 %2$s</string>
     <string name="image_copied">已拷贝</string>
     <string name="image_save_failed">无法存储图像</string>
+    <string name="notes">备注</string>
+    <string name="show_notes">显示备注</string>
+    <string name="search_notes">搜索备注</string>
+    <string name="notes_empty">你添加的备注会显示在这里。</string>
+    <string name="notes_no_match">没有与“%1$s”匹配的备注。</string>
+    <plurals name="note_replies">
+        <item quantity="other">%1$d 条回复</item>
+    </plurals>
+    <string name="note_marker">备注：%1$s</string>
+    <string name="comment_marker">对“%1$s”的评论：%2$s</string>
 </resources>

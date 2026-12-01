@@ -1445,3 +1445,13 @@ note-replies = { $count ->
 }
 note-marker = 메모: { $text }
 comment-marker = ‘{ $quote }’에 대한 댓글: { $text }
+mobile-notes = 메모
+mobile-show-notes = 메모 보기
+mobile-search-notes = 메모 검색
+mobile-notes-empty = 추가한 메모가 여기에 표시됩니다.
+mobile-notes-no-match = ‘{ $query }’와(과) 일치하는 메모가 없습니다.
+mobile-note-replies = { $count ->
+   *[other] 답글 { $count }개
+}
+mobile-note-marker = 메모: { $text }
+mobile-comment-marker = ‘{ $quote }’에 대한 댓글: { $text }

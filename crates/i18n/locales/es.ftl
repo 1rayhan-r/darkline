@@ -1569,3 +1569,14 @@ note-replies = { $count ->
 }
 note-marker = Nota: { $text }
 comment-marker = Comentario sobre «{ $quote }»: { $text }
+mobile-notes = Notas
+mobile-show-notes = Mostrar notas
+mobile-search-notes = Buscar en las notas
+mobile-notes-empty = Las notas que añadas aparecen aquí.
+mobile-notes-no-match = Ninguna nota coincide con «{ $query }».
+mobile-note-replies = { $count ->
+    [one] { $count } respuesta
+   *[other] { $count } respuestas
+}
+mobile-note-marker = Nota: { $text }
+mobile-comment-marker = Comentario sobre «{ $quote }»: { $text }

@@ -1445,3 +1445,13 @@ note-replies = { $count ->
 }
 note-marker = 备注：{ $text }
 comment-marker = 对“{ $quote }”的评论：{ $text }
+mobile-notes = 备注
+mobile-show-notes = 显示备注
+mobile-search-notes = 搜索备注
+mobile-notes-empty = 你添加的备注会显示在这里。
+mobile-notes-no-match = 没有与“{ $query }”匹配的备注。
+mobile-note-replies = { $count ->
+   *[other] { $count } 条回复
+}
+mobile-note-marker = 备注：{ $text }
+mobile-comment-marker = 对“{ $quote }”的评论：{ $text }

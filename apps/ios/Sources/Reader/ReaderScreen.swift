@@ -18,6 +18,7 @@ struct ReaderScreen: View {
     @AppStorage("dim-pages") private var dimmed = false
     /// Fit page (a whole page in view) rather than fit width, for every document.
     @AppStorage("fit-page") private var fitPage = false
+    @AppStorage(NoteDriver.shownKey) private var showNotes = true
     @Environment(\.scenePhase) private var phase
     @State private var goToText = ""
     @State private var pagesShown = false
@@ -47,7 +48,7 @@ struct ReaderScreen: View {
             }
             // Reading mode's flow lies over the pages, which keep their place under it.
             ZStack {
-                PageSurface(session: session, dimmed: dimmed, fitPage: fitPage)
+                PageSurface(session: session, dimmed: dimmed, fitPage: fitPage, showNotes: showNotes)
                 if session.readingText {
                     FlowSurface(session: session, style: readingStyle)
                         // Aa's sheet leaves the flow live, to see each change; a tap on it closes the sheet.
@@ -309,6 +310,10 @@ struct ReaderScreen: View {
                     Toggle(isOn: readingOn) { Label(Strings.readingMode, systemImage: "doc.plaintext") }
                 }
                 Toggle(isOn: $dimmed) { Label(Strings.dimPages, systemImage: "moon") }
+                // Notes' markers on the pages (highlights stay: they're the page's marks).
+                if !session.readingText {
+                    Toggle(isOn: $showNotes) { Label(Strings.showNotes, systemImage: "text.bubble") }
+                }
             }
             Picker(selection: $fitPage) {
                 Label(Strings.fitWidth, systemImage: "arrow.left.and.right").tag(false)

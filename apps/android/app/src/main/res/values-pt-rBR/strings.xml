@@ -381,4 +381,16 @@
     <string name="image_file_name">%1$s imagem %2$s</string>
     <string name="image_copied">Copiada</string>
     <string name="image_save_failed">Não foi possível salvar a imagem</string>
+    <string name="notes">Notas</string>
+    <string name="show_notes">Mostrar notas</string>
+    <string name="search_notes">Buscar nas notas</string>
+    <string name="notes_empty">As notas que você adicionar aparecem aqui.</string>
+    <string name="notes_no_match">Nenhuma nota corresponde a “%1$s”.</string>
+    <plurals name="note_replies">
+        <item quantity="one">%1$d resposta</item>
+        <item quantity="many">%1$d respostas</item>
+        <item quantity="other">%1$d respostas</item>
+    </plurals>
+    <string name="note_marker">Nota: %1$s</string>
+    <string name="comment_marker">Comentário sobre “%1$s”: %2$s</string>
 </resources>
