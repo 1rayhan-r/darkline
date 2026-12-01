@@ -62,7 +62,7 @@ struct StampSheet: View {
                 Section {
                     swatches
                     slider(Strings.stampSize, value: $entry.size, in: 12...144, shown: "\(Int(entry.size.rounded())) pt")
-                    slider(Strings.stampOpacity, value: $entry.opacity, in: 0.1...1, shown: entry.opacity.formatted(.percent.precision(.fractionLength(0))))
+                    slider(Strings.stampOpacity, value: $entry.opacity, in: 0.1...1, shown: entry.opacity.formatted(.percent.precision(.fractionLength(0)).locale(Strings.locale)))
                 }
                 // Which pages, when some are picked (the iPad's sidebar).
                 let picked = session.selectedPages.count

@@ -466,7 +466,7 @@ final class ImageViewerController: UIViewController, UICollectionViewDataSource,
     /// longer side at most 8,192 pixels).
     private func withFile(_ then: @escaping @MainActor @Sendable (URL, UIImage) -> Void) {
         let f = current, doc = document, cancel = Cancel()
-        let file = Strings.imageFileName(name, (index + 1).formatted())
+        let file = Strings.imageFileName(name, (index + 1).formatted(.number.locale(Strings.locale)))
         copyButton.isEnabled = false
         shareButton.isEnabled = false
         DispatchQueue.global(qos: .userInitiated).async {
