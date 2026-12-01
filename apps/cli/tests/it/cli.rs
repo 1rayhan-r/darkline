@@ -1705,6 +1705,31 @@ fn a_row_its_rules_left_out_of_keeps_its_cells() {
     assert_eq!(tables[0][2], ["", "149", "0x95", "CAPITAL L WITH STROKE"], "{:?}", tables[0]);
 }
 
+/// A label of the document's on a line of its own ("Article 2") starts a paragraph, even after a
+/// paragraph whose last line fills the column: UDHR's articles 2, 3 and 9 in Arabic, 11, 18 and 22
+/// in English, ran on from the paragraph before them.
+#[test]
+fn an_article_label_after_a_full_line_starts_a_paragraph() {
+    let d = tmp("article-labels");
+    let mut c = String::new();
+    let mut y = 740;
+    for k in 1..=4 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {y} Td (Article {k}) Tj ET\n"));
+        y -= 14;
+        for line in ["Everyone has the right to life, liberty and security of person, and to", "the equal protection of the law against any discrimination whatsoever."] {
+            c.push_str(&format!("BT /F1 10 Tf 72 {y} Td ({line}) Tj ET\n"));
+            y -= 14;
+        }
+        y -= 6;
+    }
+    let md = ok(&["export", "--to", "md", s(&one_page(&d, &c)), "-o", "-"]);
+    let blocks: Vec<&str> = md.split("\n\n").map(str::trim).collect();
+    for k in 1..=4 {
+        assert!(blocks.contains(&format!("Article {k}").as_str()), "{md}");
+    }
+    assert_eq!(md.matches("whatsoever.").count(), 4, "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
