@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 25;
+pub const READER_ABI_VERSION: u32 = 26;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1467,10 +1467,20 @@ pub unsafe extern "C" fn reader_selection_text(selection: *const ReaderSelection
 /// - `title`, `heading` (`level` 1-6), `para`, `caption`: `spans`;
 /// - `list`: `ordered`, `items`: `[{"depth", "number"?, "spans"}]`;
 /// - `code`: `lines`;
-/// - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`);
+/// - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`); `n` is the document's,
+///   the same in every window (page p's k-th note, 0-based p, is (p + 1) * 1000 + k), so a mark's
+///   note is looked up among all the loaded windows' blocks;
 /// - `figure` (`alt`) and `table` (`rows`, `header_rows`, `method`: lattice, hybrid or
 ///   stream): `region`, `{"page", "rect"}`, to render at screen size; a stream (unruled) table
-///   is best shown as its region.
+///   is best shown as its region. A table's `kept` (the source columns that hold something) and
+///   `cells` (`[{"row", "rows", "at", "cols", "text"}]`: each cell where it starts, over `rows`
+///   rows and `cols` kept columns from kept column `at`; the cells a merged cell covers aren't
+///   cells) are its grid as a reading view sets it.
+///
+/// At the root, `runs` (left out when there are none): the figures a reading view sets together
+/// as a gallery of tiles, `[{"figures": [[block, caption or null]], "shared", "rtl"}]`: each
+/// figure's block and its own caption's (indices into `blocks`), a caption under them all, and
+/// whether the tiles start at the right. reader_justify packs a run's tiles into rows.
 ///
 /// A span is `{"text"}` with, when set, `bold`, `italic`, `code`, `sup`, `note`, and `link`:
 /// `{"uri"}` or `{"page", "top"?}`.
@@ -1487,6 +1497,21 @@ pub unsafe extern "C" fn reader_flow(document: *const ReaderDocument, first_page
         let pages: Vec<usize> = (first..first + count).collect();
         let f = reader_export::flow(&d.doc, &pages, d.pass(&cancel)?, &cancel)?;
         let utf8 = serde_json::to_vec(&f.to_json()).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
+        out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
+    })
+}
+
+/// Rows of tiles for `count` pictures of shapes `aspects` (width over height), as reading mode packs
+/// a flow's figure run: each row fills `width` (less `gap` between tiles) near `height`, all in
+/// the same unit. `json` gets the rows (free it with reader_string_free),
+/// `[[first, end, fills]]`: pictures `first..end`, and whether the row fills `width` (the last
+/// row doesn't when that would take it past half again `height`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_justify(aspects: *const f32, count: u32, width: f32, height: f32, gap: f32, json: *mut *mut ReaderString) -> ReaderStatus {
+    call(|| unsafe {
+        let aspects: &[f32] = if count == 0 { &[] } else { std::slice::from_raw_parts(aspects.as_ref().ok_or_else(|| bad("no aspects"))?, count as usize) };
+        let rows: Vec<(usize, usize, bool)> = reader_export::justify(aspects, width, height, gap).into_iter().map(|(r, fills)| (r.start, r.end, fills)).collect();
+        let utf8 = serde_json::to_vec(&rows).map_err(|e| Fail(ReaderStatus::Internal, e.to_string()))?;
         out(json, Box::into_raw(Box::new(ReaderString { utf8 })))
     })
 }

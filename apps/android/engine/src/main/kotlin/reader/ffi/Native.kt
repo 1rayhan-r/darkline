@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 25
+    const val ABI = 26
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -123,6 +123,8 @@ object Native {
      * end, -1 the end of a block, piece or text. Off the main thread.
      */
     external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): Array<String>?
+    /** reader_justify: a figure run's rows of tiles for these shapes (width over height), [first, end, fills (0 or 1)] per row. */
+    external fun justify(aspects: FloatArray, width: Float, height: Float, gap: Float): IntArray?
     /**
      * Every figure of the document in reading order, as reader.figures/1 JSON: each one's 1-based
      * `page` and `rect` are its flow `region`'s, to find a tile's index by. Null on failure

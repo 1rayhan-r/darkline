@@ -230,3 +230,35 @@ fn a_decoded_image_over_the_limit_is_left_to_the_region() {
     }
 }
 
+/// attention.pdf's Figure 2, two pictures over one caption, is one run in reader_flow's `runs`
+/// with that caption shared; reader_justify packs its tiles as the readers do.
+#[test]
+fn attentions_figure_2_is_one_run_and_reader_justify_packs_it() {
+    unsafe {
+        let mut j = ptr::null_mut();
+        assert_eq!(reader_justify([1.0f32, 1.0, 8.0, 1.0, 1.0].as_ptr(), 5, 400.0, 100.0, 0.0, &mut j), ReaderStatus::Ok);
+        assert_eq!(string(j), "[[0,2,true],[2,3,true],[3,5,false]]");
+        assert_eq!(reader_justify(ptr::null(), 0, 400.0, 100.0, 0.0, &mut j), ReaderStatus::Ok);
+        assert_eq!(string(j), "[]");
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/attention.pdf");
+    if !path.exists() {
+        return;
+    }
+    unsafe {
+        let mut d = ptr::null_mut();
+        let p = CString::new(path.to_str().unwrap()).unwrap();
+        assert_eq!(reader_open_path(p.as_ptr(), ptr::null(), 0, &mut d), ReaderStatus::Ok);
+        let mut t = ptr::null_mut();
+        assert_eq!(reader_flow(d, 0, 6, ptr::null(), &mut t), ReaderStatus::Ok);
+        let flow: serde_json::Value = serde_json::from_str(&string(t)).unwrap();
+        let blocks = flow["blocks"].as_array().unwrap();
+        let runs = flow["runs"].as_array().unwrap();
+        let fig2 = runs.iter().find(|r| r["shared"].as_u64().is_some_and(|s| blocks[s as usize]["spans"][0]["text"].as_str().is_some_and(|t| t.starts_with("Figure 2")))).expect("Figure 2's run");
+        let figures: Vec<u64> = fig2["figures"].as_array().unwrap().iter().map(|f| f[0].as_u64().unwrap()).collect();
+        assert_eq!(figures.len(), 2, "{fig2}");
+        assert!(figures.iter().all(|&f| blocks[f as usize]["kind"] == "figure" && blocks[f as usize]["region"]["page"] == 4), "{fig2}");
+        assert_eq!(fig2["rtl"], false);
+        reader_close(d);
+    }
+}

@@ -56,6 +56,12 @@ fn copying_reading_text_joins_paragraphs_lists_and_tables_as_every_platform_does
         let flow: serde_json::Value = serde_json::from_str(&string(t)).unwrap();
         let kinds: Vec<&str> = flow["blocks"].as_array().unwrap().iter().map(|b| b["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["page", "para", "para", "list", "table"]);
+        // The table's grid as a reading view sets it: every column kept; the empty cell a cell;
+        // "both" over the last two columns, the cell it covers not one.
+        let table = &flow["blocks"][4];
+        assert_eq!(table["kept"], serde_json::json!([0, 1, 2]));
+        let cells: Vec<(u64, u64, u64, u64, &str)> = table["cells"].as_array().unwrap().iter().map(|c| (c["row"].as_u64().unwrap(), c["rows"].as_u64().unwrap(), c["at"].as_u64().unwrap(), c["cols"].as_u64().unwrap(), c["text"].as_str().unwrap())).collect();
+        assert_eq!(cells, [(0, 1, 0, 1, "Name"), (0, 1, 1, 1, "Q1"), (0, 1, 2, 1, "Q2"), (1, 1, 0, 1, "A"), (1, 1, 1, 1, ""), (1, 1, 2, 1, "2"), (2, 1, 0, 1, "B"), (2, 1, 1, 2, "both")]);
 
         // Everything: a blank line between blocks, the markers, the table's rows with an empty
         // cell's tab kept and the merged cell's text where it starts.
