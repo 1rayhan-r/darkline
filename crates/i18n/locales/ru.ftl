@@ -1620,3 +1620,16 @@ note-replies = { $count ->
 }
 note-marker = Примечание: { $text }
 comment-marker = Комментарий к «{ $quote }»: { $text }
+mobile-notes = Примечания
+mobile-show-notes = Показывать примечания
+mobile-search-notes = Искать в примечаниях
+mobile-notes-empty = Добавленные примечания появятся здесь.
+mobile-notes-no-match = Нет примечаний, совпадающих с «{ $query }».
+mobile-note-replies = { $count ->
+    [one] { $count } ответ
+    [few] { $count } ответа
+    [many] { $count } ответов
+   *[other] { $count } ответа
+}
+mobile-note-marker = Примечание: { $text }
+mobile-comment-marker = Комментарий к «{ $quote }»: { $text }

@@ -9,7 +9,7 @@
 use super::markup;
 use crate::app::App;
 use reader_core::outline::PageAnnot;
-use reader_core::Document;
+use reader_core::{Document, notes};
 use reader_i18n::t;
 use reader_ops::edit::annots;
 use reader_ops::edit::Op;
@@ -73,17 +73,12 @@ pub struct Note {
     pub replies: Vec<PageAnnot>,
 }
 
-/// What the list shows: notes, and markups with a comment (a text box's words are on the page).
-fn listed(a: &PageAnnot) -> bool {
-    a.reply_to.is_none() && (a.note() || (a.contents.is_some() && a.subtype != "FreeText"))
-}
-
 /// Page `p`'s notes, in reading order (top to bottom, then left to right).
 fn page_notes(doc: &Document, p: usize) -> Vec<Note> {
     let list = doc.annots(p);
     let mut out: Vec<Note> = list
         .iter()
-        .filter(|a| listed(a))
+        .filter(|a| a.listed())
         .map(|a| Note {
             page: p,
             annot: a.clone(),
@@ -93,22 +88,11 @@ fn page_notes(doc: &Document, p: usize) -> Vec<Note> {
         .collect();
     if out.iter().any(|n| n.annot.text_mark()) && let Ok(tp) = doc.text_page(p) {
         for n in out.iter_mut().filter(|n| n.annot.text_mark()) {
-            n.quote = quote(&tp, &n.annot);
+            n.quote = notes::quote(&tp, &n.annot);
         }
     }
     out.sort_by(|a, b| a.annot.rect[1].total_cmp(&b.annot.rect[1]).then(a.annot.rect[0].total_cmp(&b.annot.rect[0])));
     out
-}
-
-/// The text under a text mark's lines.
-fn quote(tp: &reader_core::text::TextPage, a: &PageAnnot) -> Option<String> {
-    let inside = |c: &reader_core::text::TextChar| {
-        let m = c.quad.bbox().center();
-        a.lines.iter().any(|r| m.x >= r[0] - 1.0 && m.x <= r[2] + 1.0 && m.y >= r[1] - 1.0 && m.y <= r[3] + 1.0)
-    };
-    let hits: Vec<usize> = tp.chars.iter().enumerate().filter(|(_, c)| inside(c)).map(|(i, _)| i).collect();
-    let (a, b) = (hits.first()?, hits.last()?);
-    Some(tp.text_range(*a..*b + 1).split_whitespace().collect::<Vec<_>>().join(" ")).filter(|q| !q.is_empty())
 }
 
 /// The first words of `s`, about `n` characters, cut at a word.
@@ -125,7 +109,7 @@ fn first_words(s: &str, n: usize) -> String {
 /// "Comment on “transduction”: Is dominant…").
 fn marker_name(doc: &Document, p: usize, a: &PageAnnot) -> String {
     let words = a.contents.as_deref().map(|w| first_words(w, 60)).unwrap_or_default();
-    let q = (!a.note() && a.text_mark()).then(|| doc.text_page(p).ok().and_then(|tp| quote(&tp, a))).flatten();
+    let q = (!a.note() && a.text_mark()).then(|| doc.text_page(p).ok().and_then(|tp| notes::quote(&tp, a))).flatten();
     match q {
         Some(q) => t::comment_marker(first_words(&q, 30), words),
         None if words.is_empty() => t::markup_note().to_string(),
@@ -219,50 +203,11 @@ pub struct Placed {
 /// just outside it; without room there either, a small badge over its last line's end.
 pub fn placed(doc: &Document, p: usize, z: f32, room: f32) -> Vec<Placed> {
     let list = doc.annots(p);
-    let pw = doc.page_size(p).map_or(612.0, |s| s.w);
-    let tp = if list.iter().any(|a| listed(a) && !a.note()) { doc.text_page(p).ok() } else { None };
-    let mut out: Vec<Placed> = Vec::new();
-    for a in list.iter().filter(|a| listed(a)) {
-        if a.note() {
-            out.push(Placed { annot: a.clone(), x: a.rect[0] * z, y: a.rect[1] * z, side: MARKER, comment: false });
-            continue;
-        }
-        let first = a.lines.first().copied().unwrap_or(a.rect);
-        let (cx, cy) = ((first[0] + first[2]) / 2.0, (first[1] + first[3]) / 2.0);
-        // The text line the comment's words are on: its ends.
-        let line = tp.as_ref().and_then(|tp| tp.lines.iter().find(|l| l.bbox.y0 <= cy && l.bbox.y1 >= cy && l.bbox.x0 <= cx && l.bbox.x1 >= cx)).map(|l| (l.bbox.x0, l.bbox.x1));
-        let (left, right) = line.unwrap_or((first[0], first[2]));
-        let y = cy * z - SMALL / 2.0;
-        // A box clear of every line of text, and on the page.
-        let clear = |x: f32| {
-            let (x0, y0, x1, y1) = (x / z, y / z, (x + SMALL) / z, (y + SMALL) / z);
-            x0 >= 0.0 && x1 <= pw && tp.as_ref().is_none_or(|tp| !tp.lines.iter().any(|l| l.bbox.x0 < x1 && l.bbox.x1 > x0 && l.bbox.y0 < y1 && l.bbox.y1 > y0))
-        };
-        let near_right = cx >= (left + right) / 2.0;
-        let ends = [(right * z + 6.0, 1.0), (left * z - 6.0 - SMALL, -1.0)];
-        let order = if near_right { [ends[0], ends[1]] } else { [ends[1], ends[0]] };
-        let spot = order.into_iter().find_map(|(x, away)| {
-            // Side by side, away from the text, with those already level with it on that side.
-            let mut x = x;
-            while out.iter().any(|o| o.comment && o.side == SMALL && (o.y - y).abs() < SMALL && (o.x - x).abs() < SMALL) {
-                x += away * (SMALL + 4.0);
-            }
-            clear(x).then_some(x)
-        });
-        let x = match spot {
-            Some(x) => x,
-            None if room >= SMALL + 12.0 => if near_right { pw * z + 8.0 } else { -SMALL - 8.0 },
-            None => {
-                let last = a.lines.last().copied().unwrap_or(a.rect);
-                out.push(Placed { annot: a.clone(), x: last[2] * z - BADGE / 2.0, y: last[1] * z - BADGE * 0.8, side: BADGE, comment: true });
-                continue;
-            }
-        };
-        out.push(Placed { annot: a.clone(), x, y, side: SMALL, comment: true });
-    }
-    // In page order, the order Tab visits them in.
-    out.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
-    out
+    let sizes = notes::Sizes { note: MARKER, comment: SMALL, badge: BADGE };
+    notes::markers(doc, p, z, room, sizes)
+        .into_iter()
+        .filter_map(|m| list.iter().find(|a| a.index == m.index).map(|a| Placed { annot: a.clone(), x: m.x, y: m.y, side: m.side, comment: m.comment }))
+        .collect()
 }
 
 /// The free view points beside the shown pages, each side.

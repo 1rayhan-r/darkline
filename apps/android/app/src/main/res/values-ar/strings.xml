@@ -420,4 +420,19 @@
     <string name="image_file_name">⁨%1$s⁩ صورة ⁨%2$s⁩</string>
     <string name="image_copied">تم النسخ</string>
     <string name="image_save_failed">تعذّر حفظ الصورة</string>
+    <string name="notes">الملاحظات</string>
+    <string name="show_notes">إظهار الملاحظات</string>
+    <string name="search_notes">البحث في الملاحظات</string>
+    <string name="notes_empty">تظهر هنا الملاحظات التي تضيفها.</string>
+    <string name="notes_no_match">لا توجد ملاحظات تطابق \"⁨%1$s⁩\".</string>
+    <plurals name="note_replies">
+        <item quantity="zero">لا ردود</item>
+        <item quantity="one">رد واحد</item>
+        <item quantity="two">ردّان</item>
+        <item quantity="few">⁨%1$d⁩ ردود</item>
+        <item quantity="many">⁨%1$d⁩ ردًا</item>
+        <item quantity="other">⁨%1$d⁩ رد</item>
+    </plurals>
+    <string name="note_marker">ملاحظة: ⁨%1$s⁩</string>
+    <string name="comment_marker">تعليق على \"⁨%1$s⁩\": ⁨%2$s⁩</string>
 </resources>
