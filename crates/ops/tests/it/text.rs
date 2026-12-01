@@ -141,9 +141,14 @@ fn what_a_subset_lacks_is_set_in_a_sibling_subset() {
 /// "ab" in a simple TrueType font named ArialMT whose program (DancingScript's, whole) has more
 /// glyphs than its widths say: only a and b have widths, so é isn't to be had from it.
 fn simple_doc() -> Vec<u8> {
+    simple_doc_with("<< /Type /Catalog /Pages 2 0 R >>")
+}
+
+/// [`simple_doc`] with `catalog` its catalog.
+fn simple_doc_with(catalog: &str) -> Vec<u8> {
     let (a, b) = (glyph('a').1, glyph('b').1);
     pdf(&[
-        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        catalog.as_bytes().to_vec(),
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>".to_vec(),
         stream("", b"BT /F1 24 Tf 20 100 Td (ab) Tj ET"),
@@ -331,5 +336,24 @@ fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let grew = text::runs(&d, 0).unwrap().iter().filter(|r| r.text != "ab ba" && !r.text.trim().is_empty()).count() - lines.len();
     assert!(grew > 0, "the paragraph didn't grow");
     assert!((now[1] - was[1] - 14.0 * grew as f64).abs() < 0.01 && (now[0] - was[0]).abs() < 0.01, "the line below went from {was:?} to {now:?}, the paragraph {grew} lines longer");
+}
+
+
+#[test]
+fn saving_after_page_text_edits_rewrites_the_file_so_the_old_text_is_gone() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(simple_doc())), None, 0).unwrap()));
+    d.apply(reader_ops::edit::Op::EditText { page: 0, index: 0, text: "ba".into() }).unwrap();
+    let mut out = Vec::new();
+    let report = d.save_to(&mut out, &reader_ops::pdf::SaveOptions::default()).unwrap();
+    assert_eq!(report.mode, "rewrite", "{}", report.reason);
+    assert!(!out.windows(7).any(|w| w == b"(ab) Tj"), "the old text is still in the file");
+    // Signed, it's appended to (the signatures kept) and the report says the old text stays.
+    let signed = simple_doc_with("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [<< /FT /Sig /T (s) /V << /Type /Sig >> >>] >> >>");
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(signed)), None, 0).unwrap()));
+    d.apply(reader_ops::edit::Op::EditText { page: 0, index: 0, text: "ba".into() }).unwrap();
+    let report = d.save_to(&mut Vec::new(), &reader_ops::pdf::SaveOptions::default()).unwrap();
+    assert_eq!(report.mode, "incremental", "{}", report.reason);
+    assert!(report.warnings.iter().any(|w| w.contains("still in the file")), "{:?}", report.warnings);
 }
 

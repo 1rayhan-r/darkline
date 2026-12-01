@@ -134,7 +134,8 @@ pub fn edit_each(
                 warnings.push("the input was encrypted; the output is not (use `encrypt` to protect it again)".into());
             }
             let (out, in_place) = target(&e.write, name, &files, many)?;
-            let written = save_doc(&doc, &out, in_place, &e.write, o, doc.page_count())?;
+            let (written, saved) = save_doc_report(&doc, &out, in_place, &e.write, o, doc.page_count())?;
+            warnings.extend(saved.warnings);
             if written.mode.as_deref() == Some("rewrite") && written.signatures.is_some() {
                 warnings.push("the document was signed; rewriting it invalidates the signatures".into());
             }

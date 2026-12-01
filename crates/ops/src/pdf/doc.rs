@@ -38,6 +38,10 @@ pub struct State {
     pub removes_data: Vec<String>,
     /// The outline was replaced (`Op::SetOutline`): source 0's is the document's whole outline.
     pub outline_set: bool,
+    /// Page text was changed (`Op::EditText`, `Op::EditBlock`): saved by rewriting, so the text
+    /// replaced is gone from the file, but a signed document's appended to (its signatures kept,
+    /// the text replaced recoverable, as the save report warns).
+    pub text_changed: bool,
 }
 
 /// Cloning is cheap: sources are shared, the overlay holds only what changed.
@@ -522,6 +526,14 @@ impl EditDoc {
 
     // ---- Saving ----
 
+    /// An appended update's warning, after page text edits: the text they replaced is still in the
+    /// file, where anyone can recover it.
+    fn warn_appended(&self, report: &mut SaveReport) {
+        if self.st.text_changed {
+            report.warnings.push("the page text replaced is still in the file (appended to, not rewritten): anyone can recover it".into());
+        }
+    }
+
     /// Decide incremental or rewrite, and why.
     fn decide(&self, o: &SaveOptions) -> (bool, String) {
         let base = self.sources.first();
@@ -554,6 +566,13 @@ impl EditDoc {
             SaveMode::Auto => {}
         }
         let signed = self.signatures() > 0;
+        if self.st.text_changed {
+            return if signed {
+                (true, "the document is signed: appending keeps the signatures valid (the page text replaced stays in the file)".into())
+            } else {
+                (false, "page text changed: written whole, so the text replaced is gone from the file".into())
+            };
+        }
         if o.new_file && !signed {
             return (false, "a new file (save as): written compactly".into());
         }
@@ -606,6 +625,7 @@ impl EditDoc {
                 self.write_incremental(std::io::BufWriter::with_capacity(1 << 20, &mut f), len, &mut report)?;
                 let end = f.metadata().map_err(io)?.len();
                 report.mode = "incremental".into();
+                self.warn_appended(&mut report);
                 if end == len && in_place {
                     // Nothing changed: the file stays as it is.
                     return Ok(false);
@@ -697,6 +717,7 @@ impl EditDoc {
             f.set_len(end).map_err(io)?;
             f.sync_all().map_err(io)?;
             report.mode = "incremental".into();
+            self.warn_appended(&mut report);
             report.bytes = end;
             if end == len {
                 return Ok(report);
@@ -725,6 +746,7 @@ impl EditDoc {
             buf.extend_from_slice(base);
             self.write_incremental(&mut buf, base.len() as u64, &mut report)?;
             report.mode = "incremental".into();
+            self.warn_appended(&mut report);
             Some(base.len() as u64)
         } else {
             self.write_full(&mut buf, o, &mut report)?;
@@ -753,6 +775,7 @@ impl EditDoc {
             let len = self.sources[0].data().len() as u64;
             report.bytes = self.write_incremental(w, len, &mut report)?;
             report.mode = "incremental".into();
+            self.warn_appended(&mut report);
         } else {
             report.bytes = self.write_full(std::io::BufWriter::with_capacity(1 << 20, w), o, &mut report)?;
             report.mode = "rewrite".into();
