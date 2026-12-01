@@ -116,7 +116,8 @@ final class TextBoxTests: XCTestCase {
             sleep(1)
         }
         print("keyboard after \(tries): space \(space.exists ? space.label : "-")")
-        app.typeText("nihongo")
+        // Its keys pressed (typeText puts text in past the input method: no composition).
+        press(app, "nihongo")
         sleep(2)
         shot(app, "ime 1 composing")
         let input = app.textViews["Text box"]
@@ -126,12 +127,22 @@ final class TextBoxTests: XCTestCase {
         sleep(2)
         shot(app, "ime 2 committed by a tap inside")
         if input.exists { print("value committed: \(String(describing: input.value))") }
-        app.typeText("desu")
+        press(app, "desu")
         sleep(2)
         shot(app, "ime 3 composing again")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
         sleep(3)
         shot(app, "ime 4 kept")
+    }
+
+    /// `letters` typed by pressing the keyboard's keys, as a person types.
+    @MainActor
+    private func press(_ app: XCUIApplication, _ letters: String) {
+        for c in letters {
+            let key = app.keyboards.keys[String(c)]
+            XCTAssertTrue(key.waitForExistence(timeout: 3), "the key \(c)")
+            key.tap()
+        }
     }
 
     @MainActor
