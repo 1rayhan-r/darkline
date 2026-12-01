@@ -537,6 +537,7 @@ fn table() -> Vec<Command> {
         item("Edit", msg::MARKUP_REDACT, per("shift+cmd+r", "ctrl+shift+r", "ctrl+shift+r"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Redact)).after_standard().tool("redact", &crate::edit::markup::REDACT).sub_(msg::MARK_UP, msg::MARKUP_REDACT),
         item("Edit", msg::MARKUP_EDIT_TEXT, per("ctrl+cmd+e", "ctrl+shift+e", "ctrl+shift+e"), |s, _| crate::edit::markup::command(s, crate::edit::markup::Tool::Text)).after_standard().tool("edit-text", &crate::edit::text_edit::ICON).sub_(msg::MARK_UP, msg::MARKUP_EDIT_TEXT),
         item("Edit", msg::SIGN, per("ctrl+cmd+k", "ctrl+shift+k", "ctrl+shift+k"), |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
+        item("Edit", msg::STAMPS, per("ctrl+cmd+j", "ctrl+shift+j", "ctrl+shift+j"), |s, _| crate::edit::stamping::start(s)).after_standard().tool("stamps", &crate::edit::stamping::ICON),
         plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &crate::tools::STAMP),
         plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &crate::tools::NUMBER),
         plain("Edit", msg::ADD_IMAGE, crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
@@ -706,7 +707,7 @@ fn table() -> Vec<Command> {
         key(Outline, msg::UNFOLD_ALL_INSIDE, same("alt+right"), |s, _| bookmarks::fold(s, true, true)).instead(&["forward"]).id_("outline-unfold-all"),
         // What's picked on the page, and the tools.
         key(Picked, msg::DELETE_SELECTED, same("backspace, delete"), |s, _| crate::edit::markup::delete_selected(s)).instead(&["delete-pages", "remove-last-mark"]).id_("delete-selected"),
-        key(Picked, msg::MARKUP_EDIT_TEXT, same("enter"), |s, _| crate::edit::markup::edit_picked(s)).when(crate::edit::markup::picked_text_box).instead(&["grid-open", "apply-crop", "place-text-box", "choose", "scan-next-page"]).id_("edit-text-box"),
+        key(Picked, msg::MARKUP_EDIT_TEXT, same("enter"), |s, _| crate::edit::markup::edit_picked(s)).when(crate::edit::markup::picked_text_box).instead(&["grid-open", "apply-crop", "place-text-box", "choose", "scan-next-page", "stamp-place-middle"]).id_("edit-text-box"),
         // A point at a time, ten with Shift.
         key(Picked, msg::MARKUP_MOVE_LEFT, same("left"), |s, _| crate::edit::markup::nudge(s, [-1.0, 0.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-left", "grid-left"]).id_("move-picked-left"),
         key(Picked, msg::MARKUP_MOVE_RIGHT, same("right"), |s, _| crate::edit::markup::nudge(s, [1.0, 0.0])).when(crate::edit::markup::nudgeable).instead(&["scroll-right", "grid-right"]).id_("move-picked-right"),
@@ -717,6 +718,13 @@ fn table() -> Vec<Command> {
         key(Picked, msg::MARKUP_MOVE_UP, same("shift+up"), |s, _| crate::edit::markup::nudge(s, [0.0, -10.0])).when(crate::edit::markup::nudgeable).id_("move-picked-up-far"),
         key(Picked, msg::MARKUP_MOVE_DOWN, same("shift+down"), |s, _| crate::edit::markup::nudge(s, [0.0, 10.0])).when(crate::edit::markup::nudgeable).id_("move-picked-down-far"),
         key(Markup, msg::ADD_TEXT_BOX, same("enter"), |s, _| crate::edit::markup::place_in_view(s)).when(crate::edit::markup::boxing).instead(&["grid-open", "choose", "scan-next-page"]).id_("place-text-box"),
+        // A stamp (or signature) picked: Option or Alt with the arrows resizes it, R turns one placed
+        // here; one waiting to be placed goes in the middle with Return.
+        key(Picked, msg::PICKED_GROW, same("alt+right, alt+up"), |s, _| crate::edit::stamping::grow(s, 1.05)).when(crate::edit::stamping::picked_movable).instead(&["forward", "previous-page", "outline-unfold-all"]).id_("picked-grow"),
+        key(Picked, msg::PICKED_SHRINK, same("alt+left, alt+down"), |s, _| crate::edit::stamping::grow(s, 1.0 / 1.05)).when(crate::edit::stamping::picked_movable).instead(&["back", "next-page", "outline-fold-all"]).id_("picked-shrink"),
+        key(Picked, msg::STAMPS_TURN_RIGHT, same("r"), |s, _| crate::edit::stamping::turn_by(s, 15.0)).when(crate::edit::stamping::picked_stamp).id_("stamp-turn"),
+        key(Picked, msg::STAMPS_TURN_LEFT, same("shift+r"), |s, _| crate::edit::stamping::turn_by(s, -15.0)).when(crate::edit::stamping::picked_stamp).id_("stamp-turn-back"),
+        key(Sign, msg::STAMPS_PLACE_MIDDLE, same("enter"), |s, _| crate::edit::stamping::place_middle(s)).when(crate::edit::stamping::placing).instead(&["grid-open"]).id_("stamp-place-middle"),
         key(Markup, msg::REMOVE_LAST_MARK, same("backspace, delete"), |s, _| {
             crate::edit::redact::remove_last(s);
         })
@@ -745,7 +753,7 @@ fn table() -> Vec<Command> {
         key(FormField, msg::PREVIOUS_FIELD, same("shift+tab"), |s, tx| crate::edit::forms::step(s, false, tx)),
         key(FormField, msg::PRESS_FIELD, same("enter, space"), |s, _| crate::edit::forms::act(s))
             .when(crate::edit::forms::on_widget)
-            .instead(&["next-screen-or-pan", "grid-open", "apply-crop", "choose", "scan-next-page", "edit-text-box", "place-text-box"])
+            .instead(&["next-screen-or-pan", "grid-open", "apply-crop", "choose", "scan-next-page", "edit-text-box", "place-text-box", "stamp-place-middle"])
             .id_("press-field"),
         // The palette, Settings, the toolbar being customised and the dialogs.
         key(Palette, msg::PREVIOUS_COMMAND, same("up"), |s, tx| crate::palette::step(s, tx, false)).id_("palette-previous"),
@@ -757,8 +765,8 @@ fn table() -> Vec<Command> {
         key(Settings, msg::PREVIOUS_SETTINGS_PAGE, same("up"), |s, tx| crate::settings::step(s, tx, false)).id_("settings-previous-page"),
         key(Settings, msg::NEXT_SETTINGS_PAGE, same("down"), |s, tx| crate::settings::step(s, tx, true)).id_("settings-next-page"),
         key(Customize, msg::REMOVE_TOOL, same("backspace, delete"), crate::tools::remove_focused),
-        key(Customize, msg::MOVE_TOOL_LEFT, same("alt+left"), |s, tx| crate::tools::move_focused(s, tx, false)).instead(&["back"]),
-        key(Customize, msg::MOVE_TOOL_RIGHT, same("alt+right"), |s, tx| crate::tools::move_focused(s, tx, true)).instead(&["forward"]),
+        key(Customize, msg::MOVE_TOOL_LEFT, same("alt+left"), |s, tx| crate::tools::move_focused(s, tx, false)).instead(&["back", "picked-shrink"]),
+        key(Customize, msg::MOVE_TOOL_RIGHT, same("alt+right"), |s, tx| crate::tools::move_focused(s, tx, true)).instead(&["forward", "picked-grow"]),
         key(Dialog, msg::CLOSE_ABOUT, same("mod+w"), |s, _| crate::about::close(s)).when(|s| s.about.open).id_("close-about"),
     ];
     // Tabs 1–8 by place, after the last (Show last tab is ⌘9).

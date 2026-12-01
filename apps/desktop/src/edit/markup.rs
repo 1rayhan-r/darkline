@@ -190,6 +190,7 @@ pub fn set_tool(s: &mut App, t: Tool) {
     super::text_box::commit(s);
     s.edit.te.note = None;
     super::sign::reset(s);
+    super::stamping::reset(s);
     s.edit.mk.tool = t;
     s.edit.mk.picked = None;
     (s.edit.mk.color_open, s.edit.mk.ink_open, s.edit.mk.size_open) = (false, false, false);
@@ -205,10 +206,10 @@ pub fn set_tool(s: &mut App, t: Tool) {
     }
 }
 
-/// Whether a press on the pages goes to a tool (armed, or a signature waiting to be placed)
-/// rather than to links and form fields.
+/// Whether a press on the pages goes to a tool (armed, or a signature or stamp waiting to be
+/// placed) rather than to links and form fields.
 pub fn busy(s: &App) -> bool {
-    !(s.edit.mk.tool == Tool::Select || s.edit.mk.tool.marks()) || s.edit.sg.placing.is_some()
+    !(s.edit.mk.tool == Tool::Select || s.edit.mk.tool.marks()) || s.edit.sg.placing.is_some() || super::stamping::placing(s)
 }
 
 // ---- Acting ----
@@ -536,7 +537,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
         _ => under,
     };
     let Some(pt) = page_point(s, page, d) else { return false };
-    if super::sign::on_drag(s, page, pt, d) || super::picture::on_drag(s, page, pt, d) {
+    if super::stamping::on_drag(s, page, pt, d) || super::sign::on_drag(s, page, pt, d) || super::picture::on_drag(s, page, pt, d) {
         return true;
     }
     let tool = s.edit.mk.tool;
@@ -729,7 +730,7 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
 
 /// The pointer over the pages: a crosshair while a tool puts something down.
 pub fn cursor(s: &App) -> Option<Cursor> {
-    if let Some(c) = super::sign::cursor(s) {
+    if let Some(c) = super::stamping::cursor(s).or_else(|| super::sign::cursor(s)) {
         return Some(c);
     }
     let mk = &s.edit.mk;
@@ -823,12 +824,15 @@ pub fn nudge(s: &mut App, d: [f64; 2]) {
         && let Some(shape) = m.shape.shifted(d)
     {
         super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+    } else {
+        // A stamp or signature: its rectangle.
+        super::stamping::nudge(s, d[0], d[1]);
     }
 }
 
-/// Something that moves is picked (the arrow keys move it).
+/// Something that moves is picked (the arrow keys move it): a markup's shape, a stamp.
 pub fn nudgeable(s: &App) -> bool {
-    !super::text_box::typing(s) && picked_annot(s).is_some_and(|(_, a)| a.markup.is_some_and(|m| m.shape.shifted([0.0, 0.0]).is_some()))
+    !super::text_box::typing(s) && (picked_annot(s).is_some_and(|(_, a)| a.markup.is_some_and(|m| m.shape.shifted([0.0, 0.0]).is_some())) || super::stamping::picked_movable(s))
 }
 
 /// The colours, the ink or the note editor is open (each a popover with its own Esc).
@@ -1032,8 +1036,16 @@ fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
         items.push(strip_button(k, Some(&super::text_edit::ICON), t::markup_edit_text(), false).on_press(open_note).build(k).key("strip-edit").preserve_focus_on_press(true));
         items.push(strip_rule(k));
     }
+    // A stamp placed here: Turn 90°, Opacity, Save to my stamps.
+    let mut rules = markup as usize;
+    if let Some((more, buttons)) = super::stamping::strip(s, k) {
+        labels.extend(more);
+        items.extend(buttons);
+        items.push(strip_rule(k));
+        rules += 1;
+    }
     items.push(delete(delete_picked));
-    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, markup as usize));
+    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, rules));
     Some(strip("annot-strip", k, items).absolute(x, y))
 }
 
@@ -1073,6 +1085,7 @@ pub fn swatch(c: Color, size: f32, k: &Kit) -> El {
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     super::forms::layers(s, k, layer);
     super::sign::layers(s, k, layer);
+    super::stamping::layers(s, k, layer);
     let mk = &s.edit.mk;
     for ink in [false, true] {
         if !(if ink { mk.ink_open } else { mk.color_open }) {
@@ -1193,6 +1206,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         e = e.child(canvas(shape).key("markup-drawing").absolute(0.0, 0.0).size(w, h));
     }
     e = super::sign::overlay(s, i, z, k, e);
+    e = super::stamping::overlay(s, i, z, k, e);
     e = super::text_edit::overlay(s, i, z, k, e);
     e = super::text_box::overlay(s, i, z, k, e);
     if let Some((p, a)) = picked_annot(s)

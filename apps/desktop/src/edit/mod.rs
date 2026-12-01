@@ -15,6 +15,7 @@ pub mod pages;
 pub mod picture;
 pub mod redact;
 pub mod sign;
+pub mod stamping;
 pub mod stamps;
 pub mod text_box;
 pub mod text_edit;
@@ -140,6 +141,8 @@ pub struct Edit {
     pub st: stamps::State,
     /// Signatures: saved, being made, being placed.
     pub sg: sign::State,
+    /// Stamps (the Stamp tool): the library, one being made, placed or turned.
+    pub sp: stamping::State,
     /// A line of text being edited.
     pub te: text_edit::State,
     /// A text box being typed in.
@@ -162,10 +165,10 @@ pub fn poll(s: &mut App) -> bool {
 
 /// The document dialogs, over everything else.
 /// One of the editing dialogs is open: stamps, a document operation, the redaction question, a
-/// new signature, the page size.
+/// new signature or stamp, the page size.
 pub fn dialog_open(s: &App) -> bool {
     let e = &s.edit;
-    e.st.open.is_some() || e.dc.open.is_some() || e.rd.confirm || e.sg.create.is_some() || e.cr.size_open
+    e.st.open.is_some() || e.dc.open.is_some() || e.rd.confirm || e.sg.create.is_some() || stamping::dialog_open(s) || e.cr.size_open
 }
 
 pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {

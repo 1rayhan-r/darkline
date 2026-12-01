@@ -6,7 +6,7 @@ use crate::app::App;
 use crate::tab::{Tab, View};
 use crate::tiles::Shown;
 use reader_core::{Granularity, Point, Rect, Selection, TileKey, TileKind};
-use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerEvent, PointerPress, Spring, WheelEvent, el};
+use rune::{Color, Cursor, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton, PointerEvent, Spring, WheelEvent, el};
 use rune_kit::Kit;
 use std::sync::OnceLock;
 
@@ -173,6 +173,7 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
 
 fn on_drag(s: &mut App, d: &mut Drag, tx: &mut rune::Tx) {
     let mods = tx.mods();
+    s.edit.sp.free = mods.shift;
     if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d) {
         return;
     }
@@ -350,6 +351,7 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     notes.extend(crate::edit::picture::pill(app));
     notes.extend(crate::edit::crop::pill(app));
     notes.extend(crate::edit::sign::hint(app));
+    notes.extend(crate::edit::stamping::hint(app));
     notes.extend(crate::edit::text_edit::hint(app));
     notes.extend(crate::nav::pill(app));
     notes.extend(crate::compare::pill(app));
@@ -456,9 +458,13 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
                 on_drag(s, d, tx);
             }
         })
-        .on_secondary_press(move |s: &mut App, p: PointerPress, tx: &mut rune::Tx| {
+        .on_secondary_press_local(move |s: &mut App, p: rune::PointerEvent, tx: &mut rune::Tx| {
             crate::split::pressed(s, side);
-            crate::chrome::page_menu(s, p, tx)
+            // On a stamp placed here: its own menu.
+            if crate::edit::stamping::context_menu(s, p.x, p.y, crate::own_menu::At::Point(p.window_x, p.window_y)) {
+                return;
+            }
+            crate::chrome::page_menu_at(s, p.window_x, p.window_y, tx)
         })
         .on_pointer_move_local(move |s: &mut App, p: PointerEvent, tx: &mut rune::Tx| crate::split::route(s, side, |s| crate::nav::hover(s, p, tx)));
     let Some((tab, v)) = shown else {

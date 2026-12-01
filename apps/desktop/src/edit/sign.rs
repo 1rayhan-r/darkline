@@ -438,6 +438,11 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
     }
 }
 
+/// A stamp is held, being moved or resized.
+pub fn grabbing(s: &App) -> bool {
+    s.edit.sg.grab.is_some()
+}
+
 /// Whether markup's own frame for the picked annotation gives way to the one above.
 pub fn frames(subtype: &str) -> bool {
     subtype == "Stamp"

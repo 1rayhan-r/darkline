@@ -560,8 +560,8 @@ const SELECTION: [&[&str]; 4] = [&["copy", "copy-as-markdown"], &["highlight", "
 
 /// The page's right-click menu: a link's Open in split view, then with text selected the
 /// selection's commands (`SELECTION`, Highlight's colours beside it), else Select all and the fits.
-pub fn page_menu(s: &mut App, p: PointerPress, _tx: &mut Tx) {
-    open_page_menu(s, p.into());
+pub fn page_menu_at(s: &mut App, x: f32, y: f32, _tx: &mut Tx) {
+    open_page_menu(s, crate::own_menu::At::Point(x, y));
 }
 
 /// The selection's menu from the keyboard (the menu key, Shift+F10): under its last line,

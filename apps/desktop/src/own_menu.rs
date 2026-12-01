@@ -24,12 +24,14 @@ pub struct Item {
     checked: Option<bool>,
     /// A colour's swatch in the icon's place (a highlight colour).
     swatch: Option<rune::Color>,
+    /// It destroys something (Delete): drawn in the danger colour.
+    danger: bool,
     sub: Vec<Row>,
 }
 
 impl Item {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
-        Item { id: id.into(), label: label.into(), icon: None, shortcut: String::new(), checked: None, swatch: None, sub: Vec::new() }
+        Item { id: id.into(), label: label.into(), icon: None, shortcut: String::new(), checked: None, swatch: None, danger: false, sub: Vec::new() }
     }
     pub fn icon(mut self, i: &'static Icon) -> Self {
         self.icon = Some(i);
@@ -46,6 +48,10 @@ impl Item {
     }
     pub fn checked(mut self, on: bool) -> Self {
         self.checked = Some(on);
+        self
+    }
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
         self
     }
     pub fn sub(mut self, rows: Vec<Row>) -> Self {
@@ -197,7 +203,7 @@ fn base(it: &Item, pad: bool) -> MenuItem {
     if let Some(c) = it.checked {
         m = m.checked(c);
     }
-    m
+    m.danger(it.danger)
 }
 
 fn leaf(it: &Item, pad: bool, pick: &Pick) -> MenuItem {

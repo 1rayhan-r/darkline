@@ -234,6 +234,7 @@ impl Layer {
                     || s.aa_open
                     || crate::edit::markup::popover_open(s)
                     || crate::edit::sign::menu_open(s)
+                    || crate::edit::stamping::menu_open(s)
                     || crate::edit::stamps::format_open(s)
                     || crate::scan::popover_open(s)
             }
@@ -263,7 +264,7 @@ impl Layer {
             PagesSelected => tab.is_some_and(|t| !t.edit.selected.is_empty()) && (crate::edit::pages::open(s) || crate::arrange::grid(s)),
             TextSelection => tab.is_some_and(|t| t.view.selection.is_some()),
             Crop => s.edit.cr.on,
-            Sign => crate::edit::sign::placing(s),
+            Sign => crate::edit::sign::placing(s) || crate::edit::stamping::placing(s),
             Markup => crate::edit::markup::armed(s),
             SplitChooser => crate::split::choosing(s),
             Scan => crate::scan::shown(s),
@@ -313,7 +314,10 @@ impl Layer {
                 }
             }
             Crop => crate::edit::crop::close(s),
-            Sign => crate::edit::sign::reset(s),
+            Sign => {
+                crate::edit::sign::reset(s);
+                crate::edit::stamping::reset(s);
+            }
             Markup => crate::edit::markup::set_tool(s, crate::edit::markup::Tool::Select),
             SplitChooser => crate::split::separate(s),
             Scan => crate::scan::escape(s),
