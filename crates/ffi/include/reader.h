@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 24
+#define READER_ABI_VERSION 25
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1968,6 +1968,13 @@ void reader_fields_free(struct ReaderFields *fields);
  * keeps the certification in the file (an incremental save, appended after it).
  */
 uint32_t reader_edit_is_certified(const struct ReaderEdit *edit);
+
+/**
+ * The size in points text widget `widget` shows `text` (UTF-8) at, as its appearance sets it: its
+ * field's /DA size, else fitted to the box (the core's `forms::text_size`). What to type over the
+ * field at, so the text keeps its size as it's committed; 0 when there's no such text widget.
+ */
+float reader_edit_field_text_size(const struct ReaderEdit *edit, uint64_t widget, const char *text);
 
 /**
  * Fill text field `field` with `text` (UTF-8), or an editable combo box with text of its own.
