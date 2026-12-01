@@ -313,7 +313,12 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let mut c = col().w_full().gap(em * 0.15).mb(em * 0.7).role("list");
             // Its pieces: an item each, a contents entry two (its title and number).
             let mut piece = 0;
+            // Each item's place in the list's text (an item a line), where the search's hits are.
+            let mut off = 0;
             for (n, (depth, number, t_)) in items.iter().enumerate() {
+                let words = super::plain(&Block::Para(t_.clone()));
+                let at = off;
+                off += words.len() + 1;
                 if let Some((title, num, p, top)) = reader_export::contents_entry(t_) {
                     piece += 2;
                     let go = move |s: &mut App| crate::nav::jump(s, move |s| super::go(s, p, top));
@@ -335,8 +340,17 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     (true, Some(m)) => format!("{m}."),
                     _ => "•".to_string(),
                 };
+                // The search's hits in it, as in a paragraph (they weren't shown in a list).
+                let hits: Vec<TextHighlight> = super::matches(&words, query)
+                    .into_iter()
+                    .map(|m| {
+                        let cur = current.as_ref().is_some_and(|(k, c)| *k == key && c.start == m.start + at && c.end == m.end + at);
+                        let h = TextHighlight::new(m, if cur { i.current } else { i.hit });
+                        if cur { h.key("hit") } else { h }
+                    })
+                    .collect();
                 // Its marker isn't selectable: a copy that takes the item whole puts it back.
-                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, piece)).grow(1.0).shrink().min_w(0.0);
+                let item = text(words).font(body(st)).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).text_highlights(hits).key(super::copy::piece_key(&key, piece)).grow(1.0).shrink().min_w(0.0);
                 piece += 1;
                 // A bullet says nothing the list item doesn't (a screen reader read "bullet" before
                 // each); a number does.
