@@ -60,6 +60,89 @@ final class TextBoxTests: XCTestCase {
         shot(app, "7 kept again")
     }
 
+    /// A picked text box dragged: its text goes with its frame; let go, it stays where it went.
+    @MainActor
+    func testDragCarriesItsText() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ReaderSample"]
+        app.launch()
+        let page = app.descendants(matching: .any)["page-0"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        sleep(1)
+        tool(app)
+        let spot = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32))
+        spot.tap()
+        sleep(1)
+        app.typeText("Moves with its frame")
+        sleep(1)
+        // Red, from its bar (the page's text is black): text in it selected first.
+        let from = spot.withOffset(CGVector(dx: 2, dy: 0))
+        from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 45, dy: 0)))
+        let red = app.buttons.matching(NSPredicate(format: "label == 'Red'")).firstMatch
+        XCTAssertTrue(red.waitForExistence(timeout: 5))
+        red.tap()
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
+        sleep(3)
+        shot(app, "drag 1 kept, picked")
+        let box = spot.withOffset(CGVector(dx: 40, dy: 6))
+        box.press(forDuration: 0.3, thenDragTo: box.withOffset(CGVector(dx: 60, dy: 180)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        sleep(3)
+        shot(app, "drag 2 let go")
+    }
+
+    /// A Japanese composition (the simulator's Romaji keyboard): drawn in place, underlined; a tap
+    /// inside the box puts it in.
+    @MainActor
+    func testJapaneseComposition() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ReaderSample"]
+        app.launch()
+        let page = app.descendants(matching: .any)["page-0"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        sleep(1)
+        tool(app)
+        let spot = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32))
+        spot.tap()
+        sleep(2)
+        // The Japanese keyboard: its space key reads 空白 (or 次候補 while composing).
+        let globe = app.keyboards.buttons["Next keyboard"]
+        var tries = 0
+        while !app.keyboards.buttons["空白"].exists && !app.keyboards.keys["空白"].exists && globe.exists && tries < 4 {
+            globe.tap()
+            tries += 1
+            sleep(1)
+        }
+        app.typeText("nihongo")
+        sleep(2)
+        shot(app, "ime 1 composing")
+        let input = app.textViews["Text box"]
+        if input.exists { print("value composing: \(String(describing: input.value))") }
+        // A tap inside the box: the composition is put in.
+        spot.withOffset(CGVector(dx: 4, dy: 0)).tap()
+        sleep(2)
+        shot(app, "ime 2 committed by a tap inside")
+        if input.exists { print("value committed: \(String(describing: input.value))") }
+        app.typeText("desu")
+        sleep(2)
+        shot(app, "ime 3 composing again")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
+        sleep(3)
+        shot(app, "ime 4 kept")
+    }
+
+    @MainActor
+    private func tool(_ app: XCUIApplication) {
+        let textBox = app.buttons.matching(NSPredicate(format: "label == 'Text box'")).firstMatch
+        if !textBox.exists {
+            let add = app.buttons.matching(NSPredicate(format: "label == 'Add'")).firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            add.tap()
+        }
+        XCTAssertTrue(textBox.waitForExistence(timeout: 5))
+        textBox.tap()
+    }
+
     @MainActor
     private func shot(_ app: XCUIApplication, _ name: String) {
         let a = XCTAttachment(screenshot: app.screenshot())
