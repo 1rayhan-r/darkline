@@ -795,6 +795,7 @@ mobile-default-offer = 他のアプリのPDFを{ $app }で開く
 mobile-set-up = 設定する
 mobile-recent = 最近使った項目
 mobile-scans = Scans
+mobile-scans-none = 新規PDFとして保存したスキャンがここに表示されます。
 mobile-password-protected = パスワード保護
 mobile-settings = 設定
 mobile-general = 一般

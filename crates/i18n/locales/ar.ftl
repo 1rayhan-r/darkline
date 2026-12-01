@@ -963,6 +963,7 @@ mobile-default-offer = فتح ملفات PDF من التطبيقات الأخر�
 mobile-set-up = إعداد
 mobile-recent = الحديثة
 mobile-scans = الممسوحات
+mobile-scans-none = تظهر هنا الممسوحات التي تحفظها كملف PDF جديد.
 mobile-password-protected = محمي بكلمة سر
 mobile-settings = الإعدادات
 mobile-general = عام

@@ -878,6 +878,7 @@ mobile-default-offer = Abre PDF de otras apps con { $app }
 mobile-set-up = Configurar
 mobile-recent = Recientes
 mobile-scans = Escaneos
+mobile-scans-none = Aquí aparecen los escaneos que guardas como PDF nuevo.
 mobile-password-protected = Protegido con contraseña
 mobile-settings = Ajustes
 mobile-general = General

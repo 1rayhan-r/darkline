@@ -1464,8 +1464,10 @@ mobile-default-offer = Open PDFs from other apps with { $app }
 mobile-set-up = Set up
 # Both apps, the heading over Home's recent documents.
 mobile-recent = Recent
-# Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+# Both apps, Home's tab (Android: also a row, with how many beside it) for the Scans folder: scans made with no document open.
 mobile-scans = Scans
+# Both apps, Home's Scans tab when it has none, beside Scan a document.
+mobile-scans-none = Scans you save as a new PDF are listed here.
 # Both apps, the lock on a recent document that needs a password, as a screen reader names it.
 mobile-password-protected = Password protected
 # Both apps, Home's button that opens Settings, and the Settings screen's title.
@@ -1629,7 +1631,7 @@ mobile-all-pdfs-folders = Folders…
 mobile-all-pdfs-folders-title = Folders
 # Both apps, that list's note: removing a folder only stops listing it.
 mobile-all-pdfs-folders-about = Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.
-# Both apps, the placeholder of All PDFs' search box (filters by name as you type).
+# Both apps, the placeholder of Home's search box, above its tabs (filters every tab by name as you type).
 mobile-all-pdfs-search = Search PDFs
 # Both apps, All PDFs' button choosing the order.
 mobile-all-pdfs-sort = Sort
@@ -1647,7 +1649,7 @@ mobile-sort-ascending = Ascending
 mobile-sort-descending = Descending
 # Both apps, All PDFs when there are none.
 mobile-all-pdfs-none = No PDFs found.
-# Both apps, All PDFs when none matches the search; $query is what was typed.
+# Both apps, a Home tab when none of its PDFs matches the search; $query is what was typed.
 mobile-all-pdfs-no-match = No PDFs match “{ $query }”.
 # Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More

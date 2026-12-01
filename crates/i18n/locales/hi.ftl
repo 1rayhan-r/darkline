@@ -849,6 +849,7 @@ mobile-default-offer = दूसरे ऐप्स से PDF { $app } मे�
 mobile-set-up = सेट अप करें
 mobile-recent = हाल ही के
 mobile-scans = स्कैन
+mobile-scans-none = नई PDF के रूप में सहेजे गए स्कैन यहाँ दिखते हैं।
 mobile-password-protected = पासवर्ड से सुरक्षित
 mobile-settings = सेटिंग्स
 mobile-general = सामान्य

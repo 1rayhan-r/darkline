@@ -795,6 +795,7 @@ mobile-default-offer = Buka PDF dari aplikasi lain dengan { $app }
 mobile-set-up = Siapkan
 mobile-recent = Terbaru
 mobile-scans = Pindaian
+mobile-scans-none = Pindaian yang Anda simpan sebagai PDF baru muncul di sini.
 mobile-password-protected = Dilindungi kata sandi
 mobile-settings = Pengaturan
 mobile-general = Umum

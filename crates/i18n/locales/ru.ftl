@@ -909,6 +909,7 @@ mobile-default-offer = Открывайте PDF из других приложе
 mobile-set-up = Настроить
 mobile-recent = Недавние
 mobile-scans = Сканы
+mobile-scans-none = Здесь появляются сканы, сохранённые как новый PDF.
 mobile-password-protected = Защищено паролем
 mobile-settings = Настройки
 mobile-general = Основные

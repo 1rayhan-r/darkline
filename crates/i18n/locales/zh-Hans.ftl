@@ -795,6 +795,7 @@ mobile-default-offer = 使用 { $app } 打开其他应用中的 PDF
 mobile-set-up = 设置
 mobile-recent = 最近使用
 mobile-scans = 扫描
+mobile-scans-none = 存储为新 PDF 的扫描会显示在这里。
 mobile-password-protected = 受密码保护
 mobile-settings = 设置
 mobile-general = 通用

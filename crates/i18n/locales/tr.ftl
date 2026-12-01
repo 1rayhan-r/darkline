@@ -849,6 +849,7 @@ mobile-default-offer = Diğer uygulamalardaki PDF dosyalarını { $app } ile aç
 mobile-set-up = Ayarla
 mobile-recent = Son kullanılanlar
 mobile-scans = Taramalar
+mobile-scans-none = Yeni PDF olarak kaydettiğiniz taramalar burada listelenir.
 mobile-password-protected = Parola korumalı
 mobile-settings = Ayarlar
 mobile-general = Genel
