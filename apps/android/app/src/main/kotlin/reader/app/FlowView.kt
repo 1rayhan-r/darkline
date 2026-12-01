@@ -1430,7 +1430,13 @@ class FlowView(context: Context, private val host: Host) : FrameLayout(context) 
     private var note: PopupWindow? = null
 
     private fun showNote(n: Int, from: View, span: Any) {
-        val i = rows.indexOfFirst { it.block.kind == FlowBlock.Kind.FOOTNOTE && it.block.note == n }.takeIf { it >= 0 } ?: return
+        // A footnote's number is its window's (reader_flow numbers them from 1 in each window): the one in the tapped row's
+        // window (page 4's mark opened page 1's first footnote while that window was still loaded).
+        val tapped = list.getChildAdapterPosition(from).takeIf { from.parent === list && it in rows.indices }?.let { rows[it].block }
+        val i = rows.indexOfFirst {
+            it.block.kind == FlowBlock.Kind.FOOTNOTE && it.block.note == n &&
+                (tapped == null || it.block.firstPage == tapped.firstPage && it.block.pageCount == tapped.pageCount)
+        }.takeIf { it >= 0 } ?: return
         val text = rows[i].text ?: return
         note?.dismiss()
         val pad = (16 * dp).roundToInt()
