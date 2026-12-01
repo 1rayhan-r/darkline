@@ -128,6 +128,18 @@ pub(super) struct Prep {
     /// may go.
     under: Vec<(Show, Obj)>,
     push: Option<(Vec<usize>, f64)>,
+    /// The page's annotations, and its user space per page space (for moving them).
+    annots: Vec<Anchor>,
+    to_user: Affine,
+}
+
+/// An annotation on the page, by what it's anchored to: its object, its popup's, its box and the
+/// points it marks (page space: each quad's centre, else its box's).
+struct Anchor {
+    annot: Obj,
+    popup: Option<Obj>,
+    rect: [f64; 4],
+    points: Vec<[f64; 2]>,
 }
 
 /// A line as [`lay`] set it: which line it is, its baseline and where it starts (page space), how
@@ -437,7 +449,7 @@ impl Prep {
             })
             .collect();
         let align = b.align.unwrap_or(Align::Left);
-        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None };
+        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY };
         // The column: from its lines' left to where they end; the runs below it there.
         let tol = (0.12 * em).max(1.0);
         p.column = [p.old.iter().map(|l| l.left).fold(f64::MAX, f64::min) - tol, p.edge() + tol];
@@ -459,7 +471,54 @@ impl Prep {
             .map(|s| (s.clone(), w.fonts.get(&s.font).cloned().unwrap_or(Obj::Null)))
             .collect();
         p.under.sort_by(|a, b| a.0.rect[1].total_cmp(&b.0.rect[1]));
+        // The page's annotations, by what they mark.
+        let g = PageGeom::of(d, w.pid);
+        let to_page = g.to_page();
+        p.to_user = to_page.inverse();
+        let list = d.get_dict(w.pid).and_then(|pd| d.dget(&pd, b"Annots")).and_then(|a| a.as_array().cloned()).unwrap_or_default();
+        for a in list {
+            let Some(ad) = d.resolve(&a).as_dict().cloned() else { continue };
+            let nums = |k: &[u8]| -> Vec<f64> { d.dget(&ad, k).and_then(|o| o.as_array().cloned()).unwrap_or_default().iter().filter_map(|x| d.resolve(x).as_f64()).collect() };
+            let r = nums(b"Rect");
+            if r.len() != 4 {
+                continue;
+            }
+            let rect = super::super::annots::page_rect(&g, [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])]);
+            let q = nums(b"QuadPoints");
+            let points = if q.len() >= 8 {
+                q.chunks(8).filter(|c| c.len() == 8).map(|c| {
+                    let m = to_page * Point::new((c[0] + c[2] + c[4] + c[6]) / 4.0, (c[1] + c[3] + c[5] + c[7]) / 4.0);
+                    [m.x, m.y]
+                }).collect()
+            } else {
+                vec![[(rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0]]
+            };
+            let popup = ad.get(b"Popup").filter(|o| o.as_ref().is_some()).cloned();
+            p.annots.push(Anchor { annot: a, popup, rect, points });
+        }
         Ok(p)
+    }
+
+    /// The annotations that mark runs `moved` (places among `under`), and so move with them: each
+    /// one all of whose points are on them. Refused where one marks those and text that stays too.
+    fn anchored(&self, moved: &[usize]) -> Result<Vec<usize>> {
+        let em = self.slot().page_size;
+        let on = |pt: &[f64; 2], r: &[f64; 4]| pt[0] >= r[0] - 1.0 && pt[0] <= r[2] + 1.0 && pt[1] >= r[1] - 0.25 * em && pt[1] <= r[3] + 0.25 * em;
+        let mut out = Vec::new();
+        for (k, a) in self.annots.iter().enumerate() {
+            let on_moved = a.points.iter().filter(|pt| moved.iter().any(|&i| on(pt, &self.under[i].0.rect))).count();
+            if on_moved == 0 {
+                continue;
+            }
+            if on_moved < a.points.len() {
+                return Err(invalid("An annotation below it marks text that would move and text that wouldn't: it doesn't fit."));
+            }
+            if a.annot.as_ref().is_none() {
+                return Err(invalid("An annotation below it can't be moved with its text: it doesn't fit."));
+            }
+            out.push(k);
+        }
+        Ok(out)
     }
 
     /// Which runs below the block (places among `under`) a paragraph growing moves down, and how far
@@ -979,8 +1038,10 @@ struct Done {
     setting: Setting,
     expect: Vec<(f64, String)>,
     area: [f64; 4],
-    /// The runs below it moved down: each one's text and where it now is.
+    /// The runs below it moved down, and the annotations marking them: each one's text, or
+    /// object, and where it now is.
     moved: Vec<(String, [f64; 4])>,
+    annots: Vec<(Ref, [f64; 4])>,
 }
 
 /// Set block `lines` (its lines' boxes, [`super::blocks`]) on page `page` to `text` as a paragraph,
@@ -988,8 +1049,8 @@ struct Done {
 /// doesn't read back as typed, draws a glyph its font hasn't, or changes the page outside it.
 pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) -> Result<Setting> {
     let before = d.clone();
-    let Done { setting, expect, area, moved } = edit_block_with(d, page, lines, text, Search::Full)?;
-    if let Err(e) = check_block(&before, d, page, &expect, area, &moved) {
+    let Done { setting, expect, area, moved, annots } = edit_block_with(d, page, lines, text, Search::Full)?;
+    if let Err(e) = check_block(&before, d, page, &expect, area, &moved, &annots) {
         *d = before;
         return Err(e);
     }
@@ -1010,6 +1071,7 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         let mut sources = p.sources_for(d, page, &cache, &faces, &text, &by, search);
         let (lay, below) = lay(&p, d, &faces, &mut sources, &text)?;
         let pushed = p.make_room(d, page, below)?;
+        let carried = p.anchored(&pushed)?;
         let mut edits = emit(&p, &w, &faces, &mut sources, &lay)?;
         edits.extend(push_edits(&w, &p, &pushed, below)?);
         edits.sort_by_key(|(r, _)| (r.start, r.end));
@@ -1023,18 +1085,33 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
             area = [area[0].min(r[0]), area[1].min(r[1]), area[2].max(r[2]), area[3].max(r[3] + below)];
             moved.push((p.under[i].0.pieces.iter().map(|x| x.ch.as_str()).collect(), [r[0], r[1] + below, r[2], r[3] + below]));
         }
-        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, moved)
+        // The annotations marking the text moved down (its links, highlights), moved with it, and
+        // their popups: where each will be.
+        let shift = Affine::translate((p.to_user * Point::new(0.0, below)) - (p.to_user * Point::ZERO));
+        let mut annots = Vec::new();
+        for &k in &carried {
+            let a = &p.annots[k];
+            annots.extend(a.annot.as_ref().map(|r| (r, [a.rect[0], a.rect[1] + below, a.rect[2], a.rect[3] + below])));
+            area = [area[0].min(a.rect[0]), area[1].min(a.rect[1]), area[2].max(a.rect[2]), area[3].max(a.rect[3] + below)];
+        }
+        let popups: Vec<Obj> = carried.iter().filter_map(|&k| p.annots[k].popup.clone()).collect();
+        let carry: Vec<Obj> = carried.iter().map(|&k| p.annots[k].annot.clone()).chain(popups).collect();
+        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, (moved, annots, carry, shift))
     };
+    let (moved, annots, carry, shift) = moved;
     // Nothing to set (the text as it was): nothing written.
     if edits.is_empty() {
         let mut setting = Setting::default();
         for t in takens {
             setting.fallbacks.extend(t.setting.fallbacks);
         }
-        return Ok(Done { setting, expect, area, moved });
+        return Ok(Done { setting, expect, area, moved, annots });
     }
     let setting = write_set(d, content, pid, takens, edits)?;
-    Ok(Done { setting, expect, area, moved })
+    for a in &carry {
+        super::super::crop::move_annot(d, a, &shift);
+    }
+    Ok(Done { setting, expect, area, moved, annots })
 }
 
 /// A line's segments by style: stretches of one style, each its segments by what they're set in.
@@ -1182,6 +1259,7 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
     let mut sources = p.sources_for(d, page, &cache, &faces, &set_text, &by, search);
     let (lay, below) = lay(p, d, &faces, &mut sources, &set_text)?;
     let pushed = p.make_room(d, page, below)?;
+    p.anchored(&pushed)?;
     let hinting = hayro_font::HintingCache::new();
     let n = p.old.len();
     let (mut glyphs, mut colors, mut drawn) = (Vec::new(), Vec::new(), Vec::new());
@@ -1238,7 +1316,8 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
 /// [`edit_block`]'s check: the block's new lines read as `expect` says (each line's baseline and
 /// text), in glyphs their fonts draw, the page's marked content as it was, and nothing changed
 /// outside `area` (padded a quarter of a line up and down and half of one each side).
-fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])]) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])], annots: &[(Ref, [f64; 4])]) -> Result<()> {
     let undone = |why: String| Error::new(ErrorKind::Unsupported, format!("the edit was undone: {why}"));
     let (ca, cb) = (FontCache::new(), FontCache::new());
     let (mut fa, mut fb) = (HashMap::new(), HashMap::new());
@@ -1277,6 +1356,15 @@ fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, S
         let found = wb.shows.iter().any(|s| s.pieces.iter().map(|p| p.ch.as_str()).collect::<String>() == *text && (0..4).all(|k| (s.rect[k] - r[k]).abs() < 0.05));
         if !found {
             return Err(undone(format!("“{}” below it wouldn't move down as a whole", text.trim())));
+        }
+    }
+    // Their annotations with them, each where its text went.
+    let g = PageGeom::of(after, after.page(page)?);
+    for (r, want) in annots {
+        let at = after.get_dict(*r).and_then(|a| a.get(b"Rect").and_then(|o| after.resolve(o).as_array().cloned())).map(|v| v.iter().filter_map(|x| after.resolve(x).as_f64()).collect::<Vec<_>>());
+        let ok = at.filter(|v| v.len() == 4).map(|v| super::super::annots::page_rect(&g, [v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])).is_some_and(|got| (0..4).all(|k| (got[k] - want[k]).abs() < 0.05));
+        if !ok {
+            return Err(undone("an annotation marking text below it wouldn't move with it".into()));
         }
     }
     if super::super::verify::structure(&wa.ops) != super::super::verify::structure(&wb.ops) {
