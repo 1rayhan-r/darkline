@@ -1301,11 +1301,16 @@ fn add_address(s: &mut App) {
     }
 }
 
+/// The page a run is scanning now, counted as the row counts them; none between runs.
+pub(crate) fn page_now(s: &App) -> Option<u64> {
+    s.scan.run.as_ref().map(|_| s.scan.count as u64 + s.scan.blanks.len() as u64 + 1)
+}
+
 /// What the scanner is doing, in a few words.
 fn status_words(s: &App) -> String {
     let sc = &s.scan;
-    if sc.run.is_some() {
-        return t::scan_scanning_page(sc.count as u64 + sc.blanks.len() as u64 + 1);
+    if let Some(page) = page_now(s) {
+        return t::scan_scanning_page(page);
     }
     if let Some((_, key)) = sc.rescan
         && let Some(id) = sc.tab

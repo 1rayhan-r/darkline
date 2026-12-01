@@ -327,6 +327,8 @@ impl Layer {
                 }
             }
             Reading => crate::nav::jump(s, crate::reading::to_page),
+            // With nothing else to close, Esc stops the agent at work (as ⌘. does).
+            Global if crate::agents::working(s) => crate::agents::stop(s),
             Recording | ShortcutList | Thumbnails | Outline | Grid | Document | Global => return Esc::Next,
         }
         Esc::Done

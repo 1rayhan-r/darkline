@@ -2380,14 +2380,35 @@ ocr-models-damaged = a file arrived damaged
 
 # Edit ▸ Undo while an agent's edit is next; $agent is its name (OpenCode, Claude), $label what it said the edit does.
 agents-undo-title = Undo { $agent }: { $label }
-# The strip over the pages while an agent works; $agent is its name, $document the file's name.
+# The pill over the pages while an agent works, as a screen reader names it; $agent is its name, $document the file's name.
 agents-working = { $agent } is working in { $document }
-# The strip after Stop; $agent is its name.
+# The pill after Stop, to a screen reader; $agent is its name.
 agents-stopped = You stopped { $agent }. Its changes are kept.
 agents-stop = Stop
 agents-resume = Resume
 # After Stop: take back what the agent changed in the document.
 agents-undo-changes = Undo its changes
+# The pill over the pages while an agent works: its step in a few words, after the agent's name.
+agents-step-reading = Reading
+agents-step-marking = Marking up
+agents-step-redacting = Redacting
+# Pages rotated, cropped or resized.
+agents-step-turning = Turning pages
+# Pages moved, added or removed.
+agents-step-arranging = Arranging pages
+agents-step-writing = Writing
+# The agent works in a document that isn't the one in front; $document is the file's name.
+agents-in-document = Working in { $document }
+# The agent needs a locked file's password from the person.
+agents-waiting-password = Waiting for the password
+# After Stop.
+agents-stopped-step = Stopped
+# The agent's turn ended in an error.
+agents-failed = Couldn’t finish
+# Takes the pill of an agent that couldn't finish away.
+agents-dismiss = Dismiss
+# What a screen reader says at each new step; $agent is its name, $step one of the steps above.
+agents-said = { $agent }: { $step }
 # Settings: the section's heading.
 agents-section = Agents
 agents-opencode = OpenCode

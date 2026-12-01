@@ -114,7 +114,7 @@ impl Sounds {
 
 /// Whether an agent is in control now, and its sound when one is due (`agents::poll`, every pass).
 pub fn agent(s: &mut App, tx: &mut Tx) {
-    let held = crate::agents::in_control(s);
+    let held = crate::agents::working(s);
     let (sound, next) = s.sounds.gate.step(held, Instant::now());
     if let Some(next) = next {
         tx.wake_after(next);

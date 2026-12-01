@@ -65,10 +65,17 @@ pub struct Agents {
     pub idle: bool,
     /// The working agent's latest call was less than `ACT` ago: its grid plays the call's figure.
     pub acting: bool,
+    /// Another window or app is in front: the grid holds still, so the app draws no frames for it
+    /// (the words still change as the agent's calls come).
+    pub away: bool,
     /// Just stopped: the pose its grid was moving in, fading away over the stop square, and when.
     pub fading: Option<(grid::Pose, Instant)>,
     /// Rectangles an agent points at (`show`): its tab, page and rectangles (page points). Not saved.
     pub pointers: Option<(u64, usize, Vec<[f32; 4]>)>,
+    /// The pill left before its agent had been quiet for `QUIET`: what it points at stays until then.
+    unpoint: Option<Instant>,
+    /// The pill's step as a screen reader last heard it.
+    said: Option<String>,
     /// Each tab's edits made by agents, as history ranges: Undo names them, an agent undoes its own.
     pub steps: HashMap<u64, Vec<Step>>,
     /// Opens waiting for their document, answered once it's in (`poll`), at the page asked for.
@@ -114,8 +121,18 @@ pub struct Working {
     pub at: Instant,
     /// What its latest call did, for the grid.
     pub figure: grid::Figure,
-    /// Its turn ended, done (OpenCode says so of its sessions): the grid's check.
-    pub finished: bool,
+    /// Its turn ended (OpenCode says so of its sessions), how and when: the grid's check or its
+    /// exclamation mark, and the pill leaves.
+    pub ended: Option<(Ended, Instant)>,
+    /// An edit of its just landed (which, counted) and when: the grid rings once (`grid::RING`).
+    pub landed: Option<(u32, Instant)>,
+}
+
+/// How an agent's turn ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    Done,
+    Failed,
 }
 
 pub struct Step {
@@ -132,6 +149,8 @@ const IDLE: Duration = Duration::from_secs(5);
 /// How long a call's figure plays before the grid breathes: a loop or two of it. A call takes
 /// milliseconds; this is the person's time to see what it did.
 const ACT: Duration = Duration::from_millis(2500);
+/// How long the pill says Done before it leaves: time to read one word.
+const DONE: Duration = Duration::from_millis(1800);
 
 /// Calls' work for the UI thread, from the transports' workers.
 static QUEUE: Mutex<Vec<live::Request>> = Mutex::new(Vec::new());
@@ -178,8 +197,10 @@ pub fn set_local(on: bool) {
     if on { local::start() } else { local::stop() }
 }
 
-/// Requests waiting for the UI thread, and the pill going quiet; true when the view changed.
+/// Requests waiting for the UI thread, and the pill's times (its figure, its words, its leaving);
+/// true when the view changed.
 pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
+    let shown = view::line(s);
     let mut changed = opencode::news() | local::news();
     let requests = std::mem::take(&mut *QUEUE.lock().unwrap_or_else(|e| e.into_inner()));
     for r in requests {
@@ -187,26 +208,47 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
         changed = true;
     }
     changed |= live::opened(s);
-    for id in opencode::finished() {
-        if let Some(w) = s.agents.working.as_mut().filter(|w| w.session.host == Host::OpenCode && w.session.id == id && !w.finished) {
-            w.finished = true;
-            changed = true;
+    for (id, how) in opencode::ended() {
+        let ours = |x: &Session| x.host == Host::OpenCode && x.id == id;
+        match how {
+            Some(how) => {
+                if let Some(w) = s.agents.working.as_mut().filter(|w| ours(&w.session) && w.ended.is_none()) {
+                    w.ended = Some((how, Instant::now()));
+                    changed = true;
+                }
+            }
+            // Interrupted (stopped in OpenCode, or asked something else): nothing to say, so its
+            // pill goes. One stopped here stays, with Undo its changes.
+            None => {
+                if s.agents.working.as_ref().is_some_and(|w| ours(&w.session) && !s.agents.stopped.contains(&w.session)) {
+                    leave(s);
+                    changed = true;
+                }
+            }
         }
         // Its turn is over, so its documents are free: the person's next request, often a new
         // session, works in them at once rather than being refused until the pill goes quiet.
-        s.agents.owners.retain(|_, o| o.session.host != Host::OpenCode || o.session.id != id);
+        s.agents.owners.retain(|_, o| !ours(&o.session));
     }
-    if let Some(w) = &s.agents.working {
-        let quiet = w.at.elapsed();
-        if quiet >= QUIET && !s.agents.stopped.contains(&w.session) {
-            let session = w.session.clone();
-            s.agents.working = None;
-            s.agents.pointers = None;
-            s.agents.owners.retain(|_, o| o.session != session);
+    let now = Instant::now();
+    // When the pill leaves, and when it next changes before that (its figure, its words). Done, it
+    // leaves soon; failed or quiet, after `QUIET`; stopped or waiting for the person, it stays.
+    let times = s.agents.working.as_ref().filter(|w| !s.agents.stopped.contains(&w.session)).map(|w| {
+        let leaves = match w.ended {
+            Some((Ended::Done, at)) => Some(at + DONE),
+            Some((Ended::Failed, at)) => Some(at + QUIET),
+            None if asking(s, w) => None,
+            None => Some(w.at + QUIET),
+        };
+        (leaves, [ACT, IDLE].into_iter().map(|d| w.at + d).chain(leaves).filter(|at| *at > now).min())
+    });
+    match times {
+        Some((Some(at), _)) if at <= now => {
+            leave(s);
             changed = true;
-        } else if let Some(next) = [ACT, IDLE, QUIET].into_iter().find(|d| quiet < *d) {
-            tx.wake_after(next - quiet);
         }
+        Some((_, Some(next))) => tx.wake_after(next - now),
+        _ => {}
     }
     let idle = s.agents.working.as_ref().is_some_and(|w| w.at.elapsed() >= IDLE);
     changed |= std::mem::replace(&mut s.agents.idle, idle) != idle;
@@ -222,18 +264,67 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
             }
         }
     }
+    if let Some((_, at)) = s.agents.working.as_ref().and_then(|w| w.landed) {
+        match grid::RING.checked_sub(at.elapsed()).filter(|left| !left.is_zero()) {
+            Some(left) => tx.wake_after(left),
+            // Rung: its dots go.
+            None => {
+                if let Some(w) = &mut s.agents.working {
+                    w.landed = None;
+                }
+                changed = true;
+            }
+        }
+    }
+    if let Some(at) = s.agents.unpoint {
+        match at.checked_duration_since(now).filter(|left| !left.is_zero()) {
+            Some(left) => tx.wake_after(left),
+            None => {
+                s.agents.unpoint = None;
+                s.agents.pointers = None;
+                changed = true;
+            }
+        }
+    }
     crate::sounds::agent(s, tx);
-    changed | undo_title(s)
+    changed |= undo_title(s);
+    let line = view::line(s);
+    // No input caused this, so it would all land at once: the pill's width glides to a new
+    // step's words, and it leaves fading (`view::pill`). It still appears whole. Behind another
+    // window nothing moves: a new step is one frame.
+    if shown.is_some() && shown != line && !s.agents.away {
+        tx.animated();
+    }
+    // A screen reader hears each new step, never the grid's frames.
+    let step = line.as_ref().and_then(view::spoken);
+    if step != s.agents.said {
+        if let Some(words) = &step {
+            tx.announce(words.clone(), rune::LiveRegion::Polite);
+        }
+        s.agents.said = step;
+    }
+    changed
 }
 
-/// An agent is working now (Edit ▸ Stop the agent).
+/// The pill goes: its agent isn't shown working, its documents are free, and what it points at
+/// stays as long as it would have (`QUIET` from its last call).
+pub(crate) fn leave(s: &mut App) {
+    let Some(w) = s.agents.working.take() else { return };
+    s.agents.fading = None;
+    s.agents.owners.retain(|_, o| o.session != w.session);
+    s.agents.unpoint = s.agents.pointers.as_ref().map(|_| w.at + QUIET);
+    s.mark_dirty();
+}
+
+/// An agent has control of a window: working, not stopped, its turn not over (Edit ▸ Stop the
+/// agent, Esc, its sounds).
 pub fn working(s: &App) -> bool {
-    s.agents.working.as_ref().is_some_and(|w| !s.agents.stopped.contains(&w.session))
+    s.agents.working.as_ref().is_some_and(|w| w.ended.is_none() && !s.agents.stopped.contains(&w.session))
 }
 
-/// An agent has control of a window: working, not stopped, its turn not over (its sounds).
-pub fn in_control(s: &App) -> bool {
-    s.agents.working.as_ref().is_some_and(|w| !w.finished && !s.agents.stopped.contains(&w.session))
+/// The working agent waits for the person: for a file's password.
+pub(crate) fn asking(s: &App, w: &Working) -> bool {
+    s.agents.password.as_ref().is_some_and(|p| p.session == w.session)
 }
 
 /// The strip's agent is stopped (Edit ▸ Resume the agent).
@@ -243,10 +334,11 @@ pub fn stopped_now(s: &App) -> bool {
 
 /// Stop a session: its later calls are refused until [`resume`]; the strip says so.
 pub fn stop(s: &mut App) {
-    let Some(w) = &s.agents.working else { return };
+    // Its turn over, there's nothing to stop.
+    let Some(w) = s.agents.working.as_ref().filter(|w| w.ended.is_none()) else { return };
     // What its grid was moving in fades away over the stop square (`grid::grid`).
     let from = view::pose(s, w);
-    if matches!(from, grid::Pose::Acting(_) | grid::Pose::Waiting) {
+    if matches!(from, grid::Pose::Acting(_) | grid::Pose::Breathing) {
         s.agents.fading = Some((from, Instant::now()));
     }
     let Some(w) = &mut s.agents.working else { return };
@@ -326,7 +418,8 @@ pub fn undo_title_now() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::live::{Action, Request, run};
-    use super::{Host, Session, let_go, resume, stop, undo_stopped};
+    use super::view::State;
+    use super::{Ended, Host, Session, let_go, resume, stop, undo_stopped};
     use crate::app::App;
     use reader_ops::edit::annots::Shape;
 
@@ -398,9 +491,14 @@ mod tests {
         let a = Session { host: Host::OpenCode, id: "a".into() };
         let b = Session { host: Host::OpenCode, id: "b".into() };
         ask(&mut s, &a, highlight(doc, 0)).unwrap();
+        // Its pill says the step, and the edit that landed rings its grid.
+        let said = |s: &App| super::view::line(s).map(|l| (l.state, l.words));
+        assert_eq!(said(&s), Some((State::Working, reader_i18n::t::agents_step_reading().to_string())));
+        assert!(s.agents.working.as_ref().is_some_and(|w| w.landed.is_some()), "an edit landed without its ring");
         assert!(ask(&mut s, &a, highlight(doc, 0)).unwrap_err().contains("changed"), "an edit made against an older rev");
         assert!(ask(&mut s, &b, highlight(doc, 1)).is_err(), "a second session in the same document");
         stop(&mut s);
+        assert_eq!(said(&s).map(|l| l.0), Some(State::Stopped));
         assert!(ask(&mut s, &a, Action::Status).unwrap_err().contains("stopped"));
         undo_stopped(&mut s);
         assert_eq!(s.tabs[i].edit.editor.as_ref().map_or(0, |e| e.doc.history().len()), 0, "its edit taken back");
@@ -410,6 +508,11 @@ mod tests {
         let rev = |s: &App| s.tabs[i].edit.rev();
         let at = rev(&s);
         ask(&mut s, &a, highlight(doc, at)).unwrap();
+        // Its turn ended in an error: the pill says so, and there's nothing left to stop.
+        s.agents.working.as_mut().unwrap().ended = Some((Ended::Failed, std::time::Instant::now()));
+        assert_eq!(said(&s).map(|l| l.0), Some(State::Failed));
+        stop(&mut s);
+        assert!(s.agents.stopped.is_empty(), "stopped an agent whose turn was over");
         let_go(&mut s, &Host::OpenCode);
         assert!(s.agents.working.is_none(), "still shown working after Disconnect");
         let other = Session { host: Host::Local("other".into()), id: "local-1".into() };
@@ -432,6 +535,10 @@ mod tests {
         let markup = crate::edit::markup::mark(Shape::Highlight(vec![[72.0, 120.0, 220.0, 140.0]]), 0);
         crate::edit::apply_to(&mut s, i, reader_ops::edit::Op::AddMarkup { page: 0, markup, id, date }).unwrap();
         assert!(ask(&mut s, &c, Action::Undo { doc }).is_err(), "the agent's undo took back the person's edit");
+        // The pill leaving (its turn done, or quiet) frees its document.
+        ask(&mut s, &c, Action::Snapshot { doc }).unwrap();
+        super::leave(&mut s);
+        assert!(s.agents.working.is_none() && !s.agents.owners.values().any(|o| o.session == c), "the pill left and its document stayed taken");
     }
 
     /// Calls' work waiting for the UI thread, done.

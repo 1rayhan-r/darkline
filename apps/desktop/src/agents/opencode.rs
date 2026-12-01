@@ -83,8 +83,9 @@ static STATE: std::sync::LazyLock<Mutex<State>> = std::sync::LazyLock::new(|| Mu
 /// Bumped by start and stop: a thread from an older start stops at its next turn.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static NEWS: AtomicBool = AtomicBool::new(false);
-/// Sessions whose turn ended since the last poll (`session.execution.succeeded`), newest last.
-static FINISHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Sessions whose turn ended since the last poll, newest last, and how: done
+/// (`session.execution.succeeded`), failed, or neither (interrupted).
+static ENDED: Mutex<Vec<(String, Option<super::Ended>)>> = Mutex::new(Vec::new());
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
@@ -100,9 +101,9 @@ fn set_status(s: Status) {
     }
 }
 
-/// The sessions whose turn ended since the last call: their agents are done for now.
-pub fn finished() -> Vec<String> {
-    std::mem::take(&mut *FINISHED.lock().unwrap_or_else(|e| e.into_inner()))
+/// The sessions whose turn ended since the last call, and how (none: interrupted).
+pub fn ended() -> Vec<(String, Option<super::Ended>)> {
+    std::mem::take(&mut *ENDED.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Whether what Settings shows changed since the last poll.
@@ -347,16 +348,23 @@ fn follow(generation: u64) -> Result<(), (Status, String)> {
         {
             active(&server, Path::new(d), generation);
         }
-        // A session's turn ended, done (not failed or interrupted).
-        if kind == "session.execution.succeeded"
+        // A session's turn ended: done, failed, or interrupted (by the person, or by what they
+        // asked next).
+        let how = match kind {
+            "session.execution.succeeded" => Some(Some(super::Ended::Done)),
+            "session.execution.failed" => Some(Some(super::Ended::Failed)),
+            "session.execution.interrupted" => Some(None),
+            _ => None,
+        };
+        if let Some(how) = how
             && let Some(id) = e["data"]["sessionID"].as_str()
         {
-            let mut f = FINISHED.lock().unwrap_or_else(|e| e.into_inner());
+            let mut f = ENDED.lock().unwrap_or_else(|e| e.into_inner());
             // Every project's sessions come here; only the latest few can matter to a poll.
             if f.len() >= 16 {
                 f.remove(0);
             }
-            f.push(id.to_string());
+            f.push((id.to_string(), how));
             drop(f);
             crate::ocr::wake();
         }

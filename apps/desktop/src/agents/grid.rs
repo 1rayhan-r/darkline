@@ -1,21 +1,28 @@
-//! The agent's grid: Rune's busy indicator (`rune_kit::Spinner`, Soft Radar: 5×5 dots of 2 units
-//! on a 3-unit pitch in a 16-unit box, rounded 0.24, drawn unsnapped) saying what the agent does,
-//! on its pill and its document's tab. Each tool call picks a figure: a reading scan, a stamp for
-//! marks added, rows filling for a redaction, a corner turning for pages rotated or cropped, a
-//! column shifting for pages moved, added or removed, a caret typing for text written. Between
-//! calls it breathes; stopped, it settles into a square; when the agent's turn ends, a check.
+//! The agent's grid: Rune's busy indicator (`rune_kit::Spinner`, Soft Radar: 5×5 dots on a 3-unit
+//! pitch in a 16-unit box, rounded 0.24, drawn unsnapped; its dots a little larger here, 2.3
+//! units) saying what the agent does, on its pill and its document's tab. Each tool call picks a
+//! figure: a reading scan, a stamp for marks added, rows filling for a redaction, a corner turning
+//! for pages rotated or cropped, a column shifting for pages moved, added or removed, a caret
+//! typing for text written; an edit landing rings it once, centre out. Between calls it breathes;
+//! waiting for the person, one dot in a ring; a scan counts a dot a page; stopped, it settles into
+//! a square; when the agent's turn ends, a check, or an exclamation mark if it failed.
 //!
 //! Approved exception to DESIGN.md (the owner chose this design): this indicator moves while an
 //! agent works. Everything the agent changes still lands at once; only the dots move.
 //!
 //! Every dot is a `rune::Cycle`, Spinner's own mechanism: an opacity curve on the wall clock that
-//! the renderer samples by itself, so nothing lays out or paints again per frame, the page under
-//! it included, and the pill's grid and the tab's stay in phase. Rune holds loops while the window
-//! is hidden, covered or minimised, and each dot's `still` pose under Reduce Motion. Stopped and
-//! done are still poses: no frames at all. Spinner's dots aren't public, so the geometry is
-//! repeated here; its radar is no figure of this design.
+//! the renderer samples by itself, so a frame of it runs no poll, view, layout, text or paint, and
+//! the pill's grid and the tab's stay in phase. Rune steps loops alone only when no screen reader
+//! sees them, so each dot is hidden from them, not just the grid (the pill says the step in
+//! words). Over CPU pages such a frame redraws the two grids' rectangles; over GPU pages the
+//! window is composited whole (Rune draws every frame of an app that composites its own content
+//! whole), the pages from the texture `gpu` keeps, never rendered again. Rune holds loops while
+//! the window is hidden, covered or minimised, and each dot's `still` pose under Reduce Motion;
+//! the grid is still too while another window is in front (`away`). Waiting, counting, stopped,
+//! done and failed are still poses: no frames at all. Spinner's dots aren't public, so the
+//! geometry is repeated here; its radar is no figure of this design.
 
-use rune::{Color, Cycle, El, Spring, el};
+use rune::{Beat, Color, Cycle, Easing, El, Sequence, Spring, el};
 use std::sync::OnceLock;
 
 /// What a call does, as the grid shows it.
@@ -31,13 +38,18 @@ pub enum Figure {
     Caret,
 }
 
-/// What the grid shows: the latest call's figure, breathing between calls, stopped, or done.
+/// What the grid shows: the latest call's figure, breathing between calls, or a still pose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pose {
     Acting(Figure),
-    Waiting,
+    Breathing,
+    /// Waiting for the person.
+    Asking,
+    /// A scan under way: this many dots lit, a page each, the newest in blue.
+    Counting(u8),
     Stopped,
     Finished,
+    Failed,
 }
 
 impl Figure {
@@ -62,39 +74,64 @@ const SETTLE: Spring = crate::tab::MOVE;
 const FPS: f32 = 30.0;
 /// Breathing is slow and shallow: 15 frames a second are enough.
 const BREATH_FPS: f32 = 15.0;
+/// A dot's side in the grid's units: Spinner's 2 and a little more, about its own centre.
+const DOT: f32 = 2.3;
 
 /// The grid at `size` points in `ink`. `fading`: stopped this moment, the pose it was moving in.
+/// `flash`: an edit of the agent's just landed (which, counted), ringing the grid once.
+/// `away`: the window isn't the one in front, so nothing moves: a figure and breathing show their
+/// still poses, and there is no ring.
 ///
-/// A figure's dots and breathing are one layer, a still pose another. Stop lands the square at
-/// once and the moving layer, its loops still running, fades away over it from where its dots
-/// were, for [`FADE`] (then `agents::poll` drops it). Its fade has its own motion: the pill sits
-/// in the body, whose changes land at once (`chrome::body`). Nothing fades in.
-pub fn grid(pose: Pose, fading: Option<Pose>, size: f32, ink: Color) -> El {
+/// A figure's dots and breathing are one layer, each still pose a layer of its own, so it lands
+/// whole (kept, its dots would each spring to their new level). Stop lands the square at once and
+/// the moving layer, its loops still running, fades away over it from where its dots were, for
+/// [`FADE`] (then `agents::poll` drops it). Its fade has its own motion: the pill's contents
+/// change at once (`view::pill`). Nothing fades in.
+pub fn grid(pose: Pose, fading: Option<Pose>, flash: Option<u32>, away: bool, size: f32, ink: Color) -> El {
     let u = size / 16.0;
-    let side = 2.0 * u;
-    let layer = |key: &'static str, dot: &dyn Fn(usize, El) -> El| {
+    let side = DOT * u;
+    let at = |g: f32| (7.0 + g * 3.0 - (DOT - 2.0) / 2.0) * u;
+    let layer = |key: String, dot: &dyn Fn(usize, El) -> El| {
         let mut l = el().key(key).absolute(0.0, 0.0).size(size, size);
         for i in 0..25 {
             let (gx, gy) = ((i % 5) as f32 - 2.0, (i / 5) as f32 - 2.0);
-            l = l.child(dot(i, el().key(format!("d{i}")).absolute((7.0 + gx * 3.0) * u, (7.0 + gy * 3.0) * u).size(side, side).radius(side * 0.24).fill(ink)));
+            l = l.child(dot(i, el().key(format!("d{i}")).absolute(at(gx), at(gy)).size(side, side).radius(side * 0.24).fill(ink).a11y_hidden()));
         }
         l
     };
+    // Away, a loop is its still pose: no frames.
+    let play = |d: El, c: Cycle| if away { d.opacity(c.still) } else { d.cycle(c) };
     let moving = |p: Pose| match p {
-        Pose::Acting(f) => Some(layer("moving", &|i, d| d.cycle(tables().figures[f as usize][i]))),
-        Pose::Waiting => Some(layer("moving", &|i, d| d.cycle(tables().breath[i]))),
-        Pose::Stopped | Pose::Finished => None,
+        Pose::Acting(f) => Some(layer("moving".into(), &|i, d| play(d, tables().figures[f as usize][i]))),
+        Pose::Breathing => Some(layer("moving".into(), &|i, d| play(d, tables().breath[i]))),
+        _ => None,
     };
     let e = el().key("agent-grid").size(size, size).pixel_snap(false).a11y_hidden();
-    match pose {
-        Pose::Acting(_) | Pose::Waiting => e.children(moving(pose)),
-        Pose::Stopped => e.child(layer("stopped", &|i, d| d.opacity(stopped(i)))).children(fading.and_then(moving).map(|l| l.opacity(0.0).opacity_motion(SETTLE).animated_changes())),
-        Pose::Finished => e.child(layer("finished", &|i, d| d.opacity(finished(i)))),
-    }
+    let key = match pose {
+        // The ring plays once a layer: a new one for each edit that lands.
+        Pose::Acting(_) | Pose::Breathing => return e.children(moving(pose)).children(flash.filter(|_| !away).map(|n| layer(format!("flash-{n}"), &|i, d| d.sequence(ring(i))))),
+        Pose::Asking => "asking".into(),
+        Pose::Counting(n) => format!("counting-{n}"),
+        Pose::Stopped => "stopped".into(),
+        Pose::Finished => "finished".into(),
+        Pose::Failed => "failed".into(),
+    };
+    let dots = layer(key, &|i, d| {
+        let (level, colour) = still(pose, i);
+        match colour {
+            Some(c) => d.fill(c),
+            None => d,
+        }
+        .opacity(level)
+    });
+    e.child(dots).children(fading.filter(|_| pose == Pose::Stopped && !away).and_then(moving).map(|l| l.opacity(0.0).opacity_motion(SETTLE).animated_changes()))
 }
 
 /// How long the moving layer stays after Stop, fading: its spring's time and a little more.
 pub const FADE: std::time::Duration = std::time::Duration::from_millis(500);
+/// How long an edit's ring stays: its last dots' time and a little more (then `agents::poll`
+/// drops it, so it plays once and its dots draw nothing more).
+pub const RING: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Dot `i`'s place from the centre (columns right, rows down) and its square ring.
 fn cell(i: usize) -> (i32, i32, i32) {
@@ -105,15 +142,37 @@ fn cell(i: usize) -> (i32, i32, i32) {
 /// Resting dots, as Spinner's.
 const DIM: f32 = 0.2;
 
-/// The stop square: the middle 3×3 lit, the rim dim.
-fn stopped(i: usize) -> f32 {
-    [0.64, 0.5, 0.16][cell(i).2 as usize]
+/// A still pose's dot `i`: how lit, and its colour where that isn't the grid's ink.
+fn still(pose: Pose, i: usize) -> (f32, Option<Color>) {
+    let (gx, gy, ring) = cell(i);
+    let (blue, red) = ("#78aaff", "#ff6b63");
+    match pose {
+        // One dot inside a ring.
+        Pose::Asking => ([0.95, 0.12, 0.5][ring as usize], None),
+        // The stop square: the middle 3×3 lit, the rim dim.
+        Pose::Stopped => ([0.64, 0.5, 0.16][ring as usize], None),
+        // The check.
+        Pose::Finished if [(-2, 0), (-1, 1), (0, 0), (1, -1), (2, -2)].contains(&(gx, gy)) => (0.95, rune::color::hex(blue)),
+        Pose::Finished => (0.14, None),
+        // Row by row from the top left.
+        Pose::Counting(n) if i < n as usize => (0.9, rune::color::hex(blue).filter(|_| i + 1 == n as usize)),
+        // An exclamation mark.
+        Pose::Failed if gx == 0 && gy != 1 => (0.95, rune::color::hex(red)),
+        Pose::Failed => (0.12, None),
+        Pose::Counting(_) | Pose::Acting(_) | Pose::Breathing => (DIM, None),
+    }
 }
 
-/// The check.
-fn finished(i: usize) -> f32 {
-    let (gx, gy, _) = cell(i);
-    if [(-2, 0), (-1, 1), (0, 0), (1, -1), (2, -2)].contains(&(gx, gy)) { 0.85 } else { 0.14 }
+/// An edit landing rings the grid once, centre out, over whatever it plays: the centre dot first
+/// (its flash under way as it starts), each ring a twentieth of a second after the one inside it.
+/// Nothing under Reduce Motion, where a one-shot rests on its last beat.
+fn ring(i: usize) -> Sequence {
+    const CENTRE: &[Beat] = &[Beat::new(0.0).opacity(0.42), Beat::new(0.05).opacity(0.95).easing(Easing::LINEAR), Beat::new(0.14).opacity(0.0).easing(Easing::LINEAR)];
+    const RING: &[Beat] = &[Beat::new(0.0).opacity(0.0), Beat::new(0.09).opacity(0.95).easing(Easing::LINEAR), Beat::new(0.18).opacity(0.0).easing(Easing::LINEAR)];
+    match cell(i).2 {
+        0 => Sequence::new(CENTRE),
+        ring => Sequence::new(RING).delay(0.01 + 0.05 * f64::from(ring - 1)),
+    }
 }
 
 struct Tables {
