@@ -108,6 +108,7 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
             doc = edited
             generation++
             for (k in tiles.snapshot().keys) if (touches(k, dirty)) stale += k
+            for (k in solidTiles.snapshot().keys) if (touches(k, dirty)) stale += k
             for (k in previews.snapshot().keys) if (dirty.any { it.page == k.page }) stale += k
             for (k in inFlight) if (k != null && touches(k, dirty)) stale += k
             changed.signalAll()
@@ -147,6 +148,8 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val tiles = object : LruCache<TileKey, Bitmap>(tileBytes) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
+    /** Blank/uniform tiles (Document.SOLID): 4-byte ARGB colour, no 1 MB Bitmap or GPU texture. */
+    private val solidTiles = LruCache<TileKey, Int>(1024)
     private val previews = object : LruCache<TileKey, Bitmap>(tileBytes / 4) {
         override fun sizeOf(key: TileKey, value: Bitmap) = value.byteCount
     }
@@ -181,11 +184,13 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
 
     fun tile(key: TileKey): Bitmap? = tiles.get(key)
 
+    fun solidTile(key: TileKey): Int? = solidTiles.get(key)
+
     fun preview(key: TileKey): Bitmap? = previews.get(key)
 
     fun preview(page: Int): Bitmap? = previews.get(TileKey(page, 0, -1, -1))
 
-    fun has(key: TileKey) = if (key.preview) previews.get(key) != null else tiles.get(key) != null
+    fun has(key: TileKey) = if (key.preview) previews.get(key) != null else (tiles.get(key) != null || solidTiles.get(key) != null)
 
     /** Called on the main thread when a tile or preview lands. */
     fun addListener(l: () -> Unit) = listeners.add(l)
@@ -343,6 +348,7 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
     fun trim(level: Int, onScreenBytes: Int) {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             tiles.evictAll()
+            solidTiles.evictAll()
             previews.trimToSize(previews.maxSize() / 4)
         } else {
             tiles.trimToSize(onScreenBytes)
@@ -361,6 +367,7 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
         data.execute { selection?.close() }
         data.shutdown()
         tiles.evictAll()
+        solidTiles.evictAll()
         previews.evictAll()
     }
 
@@ -440,11 +447,25 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
                     spare = bmp
                     continue
                 }
+                if (result == Document.SOLID && !key.preview) {
+                    val color = bmp.getPixel(0, 0)
+                    spare = bmp
+                    tiles.remove(key)
+                    solidTiles.put(key, color)
+                    if (d === doc) stale.remove(key)
+                    landed()
+                    continue
+                }
                 // Uploads the texture on the render thread now, not in the frame that first draws it.
                 // (Hardware bitmaps, which skip the heap copy, measured slower on the emulator:
                 // cold start 300 -> 470 ms, frames 16 -> 20 ms; to be tried on a device.)
                 bmp.prepareToDraw()
-                if (key.preview) previews.put(key, bmp) else tiles.put(key, bmp)
+                if (key.preview) {
+                    previews.put(key, bmp)
+                } else {
+                    solidTiles.remove(key)
+                    tiles.put(key, bmp)
+                }
                 // Drawn from the document as it is now: no longer stale (one from before a swap stays so).
                 if (d === doc) stale.remove(key)
                 landed()
