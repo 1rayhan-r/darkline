@@ -298,6 +298,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             frame.turnable = false
         }
         frame.isHidden = false
+        if case let .annotation(a) = item, a.kind == .textBox { host.textBox.prepareDrag(a, page: page) } else { host.textBox.cancelDrag() }
         place()
         if frame.stampName != nil {
             UIAccessibility.post(notification: .layoutChanged, argument: frame)
@@ -307,6 +308,7 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
     }
 
     func unpick() {
+        host.textBox.cancelDrag()
         picked = nil
         dragRect = nil
         frame.isHidden = true
@@ -322,7 +324,14 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             case let .image(i): e.images(page: page).first { $0.index == i.index }.map { .image($0) }
             }
         }) { [weak self] r in
-            if case let .success(n?) = r { self?.picked = (page, n); self?.place() } else { self?.unpick() }
+            guard let self else { return }
+            if case let .success(n?) = r {
+                self.picked = (page, n)
+                if case let .annotation(a) = n, a.kind == .textBox, self.dragRect == nil { self.host.textBox.prepareDrag(a, page: page) }
+                self.place()
+            } else {
+                self.unpick()
+            }
         }
         if case let .annotation(a) = item, a.turnable {
             editing.run({ $0.stampInfo(page: page, id: a.id) }) { [weak self] r in
@@ -382,6 +391,10 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
             r = r.intersection(bounds)
         }
         guard !r.isNull, r.width >= 4, r.height >= 4 else { return }
+        // A text box's text goes with its frame; by a corner, its frame as tall as its lines.
+        let box: Bool
+        if case let .annotation(a) = item, a.kind == .textBox { box = true } else { box = false }
+        if box, let h = host.textBox.drag(to: r, corner: corner != .middle) { r.size.height = h }
         dragRect = r
         place()
         guard ended else { return }
@@ -390,12 +403,23 @@ final class MarkupDriver: NSObject, @preconcurrency UIEditMenuInteractionDelegat
         switch item {
         case let .annotation(a):
             let id = a.id
-            change = { try $0.move(page: page, id: id, to: to) }
+            if box, corner != .middle {
+                // A text box made wider or narrower: set again at that width, as tall as its lines.
+                let text = a.text, style = a.style, size = CGFloat(a.style.width), c = (a.style.red, a.style.green, a.style.blue)
+                change = { e in
+                    let r = TextBoxSet.make(text: text, rect: to, size: size, color: c, scale: 0)?.fitted(to, grows: false, size: size) ?? to
+                    return try e.setTextBox(page: page, id: id, rect: r, text: text, style: style)
+                }
+            } else {
+                change = { try $0.move(page: page, id: id, to: to) }
+            }
         case let .image(i):
             let index = i.index
             change = { try $0.moveImage(page: page, index: index, to: to) }
         }
-        session.edit(change) { [weak self] _ in
+        if box { host.textBox.dropped(at: to, corner: corner != .middle) }
+        session.edit(change) { [weak self] r in
+            if box { self?.host.textBox.landed(page: page, ok: (try? r.get()) != nil) }
             self?.dragRect = nil
             self?.refresh()
             self?.showMenu()

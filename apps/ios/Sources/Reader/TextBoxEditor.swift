@@ -401,6 +401,7 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     func place() {
         place(canvas, page: open?.page)
         for e in leaving { place(e.view, page: e.page) }
+        if let d = dragged { place(d.view, page: d.page) }
         guard let o = open else { return }
         let f = host.rectInScroll(frame(o), page: o.page)
         grip.frame = f.insetBy(dx: -12, dy: -12)
@@ -452,6 +453,150 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
         let x0 = s.caretX(k, a), x1 = b.map { s.caretX(k, min($0, l.end)) } ?? x0
         let r = CGRect(x: x0, y: l.top, width: max(x1 - x0, 1 / max(zoom(o.page), 0.01)), height: l.bottom - l.top)
         return v.convert(r, from: canvas)
+    }
+
+    // MARK: Dragging a picked box
+
+    /// A picked text box, ready to be dragged: its text set and the page under it drawn. Dragged,
+    /// its text goes with its frame (drawn as the file will draw it) over the page drawn without it
+    /// where it was, as the desktop's; by a corner, set again at the width dragged to. Let go, it's
+    /// drawn where it went until the page's tiles show it.
+    private final class Dragged {
+        let page: Int
+        let annotation: DocumentEdit.Annotation
+        let view = UIView()
+        let under = CALayer()
+        let glyphs = CALayer()
+        var set: TextBoxSet?
+        /// Set at the width a corner drags to, and the rectangle it was set in.
+        var sized: (set: TextBoxSet, rect: CGRect)?
+        var setting = false
+        var wanted: CGRect?
+        var shown = false
+
+        init(page: Int, annotation: DocumentEdit.Annotation) {
+            self.page = page
+            self.annotation = annotation
+            view.isUserInteractionEnabled = false
+            view.layer.anchorPoint = .zero
+            for l in [under, glyphs] {
+                l.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+                l.anchorPoint = .zero
+                view.layer.addSublayer(l)
+            }
+            view.isHidden = true
+        }
+    }
+
+    private var dragged: Dragged?
+
+    /// Text box `a` of `page` picked: its text set and the page under it drawn, for a drag.
+    func prepareDrag(_ a: DocumentEdit.Annotation, page: Int) {
+        cancelDrag()
+        guard a.kind == .textBox, !a.text.isEmpty else { return }
+        let d = Dragged(page: page, annotation: a)
+        dragged = d
+        host.addOverPages(d.view)
+        place(d.view, page: page)
+        let c = (a.style.red, a.style.green, a.style.blue), size = CGFloat(a.style.width), text = a.text, rect = a.rect
+        let scale = zoom(page) * host.traitCollection.displayScale
+        queue.async {
+            let s = TextBoxSet.make(text: text, rect: rect, size: size, color: c, scale: scale)
+            DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in if self?.dragged === d { d.set = s } } }
+        }
+        let id = a.id
+        session.editing?.run({ $0.annotPlace(page: page, id: id) }) { [weak self] r in
+            guard let self, self.dragged === d, case let .success(index?) = r else { return }
+            let px = min(self.zoom(page) * self.host.traitCollection.displayScale, 2048 / max(rect.width, rect.height, 1))
+            let pr = rect.insetBy(dx: -2, dy: -2)
+            let x0 = (max(0, pr.minX) * px).rounded(.down), y0 = (max(0, pr.minY) * px).rounded(.down)
+            let pixels = CGRect(x: x0, y: y0, width: (pr.maxX * px).rounded(.up) - x0, height: (pr.maxY * px).rounded(.up) - y0)
+            let doc = self.session.pagesDocument, cancel = Cancel()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let image = doc.render(page: page, scale: px, rect: pixels, cancel: cancel, hiding: index)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let image else { return }
+                        d.under.contents = image.image
+                        d.under.backgroundColor = image.solid
+                        d.under.frame = CGRect(x: x0 / px, y: y0 / px, width: pixels.width / px, height: pixels.height / px)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The picked box dragged to `r` (moved, or by a corner): its text drawn there, the page under
+    /// it where it was. Its height for the frame: as tall as its lines at that width (by a corner).
+    @discardableResult
+    func drag(to r: CGRect, corner: Bool) -> CGFloat? {
+        guard let d = dragged, let s = d.set else { return nil }
+        d.view.isHidden = false
+        d.shown = true
+        if corner, r.width >= CGFloat(d.annotation.style.width) {
+            d.wanted = r
+            if !d.setting { setSized(d) }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if corner, let z = d.sized {
+            show(z.set, in: d.glyphs, dx: r.minX - z.rect.minX, dy: r.minY - z.rect.minY)
+            return z.set.height
+        }
+        show(s, in: d.glyphs, dx: r.minX - d.annotation.rect.minX, dy: r.minY - d.annotation.rect.minY)
+        return nil
+    }
+
+    /// One setting at a time, of the latest width (queued, each move's would fall behind the finger).
+    private func setSized(_ d: Dragged) {
+        guard let r = d.wanted else { return }
+        d.wanted = nil
+        d.setting = true
+        let a = d.annotation, c = (a.style.red, a.style.green, a.style.blue), size = CGFloat(a.style.width)
+        let scale = zoom(d.page) * host.traitCollection.displayScale
+        queue.async {
+            let s = TextBoxSet.make(text: a.text, rect: r, size: size, color: c, scale: scale)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { [weak self] in
+                    d.setting = false
+                    guard let self, self.dragged === d || self.leaving.contains(where: { $0.view === d.view }) else { return }
+                    if let s { d.sized = (s, r) }
+                    if d.wanted != nil { self.setSized(d) } else if let s, self.dragged !== d { self.show(s, in: d.glyphs, dx: 0, dy: 0) }
+                }
+            }
+        }
+    }
+
+    private func show(_ s: TextBoxSet, in l: CALayer, dx: CGFloat, dy: CGFloat) {
+        guard let image = s.image else { return }
+        l.contents = image
+        l.frame = CGRect(x: s.origin.x + dx, y: s.origin.y + dy, width: CGFloat(image.width) / s.scale, height: CGFloat(image.height) / s.scale)
+    }
+
+    /// Let go of the picked box at `r`: drawn there until the page's tiles show it (`landed`).
+    func dropped(at r: CGRect, corner: Bool) {
+        guard let d = dragged, d.shown else { return }
+        drag(to: r, corner: corner)
+        dragged = nil
+        leaving.append((d.page, nil, d.view))
+    }
+
+    /// The drop's edit is in (`ok`) or failed: what was dropped goes once the page's tiles show it.
+    func landed(page: Int, ok: Bool) {
+        guard let i = leaving.lastIndex(where: { $0.page == page && $0.until == nil && $0.view !== canvas }) else { return }
+        if ok {
+            leaving[i].until = session.revision(of: page)
+            host.settleNow(page)
+        } else {
+            leaving.remove(at: i).view.removeFromSuperview()
+        }
+    }
+
+    /// The picked box let go of without a drag (unpicked): nothing of it stays drawn.
+    func cancelDrag() {
+        dragged?.view.removeFromSuperview()
+        dragged = nil
     }
 
     // MARK: Presses and keys
