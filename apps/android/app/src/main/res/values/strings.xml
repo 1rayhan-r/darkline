@@ -15,8 +15,10 @@
     <string name="set_up">Set up</string>
     <!-- Both apps, the heading over Home's recent documents. -->
     <string name="recent">Recent</string>
-    <!-- Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it. -->
+    <!-- Both apps, Home's tab (Android: also a row, with how many beside it) for the Scans folder: scans made with no document open. -->
     <string name="scans">Scans</string>
+    <!-- Both apps, Home's Scans tab when it has none, beside Scan a document. -->
+    <string name="scans_none">Scans you save as a new PDF are listed here.</string>
     <!-- Both apps, the lock on a recent document that needs a password, as a screen reader names it. -->
     <string name="password_protected">Password protected</string>
     <!-- Both apps, Home's button that opens Settings, and the Settings screen's title. -->
@@ -171,7 +173,7 @@
     <string name="all_pdfs_folders_title">Folders</string>
     <!-- Both apps, that list's note: removing a folder only stops listing it. -->
     <string name="all_pdfs_folders_about">Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.</string>
-    <!-- Both apps, the placeholder of All PDFs' search box (filters by name as you type). -->
+    <!-- Both apps, the placeholder of Home's search box, above its tabs (filters every tab by name as you type). -->
     <string name="all_pdfs_search">Search PDFs</string>
     <!-- Both apps, All PDFs' button choosing the order. -->
     <string name="all_pdfs_sort">Sort</string>
@@ -189,7 +191,7 @@
     <string name="sort_descending">Descending</string>
     <!-- Both apps, All PDFs when there are none. -->
     <string name="all_pdfs_none">No PDFs found.</string>
-    <!-- Both apps, All PDFs when none matches the search; $query is what was typed. -->
+    <!-- Both apps, a Home tab when none of its PDFs matches the search; $query is what was typed. -->
     <string name="all_pdfs_no_match">No PDFs match “%1$s”.</string>
     <!-- Both apps, the button that opens a menu of more actions (screen reader). -->
     <string name="more">More</string>

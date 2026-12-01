@@ -9,6 +9,7 @@
     <string name="set_up">Siapkan</string>
     <string name="recent">Terbaru</string>
     <string name="scans">Pindaian</string>
+    <string name="scans_none">Pindaian yang Anda simpan sebagai PDF baru muncul di sini.</string>
     <string name="password_protected">Dilindungi kata sandi</string>
     <string name="settings">Pengaturan</string>
     <string name="general">Umum</string>

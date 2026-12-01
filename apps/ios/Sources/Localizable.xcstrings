@@ -1706,7 +1706,7 @@
       }
     },
     "mobile-all-pdfs-no-match" : {
-      "comment" : "Both apps, All PDFs when none matches the search; $query is what was typed.",
+      "comment" : "Both apps, a Home tab when none of its PDFs matches the search; $query is what was typed.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -1898,7 +1898,7 @@
       }
     },
     "mobile-all-pdfs-search" : {
-      "comment" : "Both apps, the placeholder of All PDFs' search box (filters by name as you type).",
+      "comment" : "Both apps, the placeholder of Home's search box, above its tabs (filters every tab by name as you type).",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -32570,7 +32570,7 @@
       }
     },
     "mobile-scans" : {
-      "comment" : "Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.",
+      "comment" : "Both apps, Home's tab (Android: also a row, with how many beside it) for the Scans folder: scans made with no document open.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -32661,6 +32661,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "掃描"
+          }
+        }
+      }
+    },
+    "mobile-scans-none" : {
+      "comment" : "Both apps, Home's Scans tab when it has none, beside Scan a document.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تظهر هنا الممسوحات التي تحفظها كملف PDF جديد."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scans, die du als neues PDF sicherst, werden hier aufgelistet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scans you save as a new PDF are listed here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí aparecen los escaneos que guardas como PDF nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les scans enregistrés comme nouveau PDF s’affichent ici."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नई PDF के रूप में सहेजे गए स्कैन यहाँ दिखते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pindaian yang Anda simpan sebagai PDF baru muncul di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui compaiono le scansioni che salvi come nuovo PDF."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新規PDFとして保存したスキャンがここに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 PDF로 저장한 스캔이 여기에 표시됩니다."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As digitalizações que você salva como novo PDF aparecem aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются сканы, сохранённые как новый PDF."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni PDF olarak kaydettiğiniz taramalar burada listelenir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "存储为新 PDF 的扫描会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存為新 PDF 的掃描會顯示在這裡。"
           }
         }
       }

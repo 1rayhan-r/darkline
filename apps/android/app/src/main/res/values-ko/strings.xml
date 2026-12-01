@@ -9,6 +9,7 @@
     <string name="set_up">설정하기</string>
     <string name="recent">최근 항목</string>
     <string name="scans">스캔</string>
+    <string name="scans_none">새 PDF로 저장한 스캔이 여기에 표시됩니다.</string>
     <string name="password_protected">암호로 보호됨</string>
     <string name="settings">설정</string>
     <string name="general">일반</string>

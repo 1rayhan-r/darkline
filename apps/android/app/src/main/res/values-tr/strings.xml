@@ -9,6 +9,7 @@
     <string name="set_up">Ayarla</string>
     <string name="recent">Son kullanılanlar</string>
     <string name="scans">Taramalar</string>
+    <string name="scans_none">Yeni PDF olarak kaydettiğiniz taramalar burada listelenir.</string>
     <string name="password_protected">Parola korumalı</string>
     <string name="settings">Ayarlar</string>
     <string name="general">Genel</string>

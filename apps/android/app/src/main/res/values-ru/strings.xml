@@ -9,6 +9,7 @@
     <string name="set_up">Настроить</string>
     <string name="recent">Недавние</string>
     <string name="scans">Сканы</string>
+    <string name="scans_none">Здесь появляются сканы, сохранённые как новый PDF.</string>
     <string name="password_protected">Защищено паролем</string>
     <string name="settings">Настройки</string>
     <string name="general">Основные</string>

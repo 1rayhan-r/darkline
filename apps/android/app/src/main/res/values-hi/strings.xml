@@ -9,6 +9,7 @@
     <string name="set_up">सेट अप करें</string>
     <string name="recent">हाल ही के</string>
     <string name="scans">स्कैन</string>
+    <string name="scans_none">नई PDF के रूप में सहेजे गए स्कैन यहाँ दिखते हैं।</string>
     <string name="password_protected">पासवर्ड से सुरक्षित</string>
     <string name="settings">सेटिंग्स</string>
     <string name="general">सामान्य</string>

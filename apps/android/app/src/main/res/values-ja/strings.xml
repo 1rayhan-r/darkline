@@ -9,6 +9,7 @@
     <string name="set_up">設定する</string>
     <string name="recent">最近使った項目</string>
     <string name="scans">Scans</string>
+    <string name="scans_none">新規PDFとして保存したスキャンがここに表示されます。</string>
     <string name="password_protected">パスワード保護</string>
     <string name="settings">設定</string>
     <string name="general">一般</string>

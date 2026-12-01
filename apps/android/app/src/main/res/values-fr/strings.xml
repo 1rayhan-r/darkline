@@ -9,6 +9,7 @@
     <string name="set_up">Configurer</string>
     <string name="recent">Récents</string>
     <string name="scans">Scans</string>
+    <string name="scans_none">Les scans enregistrés comme nouveau PDF s’affichent ici.</string>
     <string name="password_protected">Protégé par mot de passe</string>
     <string name="settings">Réglages</string>
     <string name="general">Général</string>

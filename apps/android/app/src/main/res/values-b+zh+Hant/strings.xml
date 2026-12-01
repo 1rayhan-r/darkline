@@ -9,6 +9,7 @@
     <string name="set_up">設定</string>
     <string name="recent">最近使用</string>
     <string name="scans">掃描</string>
+    <string name="scans_none">儲存為新 PDF 的掃描會顯示在這裡。</string>
     <string name="password_protected">受密碼保護</string>
     <string name="settings">設定</string>
     <string name="general">一般</string>

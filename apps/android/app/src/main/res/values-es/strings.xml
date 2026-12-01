@@ -9,6 +9,7 @@
     <string name="set_up">Configurar</string>
     <string name="recent">Recientes</string>
     <string name="scans">Escaneos</string>
+    <string name="scans_none">Aquí aparecen los escaneos que guardas como PDF nuevo.</string>
     <string name="password_protected">Protegido con contraseña</string>
     <string name="settings">Ajustes</string>
     <string name="general">General</string>

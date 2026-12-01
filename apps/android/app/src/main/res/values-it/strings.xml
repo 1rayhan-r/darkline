@@ -9,6 +9,7 @@
     <string name="set_up">Configura</string>
     <string name="recent">Recenti</string>
     <string name="scans">Scansioni</string>
+    <string name="scans_none">Qui compaiono le scansioni che salvi come nuovo PDF.</string>
     <string name="password_protected">Protetto da password</string>
     <string name="settings">Impostazioni</string>
     <string name="general">Generali</string>

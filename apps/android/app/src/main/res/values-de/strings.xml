@@ -9,6 +9,7 @@
     <string name="set_up">Einrichten</string>
     <string name="recent">Zuletzt verwendet</string>
     <string name="scans">Scans</string>
+    <string name="scans_none">Scans, die du als neues PDF sicherst, werden hier aufgelistet.</string>
     <string name="password_protected">Passwortgeschützt</string>
     <string name="settings">Einstellungen</string>
     <string name="general">Allgemein</string>

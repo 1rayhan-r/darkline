@@ -27,8 +27,10 @@ enum Strings {
     static var setUp: String { NSLocalizedString("mobile-set-up", comment: "") }
     /// Both apps, the heading over Home's recent documents.
     static var recent: String { NSLocalizedString("mobile-recent", comment: "") }
-    /// Both apps, Home: the row for the Scans folder (scans made with no document open), with how many it holds beside it.
+    /// Both apps, Home's tab (Android: also a row, with how many beside it) for the Scans folder: scans made with no document open.
     static var scans: String { NSLocalizedString("mobile-scans", comment: "") }
+    /// Both apps, Home's Scans tab when it has none, beside Scan a document.
+    static var scansNone: String { NSLocalizedString("mobile-scans-none", comment: "") }
     /// Both apps, the lock on a recent document that needs a password, as a screen reader names it.
     static var passwordProtected: String { NSLocalizedString("mobile-password-protected", comment: "") }
     /// Both apps, Home's button that opens Settings, and the Settings screen's title.
@@ -201,7 +203,7 @@ enum Strings {
     static var allPdfsFoldersTitle: String { NSLocalizedString("mobile-all-pdfs-folders-title", comment: "") }
     /// Both apps, that list's note: removing a folder only stops listing it.
     static var allPdfsFoldersAbout: String { NSLocalizedString("mobile-all-pdfs-folders-about", comment: "") }
-    /// Both apps, the placeholder of All PDFs' search box (filters by name as you type).
+    /// Both apps, the placeholder of Home's search box, above its tabs (filters every tab by name as you type).
     static var allPdfsSearch: String { NSLocalizedString("mobile-all-pdfs-search", comment: "") }
     /// Both apps, All PDFs' button choosing the order.
     static var allPdfsSort: String { NSLocalizedString("mobile-all-pdfs-sort", comment: "") }
@@ -219,7 +221,7 @@ enum Strings {
     static var sortDescending: String { NSLocalizedString("mobile-sort-descending", comment: "") }
     /// Both apps, All PDFs when there are none.
     static var allPdfsNone: String { NSLocalizedString("mobile-all-pdfs-none", comment: "") }
-    /// Both apps, All PDFs when none matches the search; $query is what was typed.
+    /// Both apps, a Home tab when none of its PDFs matches the search; $query is what was typed.
     static func allPdfsNoMatch(_ query: String) -> String {
         String(format: NSLocalizedString("mobile-all-pdfs-no-match", comment: ""), locale: locale, query)
     }
