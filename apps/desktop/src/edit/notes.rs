@@ -39,8 +39,8 @@ pub struct State {
     /// The listed note whose text is being edited in the list, and its text.
     pub editing: Option<(usize, usize)>,
     pub text: TextEdit,
-    /// Where the keys go on the next poll (`take_focus`): into the list, a row's field, or the
-    /// row now at a place in the list (after a delete).
+    /// Where the keys go on the next poll (`take_focus`): into the list, a row's field, the row
+    /// now at a place in the list (after a delete), or a marker on the page (Next note).
     focus: Option<Focus>,
     list: Arc<Mutex<Listed>>,
 }
@@ -50,6 +50,7 @@ enum Focus {
     List,
     Field,
     Row(usize),
+    Marker(usize, usize),
 }
 
 #[derive(Default)]
@@ -332,6 +333,7 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
         };
         // A button to assistive technology and the keyboard (Tab visits them in page order;
         // Return or Space opens the bubble), the arrow over it, as a form field's control.
+        let dragged = off.is_some() && held == Some(at) && !m.comment;
         let mut mk = marker(m.side)
             .key(format!("note-{i}-{}", m.annot.index))
             .absolute(x, y)
@@ -339,13 +341,20 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
             .label(marker_name(doc, i, &m.annot))
             .focusable(true)
             .focus_ring(2.0, 1.0, k.c.border_focus)
-            .cursor(Cursor::Default)
+            .cursor(if dragged { Cursor::Move } else { Cursor::Default })
             .on_hover_change(hover);
         if m.comment {
             // Beside the text, over nothing to select: it takes its own click.
             mk = mk.on_press(move |s: &mut App| open_comment(s, at.0, at.1)).press_on_return();
         } else {
-            // A note's press is the pages' (`markup::on_drag`): a drag moves it, a click opens it.
+            // A note's own press: a drag moves it, a click opens it (`markup::note_drag`).
+            mk = mk.on_drag(move |s: &mut App, d: &mut rune::Drag, _tx: &mut Tx| {
+                if d.phase == rune::Phase::Down {
+                    select(s, at.0, at.1);
+                }
+                let z = s.tab().map_or(1.0, |t| t.view.layout.zoom) as f64;
+                markup::note_drag(s, d.phase, [d.dx as f64 / z, d.dy as f64 / z]);
+            });
             mk = mk.on_key(move |s: &mut App, ev: &KeyEvent, _tx: &mut Tx| match &ev.key {
                 Key::Enter => {
                     open_comment(s, at.0, at.1);
@@ -464,6 +473,8 @@ pub fn step(s: &mut App, forward: bool) {
     };
     let n = &notes[i];
     select(s, n.page, n.annot.index);
+    // Its marker takes the keys, so Return opens it and Tab goes on from it.
+    s.edit.nt.focus = Some(Focus::Marker(n.page, n.annot.index));
 }
 
 fn start_edit(s: &mut App, page: usize, index: usize) {
@@ -624,21 +635,22 @@ fn visible(s: &App) -> Vec<Note> {
         .collect()
 }
 
-/// The element that takes the keys now, if the list asked for it (`app::poll`).
+/// The element that takes the keys now, if the list or Next note asked for it (`app::poll`).
 pub fn take_focus(s: &mut App) -> Option<String> {
     let f = s.edit.nt.focus.take()?;
-    if !shown(s) {
-        return None;
-    }
-    let rows = visible(s);
     let row = |n: &Note| format!("n-{}-{}", n.page, n.annot.index);
     match f {
+        Focus::Marker(page, index) => Some(format!("note-{page}-{index}")),
+        _ if !shown(s) => None,
         Focus::Field => Some("note-row-text".into()),
         Focus::List => {
-            let p = picked(s);
+            let (rows, p) = (visible(s), picked(s));
             rows.iter().find(|n| Some((n.page, n.annot.index)) == p).or(rows.first()).map(row)
         }
-        Focus::Row(k) => rows.get(k.min(rows.len().saturating_sub(1))).map(row),
+        Focus::Row(k) => {
+            let rows = visible(s);
+            rows.get(k.min(rows.len().saturating_sub(1))).map(row)
+        }
     }
 }
 

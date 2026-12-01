@@ -392,6 +392,38 @@ pub fn moving(s: &App) -> Option<[f64; 2]> {
     s.edit.mk.moving.map(|(_, o)| o)
 }
 
+/// The picked note dragged by its marker, which takes its own press (a focusable button):
+/// `off` its travel in page space. Let go after a drag it moves; after a click its bubble
+/// opens, its words taking the keys.
+pub fn note_drag(s: &mut App, phase: Phase, off: [f64; 2]) {
+    match phase {
+        Phase::Down => {
+            s.edit.mk.color_open = false;
+            s.edit.mk.moving = Some(([0.0, 0.0], [0.0, 0.0]));
+        }
+        Phase::Move => {
+            if let Some((from, _)) = s.edit.mk.moving {
+                s.edit.mk.moving = Some((from, off));
+            }
+        }
+        Phase::Up => {
+            let Some((_, off)) = s.edit.mk.moving.take() else { return };
+            let z = s.tab().map_or(1.0, |t| t.view.layout.zoom);
+            // A drag's distance on screen, not a click's jitter (`sign::DRAG`).
+            let moved = off[0].hypot(off[1]) * z as f64 >= super::sign::DRAG;
+            if moved
+                && let Some((page, a)) = picked_annot(s)
+                && let Some(m) = a.markup
+                && let Some(shape) = m.shape.shifted(off)
+            {
+                super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+            } else if !moved {
+                open_bubble(s, true);
+            }
+        }
+    }
+}
+
 fn page_w(s: &App, page: usize) -> f64 {
     s.tab().and_then(|t| t.view.layout.sizes.get(page)).map_or(612.0, |z| z.w as f64)
 }
