@@ -192,6 +192,37 @@ struct ReadingStyle: Equatable, Sendable {
         }
         return out
     }
+
+    /// The block's text (as attributed draws it) as the core's pieces (reader.h's ReaderFlowPlace):
+    /// each piece's start in the text, its length (UTF-16) and its index. A footnote's mark and a
+    /// list's markers are drawn apart from them; a contents entry is two, its title and its number.
+    static func pieces(_ b: FlowBlock) -> [(start: Int, length: Int, piece: Int)] {
+        func count(_ s: String) -> Int { s.utf16.count }
+        func count(_ spans: [FlowBlock.Span]) -> Int { spans.reduce(0) { $0 + $1.text.utf16.count } }
+        switch b.kind {
+        case .page, .figure, .table: return []
+        case let .footnote(_, mark): return [(count(mark + " "), count(b.spans), 0)]
+        case .code: return [(0, count(b.lines.joined(separator: "\n")), 0)]
+        case let .list(ordered):
+            var out: [(start: Int, length: Int, piece: Int)] = [], at = 0, piece = 0
+            for (k, it) in b.items.enumerated() {
+                if k > 0 { at += 1 }
+                at += count((ordered ? (it.number ?? "\(k + 1).") : "•") + "\t")
+                let title = it.spans.dropLast().map(\.text).joined()
+                if it.spans.count > 1, it.spans.last?.page != nil, title.trimmingCharacters(in: .whitespaces).hasSuffix("…") {
+                    out.append((at, count(title), piece))
+                    out.append((at + count(title), count(it.spans.last!.text), piece + 1))
+                    piece += 2
+                } else {
+                    out.append((at, count(it.spans), piece))
+                    piece += 1
+                }
+                at += count(it.spans)
+            }
+            return out
+        default: return [(0, count(b.spans), 0)]
+        }
+    }
 }
 
 extension NSAttributedString.Key {
