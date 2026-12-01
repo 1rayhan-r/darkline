@@ -282,7 +282,14 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             // 0.85 of the text, as on iOS and Android.
             let mut f = sans(em * 0.85, 400.0);
             f.italic = true;
-            para(t_, f, i.muted).mb(em)
+            // A picture's own caption under it: centred under one narrower than the column, as
+            // wide as it (Cairo's names under their mosques sat at the column's far edge).
+            let n = r.rows.iter().position(|x| x.key == rw.key);
+            let picture = n.and_then(|n| n.checked_sub(1)).filter(|&p| matches!(r.rows[p].block.block, Block::Figure { .. }) && matches!(super::images::at(&r.rows, p), super::images::At::Alone));
+            match picture.map(|p| sized(r, &r.rows[p], st).0).filter(|&w| w > 0.0 && w < measure(st) - 37.0) {
+                Some(w) => row().w_full().justify_center().mb(em).child(para(t_, f, i.muted).align(rune::Align::Center).w(w).shrink().min_w(0.0)),
+                None => para(t_, f, i.muted).mb(em),
+            }
         }
         Block::Footnote { mark, text: t_, n, .. } => {
             let f = sans(em * 0.78, 400.0);
@@ -352,7 +359,9 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     Block::Caption(t_) => {
                         let mut f = sans(em * 0.85, 400.0);
                         f.italic = true;
-                        Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()).key(super::copy::piece_key(&r.rows[c].key, 0)))
+                        // As wide as its tile or the run, so its words start at their own side
+                        // (an Arabic run's shared caption sat at the left).
+                        Some(inline(t_, f, i.muted, i, &r.rows[c].key, &r.rows[c].text, query, current.as_ref()).key(super::copy::piece_key(&r.rows[c].key, 0)).w_full().dir(direction(&r.rows[c].text)))
                     }
                     _ => None,
                 };
