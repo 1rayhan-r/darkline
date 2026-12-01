@@ -525,9 +525,28 @@ fn picture(r: &Reading, key: &str, i: &Ink) -> El {
     e
 }
 
+/// A tile's name: "Figure, page 4" and what's said of it, as the viewer reads it and as the phones
+/// name theirs: its own caption, else the run's shared one (neither read again after it), else its
+/// alt text, never the core's placeholder, "Figure".
+fn tile_name(r: &Reading, rw: &super::Row, caption: Option<usize>) -> String {
+    let page = t::reading_figure_page(rw.block.region.map_or(0, |(p, _)| p) + 1).to_string();
+    let said = caption.and_then(|c| match &r.rows[c].block.block {
+        Block::Caption(t) => Some(reader_export::plain(t)),
+        _ => None,
+    });
+    let alt = match &rw.block.block {
+        Block::Figure { alt, .. } if !alt.trim().is_empty() && alt != "Figure" => Some(alt.clone()),
+        _ => None,
+    };
+    match said.or(alt) {
+        Some(s) => format!("{page}, {s}"),
+        None => page,
+    }
+}
+
 /// A run of figures as rows of tiles across the column (`images::justify`): each keeps its shape
 /// in a row about nine lines tall, right to left where the document reads so; a figure's own
-/// caption under it, a shared one under them all.
+/// caption under it, a shared one under them all, each said in its tiles' names (`tile_name`).
 fn tiles(r: &Reading, run: &super::images::Run, st: &Style, i: &Ink, caption: &dyn Fn(usize) -> Option<El>) -> El {
     let em = st.size;
     let shape = |f: usize| r.rows[f].block.region.map_or(1.0, |(_, b)| b.width().max(1.0) / b.height().max(1.0));
@@ -547,11 +566,12 @@ fn tiles(r: &Reading, run: &super::images::Run, st: &Style, i: &Ink, caption: &d
             let (a, rw) = (aspects[n], &r.rows[f]);
             // Filling the row, each as wide as its shape's share; else as wide as it is that tall.
             let cell = if fills { col().w(0.0).grow(a).min_w(0.0) } else { col().w(a * tall).shrink().min_w(0.0) };
-            line = line.child(cell.gap(4.0).child(picture(r, &rw.key, i).w_full().aspect_ratio(a).label(figure_name(r, rw)).role("img")).children(own.and_then(caption)));
+            let name = tile_name(r, rw, own.or(run.shared));
+            line = line.child(cell.gap(4.0).child(picture(r, &rw.key, i).w_full().aspect_ratio(a).label(name).role("img")).children(own.and_then(caption).map(El::a11y_hidden)));
         }
         out = out.child(line);
     }
-    out.children(run.shared.and_then(caption))
+    out.children(run.shared.and_then(caption).map(El::a11y_hidden))
 }
 
 fn region(r: &Reading, key: &str, row: &super::Row, st: &Style, i: &Ink) -> El {
