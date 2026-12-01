@@ -1549,13 +1549,7 @@ suggested-outline-kept = { $count ->
 outline-source = Creado a partir de
 outline-source-headings = Encabezados
 outline-source-contents = Índice
-outline-from-links = Creado a partir de los enlaces del índice.
-outline-from-tags = Creado a partir de los encabezados etiquetados del documento.
-outline-from-text = Creado a partir de líneas que parecen encabezados.
-outline-replaces = { $count ->
-    [one] Sustituye el esquema actual (1 entrada).
-   *[other] Sustituye el esquema actual ({ $count } entradas).
-}
+outline-replaces = Sustituye el esquema actual ({ $count })
 use-outline = Usar esquema
 outline-none-kept = No hay entradas marcadas.
 keep-all-entries = Marcar todas las entradas

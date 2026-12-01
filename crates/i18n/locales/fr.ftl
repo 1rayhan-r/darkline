@@ -1548,14 +1548,8 @@ suggested-outline-kept = { $count ->
 }
 outline-source = Créé à partir de
 outline-source-headings = Titres
-outline-source-contents = Table des matières
-outline-from-links = Créé à partir des liens de la table des matières.
-outline-from-tags = Créé à partir des titres balisés du document.
-outline-from-text = Créé à partir de lignes qui ressemblent à des titres.
-outline-replaces = { $count ->
-    [one] Remplace le plan actuel (1 entrée).
-   *[other] Remplace le plan actuel ({ $count } entrées).
-}
+outline-source-contents = Sommaire
+outline-replaces = Remplace le plan actuel ({ $count })
 use-outline = Utiliser le plan
 outline-none-kept = Aucune entrée cochée.
 keep-all-entries = Cocher toutes les entrées

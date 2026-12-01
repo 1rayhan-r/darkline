@@ -1502,14 +1502,8 @@ suggested-outline-kept = { $count ->
 }
 outline-source = Erstellt aus
 outline-source-headings = Überschriften
-outline-source-contents = Inhaltsverzeichnis
-outline-from-links = Erstellt aus den Links des Inhaltsverzeichnisses.
-outline-from-tags = Erstellt aus den getaggten Überschriften des Dokuments.
-outline-from-text = Erstellt aus Zeilen, die wie Überschriften aussehen.
-outline-replaces = { $count ->
-    [one] Ersetzt die aktuelle Gliederung (1 Eintrag).
-   *[other] Ersetzt die aktuelle Gliederung ({ $count } Einträge).
-}
+outline-source-contents = Inhalt
+outline-replaces = Ersetzt die aktuelle Gliederung ({ $count })
 use-outline = Gliederung übernehmen
 outline-none-kept = Keine Einträge ausgewählt.
 keep-all-entries = Alle Einträge auswählen

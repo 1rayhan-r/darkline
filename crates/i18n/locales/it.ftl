@@ -1549,13 +1549,7 @@ suggested-outline-kept = { $count ->
 outline-source = Creata da
 outline-source-headings = Titoli
 outline-source-contents = Indice
-outline-from-links = Creata dai link dell’indice.
-outline-from-tags = Creata dai titoli con tag del documento.
-outline-from-text = Creata da righe che sembrano titoli.
-outline-replaces = { $count ->
-    [one] Sostituisce la struttura attuale (1 voce).
-   *[other] Sostituisce la struttura attuale ({ $count } voci).
-}
+outline-replaces = Sostituisce la struttura attuale ({ $count })
 use-outline = Usa struttura
 outline-none-kept = Nessuna voce selezionata.
 keep-all-entries = Seleziona tutte le voci

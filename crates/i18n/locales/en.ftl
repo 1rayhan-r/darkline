@@ -2481,18 +2481,9 @@ outline-source = Made from
 # Segmented choice: make the outline from the headings.
 outline-source-headings = Headings
 # Segmented choice: make the outline from the contents page's links.
-outline-source-contents = Contents page
-# Under the heading when only one source found entries.
-outline-from-links = Made from the contents page’s links.
-# Under the heading when only one source found entries.
-outline-from-tags = Made from the document’s tagged headings.
-# Under the heading when only one source found entries.
-outline-from-text = Made from lines that look like headings.
-# Under the heading, only when the document already has an outline; $count is its entries.
-outline-replaces = { $count ->
-    [one] Using it replaces the current outline (1 entry).
-   *[other] Using it replaces the current outline ({ $count } entries).
-}
+outline-source-contents = Contents
+# Caption under the suggested outline's header, only when the document already has an outline; $count is its entries. One short line.
+outline-replaces = Replaces the current outline ({ $count })
 # Button: keep the generated outline (its ticked entries).
 use-outline = Use outline
 # Instead of Use outline, when every entry is unticked.

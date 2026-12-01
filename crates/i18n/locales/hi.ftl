@@ -1502,14 +1502,8 @@ suggested-outline-kept = { $count ->
 }
 outline-source = इससे बनी
 outline-source-headings = शीर्षक
-outline-source-contents = विषय-सूची पेज
-outline-from-links = विषय-सूची पेज के लिंक से बनी।
-outline-from-tags = दस्तावेज़ के टैग किए गए शीर्षकों से बनी।
-outline-from-text = शीर्षक जैसी दिखने वाली पंक्तियों से बनी।
-outline-replaces = { $count ->
-    [one] यह मौजूदा रूपरेखा की जगह लेगी (1 प्रविष्टि)।
-   *[other] यह मौजूदा रूपरेखा की जगह लेगी ({ $count } प्रविष्टियाँ)।
-}
+outline-source-contents = विषय-सूची
+outline-replaces = मौजूदा रूपरेखा की जगह लेगी ({ $count })
 use-outline = रूपरेखा इस्तेमाल करें
 outline-none-kept = कोई प्रविष्टि चुनी नहीं गई।
 keep-all-entries = सभी प्रविष्टियाँ चुनें

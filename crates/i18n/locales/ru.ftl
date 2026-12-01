@@ -1597,14 +1597,8 @@ suggested-outline-kept = { $count ->
 }
 outline-source = Источник
 outline-source-headings = Заголовки
-outline-source-contents = Страница содержания
-outline-from-links = Создано по ссылкам страницы содержания.
-outline-from-tags = Создано по размеченным заголовкам документа.
-outline-from-text = Создано по строкам, похожим на заголовки.
-outline-replaces = { $count ->
-    [one] Заменит текущее оглавление (1 пункт).
-   *[other] Заменит текущее оглавление (пунктов: { $count }).
-}
+outline-source-contents = Содержание
+outline-replaces = Заменит текущее оглавление ({ $count })
 use-outline = Использовать оглавление
 outline-none-kept = Ни один пункт не отмечен.
 keep-all-entries = Отметить все пункты

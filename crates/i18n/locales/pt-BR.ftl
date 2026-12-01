@@ -1549,13 +1549,7 @@ suggested-outline-kept = { $count ->
 outline-source = Criada a partir de
 outline-source-headings = Títulos
 outline-source-contents = Sumário
-outline-from-links = Criada a partir dos links do sumário.
-outline-from-tags = Criada a partir dos títulos marcados do documento.
-outline-from-text = Criada a partir de linhas que parecem títulos.
-outline-replaces = { $count ->
-    [one] Substitui a estrutura atual (1 item).
-   *[other] Substitui a estrutura atual ({ $count } itens).
-}
+outline-replaces = Substitui a estrutura atual ({ $count })
 use-outline = Usar estrutura
 outline-none-kept = Nenhum item marcado.
 keep-all-entries = Marcar todos os itens

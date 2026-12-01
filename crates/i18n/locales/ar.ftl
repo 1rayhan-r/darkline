@@ -1685,14 +1685,8 @@ suggested-outline-kept = { $count ->
 }
 outline-source = المصدر
 outline-source-headings = العناوين
-outline-source-contents = صفحة المحتويات
-outline-from-links = أُنشئ من روابط صفحة المحتويات.
-outline-from-tags = أُنشئ من عناوين المستند الموسومة.
-outline-from-text = أُنشئ من أسطر تبدو كعناوين.
-outline-replaces = { $count ->
-    [one] سيحل محل المخطط الحالي (إدخال واحد).
-   *[other] سيحل محل المخطط الحالي ({ $count } إدخالات).
-}
+outline-source-contents = المحتويات
+outline-replaces = سيحل محل المخطط الحالي ({ $count })
 use-outline = استخدام المخطط
 outline-none-kept = لم يُحدَّد أي إدخال.
 keep-all-entries = تحديد كل الإدخالات
