@@ -579,4 +579,36 @@ mod tests {
         let (one, two) = (Some("Figure 1: Two pictures side by side, the caption running under both of them."), Some("Figure 2: A third picture alone."));
         assert_eq!(got, vec![(72, 82, one), (300, 82, one), (72, 392, two)], "{all:#?}");
     }
+
+    /// Two pictures side by side over one caption, the right one's top higher (attention.pdf's
+    /// Figure 2): listed left to right, as the caption names them, not by their tops.
+    #[test]
+    fn figures_side_by_side_are_listed_left_to_right() {
+        let image = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 25 >>\nstream\nff000000ff000000ffffffff>\nendstream".to_string();
+        let line = |x: i32, y: i32, s: &str| format!("BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n");
+        let mut content = line(72, 740, "The paragraph before the figure reads as the body of the page, long enough to");
+        content += &line(72, 726, "be text and not a label: the figure below it comes next in reading order.");
+        // The left picture 100 pt tall from y 520, the right one 160 pt tall from y 500: its top higher.
+        content += "q 100 0 0 100 100 520 cm /Im1 Do Q q 140 0 0 160 320 500 cm /Im1 Do Q\n";
+        content += &line(72, 480, "Figure 2: (left) One kind of attention. (right) Another kind, several of the first.");
+        for (k, words) in ["The text after the figures reads as a paragraph of the page, long enough", "to be the body of the document and not a label on a figure or a caption."].iter().enumerate() {
+            content += &line(72, 440 - 14 * k as i32, words);
+        }
+        let bytes = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> /Font << /F1 6 0 R >> >> >>".into(),
+            format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()),
+            image,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        ]);
+        let path = std::env::temp_dir().join(format!("reader-export-figure-row-{}.pdf", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let doc = Document::open(&path).unwrap();
+        let cancel = CancelToken::new();
+        let all = figures(&doc, &Pass::sample(&doc, &cancel).unwrap(), &cancel).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let lefts: Vec<i32> = all.iter().map(|f| f.rect.x0 as i32).collect();
+        assert_eq!(lefts, vec![100, 320], "{all:#?}");
+    }
 }

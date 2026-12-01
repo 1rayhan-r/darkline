@@ -953,16 +953,55 @@ pub(crate) fn read(doc: &Document, page: usize, range: Option<Range<usize>>, how
         let mut keyed: Vec<usize> = (0..raws.len()).filter(|&i| raws[i].2.is_some()).collect();
         keyed.sort_by_key(|&i| raws[i].2);
         order = keyed;
-        // Figures go before the first item below their top that they overlap, else last.
+        // Figures go before the first item below their top that they overlap, else last. Figures
+        // side by side (a row: their heights overlap by half the shorter's) go in the page's
+        // direction, left to right (right to left on a page of right-to-left text). When a picture's
+        // place comes before its left neighbour's, the items between say which place is wrong: below
+        // the row (captions, the column under it), the neighbour moves up to it; above (the page's
+        // text before the row), the picture goes down after the neighbour. attention.pdf's Figure 2,
+        // its right half's top a little higher, came first, and the viewer numbered the pair the
+        // other way round from the caption.
+        let row = |a: Rect, b: Rect| a.y1.min(b.y1) - a.y0.max(b.y0) > 0.5 * a.height().min(b.height());
+        let mut rows: Vec<Vec<usize>> = Vec::new();
         for i in (0..raws.len()).filter(|&i| raws[i].2.is_none()) {
-            let r = raws[i].1;
-            let at = order.iter().position(|&j| {
-                let o = raws[j].1;
-                o.y0 >= r.y0 - 1.0 && o.x1.min(r.x1) - o.x0.max(r.x0) > 0.0
+            match rows.iter_mut().find(|g| g.iter().any(|&j| row(raws[j].1, raws[i].1))) {
+                Some(g) => g.push(i),
+                None => rows.push(vec![i]),
+            }
+        }
+        for mut g in rows {
+            g.sort_by(|&a, &b| {
+                let (x, y) = (raws[a].1.x0, raws[b].1.x0);
+                if rtl_page { y.total_cmp(&x) } else { x.total_cmp(&y) }
             });
-            match at {
-                Some(p) => order.insert(p, i),
-                None => order.push(i),
+            let mut placed: Vec<usize> = Vec::new();
+            for i in g {
+                let r = raws[i].1;
+                let at = order
+                    .iter()
+                    .position(|&j| {
+                        let o = raws[j].1;
+                        o.y0 >= r.y0 - 1.0 && o.x1.min(r.x1) - o.x0.max(r.x0) > 0.0
+                    })
+                    .unwrap_or(order.len());
+                match placed.last().and_then(|&k| order.iter().position(|&j| j == k)) {
+                    Some(q) if at <= q => {
+                        let top = placed.iter().map(|&k| raws[k].1.y0).fold(r.y0, f32::min);
+                        let (below, above) = order[at..q].iter().filter(|j| !placed.contains(j)).fold((0, 0), |(b, a), &j| if raws[j].1.y0 >= top { (b + 1, a) } else { (b, a + 1) });
+                        if below > above {
+                            let moved: Vec<usize> = order[at..].iter().copied().filter(|j| placed.contains(j)).collect();
+                            order.retain(|j| !moved.contains(j));
+                            for (n, &k) in moved.iter().enumerate() {
+                                order.insert(at + n, k);
+                            }
+                            order.insert(at + moved.len(), i);
+                        } else {
+                            order.insert(q + 1, i);
+                        }
+                    }
+                    _ => order.insert(at, i),
+                }
+                placed.push(i);
             }
         }
     } else {
