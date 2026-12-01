@@ -30,6 +30,7 @@
 - The full gate runs on `main` every ten merges or so (at most every 45 minutes): guardrails, `cargo clippy --workspace --all-targets --release -- -D warnings` and `cargo test --workspace --release` on Linux, macOS and Windows, the iOS build, and the iPhone and iPad smoke tests. A failure is bisected over that window and its merge reverted or fixed forward. Each pass moves `origin/green` to the commit that passed (the one branch force-pushed, a pointer only); owner builds and betas come from it.
 - Warm builds: keep one long-lived `CARGO_TARGET_DIR` per agent and machine (`~/.cache/derringer-target/<agent>`) rather than a fresh `target/` per worktree,
   and set `RUSTC_WRAPPER=sccache` (installed on every machine) so each crate compiles once per machine.
+- Rust builds and tests: `linux`, `mac-mini`, or `macbook-m4` through `scripts/m4-run.sh` (it yields to timing runs).
 
 ## Naming
 
