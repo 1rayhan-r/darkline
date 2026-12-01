@@ -125,6 +125,62 @@ final class TextBoxTests: XCTestCase {
         shot(app, "ime 4 kept")
     }
 
+    /// A picked text box made narrower by its corner: its text wraps as it's dragged, its frame
+    /// follows its lines; let go, it stays as it was drawn.
+    @MainActor
+    func testCornerResize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-ReaderSample"]
+        app.launch()
+        let page = app.descendants(matching: .any)["page-0"]
+        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        sleep(1)
+        tool(app)
+        let spot = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32))
+        spot.tap()
+        sleep(1)
+        app.typeText("Wraps as its corner moves")
+        sleep(1)
+        let from = spot.withOffset(CGVector(dx: 2, dy: 0))
+        from.press(forDuration: 0.2, thenDragTo: from.withOffset(CGVector(dx: 45, dy: 0)))
+        let red = app.buttons.matching(NSPredicate(format: "label == 'Red'")).firstMatch
+        XCTAssertTrue(red.waitForExistence(timeout: 5))
+        red.tap()
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.18)).tap()
+        sleep(3)
+        shot(app, "corner 1 kept, picked")
+        // The frame's bottom-right knob, from where its blue is on screen.
+        guard let f = blue(app) else { return XCTFail("no frame on screen") }
+        print("frame on screen: \(f)")
+        let knob = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.maxX - 6, dy: f.maxY - 6))
+        knob.press(forDuration: 0.3, thenDragTo: knob.withOffset(CGVector(dx: -(f.width * 0.55), dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.6)
+        sleep(3)
+        shot(app, "corner 2 let go")
+    }
+
+    /// Where the picked frame's blue is on screen (points), or nil.
+    @MainActor
+    private func blue(_ app: XCUIApplication) -> CGRect? {
+        let image = app.screenshot().image
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let p = CFDataGetBytePtr(data) else { return nil }
+        let bpr = cg.bytesPerRow, bpp = cg.bitsPerPixel / 8, w = cg.width, h = cg.height
+        let bgra = cg.bitmapInfo.contains(.byteOrder32Little)
+        var x0 = w, y0 = h, x1 = -1, y1 = -1
+        for y in stride(from: 0, to: h, by: 2) {
+            for x in stride(from: 0, to: w, by: 2) {
+                let o = y * bpr + x * bpp
+                let r = Int(p[o + (bgra ? 2 : 0)]), g = Int(p[o + 1]), b = Int(p[o + (bgra ? 0 : 2)])
+                if b > 200, r < 110, g < 150, g > 60 {
+                    x0 = min(x0, x); y0 = min(y0, y); x1 = max(x1, x); y1 = max(y1, y)
+                }
+            }
+        }
+        guard x1 > x0, y1 > y0 else { return nil }
+        let s = image.scale
+        return CGRect(x: CGFloat(x0) / s, y: CGFloat(y0) / s, width: CGFloat(x1 - x0) / s, height: CGFloat(y1 - y0) / s)
+    }
+
     /// `letters` typed by pressing the keyboard's keys, as a person types.
     @MainActor
     private func press(_ app: XCUIApplication, _ letters: String) {
