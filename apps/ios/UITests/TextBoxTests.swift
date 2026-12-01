@@ -105,28 +105,18 @@ final class TextBoxTests: XCTestCase {
         let spot = page.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32))
         spot.tap()
         sleep(2)
-        // The Japanese keyboard: its space key reads 空白 (or 次候補 while composing).
-        let globe = app.buttons.matching(NSPredicate(format: "label == 'Next keyboard' OR identifier == 'Next keyboard'")).firstMatch
-        let space = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'空白', '次候補', 'space'}")).firstMatch
-        print("keyboard: globe \(globe.exists), space \(space.exists ? space.label : "-")")
-        var tries = 0
-        while !(space.exists && space.label != "space") && globe.exists && tries < 4 {
-            globe.tap()
-            tries += 1
-            sleep(1)
-        }
-        print("keyboard after \(tries): space \(space.exists ? space.label : "-")")
-        // Its keys pressed (typeText puts text in past the input method: no composition).
+        // The Japanese (Romaji) keyboard is the first (the run adds it to the simulator and passes
+        // it at launch); its keys pressed: typeText puts text in past the input method.
         press(app, "nihongo")
         sleep(2)
         shot(app, "ime 1 composing")
         let input = app.textViews["Text box"]
-        if input.exists { print("value composing: \(String(describing: input.value))") }
+        XCTAssertEqual(input.value as? String, "にほんご", "composed, not typed letter by letter")
         // A tap inside the box: the composition is put in.
         spot.withOffset(CGVector(dx: 4, dy: 0)).tap()
         sleep(2)
         shot(app, "ime 2 committed by a tap inside")
-        if input.exists { print("value committed: \(String(describing: input.value))") }
+        XCTAssertEqual(input.value as? String, "にほんご")
         press(app, "desu")
         sleep(2)
         shot(app, "ime 3 composing again")
