@@ -928,6 +928,12 @@ mobile-cant-rename-about = यह फ़ाइल जहाँ सहेजी �
 mobile-remove = हटाएँ
 mobile-tab-recents = हाल ही के
 mobile-tab-all-pdfs = सभी PDF
+mobile-scans-empty = आप जो दस्तावेज़ स्कैन करके PDF के रूप में सहेजते हैं, वे यहाँ दिखाई देते हैं.
+mobile-clear-search = खोज साफ़ करें
+mobile-search-results = { $count ->
+    [one] { $count } PDF मिला
+   *[other] { $count } PDF मिले
+}
 mobile-all-pdfs-about = इस डिवाइस पर मौजूद सभी PDF देखें या सिर्फ़ अपने चुने गए फ़ोल्डर के PDF देखें.
 mobile-all-pdfs-about-ios = iOS किसी ऐप को सिर्फ़ वही फ़ोल्डर देखने देता है जो आप चुनते हैं। उसकी PDF यहाँ दिखाने के लिए एक फ़ोल्डर जोड़ें।
 mobile-all-pdfs-list-all = सभी PDF दिखाएँ

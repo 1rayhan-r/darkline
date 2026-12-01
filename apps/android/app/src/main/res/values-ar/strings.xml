@@ -91,6 +91,16 @@
     <string name="remove">إزالة</string>
     <string name="tab_recents">الحديثة</string>
     <string name="tab_all_pdfs">كل ملفات PDF</string>
+    <string name="scans_empty">تظهر هنا المستندات التي تمسحها ضوئيًا وتحفظها بصيغة PDF.</string>
+    <string name="clear_search">مسح البحث</string>
+    <plurals name="search_results">
+        <item quantity="zero">لم يُعثر على أي ملف PDF</item>
+        <item quantity="one">تم العثور على ملف PDF واحد</item>
+        <item quantity="two">تم العثور على ملفَي PDF</item>
+        <item quantity="few">تم العثور على ⁨%1$d⁩ ملفات PDF</item>
+        <item quantity="many">تم العثور على ⁨%1$d⁩ ملف PDF</item>
+        <item quantity="other">تم العثور على ⁨%1$d⁩ ملف PDF</item>
+    </plurals>
     <string name="all_pdfs_about">اعرض كل ملفات PDF على هذا الجهاز، أو الملفات الموجودة في مجلد تختاره فقط.</string>
     <string name="all_pdfs_list_all">عرض كل ملفات PDF</string>
     <string name="all_pdfs_add_folder">إضافة مجلد</string>

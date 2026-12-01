@@ -87,6 +87,14 @@
     <string name="remove">Удалить</string>
     <string name="tab_recents">Недавние</string>
     <string name="tab_all_pdfs">Все PDF</string>
+    <string name="scans_empty">Здесь будут документы, которые вы отсканируете и сохраните в PDF.</string>
+    <string name="clear_search">Очистить поиск</string>
+    <plurals name="search_results">
+        <item quantity="one">Найден %1$d PDF</item>
+        <item quantity="few">Найдено %1$d PDF</item>
+        <item quantity="many">Найдено %1$d PDF</item>
+        <item quantity="other">Найдено %1$d PDF</item>
+    </plurals>
     <string name="all_pdfs_about">Просматривайте все PDF на этом устройстве или только из выбранной папки.</string>
     <string name="all_pdfs_list_all">Показать все PDF</string>
     <string name="all_pdfs_add_folder">Добавить папку</string>

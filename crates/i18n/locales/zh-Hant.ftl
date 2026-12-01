@@ -871,6 +871,11 @@ mobile-cant-rename-about = 此檔案的儲存位置不允許重新命名。請�
 mobile-remove = 移除
 mobile-tab-recents = 最近使用
 mobile-tab-all-pdfs = 所有 PDF
+mobile-scans-empty = 掃描並儲存為 PDF 的文件會列在這裡。
+mobile-clear-search = 清除搜尋
+mobile-search-results = { $count ->
+   *[other] 找到 { $count } 個 PDF
+}
 mobile-all-pdfs-about = 查看這部裝置上的所有 PDF，或只查看您所選資料夾中的 PDF。
 mobile-all-pdfs-about-ios = iOS 只允許 App 查看你選擇的資料夾。加入資料夾即可在這裡列出其中的 PDF。
 mobile-all-pdfs-list-all = 列出所有 PDF

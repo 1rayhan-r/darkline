@@ -85,6 +85,13 @@
     <string name="remove">Retirer</string>
     <string name="tab_recents">Récents</string>
     <string name="tab_all_pdfs">Tous les PDF</string>
+    <string name="scans_empty">Les documents que vous numérisez et enregistrez au format PDF s’affichent ici.</string>
+    <string name="clear_search">Effacer la recherche</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF trouvé</item>
+        <item quantity="many">%1$d de PDF trouvés</item>
+        <item quantity="other">%1$d PDF trouvés</item>
+    </plurals>
     <string name="all_pdfs_about">Affichez tous les PDF de cet appareil, ou seulement ceux d’un dossier de votre choix.</string>
     <string name="all_pdfs_list_all">Afficher tous les PDF</string>
     <string name="all_pdfs_add_folder">Ajouter un dossier</string>

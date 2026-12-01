@@ -159,6 +159,15 @@
     <string name="tab_recents">Recents</string>
     <!-- Both apps, Home's tab listing every PDF on the device. -->
     <string name="tab_all_pdfs">All PDFs</string>
+    <!-- Both apps, Home's Scans tab when there are no scans yet (with Scan a document). -->
+    <string name="scans_empty">Documents you scan and save as a PDF are listed here.</string>
+    <!-- Both apps, the button in Home's search field that empties it (screen reader). -->
+    <string name="clear_search">Clear search</string>
+    <!-- Both apps, said to a screen reader once typing in Home's search stops: how many PDFs match in the tab showing. -->
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF found</item>
+        <item quantity="other">%1$d PDFs found</item>
+    </plurals>
     <!-- Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder). -->
     <string name="all_pdfs_about">See every PDF on this device, or only the ones in a folder you choose.</string>
     <!-- Android, the button asking for access to every file, to list every PDF. -->
@@ -171,7 +180,7 @@
     <string name="all_pdfs_folders_title">Folders</string>
     <!-- Both apps, that list's note: removing a folder only stops listing it. -->
     <string name="all_pdfs_folders_about">Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.</string>
-    <!-- Both apps, the placeholder of All PDFs' search box (filters by name as you type). -->
+    <!-- Both apps, the placeholder and label of Home's search field, above its tabs (filters every tab by name as you type). -->
     <string name="all_pdfs_search">Search PDFs</string>
     <!-- Both apps, All PDFs' button choosing the order. -->
     <string name="all_pdfs_sort">Sort</string>
@@ -189,7 +198,7 @@
     <string name="sort_descending">Descending</string>
     <!-- Both apps, All PDFs when there are none. -->
     <string name="all_pdfs_none">No PDFs found.</string>
-    <!-- Both apps, All PDFs when none matches the search; $query is what was typed. -->
+    <!-- Both apps, a Home tab when nothing in it matches the search; $query is what was typed. -->
     <string name="all_pdfs_no_match">No PDFs match “%1$s”.</string>
     <!-- Both apps, the button that opens a menu of more actions (screen reader). -->
     <string name="more">More</string>

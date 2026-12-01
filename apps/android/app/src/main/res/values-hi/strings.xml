@@ -83,6 +83,12 @@
     <string name="remove">हटाएँ</string>
     <string name="tab_recents">हाल ही के</string>
     <string name="tab_all_pdfs">सभी PDF</string>
+    <string name="scans_empty">आप जो दस्तावेज़ स्कैन करके PDF के रूप में सहेजते हैं, वे यहाँ दिखाई देते हैं.</string>
+    <string name="clear_search">खोज साफ़ करें</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d PDF मिला</item>
+        <item quantity="other">%1$d PDF मिले</item>
+    </plurals>
     <string name="all_pdfs_about">इस डिवाइस पर मौजूद सभी PDF देखें या सिर्फ़ अपने चुने गए फ़ोल्डर के PDF देखें.</string>
     <string name="all_pdfs_list_all">सभी PDF दिखाएँ</string>
     <string name="all_pdfs_add_folder">फ़ोल्डर जोड़ें</string>

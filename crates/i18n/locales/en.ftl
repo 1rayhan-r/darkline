@@ -1615,6 +1615,15 @@ mobile-remove = Remove
 mobile-tab-recents = Recents
 # Both apps, Home's tab listing every PDF on the device.
 mobile-tab-all-pdfs = All PDFs
+# Both apps, Home's Scans tab when there are no scans yet (with Scan a document).
+mobile-scans-empty = Documents you scan and save as a PDF are listed here.
+# Both apps, the button in Home's search field that empties it (screen reader).
+mobile-clear-search = Clear search
+# Both apps, said to a screen reader once typing in Home's search stops: how many PDFs match in the tab showing.
+mobile-search-results = { $count ->
+    [one] { $count } PDF found
+   *[other] { $count } PDFs found
+}
 # Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder).
 mobile-all-pdfs-about = See every PDF on this device, or only the ones in a folder you choose.
 # iOS, All PDFs while no folder is picked, beside Add folder: why it lists only the app's folder.
@@ -1629,7 +1638,7 @@ mobile-all-pdfs-folders = Folders…
 mobile-all-pdfs-folders-title = Folders
 # Both apps, that list's note: removing a folder only stops listing it.
 mobile-all-pdfs-folders-about = Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.
-# Both apps, the placeholder of All PDFs' search box (filters by name as you type).
+# Both apps, the placeholder and label of Home's search field, above its tabs (filters every tab by name as you type).
 mobile-all-pdfs-search = Search PDFs
 # Both apps, All PDFs' button choosing the order.
 mobile-all-pdfs-sort = Sort
@@ -1647,7 +1656,7 @@ mobile-sort-ascending = Ascending
 mobile-sort-descending = Descending
 # Both apps, All PDFs when there are none.
 mobile-all-pdfs-none = No PDFs found.
-# Both apps, All PDFs when none matches the search; $query is what was typed.
+# Both apps, a Home tab when nothing in it matches the search; $query is what was typed.
 mobile-all-pdfs-no-match = No PDFs match “{ $query }”.
 # Both apps, the button that opens a menu of more actions (screen reader).
 mobile-more = More

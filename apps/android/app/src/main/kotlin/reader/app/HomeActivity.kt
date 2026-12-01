@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -57,10 +59,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
@@ -82,6 +87,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -94,6 +101,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -101,14 +109,20 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -213,10 +227,14 @@ private fun Home() {
     val settings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }
     val sample: () -> Unit = { scope.launch { read(withContext(Dispatchers.IO) { sampleCopy(context) }) } }
 
-    // Recents (0) or All PDFs (1); Ctrl+F goes to All PDFs and its search.
+    // Recents (0), Scans (1) or All PDFs (2), each filtered by the search above them (by name, in memory); Ctrl+F focuses it.
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
     val find = findShortcut.intValue
-    LaunchedEffect(find) { if (find > 0) tab = 1 }
+    LaunchedEffect(find) { if (find > 0) runCatching { searchFocus.requestFocus() } }
+    val q = query.trim()
+    fun matches(name: String) = q.isEmpty() || name.contains(q, ignoreCase = true)
 
     // The recent just removed and where it was, while its pill can put it back.
     var removed by remember { mutableStateOf<Pair<Recent, Int>?>(null) }
@@ -302,18 +320,46 @@ private fun Home() {
                 }
                 IconButton(onClick = settings) { Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings), Modifier.size(22.dp), tint = t.icon) }
             }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                SearchField(query, searchFocus, Modifier.widthIn(max = COLUMN).padding(horizontal = 16.dp, vertical = 4.dp)) { query = it }
+            }
             Tabs(tab) { tab = it }
             when {
-                tab == 1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Box(Modifier.widthIn(max = COLUMN)) { AllPdfsTab(clear, find) { read(it) } }
+                tab == 2 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = COLUMN)) { AllPdfsTab(clear, query) { read(it) } }
                 }
                 s == null -> Unit
+                tab == 1 -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    // The scans (newest first), as recents' rows: Rename and Share in the menu; no Remove (it would delete the file).
+                    val scans = s.scans.filter { matches(it.name) }
+                    when {
+                        s.scans.isEmpty() -> Column(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                            Text(stringResource(R.string.scans_empty), style = MaterialTheme.typography.bodyLarge, color = t.text)
+                            // Scan a document is in the bar below (or the top bar) once there's anything; with nothing, here.
+                            if (!any) {
+                                Spacer(Modifier.height(16.dp))
+                                NeutralButton(stringResource(R.string.scan_document), scan, icon = R.drawable.ic_scan)
+                            }
+                        }
+                        scans.isEmpty() -> NoMatch(q)
+                        else -> LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), contentPadding = PaddingValues(bottom = clear)) {
+                            items(scans, key = { "file:" + it.uri }) { f ->
+                                val r = s.recents.firstOrNull { it.uri == f.uri } ?: Recent(f.uri, f.name, 0, 0, f.modified)
+                                Row(r, thumbs[f.uri], false, onSwiped = {}, onOpen = { read(f.uri) }, onShare = shareable(f.uri)?.let { u -> { share(u) } }, onRename = {
+                                    renameError = null
+                                    renaming = r
+                                }, onRemove = null)
+                            }
+                        }
+                    }
+                    if (s.scans.isNotEmpty()) AnnounceCount(query, scans.size)
+                }
                 !any -> FirstRun(wide, s.offerDefault, open, scan, sample, onSetUp = settings, onCloseOffer = {
                     shown = Shown(s.recents, s.drafts, s.scans, false)
                     scope.launch(Dispatchers.IO) { Prefs.prefs(context, Prefs.APP).edit { putBoolean(Prefs.DEFAULT_OFFER_CLOSED, true) } }
                 })
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    var scansOpen by remember { mutableStateOf(false) }
+                    val shownRecents = s.recents.filter { matches(it.name) }
                     // A draft that wasn't there (a scan closed before its pages went anywhere): the list
                     // goes to the top, its card in full view. Left where it was, the list keeps its first
                     // row in place and the new card above it comes in half hidden or out of sight.
@@ -327,14 +373,16 @@ private fun Home() {
                     // Scrolling closes a recent's uncovered Remove.
                     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
                     LazyColumn(Modifier.widthIn(max = COLUMN).fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = clear)) {
-                        items(s.drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
+                        // A scan in progress has no name to match: shown while nothing is searched.
+                        if (q.isEmpty()) items(s.drafts, key = { "scan:" + it.first.id }) { (d, thumb) ->
                             ResumeCard(d, thumb, wide, onResume = { context.startActivity(ScanActivity.resume(context, d.id)) }, onDiscard = {
                                 shown = Shown(s.recents, s.drafts.filterNot { it.first.id == d.id }, s.scans, s.offerDefault)
                                 scope.launch(Dispatchers.IO) { drafts.delete(d) }
                             })
                         }
-                        if (s.recents.isNotEmpty()) item(key = "recent") { Header(stringResource(R.string.recent)) }
-                        items(s.recents, key = { it.uri.toString() }) { r ->
+                        if (shownRecents.isNotEmpty()) item(key = "recent") { Header(stringResource(R.string.recent)) }
+                        if (q.isNotEmpty() && shownRecents.isEmpty()) item(key = "none") { NoMatch(q) }
+                        items(shownRecents, key = { it.uri.toString() }) { r ->
                             // A tap while a Remove is uncovered closes it (as the tap that would read a document).
                             Row(r, thumbs[r.uri], swiped == r.uri, onSwiped = { swiped = if (it) r.uri else null }, onOpen = { if (swiped != null) swiped = null else read(r.uri) }, onShare = shareable(r.uri)?.let { u -> { share(u) } }, onRename = {
                                 renameError = null
@@ -348,11 +396,8 @@ private fun Home() {
                                 scope.launch(Dispatchers.IO) { recents.hide(r.uri) }
                             })
                         }
-                        if (s.scans.isNotEmpty()) {
-                            item(key = "scans") { ScansRow(s.scans.size, scansOpen) { scansOpen = !scansOpen } }
-                            if (scansOpen) items(s.scans, key = { "file:" + it.uri }) { f -> ScanFile(f) { read(f.uri) } }
-                        }
                     }
+                    AnnounceCount(query, shownRecents.size)
                 }
             }
         }
@@ -477,15 +522,19 @@ private fun ResumeCard(d: ScanDraft, thumb: ImageBitmap?, wide: Boolean, onResum
     }
 }
 
-/** Home's tabs, Recents and All PDFs: the chosen one in the text's colour over a line, at once (nothing slides). */
+/**
+ * Home's tabs, Recents, Scans and All PDFs: the chosen one in the text's colour over a line, at once (nothing slides);
+ * to a screen reader each a tab of three ("Scans, tab, 2 of 3").
+ */
 @Composable
 private fun Tabs(chosen: Int, onChoose: (Int) -> Unit) {
     val t = LocalTokens.current
+    val labels = listOf(stringResource(R.string.tab_recents), stringResource(R.string.scans), stringResource(R.string.tab_all_pdfs))
     Column {
-        Row(Modifier.padding(horizontal = 12.dp).selectableGroup()) {
-            for ((i, label) in listOf(stringResource(R.string.tab_recents), stringResource(R.string.tab_all_pdfs)).withIndex()) {
+        Row(Modifier.padding(horizontal = 12.dp).selectableGroup().semantics { collectionInfo = CollectionInfo(1, labels.size) }) {
+            for ((i, label) in labels.withIndex()) {
                 val on = i == chosen
-                Column(Modifier.selectable(on, role = Role.Tab) { onChoose(i) }.padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
+                Column(Modifier.selectable(on, role = Role.Tab) { onChoose(i) }.semantics { collectionItemInfo = CollectionItemInfo(0, 1, i, 1) }.padding(horizontal = 8.dp).width(IntrinsicSize.Max)) {
                     Text(label, Modifier.padding(vertical = 13.dp), style = MaterialTheme.typography.labelLarge, color = if (on) t.text else t.textMuted)
                     Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) t.text else Color.Transparent))
                 }
@@ -495,28 +544,42 @@ private fun Tabs(chosen: Int, onChoose: (Int) -> Unit) {
     }
 }
 
-/** The Scans folder (scans made with no document open): how many, and its files below while open. */
+/**
+ * Home's search, over every tab: by file name as it's typed (no I/O), ✕ empties it. It lets go of focus as the
+ * keyboard closes (or Search is pressed): a focused field's caret blinks, drawing twice a second while nothing else does.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScansRow(count: Int, open: Boolean, onToggle: () -> Unit) {
+private fun SearchField(query: String, focus: FocusRequester, modifier: Modifier, onQuery: (String) -> Unit) {
     val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = 56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_scan), null, Modifier.size(22.dp), tint = t.icon)
-        Text(stringResource(R.string.scans), Modifier.weight(1f).padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge, color = t.text)
-        Text(count.toString(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = t.textMuted)
-        Icon(painterResource(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down), null, Modifier.padding(start = 8.dp).size(18.dp), tint = t.textMuted)
-    }
-}
-
-/** One of the scans: its name and when it was made. */
-@Composable
-private fun ScanFile(f: ScanEntry, onOpen: () -> Unit) {
-    val t = LocalTokens.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 52.dp).padding(start = 58.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(f.name.removeSuffix(".pdf"), style = MaterialTheme.typography.bodyLarge, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(tabularDigits(DateUtils.getRelativeTimeSpanString(f.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 1)
+    val label = stringResource(R.string.all_pdfs_search)
+    val focusManager = LocalFocusManager.current
+    // Only a keyboard that was up and went (a hardware keyboard's Ctrl+F keeps the field focused).
+    val ime = WindowInsets.isImeVisible
+    var imeWasUp by remember { mutableStateOf(false) }
+    LaunchedEffect(ime) {
+        if (ime) imeWasUp = true else if (imeWasUp) {
+            imeWasUp = false
+            focusManager.clearFocus()
         }
     }
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
+        placeholder = { Text(label, color = t.textMuted) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = t.icon) },
+        trailingIcon = if (query.isEmpty()) null else ({ IconButton(onClick = { onQuery("") }) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search), Modifier.size(20.dp), tint = t.icon) } }),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+    )
+}
+
+/** A tab with nothing matching the search: saying so, with what was typed. */
+@Composable
+private fun NoMatch(query: String) {
+    Text(stringResource(R.string.all_pdfs_no_match, query), Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge, color = LocalTokens.current.textMuted)
 }
 
 /** A file of the Scans folder as the reader opens it: through the app's own provider. */
@@ -551,7 +614,7 @@ private val COLUMN = 680.dp
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Boolean) -> Unit, onOpen: () -> Unit, onShare: (() -> Unit)?, onRename: () -> Unit, onRemove: () -> Unit) {
+private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Boolean) -> Unit, onOpen: () -> Unit, onShare: (() -> Unit)?, onRename: () -> Unit, onRemove: (() -> Unit)?) {
     val t = LocalTokens.current
     val view = LocalView.current
     var menu by remember { mutableStateOf(false) }
@@ -567,7 +630,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
     val drag = rememberDraggableState { delta -> shift = (shift + if (rtl) delta else -delta).coerceIn(0f, reveal.toFloat()) }
     Box(Modifier.height(IntrinsicSize.Min)) {
         // Uncovered by the row as the finger moves it: nothing here moves on its own.
-        Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
+        if (onRemove != null) Row(Modifier.matchParentSize(), horizontalArrangement = Arrangement.End) {
             Box(
                 Modifier.fillMaxHeight().widthIn(min = 96.dp).onSizeChanged { reveal = it.width }.background(t.dangerBg)
                     .clickable(onClickLabel = removeRecent, onClick = onRemove).clearAndSetSemantics {}.padding(horizontal = 24.dp),
@@ -578,6 +641,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
         }
         Box(
             Modifier.offset { IntOffset(if (rtl) shift.roundToInt() else -shift.roundToInt(), 0) }
+                // Without a Remove there's nothing to uncover: the drag still takes a sideways swipe (it's no tap or long press).
                 .draggable(drag, Orientation.Horizontal, onDragStopped = {
                     // Past half of Remove's width it stays uncovered, else covered again: at once, as everything settles.
                     val open = shift > reveal / 2f
@@ -598,7 +662,7 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
                         customActions = listOfNotNull(
                             CustomAccessibilityAction(rename) { onRename(); true },
                             onShare?.let { s -> CustomAccessibilityAction(share) { s(); true } },
-                            CustomAccessibilityAction(removeRecent) { onRemove(); true },
+                            onRemove?.let { CustomAccessibilityAction(removeRecent) { it(); true } },
                         )
                     }
                     .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -639,10 +703,12 @@ private fun Row(r: Recent, thumb: ImageBitmap?, swiped: Boolean, onSwiped: (Bool
                             onShare()
                         })
                     }
-                    DropdownMenuItem(text = { Text(removeRecent) }, onClick = {
-                        menu = false
-                        onRemove()
-                    })
+                    if (onRemove != null) {
+                        DropdownMenuItem(text = { Text(removeRecent) }, onClick = {
+                            menu = false
+                            onRemove()
+                        })
+                    }
                 }
             }
         }

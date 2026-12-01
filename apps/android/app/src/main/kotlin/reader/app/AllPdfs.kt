@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -237,14 +240,13 @@ internal object AllPdfs {
  * (refreshed a second after it changes); it's read again as it shows and as the app comes back.
  */
 @Composable
-internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
+internal fun AllPdfsTab(bottom: Dp, query: String, onOpen: (Uri) -> Unit) {
     val t = LocalTokens.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(AllPdfs.granted()) }
     var folders by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var pdfs by remember { mutableStateOf<List<Pdf>?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
     var sort by remember { mutableStateOf(AllPdfs.sort(context)) }
     var descending by remember { mutableStateOf(AllPdfs.descending(context)) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -341,8 +343,6 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
             confirmButton = { TextButton(onClick = { showFolders = false }) { Text(stringResource(R.string.done)) } },
         )
     }
-    val search = remember { FocusRequester() }
-    LaunchedEffect(focusSearch) { if (focusSearch > 0) runCatching { search.requestFocus() } }
     val collator = remember { Collator.getInstance().apply { strength = Collator.PRIMARY } }
     // Filtered and sorted in memory: no query as it's typed.
     val shown = remember(pdfs, query, sort, descending) {
@@ -357,30 +357,21 @@ internal fun AllPdfsTab(bottom: Dp, focusSearch: Int, onOpen: (Uri) -> Unit) {
         l.sortedWith(if (descending) by.reversed() else by)
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f).focusRequester(search),
-                placeholder = { Text(stringResource(R.string.all_pdfs_search), color = t.textMuted) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = t.icon) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Folders listed, not every PDF: another folder, or all of them after all.
+            if (!granted) {
+                TextButton(onClick = addFolder) { Text(stringResource(R.string.all_pdfs_add_folder), color = t.text) }
+                if (listAll != null) TextButton(onClick = listAll) { Text(stringResource(R.string.all_pdfs_list_all), color = t.text) }
+            }
+            Spacer(Modifier.weight(1f))
             SortButton(sort, descending, onFolders = if (!granted && folders.isNotEmpty()) ({ showFolders = true }) else null) { s, d ->
                 sort = s
                 descending = d
                 scope.launch(Dispatchers.IO) { AllPdfs.setSort(context, s, d) }
             }
         }
-        // Folders listed, not every PDF: another folder, or all of them after all.
-        if (!granted) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = addFolder) { Text(stringResource(R.string.all_pdfs_add_folder), color = t.text) }
-                if (listAll != null) TextButton(onClick = listAll) { Text(stringResource(R.string.all_pdfs_list_all), color = t.text) }
-            }
-        }
         val l = pdfs
+        if (l != null) AnnounceCount(query, shown.size)
         when {
             l == null -> Unit
             shown.isEmpty() -> Text(
@@ -449,5 +440,22 @@ private fun PdfRow(p: Pdf, onOpen: () -> Unit) {
             ).joinToString(" · ")
             Text(tabularDigits(meta), style = MaterialTheme.typography.bodyMedium, color = t.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * After the search stops changing (typing paused), a screen reader hears how many match in the tab showing: once,
+ * not per key (and again on switching tabs with something searched).
+ */
+@Suppress("DEPRECATION") // announceForAccessibility: a live region would speak as each key changes the list.
+@Composable
+internal fun AnnounceCount(query: String, count: Int) {
+    val view = LocalView.current
+    val resources = LocalResources.current
+    val n by rememberUpdatedState(count)
+    LaunchedEffect(query) {
+        if (query.isBlank()) return@LaunchedEffect
+        delay(800)
+        view.announceForAccessibility(resources.getQuantityString(R.plurals.search_results, n, n))
     }
 }

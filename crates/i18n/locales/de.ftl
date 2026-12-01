@@ -928,6 +928,12 @@ mobile-cant-rename-about = Der Speicherort erlaubt kein Umbenennen. Stattdessen 
 mobile-remove = Entfernen
 mobile-tab-recents = Zuletzt verwendet
 mobile-tab-all-pdfs = Alle PDFs
+mobile-scans-empty = Dokumente, die du scannst und als PDF speicherst, werden hier aufgeführt.
+mobile-clear-search = Suche löschen
+mobile-search-results = { $count ->
+    [one] { $count } PDF gefunden
+   *[other] { $count } PDFs gefunden
+}
 mobile-all-pdfs-about = Alle PDFs auf diesem Gerät anzeigen oder nur die in einem ausgewählten Ordner.
 mobile-all-pdfs-about-ios = iOS zeigt einer App nur die Ordner, die du auswählst. Einen hinzufügen, um seine PDFs hier aufzulisten.
 mobile-all-pdfs-list-all = Alle PDFs auflisten
