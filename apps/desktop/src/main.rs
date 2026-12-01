@@ -74,6 +74,11 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     if !cfg!(target_os = "macos") {
         cx.press_on_return();
     }
+    // Tab into a scrolled list starts at its first row in view, a popover the keys open takes
+    // focus, and Option-Tab reaches every control on macOS, as Safari's does.
+    cx.tab_into_view();
+    cx.focus_into_popovers();
+    cx.option_tab();
     let root = col()
         .key("root")
         .w_full()
