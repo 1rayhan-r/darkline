@@ -212,6 +212,16 @@ fn shape(face: &Face, s: &str, rtl: bool) -> Vec<Glyph> {
 
 /// What a line of a PDF appearance shows: codes of the standard font, and glyphs of a fallback
 /// face (their ids the subset's), with its width in thousandths of an em.
+/// A glyph [`Setter::shaped`] gives: its face (its place among the setter's), its id in that face's
+/// program, and its advance and offset (thousandths of an em).
+pub(crate) struct Shaped {
+    pub face: usize,
+    pub gid: u16,
+    pub adv: f64,
+    pub dx: f64,
+    pub dy: f64,
+}
+
 pub(crate) struct Line {
     runs: Vec<Run>,
     pub width: f64,
@@ -332,6 +342,25 @@ impl<'a> Setter<'a> {
             runs.push(Run::Base(Vec::new()));
         }
         Ok(Line { runs, width })
+    }
+
+    /// `text`'s glyphs as [`Setter::line`] shapes them, not yet subset; the error is a character no
+    /// font has. (A screen's preview draws them from the faces.)
+    pub fn shaped(&mut self, text: &str) -> Result<Vec<Shaped>, char> {
+        for c in text.chars() {
+            if self.pick(c).is_none() {
+                return Err(c);
+            }
+        }
+        let picks = &self.picks;
+        let mut out = Vec::new();
+        for p in lay(text, &self.faces.list, &|c| picks.get(&c).copied().flatten().flatten()) {
+            if let Piece::Set(f, glyphs) = p {
+                let k = 1000.0 / self.faces.list[f].upem;
+                out.extend(glyphs.into_iter().map(|g| Shaped { face: f, gid: g.gid, adv: g.adv * k, dx: g.dx * k, dy: g.dy * k }));
+            }
+        }
+        Ok(out)
     }
 
     /// A word's width in thousandths of an em (for wrapping; remembered).

@@ -282,9 +282,22 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
     assert_eq!(text::block_text(&d, 0, &lines).unwrap(), was);
     text::edit_block(&mut d, 0, &lines, &was).unwrap();
     assert!(d.history().is_empty(), "the text as it was wrote something");
-    // A longer word early: the lines after it break anew, all within the measure, and read back.
+    // A longer word early: the lines after it break anew, all within the measure, and read back;
+    // drawn while typed where the edit draws it (each line starts at its first caret, the last
+    // ends at the last).
     let now = was.replacen("ba", "bababab", 1);
+    let mut editing = text::Editing::block(&d, 0, &lines, 2.0).unwrap();
+    assert_eq!(editing.text(), was);
+    let preview = editing.preview(&now, text::Search::Full).unwrap();
+    assert_eq!(preview.carets.len(), now.chars().count() + 1);
     text::edit_block(&mut d, 0, &lines, &now).unwrap();
+    for r in text::runs(&d, 0).unwrap().iter().filter(|r| !r.text.trim().is_empty()) {
+        let on: Vec<f64> = preview.carets.iter().zip(&preview.baselines).filter(|(_, y)| **y > r.rect[1] && **y < r.rect[3]).map(|(x, _)| *x).collect();
+        let (lo, hi) = on.iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+        assert!((lo - r.rect[0]).abs() < 0.01 && hi <= r.rect[2] + 0.01, "line “{}” at {:?}, its carets {lo}..{hi}", r.text, r.rect);
+    }
+    let last = text::runs(&d, 0).unwrap().iter().filter(|r| !r.text.trim().is_empty()).map(|r| r.rect[2]).next_back().unwrap();
+    assert!((preview.carets.last().unwrap() - last).abs() < 0.01, "the paragraph ends at {last}, its last caret at {:?}", preview.carets.last());
     let runs = text::runs(&d, 0).unwrap();
     let read: Vec<String> = runs.iter().map(|r| r.text.trim().to_string()).filter(|t| !t.is_empty()).collect();
     assert_eq!(read.join(" "), now);

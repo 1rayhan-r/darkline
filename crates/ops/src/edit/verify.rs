@@ -75,30 +75,32 @@ fn within(a: &reader_core::Bitmap, area: [f64; 4]) -> impl Fn(usize, usize) -> b
     move |x: usize, y: usize| (x as f32 + 1.0) > x0 && (x as f32) < x1 && (y as f32 + 1.0) > y0 && (y as f32) < y1
 }
 
-/// Whether `area` of page `page` (page space, as [`changed_outside`] takes it) is blank, one colour
-/// throughout and on the page, drawn at 72 dpi.
-pub(crate) fn blank(d: &EditDoc, page: usize, area: [f64; 4]) -> Result<bool> {
+/// How far down from `top` of page `page` it's blank between `x0` and `x1` (page space, as
+/// [`changed_outside`] takes it): one colour throughout and on the page, drawn at 72 dpi; `most`
+/// at most.
+pub(crate) fn blank_below(d: &EditDoc, page: usize, [x0, top, x1, _]: [f64; 4], most: f64) -> Result<f64> {
     let base = Document::from_engine(d.source(0).pdf.clone())?;
     let doc = if d.history().is_empty() { base } else { base.with_overlay(d.overlay()?)? };
     let a = doc.render(&RenderRequest::page(page, 1.0), &CancelToken::new())?;
-    let inside = within(&a, area);
-    let (w, h) = (a.width as usize, a.height as usize);
+    let (w, h) = (a.width as i64, a.height as i64);
     let t = a.page_to_pixel;
-    let far = t.apply(Point::new(area[2] as f32, area[3] as f32));
-    if far.x > w as f32 || far.y > h as f32 {
-        return Ok(false);
-    }
-    let mut first: Option<&[u8]> = None;
-    for y in 0..h {
-        for x in 0..w {
-            if inside(x, y) {
-                let i = (y * w + x) * 4;
-                let px = &a.data[i..i + 4];
-                if *first.get_or_insert(px) != px {
-                    return Ok(false);
-                }
+    let px = |x: f64, y: f64| {
+        let p = t.apply(Point::new(x as f32, y as f32));
+        let (i, j) = (p.x.floor() as i64, p.y.floor() as i64);
+        ((0..w).contains(&i) && (0..h).contains(&j)).then(|| &a.data[((j * w + i) * 4) as usize..((j * w + i) * 4 + 4) as usize])
+    };
+    let first = px(x0, top);
+    let step = 0.5;
+    let mut y = top;
+    while y - top < most {
+        let mut x = x0;
+        while x <= x1 {
+            if px(x, y).is_none() || px(x, y) != first {
+                return Ok(y - top);
             }
+            x += step;
         }
+        y += step;
     }
-    Ok(true)
+    Ok(most)
 }

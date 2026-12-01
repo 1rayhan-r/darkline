@@ -106,6 +106,7 @@ struct Piece {
     x: f64,
 }
 
+#[derive(Clone)]
 struct Show {
     op: usize,
     font: Vec<u8>,
@@ -855,8 +856,9 @@ pub struct Preview {
     /// Each glyph's outline, in page space.
     pub glyphs: Vec<kurbo::BezPath>,
     /// Where the caret goes before each character of the text, and after the last (x, page
-    /// space).
+    /// space), and the baseline it's on (a paragraph's lines' differ).
     pub carets: Vec<f64>,
+    pub baselines: Vec<f64>,
     /// The line's area (page space) and its fill colour.
     pub rect: [f64; 4],
     pub color: [f32; 3],
@@ -865,63 +867,10 @@ pub struct Preview {
 
 /// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted
 /// at their size there with the baseline on a whole pixel, as the renderer draws them (horizontal
-/// text from 4 to 128 pixels to the em), so the line looks the same while it's typed.
+/// text from 4 to 128 pixels to the em), so the line looks the same while it's typed. Once over:
+/// an editor keeps an [`Editing`] while a line is typed, so a keystroke sets only its text.
 pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, search: Search) -> Result<Preview> {
-    let hinting = hayro_font::HintingCache::new();
-    let before = runs(d, page)?.len();
-    let mut copy = d.clone();
-    let setting = edit_with(&mut copy, page, index, text, search)?;
-    let cache = FontCache::new();
-    let mut faces = HashMap::new();
-    let w = walk(&copy, page, &cache, &mut faces)?;
-    // The edit's runs: one, or more where a substitute font takes over and hands back.
-    let shows = w.shows.get(index..=index + w.shows.len().saturating_sub(before)).unwrap_or_default();
-    let mut set: Vec<(char, f64)> = Vec::new();
-    let mut p = Preview { setting, rect: [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], color: shows.first().map_or([0.0; 3], |s| s.color), ..Default::default() };
-    for s in shows {
-        let f = &faces[&s.font];
-        for (code, m) in &s.glyphs {
-            let device = Affine::scale(scale) * *m;
-            let [a, b, c, dd, e, ty] = device.as_coeffs();
-            let ppem = dd.abs() * 1000.0;
-            // Hinted at its size there with the baseline on a whole pixel, as the renderer draws.
-            let hint = scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem);
-            let snapped = |h: kurbo::BezPath| Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, ty.round()]) * h;
-            let path = match (&f.font, &f.written) {
-                (Some(font), _) => match font.glyph(font.map_code(*code), *code) {
-                    FontGlyph::Outline(g) => Some(match hint.then(|| g.hinted_outline(ppem as f32, &hinting)).flatten() {
-                        Some(h) => snapped(h),
-                        None => *m * g.outline(),
-                    }),
-                    FontGlyph::Type3(_) => None,
-                },
-                (None, Some(w)) => match (&w.program, hint) {
-                    (Some(prog), true) => glyph_outline(prog, *code, Some(ppem as f32)).map(snapped),
-                    _ => w.outline(*code).map(|o| *m * o),
-                },
-                (None, None) => None,
-            };
-            p.glyphs.extend(path);
-        }
-        for (k, piece) in s.pieces.iter().enumerate() {
-            let next = s.pieces.get(k + 1).map_or(s.end, |n| n.x);
-            let n = piece.ch.chars().count().max(1);
-            set.extend(piece.ch.chars().enumerate().map(|(i, c)| (c, piece.x + (next - piece.x) * i as f64 / n as f64)));
-        }
-        p.rect = [p.rect[0].min(s.rect[0]), p.rect[1].min(s.rect[1]), p.rect[2].max(s.rect[2]), p.rect[3].max(s.rect[3])];
-    }
-    // A caret before each typed character: where its glyph starts, or (one the edit folded into
-    // its neighbour, as two spaces into one word space) where the next one does.
-    let end = shows.last().map_or(0.0, |s| s.end);
-    let mut k = 0;
-    for ch in text.chars() {
-        p.carets.push(set.get(k).map_or(end, |g| g.1));
-        if set.get(k).is_some_and(|g| g.0 == ch) {
-            k += 1;
-        }
-    }
-    p.carets.push(end);
-    Ok(p)
+    Editing::run(d, page, index, scale)?.preview(text, search)
 }
 
 /// How a block's lines are set.
@@ -1203,7 +1152,9 @@ const FULL: &[u8] = b"RdrTFull";
 const BASE: &str = "RdrTBase";
 
 mod block;
+mod editing;
 pub use block::{block_text, edit_block};
+pub use editing::Editing;
 
 /// What a segment of an edited run is set in.
 #[derive(Clone, Copy, PartialEq)]
@@ -1347,14 +1298,13 @@ struct Taken {
 }
 
 impl<'a> Sources<'a> {
-    /// For setting `lacking`'s characters in run `s`'s font (`f`) on page `page`, the chain's
-    /// setter shaping `text`.
+    /// For setting `lacking`'s characters in a run's font on page `page` (`f`; its dictionary
+    /// `font`; `gap`, the word space its run sets where it has no space glyph), the chain's setter
+    /// shaping `text`.
     #[allow(clippy::too_many_arguments)]
-    fn new(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, w: &Walk, s: &Show, f: &Face, text: &str, lacking: &str, search: Search) -> Sources<'a> {
+    fn new(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, font: Option<Dict>, gap: f64, f: &Face, text: &str, lacking: &str, search: Search) -> Sources<'a> {
         let mut setter = Setter::new(text, &no_code, &no_width, None);
         setter.opentype = true;
-        let gaps: Vec<f64> = s.pieces.iter().filter_map(|p| if let Kind::Gap(v) = p.kind { Some(v) } else { None }).collect();
-        let gap = if gaps.is_empty() { -280.0 } else { gaps.iter().sum::<f64>() / gaps.len() as f64 };
         let mut lack: Vec<char> = lacking.chars().filter(|c| *c != ' ' && !f.inverse().contains_key(c)).collect();
         lack.sort_unstable();
         lack.dedup();
@@ -1373,7 +1323,6 @@ impl<'a> Sources<'a> {
                 }
             }
         }
-        let font = w.fonts.get(&s.font).map(|e| d.resolve(e)).and_then(|o| o.as_dict().cloned());
         Sources { setter, kinds, found, siblings, sibling_faces, full: Default::default(), font, gap, setting: Setting::default() }
     }
 
@@ -1435,14 +1384,7 @@ impl<'a> Sources<'a> {
                     }
                     new_ops.push(o);
                 }
-                for c in run.chars() {
-                    let i = self.setter.face_of(c).unwrap_or(usize::MAX);
-                    let (font, kind) = self.setter.face(i).map_or(("a system font".to_string(), FallbackKind::Script), |face| {
-                        let (data, index) = face.data();
-                        (chain::family_name(data, index), self.kinds.get(i).copied().unwrap_or(FallbackKind::Script))
-                    });
-                    add_fallback(&mut self.setting.fallbacks, font, kind, c);
-                }
+                self.note(&run);
                 continue;
             }
             let mut items: Vec<Obj> = Vec::new();
@@ -1506,6 +1448,18 @@ impl<'a> Sources<'a> {
         Ok(new_ops)
     }
 
+    /// What the chain set `run`'s characters in, for the report.
+    fn note(&mut self, run: &str) {
+        for c in run.chars() {
+            let i = self.setter.face_of(c).unwrap_or(usize::MAX);
+            let (font, kind) = self.setter.face(i).map_or(("a system font".to_string(), FallbackKind::Script), |face| {
+                let (data, index) = face.data();
+                (chain::family_name(data, index), self.kinds.get(i).copied().unwrap_or(FallbackKind::Script))
+            });
+            add_fallback(&mut self.setting.fallbacks, font, kind, c);
+        }
+    }
+
     fn taken(self) -> Taken {
         let full = (!self.full.is_empty()).then_some((self.font, self.full));
         Taken { setter: self.setter, siblings: self.siblings, full, setting: self.setting }
@@ -1526,47 +1480,211 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
             return Err(invalid("This page's content can't be read to its end, so its text can't be changed without losing what follows."));
         }
         let f = &faces[&s.font];
-        // The pieces the edit keeps at each end.
-        let (mut head, mut at) = (0, 0);
-        while head < s.pieces.len() && text[at..].starts_with(s.pieces[head].ch.as_str()) {
-            at += s.pieces[head].ch.len();
-            head += 1;
-        }
-        let (mut tail, mut end) = (0, text.len());
-        while tail < s.pieces.len() - head && text[at..end].ends_with(s.pieces[s.pieces.len() - 1 - tail].ch.as_str()) {
-            end -= s.pieces[s.pieces.len() - 1 - tail].ch.len();
-            tail += 1;
-        }
-        let middle = &text[at..end];
-        let mut sources = Sources::new(d, page, &cache, &w, s, f, text, middle, search);
-        // Segments: (what they're set in, pieces).
-        let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
-        let mut impossible = Vec::new();
-        for ch in middle.chars() {
-            let cur = segs.last().map_or(Set::Own, |x| x.0);
-            let Some((set, kind)) = sources.glyph(d, f, ch, cur) else {
-                impossible.push(ch);
-                continue;
-            };
-            let p = Piece { ch: ch.to_string(), kind, pre: 0.0, x: 0.0 };
-            match segs.last_mut() {
-                Some((x, v)) if *x == set => v.push(p),
-                _ => segs.push((set, vec![p])),
-            }
-        }
-        if !impossible.is_empty() {
-            return Err(unsettable(&mut impossible));
-        }
-        let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
-        match segs.last_mut() {
-            Some((Set::Own, v)) => v.extend(suffix),
-            _ => segs.push((Set::Own, suffix)),
-        }
+        let kept = ends(s, text);
+        let font = w.fonts.get(&s.font).map(|e| d.resolve(e)).and_then(|o| o.as_dict().cloned());
+        let mut sources = Sources::new(d, page, &cache, font, word_gap(s), f, text, &text[kept.1..kept.3], search);
+        let segs = run_segs(d, f, &mut sources, s, text, kept)?;
         let new_ops = sources.emit(s, &w.ops[s.op], &segs, s.trailing, &[], &[])?;
         let edit = (s.op..s.op + 1, new_ops);
         ((w.content, w.spans, w.parts), w.pid, sources.taken(), edit)
     };
     write_set(d, content, pid, taken, vec![edit])
+}
+
+/// How much of run `s` an edit to `text` keeps at each end as it was (its pieces, their kerning
+/// too): the pieces kept at the start, where the text after them starts, the pieces kept at the
+/// end, and where the text before them ends.
+fn ends(s: &Show, text: &str) -> (usize, usize, usize, usize) {
+    let (mut head, mut at) = (0, 0);
+    while head < s.pieces.len() && text[at..].starts_with(s.pieces[head].ch.as_str()) {
+        at += s.pieces[head].ch.len();
+        head += 1;
+    }
+    let (mut tail, mut end) = (0, text.len());
+    while tail < s.pieces.len() - head && text[at..end].ends_with(s.pieces[s.pieces.len() - 1 - tail].ch.as_str()) {
+        end -= s.pieces[s.pieces.len() - 1 - tail].ch.len();
+        tail += 1;
+    }
+    (head, at, tail, end)
+}
+
+/// Run `s` set to `text` (its ends as [`ends`] keeps them): segments by what each is set in, the
+/// text between the kept ends in the run's font `f` or from `sources`.
+fn run_segs(d: &EditDoc, f: &Face, sources: &mut Sources, s: &Show, text: &str, (head, at, tail, end): (usize, usize, usize, usize)) -> Result<Vec<(Set, Vec<Piece>)>> {
+    let mut segs: Vec<(Set, Vec<Piece>)> = vec![(Set::Own, s.pieces[..head].to_vec())];
+    let mut impossible = Vec::new();
+    for ch in text[at..end].chars() {
+        let cur = segs.last().map_or(Set::Own, |x| x.0);
+        let Some((set, kind)) = sources.glyph(d, f, ch, cur) else {
+            impossible.push(ch);
+            continue;
+        };
+        let p = Piece { ch: ch.to_string(), kind, pre: 0.0, x: 0.0 };
+        match segs.last_mut() {
+            Some((x, v)) if *x == set => v.push(p),
+            _ => segs.push((set, vec![p])),
+        }
+    }
+    if !impossible.is_empty() {
+        return Err(unsettable(&mut impossible));
+    }
+    let suffix = s.pieces[s.pieces.len() - tail..].to_vec();
+    match segs.last_mut() {
+        Some((Set::Own, v)) => v.extend(suffix),
+        _ => segs.push((Set::Own, suffix)),
+    }
+    Ok(segs)
+}
+
+/// Glyph `code` of a font (`font`, or one an edit wrote: `written`) drawn by `m` (glyph space, a
+/// thousand units to the em, to page space) for a screen at `scale` device pixels per point:
+/// hinted at its size there with the baseline on a whole pixel, as the renderer draws it
+/// (horizontal text from 4 to 128 pixels to the em).
+fn outline_at(font: Option<&hayro_font::Font>, written: Option<&Written>, code: u32, m: Affine, scale: f64, hinting: &hayro_font::HintingCache) -> Option<kurbo::BezPath> {
+    let device = Affine::scale(scale) * m;
+    let [a, b, c, dd, e, ty] = device.as_coeffs();
+    let ppem = dd.abs() * 1000.0;
+    let hint = scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem);
+    let snapped = |h: kurbo::BezPath| Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, ty.round()]) * h;
+    match (font, written) {
+        (Some(font), _) => match font.glyph(font.map_code(code), code) {
+            FontGlyph::Outline(g) => Some(match hint.then(|| g.hinted_outline(ppem as f32, hinting)).flatten() {
+                Some(h) => snapped(h),
+                None => m * g.outline(),
+            }),
+            FontGlyph::Type3(_) => None,
+        },
+        (None, Some(w)) => match (&w.program, hint) {
+            (Some(prog), true) => glyph_outline(prog, code, Some(ppem as f32)).map(snapped),
+            _ => w.outline(code).map(|o| m * o),
+        },
+        (None, None) => None,
+    }
+}
+
+/// [`outline_at`] for glyph `gid` of a whole program.
+fn program_outline_at(program: &[u8], gid: u32, m: Affine, scale: f64) -> Option<kurbo::BezPath> {
+    let device = Affine::scale(scale) * m;
+    let [a, b, c, dd, e, ty] = device.as_coeffs();
+    let ppem = dd.abs() * 1000.0;
+    if scale > 0.0 && b == 0.0 && (4.0..=128.0).contains(&ppem) {
+        glyph_outline(program, gid, Some(ppem as f32)).map(|h| Affine::scale(1.0 / scale) * Affine::new([a, b, c, dd, e, ty.round()]) * h)
+    } else {
+        glyph_outline(program, gid, None).map(|o| m * o)
+    }
+}
+
+/// Where a line's glyphs are drawn: from page x `x` on baseline `y`; `shape`, a glyph's matrix as
+/// the line's runs draw them (glyph space to page space, its size, scaling and slant) with no
+/// move; `along`, page space per text space unit along the line; and its font size, horizontal
+/// scaling, and character and word spacing.
+struct Pen {
+    x: f64,
+    y: f64,
+    shape: Affine,
+    along: f64,
+    size: f64,
+    th: f64,
+    tc: f64,
+    tw: f64,
+}
+
+impl Pen {
+    /// A pen drawing as run `s` does, from page x `x` on baseline `y`.
+    fn of(s: &Show, x: f64, y: f64) -> Pen {
+        let m = (s.line * Affine::new([s.size * s.th, 0.0, 0.0, s.size, 0.0, s.rise]) * Affine::scale(0.001)).as_coeffs();
+        let c = s.line.as_coeffs();
+        Pen { x, y, shape: Affine::new([m[0], m[1], m[2], m[3], 0.0, 0.0]), along: (c[0] * c[0] + c[1] * c[1]).sqrt(), size: s.size, th: s.th, tc: s.tc, tw: s.tw }
+    }
+}
+
+/// Draws `segs` (what each segment is set in, its pieces) with `pen`, as a page's walk would read
+/// the operators [`Sources::emit`] writes for them, for a screen at `scale`: each glyph's outline
+/// onto `glyphs`, each character with where its glyph starts onto `at`; where it ends (page x).
+#[allow(clippy::too_many_arguments)]
+fn place(pen: &Pen, segs: &[(Set, Vec<Piece>)], f: &Face, sources: &mut Sources, scale: f64, hinting: &hayro_font::HintingCache, glyphs: &mut Vec<kurbo::BezPath>, at: &mut Vec<(char, f64)>) -> Result<f64> {
+    let mut u = 0.0;
+    let x_of = |u: f64| pen.x + u * pen.along;
+    let spread = |at: &mut Vec<(char, f64)>, text: &str, from: f64, to: f64| {
+        let n = text.chars().count().max(1);
+        at.extend(text.chars().enumerate().map(|(i, c)| (c, from + (to - from) * i as f64 / n as f64)));
+    };
+    for (set, pieces) in segs {
+        if *set == Set::Chain {
+            // The chain's glyphs, shaped, from their faces' programs.
+            let run: String = pieces.iter().map(|p| p.ch.as_str()).collect();
+            let shaped = sources.setter.shaped(&run).map_err(|c| invalid(format!("“{c}” can't be set")))?;
+            sources.note(&run);
+            let from = x_of(u);
+            for g in shaped {
+                let m = Affine::translate((x_of(u), pen.y)) * pen.shape * Affine::translate((g.dx, g.dy));
+                if let Some(face) = sources.setter.face(g.face) {
+                    glyphs.extend(program_outline_at(face.bytes(), g.gid as u32, m, scale).filter(|p| !p.elements().is_empty()));
+                }
+                u += (g.adv / 1000.0 * pen.size + pen.tc) * pen.th;
+            }
+            spread(at, &run, from, x_of(u));
+            continue;
+        }
+        for p in pieces {
+            u -= p.pre / 1000.0 * pen.size * pen.th;
+            match &p.kind {
+                Kind::Gap(v) => {
+                    spread(at, &p.ch, x_of(u), x_of(u));
+                    u -= v / 1000.0 * pen.size * pen.th;
+                }
+                Kind::Code(b) => {
+                    let code = b.iter().fold(0u32, |a, &x| a << 8 | x as u32);
+                    let m = Affine::translate((x_of(u), pen.y)) * pen.shape;
+                    let (info, path) = match set {
+                        Set::Sibling(k) => {
+                            let s = &sources.sibling_faces[*k];
+                            (&s.info, outline_at(s.font.as_ref(), s.written.as_ref(), code, m, scale, hinting))
+                        }
+                        Set::Full => (&f.info, f.program.get().and_then(|p| p.as_deref()).and_then(|p| program_outline_at(p, code, m, scale))),
+                        _ => (&f.info, outline_at(f.font.as_ref(), f.written.as_ref(), code, m, scale, hinting)),
+                    };
+                    glyphs.extend(path.filter(|p| !p.elements().is_empty()));
+                    let w = match set {
+                        Set::Full => sources.full.get(&(code as u16)).map_or(0.0, |g| g.1) / 1000.0,
+                        _ => info.widths.get(&code).copied().unwrap_or(info.default) * info.scale,
+                    };
+                    // Word spacing applies to a one-byte font's code 32 only.
+                    let space = if !info.two_byte && b.as_slice() == [32] { pen.tw } else { 0.0 };
+                    let from = x_of(u);
+                    u += (w * pen.size + pen.tc + space) * pen.th;
+                    spread(at, &p.ch, from, x_of(u));
+                }
+            }
+        }
+    }
+    Ok(x_of(u))
+}
+
+/// Carets before each character of `text` (and after its last) where `drawn` (characters, where
+/// each starts, and its baseline) puts them: a character drawn as typed takes its place; one not
+/// drawn (spaces in a row, a line's end, a soft hyphen mid-line) takes the next one's.
+fn carets(text: &str, drawn: &[(char, f64, f64)], end: (f64, f64)) -> (Vec<f64>, Vec<f64>) {
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    let mut k = 0;
+    for ch in text.chars() {
+        let g = drawn.get(k).map_or(end, |g| (g.1, g.2));
+        xs.push(g.0);
+        ys.push(g.1);
+        if drawn.get(k).is_some_and(|g| g.0 == ch || (ch == '\u{AD}' && g.0 == '-')) {
+            k += 1;
+        }
+    }
+    xs.push(end.0);
+    ys.push(end.1);
+    (xs, ys)
+}
+
+/// The word space run `s` sets where its font has no space glyph (a TJ adjustment): its own, else
+/// 0.28 em.
+fn word_gap(s: &Show) -> f64 {
+    let gaps: Vec<f64> = s.pieces.iter().filter_map(|p| if let Kind::Gap(v) = p.kind { Some(v) } else { None }).collect();
+    if gaps.is_empty() { -280.0 } else { gaps.iter().sum::<f64>() / gaps.len() as f64 }
 }
 
 /// The error for characters nothing can set.
