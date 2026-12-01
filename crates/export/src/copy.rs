@@ -315,16 +315,22 @@ pub fn copy_document(doc: &Document, pass: &Pass, cancel: &CancelToken) -> Resul
     Ok(c.finish())
 }
 
-/// Every block of `pages` into `c`, flowed six at a time.
+/// Every block of `pages` into `c`, flowed six at a time: as many windows at once as there are
+/// cores, joined in order. The same windows, so the same text; a window alone keeps only six pages'
+/// workers busy (the Arm manual's 17,150 pages took 22 s one window at a time).
 pub fn copy_pages(doc: &Document, pages: std::ops::Range<usize>, pass: &Pass, cancel: &CancelToken, c: &mut Copy) -> Result<()> {
-    let mut at = pages.start;
-    while at < pages.end {
-        let window: Vec<usize> = (at..(at + 6).min(pages.end)).collect();
-        let flow: Flow = crate::flow(doc, &window, pass, cancel)?;
-        for fb in &flow.blocks {
-            c.block(&fb.block, None, None);
+    let windows: Vec<Vec<usize>> = pages.clone().step_by(6).map(|a| (a..(a + 6).min(pages.end)).collect()).collect();
+    let at_once = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
+    for batch in windows.chunks(at_once) {
+        let flows: Vec<Result<Flow>> = std::thread::scope(|s| {
+            let workers: Vec<_> = batch.iter().map(|w| s.spawn(move || crate::flow(doc, w, pass, cancel))).collect();
+            workers.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(reader_core::Error::new(reader_core::ErrorKind::Render, "a window's flow panicked")))).collect()
+        });
+        for flow in flows {
+            for fb in &flow?.blocks {
+                c.block(&fb.block, None, None);
+            }
         }
-        at += 6;
     }
     Ok(())
 }
