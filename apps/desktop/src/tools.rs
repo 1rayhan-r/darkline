@@ -1,7 +1,7 @@
 //! The toolbar's tool group, between the page number and the layout: the tools as labelled
 //! buttons (Highlight ▾, Note, Draw ▾, Text, Sign ▾ by default), the ▾ menus beside three of them,
-//! the ⋯ menu after Find (Insert after page n, Pages, Add, Document, then Customize toolbar… and
-//! All commands…), and customising the group: Customize toolbar… (⋯, View, a right-click on the
+//! the ⋯ menu after Find (Insert after page n, Pages, Add, Document, then Customize toolbar…,
+//! Settings… and All commands…), and customising the group: Customize toolbar… (⋯, View, a right-click on the
 //! toolbar) shows a grid of every tool to drag into the group, out of it or along it, or click to
 //! add, with Reset to default. Only the group changes; the ends stay. Each tool is a command with a tool id in the
 //! one table (`menu.rs`), so the group runs what the menus and the palette do and adds no logic.
@@ -218,8 +218,8 @@ pub fn group(s: &App, k: &Kit) -> (El, Vec<&'static Command>) {
 }
 
 /// ⋯ after Find: tools the toolbar had no room for, then Insert after page n, Pages, Add and
-/// Document, then Customize toolbar… and All commands… (the way in to every command where there's
-/// no menu bar).
+/// Document, then Customize toolbar…, Settings… and All commands… (the way in to every command
+/// where there's no menu bar; on macOS Settings… is in the app menu too).
 pub fn more(s: &App, k: &Kit, rest: &[&'static Command]) -> Menu {
     let open = s.custom.menu == Some("more");
     let trigger = IconButton::new(&ic::OUTLINE_DOTS)
@@ -274,8 +274,8 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Command]) -> Menu {
         }
         m = m.separator();
     }
-    // These two have no tool icon: their own, so their words line up with the rows above.
-    for (id, glyph) in [("customize-toolbar", &ic::OUTLINE_SLIDERS), ("all-commands", &ic::MAGNIFYING_GLASS_MENU)] {
+    // These have no tool icon: their own, so their words line up with the rows above.
+    for (id, glyph) in [("customize-toolbar", &ic::OUTLINE_SLIDERS), ("settings", &ic::SETTINGS_GEAR), ("all-commands", &ic::MAGNIFYING_GLASS_MENU)] {
         if let Some(e) = crate::commands::by_id(id) {
             m = m.item(item(e).icon(glyph));
         }
