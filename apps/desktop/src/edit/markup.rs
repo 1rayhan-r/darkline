@@ -254,13 +254,21 @@ fn mark_selection(s: &mut App, tool: Tool) {
     clear_selection(s);
 }
 
-/// Note, with text selected: the text highlighted, and a note at its first line's end.
+/// Add note, with text selected: one highlight that carries the note (as Acrobat, Preview and
+/// Edge make it), its bubble open for the words; a selection over pages, one highlight a page,
+/// the first carrying it.
 fn note_selection(s: &mut App) {
-    let Some((page, rects)) = selection_rects(s).into_iter().next() else { return };
-    let first = rects[0];
-    mark_selection(s, Tool::Highlight);
-    let at = [(first[2] + 4.0).min(page_w(s, page) - annots::NOTE), first[1] + (first[3] - first[1]) / 2.0 - annots::NOTE / 2.0];
-    place_note(s, page, at);
+    let mut first = None;
+    for (p, rects) in selection_rects(s) {
+        let m = markup(s, Shape::Highlight(rects));
+        let r = add(s, p, m);
+        first = first.or(r.map(|r| (p, r)));
+    }
+    clear_selection(s);
+    if first.is_some() {
+        s.edit.mk.picked = first;
+        open_note(s);
+    }
 }
 
 /// Redact, with text selected: its lines marked for redaction.
@@ -313,6 +321,7 @@ fn pick_color(s: &mut App, i: usize) {
 
 fn delete_picked(s: &mut App) {
     s.edit.mk.note_open = false;
+    s.edit.nt.hover = None;
     if let Some((page, r)) = s.edit.mk.picked.take() {
         super::apply(s, Op::DeleteAnnots { items: vec![(page, r)] });
     }
@@ -342,11 +351,44 @@ pub(super) fn close_note(s: &mut App) {
     super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: m, date: annots::stamp().1 });
 }
 
+/// The picked note's bubble, its words ready to type into (a new note, Edit text).
 fn open_note(s: &mut App) {
+    open_bubble(s, true);
+}
+
+/// The picked note's bubble: its words, edited in place, its colour and Delete (`layers`). A
+/// click to read it doesn't take the keys (`focus` false) until the words are clicked.
+fn open_bubble(s: &mut App, focus: bool) {
     s.edit.mk.color_open = false;
     let text = picked_annot(s).and_then(|(_, a)| a.markup.and_then(|m| m.contents)).unwrap_or_default();
     s.edit.mk.note = TextEdit::new(text);
-    (s.edit.mk.note_open, s.edit.mk.focus_note) = (true, true);
+    (s.edit.mk.note_open, s.edit.mk.focus_note) = (true, focus);
+}
+
+/// The picked annotation is a note, or a markup with words: a click opens its bubble rather
+/// than the strip.
+fn has_bubble(s: &App) -> bool {
+    picked_annot(s).and_then(|(_, a)| a.markup).is_some_and(|m| matches!(m.shape, Shape::Note(_)) || (m.contents.is_some() && !matches!(m.shape, Shape::FreeText { .. })))
+}
+
+/// The picked note's or comment's bubble, to read (its marker in the margin was clicked).
+pub fn open_picked_bubble(s: &mut App) {
+    open_bubble(s, false);
+}
+
+/// A note's bubble is open.
+pub fn bubble_open(s: &App) -> bool {
+    s.edit.mk.note_open
+}
+
+/// The bubble closed, its words kept.
+pub fn close_bubble(s: &mut App) {
+    close_note(s);
+}
+
+/// How far the picked annotation has been dragged (page space), while it is.
+pub fn moving(s: &App) -> Option<[f64; 2]> {
+    s.edit.mk.moving.map(|(_, o)| o)
 }
 
 fn page_w(s: &App, page: usize) -> f64 {
@@ -369,8 +411,11 @@ fn place_note(s: &mut App, page: usize, at: [f64; 2]) {
 
 /// The annotation under a page point, topmost first, from the shown document's own listing:
 /// microseconds, no editor (`Document::annot_at`, the phones' `reader_document_hit`).
+/// A note's marker first: it's drawn at one size at any zoom, not over its rectangle.
 pub(super) fn hit(s: &App, page: usize, pt: [f64; 2]) -> Option<reader_core::outline::PageAnnot> {
-    s.tab()?.doc.as_ref()?.annot_at(page, [pt[0] as f32, pt[1] as f32])
+    let tab = s.tab()?;
+    let doc = tab.doc.as_ref()?;
+    super::notes::under(doc, page, pt, tab.view.layout.zoom).or_else(|| doc.annot_at(page, [pt[0] as f32, pt[1] as f32]))
 }
 
 /// The annotation under a page point as the editor's object: the editor is opened for it, as
@@ -388,6 +433,10 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
     }
     let found = pick(s, page, pt);
     s.edit.mk.picked = found.map(|r| (page, r));
+    // A highlight's note, read at once.
+    if has_bubble(s) {
+        open_bubble(s, false);
+    }
     found.is_some()
 }
 
@@ -477,6 +526,9 @@ pub fn on_drag(s: &mut App, d: &mut Drag) -> bool {
                         && let Some(shape) = m.shape.shifted(off)
                     {
                         super::apply(s, Op::EditMarkup { page, annot: a.annot, markup: Markup { shape, ..m }, date: annots::stamp().1 });
+                    } else if !moved && has_bubble(s) {
+                        // A click on a note: its words, at once.
+                        open_bubble(s, false);
                     }
                     true
                 }
@@ -681,7 +733,8 @@ fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
         return None;
     }
     let (page, a) = picked_annot(s)?;
-    if page != i {
+    // A note's Colour, words and Delete are in its bubble.
+    if page != i || a.subtype == "Text" {
         return None;
     }
     let markup = a.markup.is_some();
@@ -759,7 +812,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         let field = text_input(&mk.note, k.ty.ui)
             .key("note-text")
             .placeholder(t::markup_note().to_string(), k.c.text_faint)
-            .w(240.0)
+            .w(260.0)
             .min_h(72.0)
             .max_lines(12)
             .px(8.0)
@@ -773,13 +826,37 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             // Esc closes it as Done does (its text kept; a text box left empty goes): the popover's
             // own, through `on_close` (`keymap.rs`'s Popup layer).
             ;
+        // A note's or a highlight's: who wrote it and when, the colour it was given, its replies
+        // (other apps'), and its colours. A text box's bubble is its words alone.
+        let picked = picked_annot(s);
+        let texty_box = picked.as_ref().and_then(|(_, a)| a.markup.as_ref()).is_some_and(|m| matches!(m.shape, Shape::FreeText { .. }));
+        let note = (!texty_box).then(|| super::notes::picked(s).and_then(|(p, i)| super::notes::note(s, p, i))).flatten();
+        let c = &k.c;
+        let head = note.as_ref().map(|n| (super::notes::byline(&n.annot), n.annot.color)).filter(|(by, _)| !by.is_empty()).map(|(by, colour)| {
+            row().key("note-head").w_full().pb(6.0).gap(6.0).center_y().children(super::notes::dot(colour, k)).child(text(by).font(k.ty.small).color(c.text_faint).truncate().shrink())
+        });
+        let replies = note.iter().flat_map(|n| n.replies.iter()).map(|r| {
+            rune::col().w_full().pt(8.0).gap(2.0).child(text(super::notes::byline(r)).font(k.ty.small).color(c.text_faint)).child(text(r.contents.clone().unwrap_or_default()).font(k.ty.ui).color(c.text_base).wrap())
+        });
+        let current = current_color(s);
+        let swatches = (!texty_box).then(|| {
+            row().key("note-colours").gap(4.0).focus_group().children((0..COLORS.len()).map(|i| {
+                let ring = if i == current { c.border_focus } else { Color { a: 0.0, ..c.border_focus } };
+                el().key(format!("note-colour-{i}")).role("button").label(COLORS[i].0.text()).help(COLORS[i].0.text()).focusable(true).press_on_return().focus_selected(i == current).padding(2.0).radius(10.0).border(2.0, ring).child(swatch(color(i, true), 14.0, k)).on_press(move |s: &mut App| pick_color(s, i))
+            }))
+        });
         let actions = row()
             .w_full()
             .pt(8.0)
-            .justify_between()
+            .gap(4.0)
+            .center_y()
+            .children(swatches)
+            .child(el().grow(1.0))
             .child(IconButton::new(&ic::TRASH).variant(IconButtonVariant::GhostMuted).help(t::markup_delete_note()).on_press(delete_picked).build(k).key("note-delete"))
-            .child(Button::new(t::done()).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
-        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(Placement::RightStart).on_close(close_note).padding(10.0).child(field).child(actions).build(k, layer);
+            .child(Button::new(t::done()).variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
+        // A comment's bubble opens under its line, so its words stay in sight; a note's beside it.
+        let on_words = picked.as_ref().and_then(|(_, a)| a.markup.as_ref()).is_some_and(|m| matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_)));
+        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(if on_words { Placement::BottomStart } else { Placement::RightStart }).on_close(close_note).padding(10.0).child(rune::col().key("note-bubble").children(head).child(field).children(replies).child(actions)).build(k, layer);
     }
 }
 
@@ -826,8 +903,24 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     {
         let off = mk.moving.map_or([0.0, 0.0], |(_, o)| o);
         let r = a.rect;
-        let (x0, y0) = ((r[0] + off[0]) as f32 * z - 2.0, (r[1] + off[1]) as f32 * z - 2.0);
-        let (rw, rh) = ((r[2] - r[0]) as f32 * z + 4.0, (r[3] - r[1]) as f32 * z + 4.0);
+        let (mut x0, mut y0) = ((r[0] + off[0]) as f32 * z - 2.0, (r[1] + off[1]) as f32 * z - 2.0);
+        let (mut rw, mut rh) = ((r[2] - r[0]) as f32 * z + 4.0, (r[3] - r[1]) as f32 * z + 4.0);
+        // A note is its marker, of one size at any zoom (`notes::markers`): ringed there, its
+        // bubble beside it.
+        if a.subtype == "Text" {
+            (x0, y0, rw, rh) = (x0 - 1.0, y0 - 1.0, super::notes::MARKER + 6.0, super::notes::MARKER + 6.0);
+        } else if let Some(m) = a.markup.as_ref().filter(|m| m.contents.is_some() && matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_)))
+            && let Some((mx, my, side)) = super::notes::picked_marker(s, z)
+        {
+            // A comment on words: ringed at its marker in the margin, where its bubble opens, and
+            // its words outlined, each line.
+            if let Shape::Highlight(rs) | Shape::Underline(rs) | Shape::StrikeOut(rs) = &m.shape {
+                for l in rs {
+                    e = e.child(el().absolute(l[0] as f32 * z - 2.0, l[1] as f32 * z - 1.0).size((l[2] - l[0]) as f32 * z + 4.0, (l[3] - l[1]) as f32 * z + 2.0).radius(2.0).border(1.5, k.c.border_focus));
+                }
+            }
+            (x0, y0, rw, rh) = (mx - 3.0, my - 3.0, side + 6.0, side + 6.0);
+        }
         // Keyed as rune-kit keys a popover's trigger: the note editor's anchor.
         e = e.child(el().key("markup-note-trigger").absolute(x0, y0).size(rw, rh).radius(2.0).border(1.5, k.c.border_focus));
     }

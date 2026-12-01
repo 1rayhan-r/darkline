@@ -479,6 +479,22 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
                     .build(k)
                     .key("find").preserve_focus_on_press(true),
             );
+        // Notes, with how many there are; the list opens only when asked for.
+        if !reading {
+            let n = crate::edit::notes::count(s);
+            let notes = Button::new(if n > 0 { n.to_string() } else { String::new() })
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Large)
+                .icon(&ic::COMMENT)
+                .pressed(s.edit.nt.open)
+                .help(t::notes())
+                .shortcut(crate::keymap::label("notes"))
+                .on_press(crate::edit::notes::toggle)
+                .build(k)
+                .key("notes")
+                .preserve_focus_on_press(true);
+            trail = trail.child(notes);
+        }
     }
     let (group, rest) = group.unzip();
     if let Some(rest) = &rest {
@@ -928,7 +944,7 @@ fn filtered_row(tab: &crate::tab::Tab, r: usize, picked: bool, k: &Kit, dark: bo
 
 /// The frame: the raised panel the toolbar and pages sit in, ringed in the accent while a PDF
 /// is dragged over the window.
-pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
+pub fn frame(s: &App, k: &Kit, sidebar: bool, notes: bool, content: El) -> El {
     let c = &k.c;
     // Its contents clip to its rounded corners, as OpenCode's `overflow: hidden` does: a
     // rectangular clip let the pages' square canvas paint over the corners and the ring around
@@ -967,7 +983,7 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
         .h_full()
         .min_w(0.0)
         .ml(if sidebar { 0.0 } else { INSET })
-        .mr(INSET)
+        .mr(if notes { 0.0 } else { INSET })
         .radius(FRAME_RADIUS)
         .fill(c.bg_base)
         .child(inside)
@@ -982,7 +998,10 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, content: El) -> El {
 pub fn body(s: &App, k: &Kit, dark: bool, content: El) -> El {
     let side = sidebar(s, k, dark);
     let shown = side.is_some();
-    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, content));
+    // Notes on the right (`edit::notes`), as the pages and outline are on the left.
+    let notes = crate::edit::notes::sidebar(s, k);
+    let right = notes.is_some();
+    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, right, content)).children(notes);
     // Under Settings: Tab doesn't walk into the toolbar and pages it covers.
     if s.settings.open { body.inert() } else { body }
 }

@@ -1506,3 +1506,15 @@ shortcuts-option-types = सिर्फ़ ⌥ एक अक्षर टाइ
 shortcuts-set-by-windows = Windows द्वारा तय
 swap-shortcuts = शॉर्टकट स्वैप करें
 selection-menu = चयन का मेन्यू दिखाएँ
+notes = नोट
+next-note = अगला नोट
+previous-note = पिछला नोट
+show-notes = नोट दिखाएँ
+search-notes = नोट खोजें
+notes-empty = आपके जोड़े गए नोट यहाँ दिखते हैं।
+notes-no-match = “{ $query }” से कोई नोट मेल नहीं खाता।
+clear-search = खोज साफ़ करें
+note-replies = { $count ->
+    [one] { $count } जवाब
+   *[other] { $count } जवाब
+}

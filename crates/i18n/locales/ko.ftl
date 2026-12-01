@@ -1426,3 +1426,14 @@ shortcuts-option-types = ⌥만 누르면 문자가 입력됩니다. ⌘ 또는 
 shortcuts-set-by-windows = Windows에서 지정
 swap-shortcuts = 단축키 교환
 selection-menu = 선택 항목 메뉴 보기
+notes = 메모
+next-note = 다음 메모
+previous-note = 이전 메모
+show-notes = 메모 보기
+search-notes = 메모 검색
+notes-empty = 추가한 메모가 여기에 표시됩니다.
+notes-no-match = ‘{ $query }’와(과) 일치하는 메모가 없습니다.
+clear-search = 검색 지우기
+note-replies = { $count ->
+   *[other] 답글 { $count }개
+}

@@ -1506,3 +1506,15 @@ shortcuts-option-types = ⌥ allein tippt ein Zeichen: füge ⌘ oder ⌃ hinzu.
 shortcuts-set-by-windows = Von Windows festgelegt
 swap-shortcuts = Kurzbefehle tauschen
 selection-menu = Menü der Auswahl zeigen
+notes = Notizen
+next-note = Nächste Notiz
+previous-note = Vorherige Notiz
+show-notes = Notizen einblenden
+search-notes = Notizen durchsuchen
+notes-empty = Notizen, die du hinzufügst, erscheinen hier.
+notes-no-match = Keine Notiz passt zu „{ $query }“.
+clear-search = Suche leeren
+note-replies = { $count ->
+    [one] { $count } Antwort
+   *[other] { $count } Antworten
+}

@@ -1506,3 +1506,15 @@ shortcuts-option-types = Tek başına ⌥ bir karakter yazar: ⌘ veya ⌃ ekley
 shortcuts-set-by-windows = Windows tarafından belirlenir
 swap-shortcuts = Kısayolları değiştir
 selection-menu = Seçimin menüsünü göster
+notes = Notlar
+next-note = Sonraki not
+previous-note = Önceki not
+show-notes = Notları göster
+search-notes = Notlarda ara
+notes-empty = Eklediğiniz notlar burada görünür.
+notes-no-match = “{ $query }” ile eşleşen not yok.
+clear-search = Aramayı temizle
+note-replies = { $count ->
+    [one] { $count } yanıt
+   *[other] { $count } yanıt
+}

@@ -1426,3 +1426,14 @@ shortcuts-option-types = ⌥ saja mengetik karakter: tambahkan ⌘ atau ⌃.
 shortcuts-set-by-windows = Ditetapkan oleh Windows
 swap-shortcuts = Tukar pintasan
 selection-menu = Tampilkan menu pilihan
+notes = Catatan
+next-note = Catatan berikutnya
+previous-note = Catatan sebelumnya
+show-notes = Tampilkan catatan
+search-notes = Cari catatan
+notes-empty = Catatan yang Anda tambahkan muncul di sini.
+notes-no-match = Tidak ada catatan yang cocok dengan “{ $query }”.
+clear-search = Bersihkan pencarian
+note-replies = { $count ->
+   *[other] { $count } balasan
+}

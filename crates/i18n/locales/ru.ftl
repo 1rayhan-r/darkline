@@ -1606,3 +1606,17 @@ shortcuts-option-types = Одна ⌥ вводит символ: добавьт�
 shortcuts-set-by-windows = Задано Windows
 swap-shortcuts = Поменять сочетания
 selection-menu = Показать меню выделения
+notes = Примечания
+next-note = Следующее примечание
+previous-note = Предыдущее примечание
+show-notes = Показывать примечания
+search-notes = Искать в примечаниях
+notes-empty = Добавленные примечания появятся здесь.
+notes-no-match = Нет примечаний, совпадающих с «{ $query }».
+clear-search = Очистить поиск
+note-replies = { $count ->
+    [one] { $count } ответ
+    [few] { $count } ответа
+    [many] { $count } ответов
+   *[other] { $count } ответа
+}

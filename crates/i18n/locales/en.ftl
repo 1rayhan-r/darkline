@@ -2486,3 +2486,24 @@ shortcuts-set-by-windows = Set by Windows
 swap-shortcuts = Swap shortcuts
 # The palette and Settings: opens the right-click menu of the selected text, under it (Shift+F10 or the Menu key on Windows and Linux).
 selection-menu = Show the selection’s menu
+# View menu, the toolbar's button and the sidebar on the right: the document's notes (sticky notes, and highlights with a comment).
+notes = Notes
+# View menu: picks the document's next note.
+next-note = Next note
+# View menu: picks the document's previous note.
+previous-note = Previous note
+# View menu, the ⋯ menu and the palette: notes' markers on the pages, on or off (checked in the ⋯ menu); highlights stay.
+show-notes = Show notes
+# The notes sidebar's search field, its placeholder and name.
+search-notes = Search notes
+# The notes sidebar of a document without notes; an Add note button follows.
+notes-empty = Notes you add show here.
+# The notes sidebar when its search matches none; $query is what was typed.
+notes-no-match = No notes match “{ $query }”.
+# Button under it: empties the search field.
+clear-search = Clear search
+# Under a note in the notes sidebar: how many replies (from other apps) it has.
+note-replies = { $count ->
+    [one] { $count } reply
+   *[other] { $count } replies
+}

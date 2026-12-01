@@ -1426,3 +1426,14 @@ shortcuts-option-types = 只按 ⌥ 會輸入字元：請加上 ⌘ 或 ⌃。
 shortcuts-set-by-windows = 由 Windows 設定
 swap-shortcuts = 交換快速鍵
 selection-menu = 顯示所選內容的選單
+notes = 註記
+next-note = 下一則註記
+previous-note = 上一則註記
+show-notes = 顯示註記
+search-notes = 搜尋註記
+notes-empty = 你加入的註記會顯示在這裡。
+notes-no-match = 沒有符合「{ $query }」的註記。
+clear-search = 清除搜尋
+note-replies = { $count ->
+   *[other] { $count } 則回覆
+}

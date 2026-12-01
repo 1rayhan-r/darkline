@@ -1426,3 +1426,14 @@ shortcuts-option-types = ⌥だけでは文字が入力されます。⌘か⌃�
 shortcuts-set-by-windows = Windowsが設定
 swap-shortcuts = ショートカットを入れ替える
 selection-menu = 選択範囲のメニューを表示
+notes = ノート
+next-note = 次のノート
+previous-note = 前のノート
+show-notes = ノートを表示
+search-notes = ノートを検索
+notes-empty = 追加したノートがここに表示されます。
+notes-no-match = 「{ $query }」に一致するノートはありません。
+clear-search = 検索を消去
+note-replies = { $count ->
+   *[other] 返信{ $count }件
+}

@@ -1555,3 +1555,15 @@ shortcuts-option-types = ⌥ solo escribe un carácter: añade ⌘ o ⌃.
 shortcuts-set-by-windows = Lo define Windows
 swap-shortcuts = Intercambiar atajos
 selection-menu = Mostrar el menú de la selección
+notes = Notas
+next-note = Nota siguiente
+previous-note = Nota anterior
+show-notes = Mostrar notas
+search-notes = Buscar en las notas
+notes-empty = Las notas que añadas aparecen aquí.
+notes-no-match = Ninguna nota coincide con «{ $query }».
+clear-search = Borrar búsqueda
+note-replies = { $count ->
+    [one] { $count } respuesta
+   *[other] { $count } respuestas
+}
