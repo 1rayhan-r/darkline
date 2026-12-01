@@ -204,6 +204,10 @@ fn main() {
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
         .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+        // Tab and Shift+Tab visit every control on macOS too, whatever its Keyboard navigation
+        // setting (off by default, Tab there reaches only text fields and lists): the window is
+        // driven by the keyboard throughout, as VS Code's and Chrome's are.
+        .tab_visits_controls(true)
         // Every key goes to the keymap first, before whatever has focus (keymap.rs).
         .on_key_capture(keymap::dispatch)
         // ⌥ (Alt) held moves one pane of a synced split alone; a tap of Alt alone opens the ≡
