@@ -239,14 +239,14 @@ fn a_page_whose_content_breaks_off_is_not_edited() {
 /// a measure of 110 pt, each line breaking where the next word wouldn't fit: its words, and the
 /// boxes of its lines (page space from the top).
 fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
-    paragraph_doc_with(words, None, &[])
+    paragraph_doc_with(words, None, &[], "")
 }
 
 /// [`paragraph_doc`], and `next` as a line of its own a line and a third below it: a link and
 /// a highlight on it (objects 8 and 9), and a link far from both (10); then an annotation of each
 /// kind `on` names over the words it lists (one quad a line; a link's a point past them each side,
-/// as LaTeX's are).
-fn paragraph_doc_with(words: &[&str], next: Option<&str>, on: &[(&str, &[usize])]) -> (Vec<u8>, Vec<[f64; 4]>) {
+/// as LaTeX's are); and `after` drawn after its text.
+fn paragraph_doc_with(words: &[&str], next: Option<&str>, on: &[(&str, &[usize])], after: &str) -> (Vec<u8>, Vec<[f64; 4]>) {
     let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
     let (space, measure) = (w(" "), 110.0);
     let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
@@ -279,7 +279,8 @@ fn paragraph_doc_with(words: &[&str], next: Option<&str>, on: &[(&str, &[usize])
     if let Some(t) = next {
         content.push_str(&format!(" 0 -18.7 Td ({t}) Tj"));
     }
-    content.push_str(" ET");
+    content.push_str(" ET ");
+    content.push_str(after);
     let widths: Vec<String> = (32..=98).map(|c| match c as u8 as char { ' ' | 'a' | 'b' => glyph(c as u8 as char).1.to_string(), _ => "0".into() }).collect();
     let mut objs = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
@@ -359,7 +360,7 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
 fn a_growing_paragraph_pushes_the_text_below_it_down() {
     let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
     let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
-    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[]);
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], "");
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
     let marks = |d: &EditDoc| reader_ops::edit::annots::list(d, 0).unwrap().into_iter().map(|a| a.rect).collect::<Vec<_>>();
@@ -390,7 +391,7 @@ fn annotations_on_a_paragraph_follow_their_characters_as_it_is_set_anew() {
     let lines = paragraph_doc(&words).1;
     let first = (1..words.len()).find(|&n| (20.0 + w(&words[..n].join(" ")) - lines[0][2]).abs() < 0.01).unwrap();
     assert!(first + 1 < 10, "the first line holds {first} words");
-    let (bytes, lines) = paragraph_doc_with(&words, None, &[("Link", &[13]), ("Highlight", &[first - 1, first]), ("Link", &[10]), ("Link", &[11, 12])]);
+    let (bytes, lines) = paragraph_doc_with(&words, None, &[("Link", &[13]), ("Highlight", &[first - 1, first]), ("Link", &[10]), ("Link", &[11, 12])], "");
     let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
     // Each word of the paragraph as drawn: its box.
     let spots = |d: &EditDoc| -> Vec<[f64; 4]> {
@@ -435,6 +436,37 @@ fn annotations_on_a_paragraph_follow_their_characters_as_it_is_set_anew() {
     for (q, x) in quads.iter().zip([a, b]) {
         assert!((q[0] - x[0] + 1.0).abs() < 0.05 && (q[2] - x[2] - 1.0).abs() < 0.05 && q[1] < x[3] && q[3] > x[1], "{quads:?} over {a:?} and {b:?}");
     }
+}
+
+#[test]
+fn the_space_a_shorter_paragraph_leaves_closes_up_with_the_text_below_and_its_marks() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
+    let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
+    let marks = |d: &EditDoc| reader_ops::edit::annots::list(d, 0).unwrap().into_iter().map(|a| a.rect).collect::<Vec<_>>();
+    // Its last line's words gone: a line's space left, and closing it up offered.
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], "");
+    assert_eq!(lines.len(), 3);
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let (was, marked) = (below(&d), marks(&d));
+    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" ")).unwrap();
+    let c = s.close_up.expect("closing up isn't offered");
+    assert!((c.by - 14.0).abs() < 0.01, "it'd close up {}", c.by);
+    assert_eq!(below(&d), was, "the line below moved with the edit");
+    // The line below comes up that far, and its link and highlight with it; the far link stays.
+    d.apply(reader_ops::edit::Op::CloseUp { page: 0, lines: c.lines, by: c.by, leading: c.leading }).unwrap();
+    let now = below(&d);
+    assert!((was[1] - now[1] - 14.0).abs() < 0.01 && (now[0] - was[0]).abs() < 0.01, "the line below went from {was:?} to {now:?}");
+    let marked_now = marks(&d);
+    for k in 0..2 {
+        assert!((marked[k][1] - marked_now[k][1] - 14.0).abs() < 0.01, "annotation {k} went from {:?} to {:?}", marked[k], marked_now[k]);
+    }
+    assert_eq!(marked_now[2], marked[2], "the link far from it moved");
+    // Set close above a rule (a signature line's label, a caption): not parted from it.
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"), &[], "0.5 w 20 97 m 200 97 l S");
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let s = text::edit_block(&mut d, 0, &lines, &words[..13].join(" ")).unwrap();
+    assert_eq!(s.close_up, None, "closing up would part the line below from its rule");
 }
 
 #[test]

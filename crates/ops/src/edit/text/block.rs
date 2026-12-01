@@ -681,6 +681,11 @@ impl Prep {
             }
             out.push(k);
         }
+        // (A form field beside text that would move: its label, parted from it.)
+        let beside = |a: &Anchor| moved.iter().any(|&i| self.under[i].0.rect[1] - 0.25 * em < a.rect[3] && self.under[i].0.rect[3] + 0.25 * em > a.rect[1]);
+        if self.annots.iter().enumerate().any(|(k, a)| a.subtype == b"Widget" && !out.contains(&k) && beside(a)) {
+            return Err(invalid("Text below it that would move labels a form field, which wouldn't: it doesn't fit."));
+        }
         Ok(out)
     }
 
@@ -693,10 +698,18 @@ impl Prep {
         if let Some(p) = &self.push {
             return Ok(p.clone());
         }
+        let (moved, floor, _) = self.chain(d, page, self.bottom)?;
+        self.push = Some((moved, floor));
+        Ok(self.push.clone().unwrap_or_default())
+    }
+
+    /// [`Prep::push`]'s runs as though the block ended at `from` (page space), how far down they may
+    /// go, and where what's drawn that stops them starts (a picture, a rule), where that does.
+    fn chain(&self, d: &EditDoc, page: usize, from: f64) -> Result<(Vec<usize>, f64, Option<f64>)> {
         let [x0, x1] = self.column;
         let em = self.slot().page_size;
         // (No lower than the page's foot: its text as far from its bottom as from its top.)
-        let (mut moved, mut floor, mut last) = (Vec::new(), self.height - self.top, self.bottom);
+        let (mut moved, mut floor, mut last) = (Vec::new(), self.height - self.top, from);
         for (i, (s, _)) in self.under.iter().enumerate() {
             if s.rect[0] < self.reach[0] - 0.5 * em || s.rect[2] > self.reach[1] + 0.5 * em || s.rect[1] - last > 1.6 * self.leading {
                 floor = s.rect[1];
@@ -711,9 +724,9 @@ impl Prep {
         if let Some(y) = super::super::verify::obstacle(d, page, [x0, self.bottom + 0.5, x1, floor], &boxes)? {
             floor = floor.min(y);
             moved.retain(|&i| self.under[i].0.rect[3] <= y);
+            return Ok((moved, floor, Some(y)));
         }
-        self.push = Some((moved, floor));
-        Ok(self.push.clone().unwrap_or_default())
+        Ok((moved, floor, None))
     }
 
     /// How a paragraph growing `below` further down (page space) makes room: the column's text below
@@ -1207,6 +1220,7 @@ fn no_room() -> Error {
 
 /// What [`edit_block_with`] did: what it set, each line set anew's baseline and text as it reads,
 /// and the area it drew in.
+#[derive(Default)]
 struct Done {
     setting: Setting,
     expect: Vec<(f64, String)>,
@@ -1217,6 +1231,10 @@ struct Done {
     annots: Vec<(Ref, [f64; 4])>,
     /// The annotations on the lines it set anew: each one's quads now, or none (gone).
     marks: Vec<(Ref, Option<Vec<[f64; 4]>>)>,
+    /// The block's leading; how far up its last line came (page space), and its lines now.
+    leading: f64,
+    gap: f64,
+    now: Vec<[f64; 4]>,
 }
 
 /// Set block `lines` (its lines' boxes, [`super::blocks`]) on page `page` to `text` as a paragraph,
@@ -1224,12 +1242,107 @@ struct Done {
 /// doesn't read back as typed, draws a glyph its font hasn't, or changes the page outside it.
 pub fn edit_block(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str) -> Result<Setting> {
     let before = d.clone();
-    let Done { setting, expect, area, moved, annots, marks } = edit_block_with(d, page, lines, text, Search::Full)?;
-    if let Err(e) = check_block(&before, d, page, &expect, area, &moved, &annots, &marks) {
+    let done = edit_block_with(d, page, lines, text, Search::Full)?;
+    if let Err(e) = check_block(&before, d, page, &done) {
         *d = before;
         return Err(e);
     }
+    let mut setting = done.setting;
+    // A line or more of space left below it: closing it up offered, where that can be done.
+    if done.gap >= done.leading - 0.01 && close_up(&mut d.clone(), page, &done.now, done.gap, done.leading).is_ok() {
+        setting.close_up = Some(CloseUp { lines: done.now, by: done.gap, leading: done.leading });
+    }
     Ok(setting)
+}
+
+/// Close up the space an edit left below block `lines` of page `page` (its lines `leading` apart, as
+/// they were before: it may be one now): the text below it a paragraph growing `by` (page space)
+/// would move down ([`Prep::push`]) pulled up that far, and the
+/// annotations marking it with it, as one edit checked as a paragraph's is. Refused, saying why,
+/// where there's none, it would run into the block, or it'd part text from what it
+/// belongs to: a caption or a signature line's label from the picture or rule set close below it,
+/// a form field's label from the field.
+pub fn close_up(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], by: f64, leading: f64) -> Result<()> {
+    let before = d.clone();
+    let done = close_up_with(d, page, lines, by, leading)?;
+    if let Err(e) = check_block(&before, d, page, &done) {
+        *d = before;
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// [`close_up`] unchecked.
+fn close_up_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], by: f64, leading: f64) -> Result<Done> {
+    if by.is_nan() || by <= 0.0 || leading.is_nan() || leading <= 0.0 {
+        return Err(invalid("There's no space below it to close up."));
+    }
+    // (As it's set doesn't matter here, only where: what's left of a paragraph may not be one.)
+    let mut b = blocks(d, page, &[lines.to_vec()])?.pop().filter(|b| !b.lines.is_empty()).ok_or_else(|| invalid("there's no such block of text on the page"))?;
+    b.leading = leading;
+    let (content, pid, edits, done, carry, shift) = {
+        let cache = FontCache::new();
+        let mut faces = HashMap::new();
+        let w = walk(d, page, &cache, &mut faces)?;
+        let p = Prep::new(d, page, &w, &b)?;
+        let (pulled, _, stop) = p.chain(d, page, p.bottom + by)?;
+        // (Of the runs that draw something: one of spaces alone, as a line's end left, draws nothing.)
+        let inked: Vec<usize> = pulled.iter().copied().filter(|&i| p.under[i].0.pieces.iter().any(|x| !x.ch.trim().is_empty())).collect();
+        let baseline = |i: usize| p.under[i].0.glyphs.first().map_or(p.under[i].0.rect[3], |g| (g.1 * Point::ZERO).y);
+        let Some(first) = inked.iter().map(|&i| baseline(i)).reduce(f64::min) else {
+            return Err(invalid("There's no text below it to close up."));
+        };
+        // (As near as it was before the edit: a list may follow a little nearer than a line, never
+        // much, unless what's asked for is more than the edit left.)
+        if first - by < p.old[p.old.len() - 1].baseline + 0.8 * p.leading {
+            return Err(invalid("Closing up that far would run the text below it into it."));
+        }
+        let last = inked.iter().map(|&i| p.under[i].0.rect[3]).fold(f64::MIN, f64::max);
+        if stop.is_some_and(|y| y - last < p.leading) {
+            return Err(invalid("The text below it is set close to a picture or rule below it (a caption, a signature line's label): closing up would part them."));
+        }
+        let carried = p.anchored(&pulled)?;
+        let edits = push_edits(&w, &p, &pulled, -by)?;
+        let mut area = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        let Moves { runs: moved, annots, carry, shift } = moves(&p, &pulled, &carried, -by, &mut area);
+        ((w.content, w.spans, w.parts), w.pid, edits, Done { moved, annots, area, leading: p.leading, ..Done::default() }, carry, shift)
+    };
+    let setting = write_set(d, content, pid, Vec::new(), edits)?;
+    for a in &carry {
+        super::super::crop::move_annot(d, a, &shift);
+    }
+    Ok(Done { setting, ..done })
+}
+
+/// Runs below a block moved, and the annotations marking them with them ([`moves`]): each run's text
+/// and where it'll be, each annotation's object and where it'll be, the objects to move (their
+/// popups too) and by what (user space).
+struct Moves {
+    runs: Vec<(String, [f64; 4])>,
+    annots: Vec<(Ref, [f64; 4])>,
+    carry: Vec<Obj>,
+    shift: Affine,
+}
+
+/// Runs `pushed` below block `p` moved `dy` down (page space), and the annotations `carried` with
+/// them ([`Moves`]); `area` grown over where they were and where they'll be.
+fn moves(p: &Prep, pushed: &[usize], carried: &[usize], dy: f64, area: &mut [f64; 4]) -> Moves {
+    let mut grow = |r: [f64; 4]| *area = [area[0].min(r[0]), area[1].min(r[1].min(r[1] + dy)), area[2].max(r[2]), area[3].max(r[3].max(r[3] + dy))];
+    let mut moved = Vec::new();
+    for &i in pushed {
+        let r = p.under[i].0.rect;
+        grow(r);
+        moved.push((p.under[i].0.pieces.iter().map(|x| x.ch.as_str()).collect(), [r[0], r[1] + dy, r[2], r[3] + dy]));
+    }
+    let mut annots = Vec::new();
+    for &k in carried {
+        let a = &p.annots[k];
+        annots.extend(a.annot.as_ref().map(|r| (r, [a.rect[0], a.rect[1] + dy, a.rect[2], a.rect[3] + dy])));
+        grow(a.rect);
+    }
+    let popups = carried.iter().filter_map(|&k| p.annots[k].popup.clone());
+    let carry: Vec<Obj> = carried.iter().map(|&k| p.annots[k].annot.clone()).chain(popups).collect();
+    Moves { runs: moved, annots, carry, shift: Affine::translate((p.to_user * Point::new(0.0, dy)) - (p.to_user * Point::ZERO)) }
 }
 
 /// [`edit_block`] unchecked.
@@ -1253,25 +1366,15 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
         edits.sort_by_key(|(r, _)| (r.start, r.end));
         let mut expect: Vec<(f64, String)> = lay.lines.iter().filter(|l| l.set).map(|l| (l.baseline, l.text.clone())).collect();
         expect.extend(lay.gone.iter().map(|&k| (p.old[k].baseline, String::new())));
-        // The area drawn in, the text moved down too (where it was and where it is).
+        // The area drawn in, the text moved down too (where it was and where it is), and the
+        // annotations marking it with it.
         let mut area = lay.area;
-        let mut moved = Vec::new();
-        for &i in &pushed {
-            let r = p.under[i].0.rect;
-            area = [area[0].min(r[0]), area[1].min(r[1]), area[2].max(r[2]), area[3].max(r[3] + below)];
-            moved.push((p.under[i].0.pieces.iter().map(|x| x.ch.as_str()).collect(), [r[0], r[1] + below, r[2], r[3] + below]));
-        }
-        // The annotations marking the text moved down (its links, highlights), moved with it, and
-        // their popups: where each will be.
-        let shift = Affine::translate((p.to_user * Point::new(0.0, below)) - (p.to_user * Point::ZERO));
-        let mut annots = Vec::new();
-        for &k in &carried {
-            let a = &p.annots[k];
-            annots.extend(a.annot.as_ref().map(|r| (r, [a.rect[0], a.rect[1] + below, a.rect[2], a.rect[3] + below])));
-            area = [area[0].min(a.rect[0]), area[1].min(a.rect[1]), area[2].max(a.rect[2]), area[3].max(a.rect[3] + below)];
-        }
-        let popups: Vec<Obj> = carried.iter().filter_map(|&k| p.annots[k].popup.clone()).collect();
-        let carry: Vec<Obj> = carried.iter().map(|&k| p.annots[k].annot.clone()).chain(popups).collect();
+        let Moves { runs: moved, annots, carry, shift } = moves(&p, &pushed, &carried, below, &mut area);
+        // How far up its last line came (the space that leaves below it can close up), and its lines.
+        let n = p.old.len();
+        let gap = if lay.lines.len() < n { lay.lines.last().map_or(0.0, |l| p.old[n - 1].baseline - l.baseline) } else { 0.0 };
+        let (x0, x1) = lines.iter().fold((f64::MAX, f64::MIN), |(a, b), r| (a.min(r[0]), b.max(r[2])));
+        let now: Vec<[f64; 4]> = lines[..lay.lines.len().min(n)].iter().map(|r| [x0, r[1], x1, r[3]]).collect();
         // The annotations on the lines set anew: where each will be (its quads, or gone).
         let mut marks: Vec<(Ref, Option<Vec<[f64; 4]>>)> = Vec::new();
         for rm in &remarked {
@@ -1304,16 +1407,17 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
             })
             .collect();
         let to_user = p.to_user;
-        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, (moved, annots, carry, shift, marks, plan, p, to_user))
+        ((w.content, w.spans, w.parts), w.pid, sources.into_iter().map(|s| s.taken()).collect::<Vec<_>>(), edits, expect, area, (moved, annots, carry, shift, marks, plan, p, to_user, gap, now))
     };
-    let (moved, annots, carry, shift, marks, plan, p, to_user) = moved;
+    let (moved, annots, carry, shift, marks, plan, p, to_user, gap, now) = moved;
+    let leading = p.leading;
     // Nothing to set (the text as it was): nothing written.
     if edits.is_empty() {
         let mut setting = Setting::default();
         for t in takens {
             setting.fallbacks.extend(t.setting.fallbacks);
         }
-        return Ok(Done { setting, expect, area, moved, annots, marks });
+        return Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now });
     }
     let setting = write_set(d, content, pid, takens, edits)?;
     for a in &carry {
@@ -1336,7 +1440,7 @@ fn edit_block_with(d: &mut EditDoc, page: usize, lines: &[[f64; 4]], text: &str,
             }
         }
     }
-    Ok(Done { setting, expect, area, moved, annots, marks })
+    Ok(Done { setting, expect, area, moved, annots, marks, leading, gap, now })
 }
 
 /// A line's segments by style: stretches of one style, each its segments by what they're set in.
@@ -1714,14 +1818,14 @@ pub(super) fn preview(p: &mut Prep, d: &EditDoc, page: usize, text: &str, scale:
 /// [`edit_block`]'s check: the block's new lines read as `expect` says (each line's baseline and
 /// text), in glyphs their fonts draw, the page's marked content as it was, and nothing changed
 /// outside `area` (padded a quarter of a line up and down and half of one each side).
-#[allow(clippy::too_many_arguments)]
-fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, String)], area: [f64; 4], moved: &[(String, [f64; 4])], annots: &[(Ref, [f64; 4])], marks: &[(Ref, Option<Vec<[f64; 4]>>)]) -> Result<()> {
+fn check_block(before: &EditDoc, after: &EditDoc, page: usize, done: &Done) -> Result<()> {
+    let Done { expect, moved, annots, marks, leading, .. } = done;
+    let area = done.area;
     let undone = |why: String| Error::new(ErrorKind::Unsupported, format!("the edit was undone: {why}"));
     let (ca, cb) = (FontCache::new(), FontCache::new());
     let (mut fa, mut fb) = (HashMap::new(), HashMap::new());
     let wa = walk(before, page, &ca, &mut fa)?;
     let wb = walk(after, page, &cb, &mut fb)?;
-    let h = area[3] - area[1];
     let kept: HashSet<(Vec<u8>, Vec<u8>)> = wa.shows.iter().flat_map(|s| s.pieces.iter().filter_map(|p| if let Kind::Code(b) = &p.kind { Some((s.font.clone(), b.clone())) } else { None })).collect();
     for (baseline, line) in expect {
         let on: Vec<&Show> = wb
@@ -1791,7 +1895,7 @@ fn check_block(before: &EditDoc, after: &EditDoc, page: usize, expect: &[(f64, S
     if super::super::verify::structure(&wa.ops) != super::super::verify::structure(&wb.ops) {
         return Err(undone("the page's marked content (what its tags point at) would change".into()));
     }
-    let lh = expect.windows(2).map(|p| p[1].0 - p[0].0).next().unwrap_or(h).abs().max(1.0);
+    let lh = leading.abs().max(1.0);
     let pad = [area[0] - lh / 2.0, area[1] - lh / 4.0, area[2] + lh / 2.0, area[3] + lh / 4.0];
     if let Some(px) = super::super::verify::changed_outside(before, after, page, pad)?
         && px > 0

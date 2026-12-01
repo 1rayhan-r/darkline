@@ -1018,6 +1018,10 @@ pub struct EditTextArgs {
     /// What it says after.
     #[arg(long, allow_hyphen_values = true)]
     pub text: String,
+    /// A block left a line or more shorter: close up the space below it too, where the editor
+    /// would offer to.
+    #[arg(long, requires = "block")]
+    pub close_up: bool,
 }
 
 pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
@@ -1038,7 +1042,11 @@ pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
             let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditBlock { page, lines, text: a.text.clone() }).map_err(Fail::from)? else {
                 return Err(Fail::usage("not a text edit"));
             };
-            let details = serde_json::json!({"page": a.page, "block": n, "from": from, "to": a.text, "fallbacks": s.fallbacks});
+            let closed = match (&s.close_up, a.close_up) {
+                (Some(c), true) => doc.apply(Op::CloseUp { page, lines: c.lines.clone(), by: c.by, leading: c.leading }).map(|_| c.by).map_err(Fail::from).map(Some)?,
+                _ => None,
+            };
+            let details = serde_json::json!({"page": a.page, "block": n, "from": from, "to": a.text, "fallbacks": s.fallbacks, "close_up": s.close_up.as_ref().map(|c| c.by), "closed_up": closed});
             return Ok((SaveOptions::default(), details, fallbacks(&s)));
         }
         let runs = reader_ops::edit::text::runs(doc, page).map_err(Fail::from)?;
