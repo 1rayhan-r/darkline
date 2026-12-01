@@ -34,8 +34,15 @@ fn place(page_count: u32, block: u32, piece: u32, offset: u32) -> ReaderFlowPlac
 
 unsafe fn copy(d: *const ReaderDocument, from: ReaderFlowPlace, to: ReaderFlowPlace) -> String {
     let mut t = ptr::null_mut();
-    assert_eq!(unsafe { reader_flow_copy(d, from, to, ptr::null(), &mut t) }, ReaderStatus::Ok);
+    assert_eq!(unsafe { reader_flow_copy(d, from, to, ptr::null(), &mut t, ptr::null_mut()) }, ReaderStatus::Ok);
     string(t)
+}
+
+unsafe fn copy_html(d: *const ReaderDocument, from: ReaderFlowPlace, to: ReaderFlowPlace) -> String {
+    let (mut t, mut h) = (ptr::null_mut(), ptr::null_mut());
+    assert_eq!(unsafe { reader_flow_copy(d, from, to, ptr::null(), &mut t, &mut h) }, ReaderStatus::Ok);
+    string(t);
+    string(h)
 }
 
 #[test]
@@ -66,10 +73,22 @@ fn copying_reading_text_joins_paragraphs_lists_and_tables_as_every_platform_does
         // Two cells of one row: their columns between them.
         assert_eq!(copy(d, place(1, 4, 3, 0), place(1, 4, 4, u32::MAX)), "A\t\t2");
 
+        // The same as HTML: paragraphs, the list, the table with its header row's cells, the empty
+        // cell and the merged one's colspan; part of a table keeps its grid.
+        assert_eq!(
+            copy_html(d, place(0, 0, 0, 0), place(0, 0, 0, 0)),
+            concat!(
+                "<p>Café first paragraph.</p><p>Second paragraph here.</p>",
+                "<ul><li>first item</li><li>second item</li></ul>",
+                "<table><tr><th>Name</th><th>Q1</th><th>Q2</th></tr><tr><td>A</td><td></td><td>2</td></tr><tr><td>B</td><td colspan=\"2\">both</td></tr></table>",
+            )
+        );
+        assert_eq!(copy_html(d, place(1, 4, 3, 0), place(1, 4, 4, u32::MAX)), "<table><tr><td>A</td><td></td><td>2</td></tr></table>");
+
         // A window past the document.
         let mut t = ptr::null_mut();
         let far = ReaderFlowPlace { first_page: 3, page_count: 1, block: 0, piece: 0, offset: 0 };
-        assert_eq!(reader_flow_copy(d, far, place(0, 0, 0, 0), ptr::null(), &mut t), ReaderStatus::PageOutOfRange);
+        assert_eq!(reader_flow_copy(d, far, place(0, 0, 0, 0), ptr::null(), &mut t, ptr::null_mut()), ReaderStatus::PageOutOfRange);
         reader_close(d);
     }
 }

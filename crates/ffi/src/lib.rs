@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 19;
+pub const READER_ABI_VERSION: u32 = 20;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -1458,11 +1458,17 @@ pub struct ReaderFlowPlace {
 /// spreadsheet (a merged cell's text in its first row and column). Figures have no text. Part of one
 /// list item alone comes without its marker.
 ///
+/// `html`, unless null, gets the same as an HTML fragment (free it with reader_string_free), for the
+/// clipboard's rich text beside the plain: headings `<h1>` to `<h6>`, paragraphs `<p>`, code
+/// `<pre>`, lists `<ul>` and `<ol>`, tables `<table>` with `<th>` for their header rows and
+/// `colspan` and `rowspan` for merged cells (part of a table keeps its grid, the cells not taken
+/// empty), so Word, Excel or Pages paste the structure.
+///
 /// The windows of `from` and `to` are flowed as reader_flow flows them, the pages between six at a
 /// time (their blocks whole). Everything: `from` and `to` with `page_count` 0. Off the main thread;
 /// `cancel` may be null.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_flow_copy(document: *const ReaderDocument, from: ReaderFlowPlace, to: ReaderFlowPlace, cancel: *const ReaderCancel, text: *mut *mut ReaderString) -> ReaderStatus {
+pub unsafe extern "C" fn reader_flow_copy(document: *const ReaderDocument, from: ReaderFlowPlace, to: ReaderFlowPlace, cancel: *const ReaderCancel, text: *mut *mut ReaderString, html: *mut *mut ReaderString) -> ReaderStatus {
     call(|| unsafe {
         let d = document.as_ref().ok_or_else(|| bad("no document"))?;
         let n = d.doc.page_count();
@@ -1494,7 +1500,11 @@ pub unsafe extern "C" fn reader_flow_copy(document: *const ReaderDocument, from:
                 }
             }
         }
-        out(text, Box::into_raw(Box::new(ReaderString { utf8: c.finish().into_bytes() })))
+        let (t, h) = c.finish_with_html();
+        if !html.is_null() {
+            out(html, Box::into_raw(Box::new(ReaderString { utf8: h.into_bytes() })))?;
+        }
+        out(text, Box::into_raw(Box::new(ReaderString { utf8: t.into_bytes() })))
     })
 }
 

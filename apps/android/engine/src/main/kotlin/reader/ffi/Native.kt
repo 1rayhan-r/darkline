@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 19
+    const val ABI = 20
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -118,13 +118,14 @@ object Native {
     external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
     /**
      * reader_flow_copy: the text from [from] to [to] as copying gives it (paragraphs a blank line
-     * apart, list markers, footnote marks, tables as tab-separated rows), null on failure
+     * apart, list markers, footnote marks, tables as tab-separated rows) and the same as HTML
+     * (headings, lists, tables with their merged cells), as [text, html]; null on failure
      * (lastStatus). Each place is [firstPage, pageCount, block, piece, offset]: the window as
      * [flow] was called for it, the block's index in that flow, the piece (a list item, a table
      * cell in reading order), UTF-16 units into its text; pageCount 0 is the document's start or
      * end, -1 the end of a block, piece or text. Off the main thread.
      */
-    external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): String?
+    external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): Array<String>?
     /**
      * Every figure of the document in reading order, as reader.figures/1 JSON: each one's 1-based
      * `page` and `rect` are its flow `region`'s, to find a tile's index by. Null on failure

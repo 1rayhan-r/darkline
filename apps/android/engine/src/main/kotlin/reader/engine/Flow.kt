@@ -93,7 +93,11 @@ fun Document.flow(first: Int, count: Int, cancel: Cancel): List<FlowBlock>? = wi
  * [firstPage, pageCount, block, piece, offset] (see Native.flowCopy); pageCount 0 is the document's start or end, -1 the
  * end of a block, piece or text. Off the main thread.
  */
-fun Document.flowCopy(from: IntArray, to: IntArray, cancel: Cancel): String? = withHandle(null) { h -> Native.flowCopy(h, from, to, cancel.handle) }
+fun Document.flowCopy(from: IntArray, to: IntArray, cancel: Cancel): String? = flowCopyWithHtml(from, to, cancel)?.first
+
+/** [flowCopy]'s text and the same as HTML (headings, lists, tables with their merged cells), for the clipboard's rich text. */
+fun Document.flowCopyWithHtml(from: IntArray, to: IntArray, cancel: Cancel): Pair<String, String>? =
+    withHandle(null) { h -> Native.flowCopy(h, from, to, cancel.handle) }?.let { it.getOrNull(0)?.let { t -> t to (it.getOrNull(1) ?: "") } }
 
 object Flow {
     private val RULED = setOf("lattice", "hybrid")

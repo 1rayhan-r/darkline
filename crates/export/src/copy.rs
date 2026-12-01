@@ -124,10 +124,15 @@ pub fn pieces(block: &Block) -> Vec<Piece> {
     }
 }
 
-/// Copied text, a block at a time, in reading order.
+/// Copied text, a block at a time, in reading order, and the same as HTML (`finish_with_html`):
+/// headings as `<h1>` to `<h6>`, paragraphs and captions `<p>`, code `<pre>`, lists `<ul>` or
+/// `<ol>`, tables `<table>` with their header rows' cells `<th>` and merged cells' `colspan` and
+/// `rowspan` (part of a table keeps its grid: the cells not taken are empty), so a word processor
+/// or a spreadsheet pastes the structure.
 #[derive(Default)]
 pub struct Copy {
     out: String,
+    html: String,
     /// The last piece's kind and its block (`block`'s call).
     prev: Option<(PieceKind, usize)>,
     blocks: usize,
@@ -146,13 +151,90 @@ impl Copy {
         let ps = pieces(block);
         let (p0, o0) = from.unwrap_or((0, 0));
         let (p1, o1) = to.unwrap_or((usize::MAX, usize::MAX));
+        let mut taken: Vec<(PieceKind, String, bool)> = Vec::new();
         for (k, p) in ps.into_iter().enumerate().filter(|(k, _)| *k >= p0 && *k <= p1) {
             let a = if k == p0 { floor(&p.text, o0) } else { 0 };
             let b = if k == p1 { floor(&p.text, o1) } else { p.text.len() };
             if a >= b {
                 continue;
             }
-            self.piece(p.kind, &p.text[a..b], a == 0, a == 0 && b == p.text.len(), id);
+            self.piece(p.kind.clone(), &p.text[a..b], a == 0, a == 0 && b == p.text.len(), id);
+            taken.push((p.kind, p.text[a..b].to_string(), a == 0));
+        }
+        self.block_html(block, &taken);
+    }
+
+    /// `block`'s pieces `taken` (kind, text, from its start) as HTML.
+    fn block_html(&mut self, block: &Block, taken: &[(PieceKind, String, bool)]) {
+        if taken.is_empty() {
+            return;
+        }
+        let h = &mut self.html;
+        let text = |taken: &[(PieceKind, String, bool)]| {
+            taken.iter().map(|(k, t, start)| match k {
+                PieceKind::Text { prefix } if *start => format!("{}{}", escape(prefix), escape(t)),
+                _ => escape(t),
+            }).collect::<String>()
+        };
+        match block {
+            Block::Title(_) => h.push_str(&format!("<h1>{}</h1>", text(taken))),
+            Block::Heading { level, .. } => {
+                let l = (*level).clamp(1, 6);
+                h.push_str(&format!("<h{l}>{}</h{l}>", text(taken)));
+            }
+            Block::Code(_) => h.push_str(&format!("<pre>{}</pre>", text(taken))),
+            Block::List { ordered, .. } => {
+                let tag = if *ordered { "ol" } else { "ul" };
+                h.push_str(&format!("<{tag}>"));
+                let mut open = false;
+                for (k, t, _) in taken {
+                    match k {
+                        // A contents entry's number in its title's item.
+                        PieceKind::EntryPage if open => h.push_str(&format!(" {}", escape(t))),
+                        _ => {
+                            if open {
+                                h.push_str("</li>");
+                            }
+                            h.push_str(&format!("<li>{}", escape(t)));
+                            open = true;
+                        }
+                    }
+                }
+                if open {
+                    h.push_str("</li>");
+                }
+                h.push_str(&format!("</{tag}>"));
+            }
+            Block::Table { rows, spans, header_rows, .. } => {
+                let cells = table_cells(rows, spans).cells;
+                let at = |r: usize, c: usize| taken.iter().find(|(k, ..)| matches!(k, PieceKind::Cell { row, at } if *row == r && *at == c)).map(|(_, t, _)| t.as_str());
+                let picked: Vec<usize> = taken.iter().filter_map(|(k, ..)| match k {
+                    PieceKind::Cell { row, .. } => Some(*row),
+                    _ => None,
+                }).collect();
+                let (r0, r1) = (picked.iter().copied().min().unwrap_or(0), picked.iter().copied().max().unwrap_or(0));
+                h.push_str("<table>");
+                for r in r0..=r1 {
+                    h.push_str("<tr>");
+                    // Each cell over this row where it starts here (or at the first row taken).
+                    for c in cells.iter().filter(|c| c.row.max(r0) == r && c.row + c.rows > r0) {
+                        let tag = if c.row < *header_rows { "th" } else { "td" };
+                        let rows = (c.row + c.rows).min(r1 + 1) - r;
+                        let mut attrs = String::new();
+                        if c.cols > 1 {
+                            attrs.push_str(&format!(" colspan=\"{}\"", c.cols));
+                        }
+                        if rows > 1 {
+                            attrs.push_str(&format!(" rowspan=\"{rows}\""));
+                        }
+                        let t = if c.row == r { at(c.row, c.at).map(escape).unwrap_or_default() } else { String::new() };
+                        h.push_str(&format!("<{tag}{attrs}>{t}</{tag}>"));
+                    }
+                    h.push_str("</tr>");
+                }
+                h.push_str("</table>");
+            }
+            _ => h.push_str(&format!("<p>{}</p>", text(taken))),
         }
     }
 
@@ -192,13 +274,33 @@ impl Copy {
         self.prev = Some((kind, block));
     }
 
-    pub fn finish(mut self) -> String {
+    pub fn finish(self) -> String {
+        self.finish_with_html().0
+    }
+
+    /// The text and the same as HTML (a fragment, its blocks one after another).
+    pub fn finish_with_html(mut self) -> (String, String) {
         // Part of one item alone: without its marker.
         if self.pieces == 1 && !self.first_whole {
             self.out.drain(..self.first_prefix);
         }
-        self.out
+        (self.out, self.html)
     }
+}
+
+fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\n' => out.push_str("<br>"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn floor(s: &str, at: usize) -> usize {
