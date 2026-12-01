@@ -74,6 +74,29 @@ pub(crate) struct Measures {
     /// Figures' pages and places (a logo every slide repeats).
     figures: Vec<(usize, Rect)>,
     heading_lines: Vec<HeadingLines>,
+    /// Lines of a word and a number alone ("Article 11", "Art 28", "المادة 2"): the numbers each
+    /// word was seen with.
+    labels: HashMap<String, HashSet<String>>,
+}
+
+/// A line that is a word and a number alone, either way round ("Article 11", "Art 28a",
+/// "المادة 2", "Article (3)."): the word in lower case, and the number.
+fn label(text: &str) -> Option<(String, String)> {
+    let parts: Vec<&str> = text.split_whitespace().collect();
+    let [a, b] = parts[..] else { return None };
+    let word = |w: &str| w.chars().count() >= 2 && w.chars().all(char::is_alphabetic);
+    let number = |n: &str| {
+        let n = n.trim_end_matches(['.', ':']).trim_start_matches('(').trim_end_matches(')');
+        let digits = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        !digits.is_empty() && n.len() - digits.len() <= 1 && digits.chars().all(char::is_numeric)
+    };
+    if word(a) && number(b) {
+        Some((a.to_lowercase(), b.to_string()))
+    } else if number(a) && word(b) {
+        Some((b.to_lowercase(), a.to_string()))
+    } else {
+        None
+    }
 }
 
 impl Measures {
@@ -95,6 +118,9 @@ impl Measures {
             for (k, l) in lines.iter().enumerate() {
                 *self.sizes.entry((l.size * 2.0).round() as i32).or_default() += l.text.chars().count();
                 add_words(&mut self.vocab, &l.text);
+                if let Some((w, n)) = label(&l.text) {
+                    self.labels.entry(w).or_default().insert(n);
+                }
                 if l.bbox.y0 < 0.2 * d.size.h || l.bbox.y1 > 0.8 * d.size.h || across(l) {
                     let opens = lines.get(k + 1).is_some_and(|n| goes_on(l, n));
                     self.furniture.entry(furniture_key(&l.text)).or_default().push((d.page, l.size, l.bbox, band(&l.bbox, d.size.h), exact(&l.text), opens));
@@ -578,7 +604,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             own.measure(d, false);
         }
     }
-    let Measures { pages: mut seen, sizes: mut by_size, mut vocab, mut furniture, mut figures, .. } = own;
+    let Measures { pages: mut seen, sizes: mut by_size, mut vocab, mut furniture, mut figures, labels: mut label_numbers, .. } = own;
     for s in context {
         for (k, n) in &s.sizes {
             *by_size.entry(*k).or_default() += n;
@@ -589,7 +615,13 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         }
         seen.extend(&s.pages);
         figures.extend(&s.figures);
+        for (w, ns) in &s.labels {
+            label_numbers.entry(w.clone()).or_default().extend(ns.iter().cloned());
+        }
     }
+    // The document's labels: a word on lines of its own with three numbers or more ("Article",
+    // "Art", "المادة"), its articles' headings.
+    let labels: HashSet<String> = label_numbers.into_iter().filter(|(_, ns)| ns.len() >= 3).map(|(w, _)| w).collect();
     let body = by_size.iter().max_by_key(|(s, n)| (**n, -**s)).map(|(s, _)| *s as f32 / 2.0).unwrap_or(10.0);
     // Running heads and feet: a line in a page's outer tenths on three pages (both of two) at its
     // size, or further in (a fifth) word for word (a page number its digits aside) at its place on
@@ -1009,7 +1041,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                         }
                         l.spans = spans;
                     }
-                    classify(ls, page, body, &vocab, &mut out);
+                    classify(ls, page, body, &vocab, &labels, &mut out);
                 }
             }
         }
@@ -1163,7 +1195,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
 }
 
 /// A run of lines (no headings in it) on page `page` as code, a caption, lists and paragraphs.
-fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out: &mut Vec<Pre>) {
+fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, labels: &HashSet<String>, out: &mut Vec<Pre>) {
     let chars: usize = ls.iter().map(|l| l.text.chars().count()).sum();
     let mono: usize = ls.iter().filter(|l| l.mono).map(|l| l.text.chars().count()).sum();
     if chars > 0 && mono * 5 >= chars * 4 && ls.len() == 1 && !ls[0].text.trim().contains(' ') && chars <= 80 {
@@ -1290,7 +1322,12 @@ fn classify(ls: Vec<Line>, page: usize, body: f32, vocab: &HashSet<String>, out:
                 let next_flush = ends.get(i + 1).is_none_or(|n| n.0 < x0 + 0.4 * size);
                 let indent = ends[i].0 > x0 + 0.8 * size && ends[i - 1].0 < x0 + 0.4 * size && next_flush && terminated(&p.text);
                 let restyle = (l.size - p.size).abs() > 0.15 * p.size.max(l.size) || l.bold != p.bold && (l.bold || p.bold) && terminated(&p.text);
-                short || indent || restyle || pairs || para.is_none()
+                // A short line that is a label of the document's ("Article 11", "المادة 2") after a
+                // sentence starts a paragraph after a full line too: UDHR's articles ran on from the
+                // paragraph before when its last line filled the column. Not a sentence's end
+                // wrapped onto a line ("… shown in / Figure 36.", "… ID; / Chapter 66").
+                let label_line = l.bbox.width() < 0.6 * width && terminated(&p.text) && !p.text.trim_end().ends_with(';') && label(&l.text).is_some_and(|(w, _)| labels.contains(&w));
+                short || indent || restyle || label_line || pairs || para.is_none()
             }
         };
         if new_para {
