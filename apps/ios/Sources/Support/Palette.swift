@@ -11,6 +11,9 @@ enum Palette {
     /// `ThemeColor.didChange`; SwiftUI views read it through `WithThemeColor`.
     static var accent: UIColor { accent(ThemeColor.chosen) }
     static func accent(_ c: ThemeColor?) -> UIColor { c.map { ThemeColor.rgb($0.accentLight) } ?? UIColor(named: "RuneAccent")! }
+    /// The accent where light or dark can differ from the app's (reading mode's themes): the theme
+    /// colour's light or dark accent, Rune's blue in Auto.
+    static var adaptiveAccent: UIColor { ThemeColor.chosen.map { c in UIColor { $0.userInterfaceStyle == .dark ? ThemeColor.rgb(c.accentDark) : ThemeColor.rgb(c.accentLight) } } ?? accent }
     /// The current page's ring: the app's tint (Rune's text), or the theme colour's accent.
     static var current: UIColor { ThemeColor.chosen.map { c in UIColor { $0.userInterfaceStyle == .dark ? ThemeColor.rgb(c.accentDark) : ThemeColor.rgb(c.accentLight) } } ?? .tintColor }
     /// The primary action's fill without a theme colour (Rune's contrast) and what's on it: views
