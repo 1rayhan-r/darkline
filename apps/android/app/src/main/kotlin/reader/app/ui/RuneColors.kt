@@ -1,4 +1,4 @@
-// Made by scripts/mobile-theme.sh from Rune's theme (rune-theme-opencode 5779af5): edit the script, not this.
+// Made by scripts/mobile-theme.sh from Rune's theme (rune-theme-opencode fbbf715): edit the script, not this.
 package reader.app.ui
 
 import androidx.compose.ui.graphics.Color
@@ -19,7 +19,7 @@ internal object RuneLight {
     val borderStrong = Color(0x33000000)
     val accent = Color(0xFF3B5CF6)
     val textAccent = Color(0xFF3B5CF6)
-    val focus = Color(0xFF3B5CF6)
+    val focus = Color(0xFF7698FD)
     val danger = Color(0xFFB82D35)
     val dangerBg = Color(0xFFFCECEB)
     val contrast = Color(0xFF242424)

@@ -69,6 +69,11 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     launch::mark("app.kit");
     cx.caption_color(chrome::caption(k));
     cx.help_look(chrome::help_look(k));
+    // Return presses the focused button on Windows and Linux, as Win32 and GTK buttons do; macOS
+    // keeps AppKit's, where Return goes to the default button and Space presses the focused one.
+    if !cfg!(target_os = "macos") {
+        cx.press_on_return();
+    }
     let root = col()
         .key("root")
         .w_full()
