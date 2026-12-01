@@ -87,7 +87,14 @@ pub enum Op {
     EditText { page: usize, index: usize, text: String },
     /// Set a block of page `page`'s text (its lines' boxes, page space from the top) anew as a
     /// paragraph saying `text` (see [`super::text::edit_block`]).
-    EditBlock { page: usize, lines: Vec<[f64; 4]>, text: String },
+    EditBlock {
+        page: usize,
+        lines: Vec<[f64; 4]>,
+        text: String,
+        /// What it does where it grows past the room it can make below it.
+        #[serde(default)]
+        grow: super::text::Grow,
+    },
     /// Close up the space an edit left below a block of page `page` (its lines' boxes now, and
     /// their leading as they were): the text below it pulled up `by` (see [`super::text::close_up`]).
     CloseUp { page: usize, lines: Vec<[f64; 4]>, by: f64, leading: f64 },
@@ -169,7 +176,7 @@ impl Op {
             Op::InsertScans { at, pages } => super::scan::insert(d, *at, pages).map(|_| OpResult::None),
             Op::AddTextLayer { page, words } => super::scan::add_text_layer(d, *page, words).map(|_| OpResult::None),
             Op::EditText { page, index, text } => super::text::edit(d, *page, *index, text).map(OpResult::Text),
-            Op::EditBlock { page, lines, text } => super::text::edit_block(d, *page, lines, text).map(OpResult::Text),
+            Op::EditBlock { page, lines, text, grow } => super::text::edit_block(d, *page, lines, text, *grow).map(OpResult::Text),
             Op::CloseUp { page, lines, by, leading } => super::text::close_up(d, *page, lines, *by, *leading).map(|_| OpResult::None),
             Op::AddSignature { page, rect, sig, id, date } => super::sign::add(d, *page, *rect, sig, id, date).map(OpResult::Annot),
             Op::SetAnnotRect { page, annot, rect, date } => super::sign::set_rect(d, *page, *annot, *rect, date).map(|_| OpResult::None),

@@ -1022,6 +1022,14 @@ pub struct EditTextArgs {
     /// would offer to.
     #[arg(long, requires = "block")]
     pub close_up: bool,
+    /// A block grown past the room it can make below it: set over what's below (never off the
+    /// page).
+    #[arg(long, requires = "block", conflicts_with = "fit")]
+    pub overlap: bool,
+    /// A block grown past the room it can make below it: set as little smaller as fits it (half a
+    /// point at a time, a tenth at most).
+    #[arg(long, requires = "block")]
+    pub fit: bool,
 }
 
 pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
@@ -1039,14 +1047,26 @@ pub fn edit_text(a: &EditTextArgs, g: &Global) -> Result<(), Fail> {
             }
             let lines: Vec<[f64; 4]> = b.lines.iter().map(|l| [l.rect.x0 as f64, l.rect.y0 as f64, l.rect.x1 as f64, l.rect.y1 as f64]).collect();
             let from = reader_ops::edit::text::block_text(doc, page, &lines).map_err(Fail::from)?;
-            let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditBlock { page, lines, text: a.text.clone() }).map_err(Fail::from)? else {
+            use reader_ops::edit::text::{Editing, Grow, Search};
+            let grow = if a.overlap {
+                Grow::Overlap
+            } else if a.fit {
+                match Editing::block(doc, page, &lines, 1.0).and_then(|mut e| e.fit(&a.text, Search::Full)).map_err(Fail::from)? {
+                    Some((f, _)) if f < 1.0 => Grow::Fit(f),
+                    Some(_) => Grow::Push,
+                    None => return Err(Fail::usage("It doesn't fit, even a tenth smaller.")),
+                }
+            } else {
+                Grow::Push
+            };
+            let reader_ops::edit::OpResult::Text(s) = doc.apply(Op::EditBlock { page, lines, text: a.text.clone(), grow }).map_err(Fail::from)? else {
                 return Err(Fail::usage("not a text edit"));
             };
             let closed = match (&s.close_up, a.close_up) {
                 (Some(c), true) => doc.apply(Op::CloseUp { page, lines: c.lines.clone(), by: c.by, leading: c.leading }).map(|_| c.by).map_err(Fail::from).map(Some)?,
                 _ => None,
             };
-            let details = serde_json::json!({"page": a.page, "block": n, "from": from, "to": a.text, "fallbacks": s.fallbacks, "close_up": s.close_up.as_ref().map(|c| c.by), "closed_up": closed});
+            let details = serde_json::json!({"page": a.page, "block": n, "from": from, "to": a.text, "fallbacks": s.fallbacks, "close_up": s.close_up.as_ref().map(|c| c.by), "closed_up": closed, "grow": grow});
             return Ok((SaveOptions::default(), details, fallbacks(&s)));
         }
         let runs = reader_ops::edit::text::runs(doc, page).map_err(Fail::from)?;

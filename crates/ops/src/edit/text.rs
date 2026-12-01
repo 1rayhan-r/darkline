@@ -883,6 +883,23 @@ pub struct Preview {
     pub rect: [f64; 4],
     pub color: [f32; 3],
     pub setting: Setting,
+    /// A paragraph too long for the room it can make below it: drawn over what's there (what
+    /// setting it smaller would take: [`Editing::fit`]).
+    pub overflow: bool,
+}
+
+/// What a paragraph's edit does when it grows past the room it can make below it ([`edit_block`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Grow {
+    /// The text below it in its column pushed down, where that fits; refused where it doesn't.
+    #[default]
+    Push,
+    /// Set over what's below it, though never off the page.
+    Overlap,
+    /// Set this much smaller (a fraction of its size, a tenth smaller at most), the text below
+    /// pushed down as far as that still needs.
+    Fit(f64),
 }
 
 /// [`Preview`] glyphs for a screen drawing page space at `scale` device pixels per point: hinted

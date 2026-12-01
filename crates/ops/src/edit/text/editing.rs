@@ -82,6 +82,19 @@ impl Editing {
         }
     }
 
+    /// How much of its size a paragraph needs to be set at to fit `text` in the room it can make
+    /// below it ([`Grow::Fit`]: half a point smaller at a time, a tenth at most), and the type's size
+    /// so (page space points): all of it where it fits as it is; none where a tenth isn't enough,
+    /// or for a run.
+    pub fn fit(&mut self, text: &str, search: Search) -> Result<Option<(f64, f64)>> {
+        let Editing { page, what, fonts, .. } = self;
+        let page = *page;
+        fonts.with_dependent(|d, l| match what {
+            What::Block(p) => super::block::fit(p, d, page, text, search, l),
+            What::Run { .. } => Ok(None),
+        })
+    }
+
     /// The edited text drawn as an edit to `text` would draw it (looking as far as `search` goes for
     /// what its font lacks); refused, with the reason, as the edit would be.
     pub fn preview(&mut self, text: &str, search: Search) -> Result<Preview> {
@@ -103,7 +116,7 @@ impl Editing {
                 let (carets, baselines) = carets(text, &drawn, (end, y));
                 let em = s.page_size;
                 let rect = [s.start.min(end), y - f.info.ascent * em, s.start.max(end), y - f.info.descent * em];
-                Ok(Preview { glyphs, colors: Vec::new(), carets, baselines, rect, color: s.color, setting: sources.setting })
+                Ok(Preview { glyphs, colors: Vec::new(), carets, baselines, rect, color: s.color, setting: sources.setting, overflow: false })
             }
         })
     }
