@@ -906,6 +906,273 @@ pub fn preview(d: &EditDoc, page: usize, index: usize, text: &str, scale: f64, s
     Ok(p)
 }
 
+/// How a block's lines are set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Align {
+    /// Lines start at one edge (the first may be indented) and end where they end.
+    Left,
+    Right,
+    Center,
+    /// Every line but the last reaches both edges.
+    Justified,
+}
+
+/// A line of a block: its runs (their places among the page's), its baseline (page space from
+/// the top) and where its text starts and ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BlockLine {
+    pub runs: Vec<usize>,
+    pub baseline: f64,
+    pub left: f64,
+    pub right: f64,
+}
+
+/// A block of page text as an edit takes it: its lines' runs and how they're set, and when it
+/// can't be edited as a paragraph, why (it's edited a line at a time then).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    pub lines: Vec<BlockLine>,
+    pub align: Option<Align>,
+    /// The distance between its baselines (page space).
+    pub leading: f64,
+    pub size: f64,
+    pub font: String,
+    pub line_only: Option<String>,
+}
+
+/// A run's text extent on the page: where its first glyph starts and its last (not a space) ends,
+/// and its baseline.
+struct Extent {
+    left: f64,
+    right: f64,
+    baseline: f64,
+    /// Its glyphs' extents along the line (start, end; spaces left out).
+    glyphs: Vec<(f64, f64)>,
+}
+
+fn extent(s: &Show) -> Option<Extent> {
+    let ink: Vec<usize> = (0..s.pieces.len()).filter(|&k| !s.pieces[k].ch.trim().is_empty()).collect();
+    let (&first, &last) = (ink.first()?, ink.last()?);
+    let end = |k: usize| s.pieces.get(k + 1).map_or(s.end, |n| n.x);
+    let baseline = (s.glyphs.first()?.1 * Point::ZERO).y;
+    let glyphs = (first..=last).filter(|&k| !s.pieces[k].ch.trim().is_empty()).map(|k| (s.pieces[k].x, end(k))).collect();
+    Some(Extent { left: s.pieces[first].x, right: end(last), baseline, glyphs })
+}
+
+/// The margin line ends meet at: the innermost of them none is short of by more than `tol`, nor
+/// past by more than that, or 0.3 em for a line ending in punctuation (TeX's microtype hangs
+/// hyphens and commas out into the margin, by 1.7 pt in attention and 1.8 pt in gqa, where most
+/// lines may end in a hyphen); lines ending in the same character hang by the same, though (a
+/// ragged paragraph's ends can fall in that window). `tails`: each line's last character.
+fn margin(ends: &[f64], tails: &[char], tol: f64, size: f64) -> Option<f64> {
+    let pairs = ends.iter().zip(tails);
+    if pairs.clone().any(|(&x, c)| pairs.clone().any(|(&y, d)| c == d && (x - y).abs() > tol)) {
+        return None;
+    }
+    let mut sorted = ends.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.iter().copied().find(|&m| ends.iter().zip(tails).all(|(&x, &c)| x - m >= -tol && x - m <= past(c, tol, size)))
+}
+
+/// How far past a margin a line ending in `c` may end (see `margin`).
+fn past(c: char, tol: f64, size: f64) -> f64 {
+    if matches!(c, '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | ',' | '.' | ';' | ':' | '!' | '?' | '\'' | '"' | '\u{2019}' | '\u{201D}' | ')' | ']') { 0.3 * size } else { tol }
+}
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// The blocks of page `page` the caller found (`candidates`: each block's lines' boxes, page
+/// space from the top, in reading order: `reader_export::text_blocks`), each mapped to the runs
+/// it holds and checked for editing as a paragraph. A block passes only when all of these hold,
+/// else it's edited a line at a time and `line_only` says why: two lines or more; every run on
+/// its lines editable and within them, none of another block's text over them; one face and size;
+/// its baselines evenly spaced; its lines lined up at the left (the first may be indented), the
+/// right, or a centre; the page's content readable to its end.
+pub fn blocks(d: &EditDoc, page: usize, candidates: &[Vec<[f64; 4]>]) -> Result<Vec<Block>> {
+    let cache = FontCache::new();
+    let mut faces = HashMap::new();
+    let w = walk(d, page, &cache, &mut faces)?;
+    let extents: Vec<Option<Extent>> = w.shows.iter().map(extent).collect();
+    let mut taken = vec![false; w.shows.len()];
+    let mut out = Vec::new();
+    // Each block's lines' last characters.
+    let mut tails: Vec<Vec<char>> = Vec::new();
+    for lines in candidates {
+        let mut bl: Vec<BlockLine> = Vec::new();
+        let mut why: Option<String> = None;
+        for r in lines {
+            let mut runs: Vec<usize> = (0..w.shows.len())
+                .filter(|&i| !taken[i])
+                .filter(|&i| extents[i].as_ref().is_some_and(|e| e.baseline >= r[1] && e.baseline <= r[3] && e.right.min(r[2]) - e.left.max(r[0]) > 0.5 * (e.right - e.left).max(0.1)))
+                .collect();
+            runs.sort_by(|&a, &b| extents[a].as_ref().map_or(0.0, |e| e.left).total_cmp(&extents[b].as_ref().map_or(0.0, |e| e.left)));
+            for &i in &runs {
+                taken[i] = true;
+            }
+            let Some(e0) = runs.first().and_then(|&i| extents[i].as_ref()) else {
+                why.get_or_insert_with(|| "A line of it isn't text the editor reads.".into());
+                continue;
+            };
+            let left = e0.left;
+            let right = runs.iter().filter_map(|&i| extents[i].as_ref()).map(|e| e.right).fold(f64::MIN, f64::max);
+            bl.push(BlockLine { runs, baseline: e0.baseline, left, right });
+        }
+        let all: Vec<usize> = bl.iter().flat_map(|l| l.runs.iter().copied()).collect();
+        let first = all.first().map(|&i| &w.shows[i]);
+        let size = first.map_or(0.0, |s| s.page_size);
+        let font = first.map_or(String::new(), |s| faces[&s.font].name.clone());
+        // Lines line up within an eighth of an em (a point at least): TeX's microtype hangs a
+        // comma 0.9 pt into the margin of a justified line (attention), ragged ends differ by far more.
+        let tol = (0.12 * size).max(1.0);
+        if why.is_none() {
+            why = if bl.len() < 2 {
+                Some("It's one line: edited a line at a time.".into())
+            } else if !w.complete {
+                Some("This page's content can't be read to its end.".into())
+            } else if let Some(b) = all.iter().find_map(|&i| w.shows[i].blocked.clone()) {
+                Some(b)
+            } else if all.iter().any(|&i| faces[&w.shows[i].font].key != first.map_or(String::new(), |s| faces[&s.font].key.clone()) || (w.shows[i].page_size - size).abs() > 0.1) {
+                Some("Its text changes font or size.".into())
+            } else if lines.iter().zip(&bl).any(|(r, l)| l.runs.iter().any(|&i| w.shows[i].rect[0] < r[0] - size || w.shows[i].rect[2] > r[2] + size)) {
+                Some("A run of its text reaches beyond it.".into())
+            } else {
+                None
+            };
+        }
+        // Another block's text over it.
+        if why.is_none() {
+            let b = lines.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, r| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])]);
+            let over = (0..w.shows.len()).any(|i| {
+                !all.contains(&i) && extents[i].is_some() && {
+                    let r = w.shows[i].rect;
+                    r[2].min(b[2]) - r[0].max(b[0]) > 1.0 && r[3].min(b[3]) - r[1].max(b[1]) > 1.0
+                }
+            });
+            if over {
+                why = Some("Other text overlaps it.".into());
+            }
+        }
+        // Lines broken where the text runs on, not by hand: a line breaks because the next word
+        // wouldn't fit (an address, a list or a stack of labels has room left for it).
+        // A line's words, from its glyphs in order however its runs cut them (a map draws a
+        // label a glyph at a time): apart where a space or a gap of 0.15 em is between them.
+        let words = |l: &BlockLine| -> Vec<(f64, f64)> {
+            let mut g: Vec<(f64, f64)> = l.runs.iter().filter_map(|&i| extents[i].as_ref()).flat_map(|e| e.glyphs.iter().copied()).collect();
+            g.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let mut out: Vec<(f64, f64)> = Vec::new();
+            for (a, b) in g {
+                match out.last_mut() {
+                    Some(w) if a - w.1 < 0.15 * size => w.1 = w.1.max(b),
+                    _ => out.push((a, b)),
+                }
+            }
+            out
+        };
+        if why.is_none() && bl.len() >= 2 {
+            let widest = bl.iter().map(|l| l.right).fold(f64::MIN, f64::max);
+            let space = 0.25 * size;
+            let fits = bl.windows(2).any(|p| words(&p[1]).first().is_some_and(|w| w.1 - w.0 + space < widest - p[0].right - tol));
+            let few = bl[..bl.len() - 1].iter().map(|l| words(l).len()).sum::<usize>() < 3 * (bl.len() - 1);
+            let cjk = all.iter().any(|&i| {
+                w.shows[i].pieces.iter().any(|p| p.ch.chars().any(|c| matches!(c as u32, 0x1100..=0x11ff | 0x3040..=0x30ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xac00..=0xd7af | 0xf900..=0xfaff)))
+            });
+            let leaders = all.iter().any(|&i| w.shows[i].pieces.iter().map(|p| p.ch.as_str()).collect::<String>().contains("...."));
+            why = if leaders {
+                Some("It's set with leader dots (contents, an index or a table): edited a line at a time.".into())
+            } else if cjk {
+                Some("Chinese, Japanese and Korean paragraphs are edited a line at a time for now.".into())
+            } else if few {
+                Some("It's a label of a few words: edited a line at a time.".into())
+            } else if fits {
+                Some("Its lines are broken by hand (an address, a list, a label): edited a line at a time.".into())
+            } else {
+                None
+            };
+        }
+        let gaps: Vec<f64> = bl.windows(2).map(|p| p[1].baseline - p[0].baseline).collect();
+        let leading = median(gaps.clone()).unwrap_or(0.0);
+        if why.is_none() && (leading <= 0.0 || gaps.iter().any(|g| (g - leading).abs() > (0.02 * leading).max(0.3))) {
+            why = Some("Its lines aren't evenly spaced.".into());
+        }
+        let lasts: Vec<char> = bl.iter().map(|l| l.runs.iter().flat_map(|&i| w.shows[i].pieces.iter().map(|p| p.ch.as_str())).collect::<String>().trim_end().chars().last().unwrap_or(' ')).collect();
+        let mut align = None;
+        // A gap inside a line far wider than words have: columns or a table's cells.
+        if why.is_none() && bl.iter().any(|l| words(l).windows(2).any(|p| p[1].0 - p[0].1 > 2.5 * size)) {
+            why = Some("Its lines have gaps wider than between words (columns or a table): edited a line at a time.".into());
+        }
+        if why.is_none() && bl.len() >= 3 {
+            let agree = |v: &[f64]| v.iter().fold(f64::MAX, |a, &x| a.min(x)) + tol >= v.iter().fold(f64::MIN, |a, &x| a.max(x));
+            let lefts: Vec<f64> = bl.iter().map(|l| l.left).collect();
+            let rights: Vec<f64> = bl.iter().map(|l| l.right).collect();
+            let centres: Vec<f64> = bl.iter().map(|l| (l.left + l.right) / 2.0).collect();
+            let n = bl.len();
+            // The first line may be indented, or hang, by up to 4 em; lines starting apart around
+            // one centre are centred.
+            let centred = agree(&centres) && !agree(&lefts);
+            let left = agree(&lefts[1..]) && (lefts[0] - lefts[1]).abs() <= 4.0 * size;
+            // Justified: the lines but the last end at one margin (`margin`).
+            let justified = left && margin(&rights[..n - 1], &lasts[..n - 1], tol, size).is_some();
+            align = if justified {
+                Some(Align::Justified)
+            } else if centred && !left {
+                Some(Align::Center)
+            } else if left {
+                Some(Align::Left)
+            } else if agree(&rights) {
+                Some(Align::Right)
+            } else {
+                why = Some("Its lines line up on neither side nor around a centre.".into());
+                None
+            };
+        }
+        tails.push(lasts);
+        out.push(Block { lines: bl, align, leading, size, font, line_only: why });
+    }
+    // Two lines can't say how they're set by themselves (a justified paragraph's end and a
+    // ragged one's look alike; a scrap of code's spaces look justified): they start together, and
+    // the first ends at one of the page's margins (justified), or on a page without margins is
+    // at least 70% as wide as its widest line from there and doesn't end a sentence (two
+    // captions in a row: "Fig. 1 … / Fig. 2 …") (left); else a line at a time. The
+    // page's margins: where the lines but the last of any block of three or more end together
+    // (a paragraph edited a line at a time shows its margin too), or where three other blocks'
+    // lines but their last end (a paragraph cut in pieces by bold run-in headings).
+    let edges: Vec<(f64, f64, f64)> = out
+        .iter()
+        .zip(&tails)
+        .filter(|(b, _)| b.lines.len() >= 3 && b.size > 0.0)
+        .filter_map(|(b, t)| {
+            let tol = (0.12 * b.size).max(1.0);
+            let ends: Vec<f64> = b.lines[..b.lines.len() - 1].iter().map(|l| l.right).collect();
+            margin(&ends, &t[..ends.len()], tol, b.size).map(|m| (median(b.lines[1..].iter().map(|l| l.left).collect()).unwrap_or(0.0), m, tol))
+        })
+        .collect();
+    let all_lines: Vec<(f64, f64)> = out.iter().flat_map(|b| b.lines.iter().map(|l| (l.left, l.right))).collect();
+    let inner_ends: Vec<(usize, f64)> = out.iter().enumerate().flat_map(|(k, b)| b.lines[..b.lines.len().saturating_sub(1)].iter().map(move |l| (k, l.right))).collect();
+    for (k, (b, t)) in out.iter_mut().zip(&tails).enumerate().filter(|(_, (b, _))| b.line_only.is_none() && b.lines.len() == 2) {
+        let tol = (0.12 * b.size).max(1.0);
+        let (l0, l1) = (&b.lines[0], &b.lines[1]);
+        let stop = matches!(t[0], '.' | ':' | ';' | '!' | '?');
+        let at_margin = edges.iter().any(|&(l, r, e)| (l1.left - l).abs() <= e && l0.right - r >= -e && l0.right - r <= past(t[0], e, b.size))
+            || inner_ends.iter().filter(|&&(j, r)| j != k && (r - l0.right).abs() <= tol).count() >= 3;
+        let widest = all_lines.iter().filter(|(l, _)| (l - l0.left).abs() <= tol).map(|(_, r)| *r).fold(f64::MIN, f64::max);
+        let margins_here = edges.iter().any(|&(l, _, t)| (l0.left - l).abs() <= t);
+        if (l0.left - l1.left).abs() > tol {
+            b.line_only = Some("Two lines starting apart: edited a line at a time.".into());
+        } else if at_margin {
+            b.align = Some(Align::Justified);
+        } else if !margins_here && !stop && l0.right - l0.left >= 0.7 * (widest - l0.left) {
+            b.align = Some(Align::Left);
+        } else {
+            b.line_only = Some("Two lines can't say how they're set: edited a line at a time.".into());
+        }
+    }
+    Ok(out)
+}
+
 /// Placeholder font names in an edit's new operators, until the fonts are on the page: a sibling
 /// subset's (this and its number among the edit's siblings), the run's own program set anew for
 /// glyphs its text never used, and the run's own font where the chain's fonts hand back.
@@ -1248,4 +1515,19 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
     pd.set("Contents", cid);
     d.set(pid, Obj::Dict(pd));
     Ok(setting)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::margin;
+
+    /// gqa page 4's justified paragraph: TeX hangs its hyphens 1.8 pt past the margin, and most
+    /// of its lines end in one. xref_f2 page 14's ragged paragraph: its ends fall in that window,
+    /// but its two hyphens end 1.9 pt apart.
+    #[test]
+    fn margins_hang_punctuation_alike() {
+        let gqa = [290.95, 289.14, 290.94, 289.14, 290.94, 291.04];
+        assert_eq!(margin(&gqa, &['-', 'e', '-', 's', '-', '.'], 1.31, 10.91), Some(289.14));
+        assert_eq!(margin(&[529.66, 528.78, 526.85, 527.48], &['.', '-', '-', 'n'], 1.2, 10.02), None);
+    }
 }
