@@ -35,7 +35,7 @@ pub mod tiles;
 pub use backend::{Backend, DocInfo, FontInfo, Overlay, PageContent, Rasterizer, RawGlyph, Repair, StructHeading};
 pub use document::{Document, OcrParams, PageAnalysis, PageKind};
 pub use error::{Error, ErrorKind, Result};
-pub use hayro::raster::{display_list_usage, fill_paths, set_display_list_budget, trim_caches, trim_thread_caches};
+pub use hayro::raster::{display_list_usage, fill_paths, fill_paths_each, set_display_list_budget, trim_caches, trim_thread_caches};
 pub use hayro::render::set_glyph_budget;
 
 /// Documents open in this process (parsed and not yet dropped).

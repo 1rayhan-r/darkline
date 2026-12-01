@@ -500,6 +500,16 @@ pub fn fill_paths(paths: &[kurbo::BezPath], color: [u8; 4], background: [u8; 4],
     finish(ctx, w, h, background, None)
 }
 
+/// [`fill_paths`] with each path in its own colour (a paragraph's words in theirs), in order.
+pub fn fill_paths_each(paths: &[(kurbo::BezPath, [u8; 4])], background: [u8; 4], w: u16, h: u16) -> Vec<u8> {
+    let mut ctx = RenderContext::new_with(w, h, raster_settings(1));
+    for (p, [r, g, b, a]) in paths {
+        ctx.set_paint(AlphaColor::from_rgba8(*r, *g, *b, *a));
+        ctx.fill_path(p);
+    }
+    finish(ctx, w, h, background, None)
+}
+
 /// The caller's pixels a render draws straight into (`Document::render_into`): premultiplied
 /// RGBA8, rows `.1` pixels apart, holding at least the region's rows.
 pub(crate) type Dest<'a> = Option<(&'a mut [u8], u32)>;

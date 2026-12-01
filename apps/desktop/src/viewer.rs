@@ -174,7 +174,7 @@ fn hit(tab: &Tab, x: f32, y: f32) -> (usize, Point) {
 fn on_drag(s: &mut App, d: &mut Drag, tx: &mut rune::Tx) {
     let mods = tx.mods();
     s.edit.sp.free = mods.shift;
-    if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d) {
+    if crate::edit::crop::on_drag(s, d) || crate::edit::markup::on_drag(s, d, mods.alt) {
         return;
     }
     let Some(tab) = s.tab() else { return };

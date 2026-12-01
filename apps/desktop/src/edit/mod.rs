@@ -781,6 +781,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     crate::scan::text_layers(s, i);
     let tab = &mut s.tabs[i];
     let ed = tab.edit.editor.as_ref().expect("editor");
+    let (id, texts) = (tab.id, ed.doc.history().iter().any(|o| matches!(o, Op::EditText { .. } | Op::EditBlock { .. } | Op::CloseUp { .. })));
     let t0 = std::time::Instant::now();
     match write(&ed.doc, &path, in_place, tab.damaged.is_some()) {
         Ok(r) => {
@@ -788,6 +789,8 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
                 eprintln!("trace: {:>7.1} ms saved {} ({}: {}) in {:.1} ms", crate::app::process_ms(), path.display(), r.mode, r.reason, t0.elapsed().as_secs_f32() * 1000.0);
             }
             s.edit.error = None;
+            // (A signed file is appended to: text replaced stays in it, and that's said.)
+            text_edit::saved(s, id, texts, r.mode == "incremental");
         }
         Err(e) => {
             // The file is as it was and the edits stay, journaled (recovery.rs).
