@@ -88,6 +88,9 @@
     <string name="all_pdfs_about">Affichez tous les PDF de cet appareil, ou seulement ceux d’un dossier de votre choix.</string>
     <string name="all_pdfs_list_all">Afficher tous les PDF</string>
     <string name="all_pdfs_add_folder">Ajouter un dossier</string>
+    <string name="all_pdfs_folders">Dossiers…</string>
+    <string name="all_pdfs_folders_title">Dossiers</string>
+    <string name="all_pdfs_folders_about">Leurs PDF sont listés ici. Retirer un dossier le supprime de cette liste ; ses fichiers restent à leur place.</string>
     <string name="all_pdfs_search">Rechercher des PDF</string>
     <string name="all_pdfs_sort">Trier</string>
     <string name="sort_name">Nom</string>

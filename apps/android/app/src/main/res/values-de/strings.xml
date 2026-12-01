@@ -86,6 +86,9 @@
     <string name="all_pdfs_about">Alle PDFs auf diesem Gerät anzeigen oder nur die in einem ausgewählten Ordner.</string>
     <string name="all_pdfs_list_all">Alle PDFs auflisten</string>
     <string name="all_pdfs_add_folder">Ordner hinzufügen</string>
+    <string name="all_pdfs_folders">Ordner…</string>
+    <string name="all_pdfs_folders_title">Ordner</string>
+    <string name="all_pdfs_folders_about">Ihre PDFs werden hier aufgelistet. Wenn du einen Ordner entfernst, wird er nur aus dieser Liste genommen; die Dateien bleiben, wo sie sind.</string>
     <string name="all_pdfs_search">PDFs suchen</string>
     <string name="all_pdfs_sort">Sortieren</string>
     <string name="sort_name">Name</string>

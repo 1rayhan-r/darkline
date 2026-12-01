@@ -94,6 +94,9 @@
     <string name="all_pdfs_about">اعرض كل ملفات PDF على هذا الجهاز، أو الملفات الموجودة في مجلد تختاره فقط.</string>
     <string name="all_pdfs_list_all">عرض كل ملفات PDF</string>
     <string name="all_pdfs_add_folder">إضافة مجلد</string>
+    <string name="all_pdfs_folders">المجلدات…</string>
+    <string name="all_pdfs_folders_title">المجلدات</string>
+    <string name="all_pdfs_folders_about">تظهر ملفات PDF الموجودة فيها هنا. إزالة المجلد تحذفه من هذه القائمة فقط، وتبقى ملفاته في مكانها.</string>
     <string name="all_pdfs_search">البحث في ملفات PDF</string>
     <string name="all_pdfs_sort">ترتيب</string>
     <string name="sort_name">الاسم</string>

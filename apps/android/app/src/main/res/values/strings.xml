@@ -165,6 +165,12 @@
     <string name="all_pdfs_list_all">List all PDFs</string>
     <!-- Both apps, the button picking a folder whose PDFs are listed. -->
     <string name="all_pdfs_add_folder">Add folder</string>
+    <!-- Both apps, All PDFs' menu item listing the picked folders (to remove one). -->
+    <string name="all_pdfs_folders">Folders…</string>
+    <!-- Both apps, the title of that list of picked folders. -->
+    <string name="all_pdfs_folders_title">Folders</string>
+    <!-- Both apps, that list's note: removing a folder only stops listing it. -->
+    <string name="all_pdfs_folders_about">Their PDFs are listed here. Removing a folder takes it off this list; its files stay where they are.</string>
     <!-- Both apps, the placeholder of All PDFs' search box (filters by name as you type). -->
     <string name="all_pdfs_search">Search PDFs</string>
     <!-- Both apps, All PDFs' button choosing the order. -->

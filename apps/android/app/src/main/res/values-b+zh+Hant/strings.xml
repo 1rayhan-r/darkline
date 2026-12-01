@@ -84,6 +84,9 @@
     <string name="all_pdfs_about">查看這部裝置上的所有 PDF，或只查看您所選資料夾中的 PDF。</string>
     <string name="all_pdfs_list_all">列出所有 PDF</string>
     <string name="all_pdfs_add_folder">新增資料夾</string>
+    <string name="all_pdfs_folders">資料夾…</string>
+    <string name="all_pdfs_folders_title">資料夾</string>
+    <string name="all_pdfs_folders_about">這些資料夾中的 PDF 會列在這裡。移除資料夾只會將其從此清單中移除，其中的檔案仍會保留在原位置。</string>
     <string name="all_pdfs_search">搜尋 PDF</string>
     <string name="all_pdfs_sort">排序</string>
     <string name="sort_name">名稱</string>

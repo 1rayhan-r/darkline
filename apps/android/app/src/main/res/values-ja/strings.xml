@@ -84,6 +84,9 @@
     <string name="all_pdfs_about">このデバイス上のすべてのPDF、または選択したフォルダ内のPDFのみを表示できます。</string>
     <string name="all_pdfs_list_all">すべてのPDFを表示</string>
     <string name="all_pdfs_add_folder">フォルダを追加</string>
+    <string name="all_pdfs_folders">フォルダ…</string>
+    <string name="all_pdfs_folders_title">フォルダ</string>
+    <string name="all_pdfs_folders_about">これらのフォルダ内のPDFがここに表示されます。フォルダを削除するとこのリストから外れますが、ファイルはそのまま残ります。</string>
     <string name="all_pdfs_search">PDFを検索</string>
     <string name="all_pdfs_sort">並べ替え</string>
     <string name="sort_name">名前</string>

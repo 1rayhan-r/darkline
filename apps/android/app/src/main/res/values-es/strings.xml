@@ -88,6 +88,9 @@
     <string name="all_pdfs_about">Consulta todos los PDF de este dispositivo o solo los de una carpeta que elijas.</string>
     <string name="all_pdfs_list_all">Mostrar todos los PDF</string>
     <string name="all_pdfs_add_folder">Añadir carpeta</string>
+    <string name="all_pdfs_folders">Carpetas…</string>
+    <string name="all_pdfs_folders_title">Carpetas</string>
+    <string name="all_pdfs_folders_about">Aquí se muestran sus PDF. Quitar una carpeta la elimina de esta lista; sus archivos se quedan donde están.</string>
     <string name="all_pdfs_search">Buscar PDF</string>
     <string name="all_pdfs_sort">Ordenar</string>
     <string name="sort_name">Nombre</string>

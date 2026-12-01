@@ -193,6 +193,12 @@ enum Strings {
     static var allPdfsListAll: String { NSLocalizedString("mobile-all-pdfs-list-all", comment: "") }
     /// Both apps, the button picking a folder whose PDFs are listed.
     static var allPdfsAddFolder: String { NSLocalizedString("mobile-all-pdfs-add-folder", comment: "") }
+    /// Both apps, All PDFs' menu item listing the picked folders (to remove one).
+    static var allPdfsFolders: String { NSLocalizedString("mobile-all-pdfs-folders", comment: "") }
+    /// Both apps, the title of that list of picked folders.
+    static var allPdfsFoldersTitle: String { NSLocalizedString("mobile-all-pdfs-folders-title", comment: "") }
+    /// Both apps, that list's note: removing a folder only stops listing it.
+    static var allPdfsFoldersAbout: String { NSLocalizedString("mobile-all-pdfs-folders-about", comment: "") }
     /// Both apps, the placeholder of All PDFs' search box (filters by name as you type).
     static var allPdfsSearch: String { NSLocalizedString("mobile-all-pdfs-search", comment: "") }
     /// Both apps, All PDFs' button choosing the order.

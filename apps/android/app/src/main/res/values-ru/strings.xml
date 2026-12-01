@@ -90,6 +90,9 @@
     <string name="all_pdfs_about">Просматривайте все PDF на этом устройстве или только из выбранной папки.</string>
     <string name="all_pdfs_list_all">Показать все PDF</string>
     <string name="all_pdfs_add_folder">Добавить папку</string>
+    <string name="all_pdfs_folders">Папки…</string>
+    <string name="all_pdfs_folders_title">Папки</string>
+    <string name="all_pdfs_folders_about">PDF из этих папок показаны здесь. Если удалить папку из списка, её файлы останутся на месте.</string>
     <string name="all_pdfs_search">Поиск PDF</string>
     <string name="all_pdfs_sort">Сортировка</string>
     <string name="sort_name">Название</string>
