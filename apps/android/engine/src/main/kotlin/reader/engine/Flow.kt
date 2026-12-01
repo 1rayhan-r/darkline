@@ -40,6 +40,14 @@ class FlowBlock(
 ) {
     enum class Kind { PAGE, TITLE, HEADING, PARA, CAPTION, CODE, LIST, FOOTNOTE, FIGURE, TABLE }
 
+    /** Where the core has it, for reader_flow_copy's places: the window it was flowed in (its first page, 0-based, and its pages) and its index in that window's blocks. */
+    var firstPage = 0
+        internal set
+    var pageCount = 0
+        internal set
+    var index = -1
+        internal set
+
     /** A run of text: its style, and a footnote it marks or a link it holds ([page] -1: none; [top] NaN: the page's top). */
     class Span(val text: String, val bold: Boolean, val italic: Boolean, val code: Boolean, val sup: Boolean, val note: Int?, val uri: String?, val page: Int, val top: Float)
 
@@ -79,6 +87,14 @@ fun Document.flow(first: Int, count: Int, cancel: Cancel): List<FlowBlock>? = wi
     Native.flow(h, first, count, cancel.handle)
 }?.let { json -> runCatching { Flow.parse(json) }.getOrNull() }
 
+/**
+ * reader_flow_copy: the text from [from] to [to] as copying gives it, the same on every platform (paragraphs a blank line
+ * apart, list markers, footnote marks, tables as tab-separated rows), or null when cancelled or failed. Each place is
+ * [firstPage, pageCount, block, piece, offset] (see Native.flowCopy); pageCount 0 is the document's start or end, -1 the
+ * end of a block, piece or text. Off the main thread.
+ */
+fun Document.flowCopy(from: IntArray, to: IntArray, cancel: Cancel): String? = withHandle(null) { h -> Native.flowCopy(h, from, to, cancel.handle) }
+
 object Flow {
     private val RULED = setOf("lattice", "hybrid")
 
@@ -86,7 +102,15 @@ object Flow {
         val flow = JSONObject(json)
         val blocks = flow.optJSONArray("blocks") ?: return emptyList()
         val body = flow.optDouble("body_size", 0.0).toFloat().takeIf { it.isFinite() } ?: 0f
-        return (0 until blocks.length()).mapNotNull { block(blocks.getJSONObject(it), body) }
+        val first = flow.optInt("first_page", 1) - 1
+        val count = flow.optInt("page_count")
+        return (0 until blocks.length()).mapNotNull { i ->
+            block(blocks.getJSONObject(i), body)?.also {
+                it.firstPage = first
+                it.pageCount = count
+                it.index = i
+            }
+        }
     }
 
     private fun rect(a: JSONArray?): FloatArray? =
