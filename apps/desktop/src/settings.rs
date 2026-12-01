@@ -385,6 +385,11 @@ pub fn setting_with(k: &Kit, key: &str, label: &str, about: Option<El>, control:
 
 /// [`setting_with`], its title an element (a name with a tag beside it).
 pub fn setting_titled(key: &str, title: El, about: Option<El>, control: Option<El>) -> El {
+    setting_marked(key, None, title, about, control)
+}
+
+/// [`setting_titled`] with a mark before its words (an app's logo), centred on them.
+pub fn setting_marked(key: &str, mark: Option<El>, title: El, about: Option<El>, control: Option<El>) -> El {
     rune::row()
         .key(format!("set-{key}"))
         .w_full()
@@ -392,6 +397,7 @@ pub fn setting_titled(key: &str, title: El, about: Option<El>, control: Option<E
         .py(12.0)
         .gap(16.0)
         .center_y()
+        .children(mark)
         .child(col().key("words").gap(2.0).grow(1.0).shrink().min_w(0.0).child(title).children(about))
         .children(control)
 }
