@@ -21,6 +21,9 @@ pub struct Ink {
     pub accent: Color,
     pub hit: Color,
     pub current: Color,
+    /// The selection: the theme's accent (blue in Auto, a theme colour's when chosen, as the
+    /// page view's), light enough under the text in each reading theme.
+    pub selection: Color,
     pub dark: bool,
 }
 
@@ -41,6 +44,7 @@ pub fn ink(st: &Style, app_dark: bool) -> Ink {
         accent: c.text_accent,
         hit: rune_theme_opencode::scale("amber", dark, 9).alpha(0.40),
         current: rune_theme_opencode::ember(dark, 9).alpha(0.55),
+        selection: c.bg_accent.alpha(if dark { 0.38 } else { 0.28 }),
         dark,
     };
     if st.theme == Theme::Sepia {
@@ -203,8 +207,10 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .children(empty.then(|| text(t::reading_page_no_text()).font(sans(10.0, 400.0)).color(i.faint).a11y_hidden()))
                 .child(rule())
                 // A heading, as the iOS and Android readers make a page's number: a screen
-                // reader's way from page to page.
+                // reader's way from page to page. Level 6, below the document's own: a screen
+                // reader's next heading of level 2 stopped at every page between sections.
                 .role("heading")
+                .level(6)
                 .label(if *empty { format!("{}, {}", t::page_n(p + 1), t::reading_page_no_text()) } else { t::page_n(p + 1).to_string() })
                 .cursor(rune::Cursor::Pointer)
                 .on_press({
@@ -270,8 +276,12 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 .gap(6.0)
                 .mb(em * 0.6)
                 .child(el().w(2.0).h_full().fill(i.line).a11y_hidden())
-                .child(text(mark.clone()).font(sans(em * 0.78, 650.0)).color(i.accent))
+                .child(text(mark.clone()).font(sans(em * 0.78, 650.0)).color(i.accent).a11y_hidden())
                 .child(para(t_, f, i.muted).grow(1.0).shrink().min_w(0.0))
+                // A note named as its mark's link reads, "Footnote 4" (the mark drawn, not read: a
+                // bare number before the note).
+                .role("note")
+                .label(t::reading_footnote(mark.trim().to_string()))
                 .key(format!("fn{n}"))
         }
         Block::List { ordered, items } => {
@@ -292,8 +302,8 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                             .gap(em * 0.6)
                             .cursor(rune::Cursor::Pointer)
                             .on_press(go)
-                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, piece - 2)).grow(1.0).shrink().min_w(0.0))
-                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted).selectable(true).key(super::copy::piece_key(&key, piece - 1)))
+                            .child(text(title).font(body(st)).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, piece - 2)).grow(1.0).shrink().min_w(0.0))
+                            .child(text(num).font(body(st).features("'tnum' 1")).color(i.muted).selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, piece - 1)))
                             .role("listitem")
                             .key(format!("li{n}")),
                     );
@@ -304,9 +314,13 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                     _ => "•".to_string(),
                 };
                 // Its marker isn't selectable: a copy that takes the item whole puts it back.
-                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, piece)).grow(1.0).shrink().min_w(0.0);
+                let item = text(super::plain(&Block::Para(t_.clone()))).font(body(st)).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, piece)).grow(1.0).shrink().min_w(0.0);
                 piece += 1;
-                c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(text(marker).font(body(st)).color(i.muted).min_w(em)).child(item).role("listitem").key(format!("li{n}")));
+                // A bullet says nothing the list item doesn't (a screen reader read "bullet" before
+                // each); a number does.
+                let bullet = marker == "•";
+                let marker = text(marker).font(body(st)).color(i.muted).min_w(em);
+                c = c.child(row().pl(*depth as f32 * em * 1.1).gap(em * 0.4).child(if bullet { marker.a11y_hidden() } else { marker }).child(item).role("listitem").key(format!("li{n}")));
             }
             c
         }
@@ -314,7 +328,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             let mut f = TextStyle::new(em * 0.82, 400.0);
             f.family = Family::SystemMono;
             f.line_height = (em * 0.82 * 1.45).round();
-            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true).key(super::copy::piece_key(&key, 0)))
+            col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, 0)))
         }
         Block::Figure { .. } => match r.rows.iter().position(|x| x.key == rw.key).map(|n| super::images::at(&r.rows, n)) {
             // Figures with no words between them: tiles side by side, at the first.
@@ -411,7 +425,7 @@ fn inline(spans: &[FlowSpan], font: TextStyle, ink: Color, i: &Ink, key: &str, p
         .collect();
     // A word longer than the line (a PDF's lost spaces: "infrastructureoperations,and…") breaks
     // inside rather than running past the column.
-    let mut e = text(s).font(font).color(ink).wrap_anywhere().selectable(true).spans(styled).text_highlights(hits);
+    let mut e = text(s).font(font).color(ink).wrap_anywhere().selectable(true).selection_color(i.selection).spans(styled).text_highlights(hits);
     if !links.is_empty() {
         for l in links {
             e = e.link(l);
@@ -579,7 +593,7 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
             }
             let mut words = text(c.text.clone()).font(cf).color(i.text).wrap_anywhere().min_w(0.0).dir(direction(&c.text));
             if !c.text.is_empty() {
-                words = words.selectable(true).key(super::copy::piece_key(key, piece));
+                words = words.selectable(true).selection_color(i.selection).key(super::copy::piece_key(key, piece));
                 piece += 1;
             }
             // A label over several rows sits in their middle, as the page sets it (attention.pdf's
