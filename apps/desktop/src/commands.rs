@@ -380,7 +380,10 @@ fn goto_typed(s: &mut App) {
     if let Ok(p) = s.goto_edit.text.trim().parse::<usize>()
         && p >= 1
     {
-        crate::nav::jump(s, |s| s.go_to_page(p - 1, None));
+        // While reading, the column's page (its first block), as the phones go; it stayed on the
+        // page it was at, the pages moving out of sight.
+        let reading = crate::reading::active(s);
+        crate::nav::jump(s, move |s| if reading { crate::reading::go(s, p - 1, None) } else { s.go_to_page(p - 1, None) });
     }
     s.goto_open = false;
 }
