@@ -75,7 +75,7 @@ impl Editing {
                 let (carets, baselines) = carets(text, &drawn, (end, y));
                 let em = s.page_size;
                 let rect = [s.start.min(end), y - f.info.ascent * em, s.start.max(end), y - f.info.descent * em];
-                Ok(Preview { glyphs, carets, baselines, rect, color: s.color, setting: sources.setting })
+                Ok(Preview { glyphs, colors: Vec::new(), carets, baselines, rect, color: s.color, setting: sources.setting })
             }
         }
     }

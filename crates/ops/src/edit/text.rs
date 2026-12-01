@@ -131,6 +131,8 @@ struct Show {
     th: f64,
     rise: f64,
     line: Affine,
+    /// The operator its fill colour was set by, where that can be set again ([`GState::fill_op`]).
+    fill_op: Option<Operation>,
 }
 
 /// A run's font: its widths, its program (when it loads), and the map back from characters.
@@ -570,6 +572,9 @@ struct GState {
     tl: f64,
     rise: f64,
     fill: [f32; 3],
+    /// The operator that set the fill colour, where it's a device colour (to set it again); none
+    /// after one in a colour space of the page's own.
+    fill_op: Option<Operation>,
 }
 
 /// A fill colour from gray, RGB or CMYK components.
@@ -627,7 +632,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
     let res = d.inherited(pid, b"Resources").map(|o| d.resolve(&o)).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
     let fonts = d.dget(&res, b"Font").and_then(|f| f.as_dict().cloned()).unwrap_or_default();
     let (ops, spans, complete) = parse_spans(&content);
-    let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill: [0.0; 3] };
+    let mut gs = GState { ctm: Affine::IDENTITY, font: None, size: 0.0, tc: 0.0, tw: 0.0, th: 1.0, tl: 0.0, rise: 0.0, fill: [0.0; 3], fill_op: Some(Operation::new("g", vec![Obj::Int(0)])) };
     let mut stack: Vec<GState> = Vec::new();
     let (mut tm, mut tlm) = (Affine::IDENTITY, Affine::IDENTITY);
     let mut shows = Vec::new();
@@ -656,7 +661,9 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                 if let Some(c) = device_color(&v) {
                     gs.fill = c;
                 }
+                gs.fill_op = matches!(op.operator.as_str(), "g" | "rg" | "k").then(|| op.clone());
             }
+            "cs" => gs.fill_op = None,
             "Tc" => gs.tc = n(0),
             "Tw" => gs.tw = n(0),
             "Tz" => gs.th = n(0) / 100.0,
@@ -771,7 +778,7 @@ fn walk<'a>(d: &'a EditDoc, page: usize, cache: &FontCache<'a>, faces: &mut Hash
                     bb = [0.0; 4];
                 }
                 let end = x_at(tm);
-                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked, glyphs, end, color: gs.fill, start, tc: gs.tc, tw: gs.tw, th: gs.th, rise: gs.rise, line: to_page * gs.ctm * tlm });
+                shows.push(Show { op: i, font: fname, size: gs.size, pieces, trailing: pre, rect: bb, page_size, blocked, glyphs, end, color: gs.fill, start, tc: gs.tc, tw: gs.tw, th: gs.th, rise: gs.rise, line: to_page * gs.ctm * tlm, fill_op: gs.fill_op.clone() });
             }
             _ => {}
         }
@@ -853,8 +860,10 @@ fn add_fallback(v: &mut Vec<Fallback>, font: String, kind: FallbackKind, c: char
 /// the edit on a copy, so the line being typed looks as it will on the page.
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
-    /// Each glyph's outline, in page space.
+    /// Each glyph's outline, in page space, and (a paragraph's words in their colours) each one's
+    /// fill colour: none, all in `color`.
     pub glyphs: Vec<kurbo::BezPath>,
+    pub colors: Vec<[f32; 3]>,
     /// Where the caret goes before each character of the text, and after the last (x, page
     /// space), and the baseline it's on (a paragraph's lines' differ).
     pub carets: Vec<f64>,
@@ -1002,12 +1011,26 @@ pub fn blocks(d: &EditDoc, page: usize, candidates: &[Vec<[f64; 4]>]) -> Result<
                 Some("This page's content can't be read to its end.".into())
             } else if let Some(b) = all.iter().find_map(|&i| w.shows[i].blocked.clone()) {
                 Some(b)
-            } else if all.iter().any(|&i| faces[&w.shows[i].font].key != first.map_or(String::new(), |s| faces[&s.font].key.clone()) || (w.shows[i].page_size - size).abs() > 0.1) {
-                Some("Its text changes font or size.".into())
             } else if let Some(s0) = first
-                && all.iter().any(|&i| w.shows[i].color != s0.color || (w.shows[i].rise - s0.rise).abs() > 0.01 || (w.shows[i].th - s0.th).abs() > 1e-3)
+                && all.iter().any(|&i| (w.shows[i].page_size - size).abs() > 0.1 || (w.shows[i].rise - s0.rise).abs() > 0.01 || (w.shows[i].th - s0.th).abs() > 1e-3)
             {
-                Some("Its text changes colour, is raised or lowered, or is stretched: edited a line at a time for now.".into())
+                Some("Its text changes size, is raised or lowered, or is stretched: edited a line at a time for now.".into())
+            } else if let Some(s0) = first
+                && all.iter().any(|&i| w.shows[i].color != s0.color)
+                && all.iter().any(|&i| w.shows[i].fill_op.is_none())
+            {
+                // (Its words are set in their fonts and colours again, each switched to and back.)
+                Some("Its text is coloured in a way the editor can't set again: edited a line at a time.".into())
+            } else if bl.iter().enumerate().any(|(k, l)| {
+                // A line set wholly in styles no other line has: another thing's (a heading's last
+                // line over a legend), not a paragraph's styled words.
+                let style = |i: &usize| (w.shows[*i].font.clone(), w.shows[*i].color.map(f32::to_bits));
+                let mine: HashSet<_> = l.runs.iter().map(style).collect();
+                let others: HashSet<_> = bl.iter().enumerate().filter(|(j, _)| *j != k).flat_map(|(_, m)| m.runs.iter().map(style)).collect();
+                mine.is_disjoint(&others)
+            }) && all.iter().any(|&i| first.is_some_and(|s0| w.shows[i].font != s0.font || w.shows[i].color != s0.color))
+            {
+                Some("A line of it is set in styles none of its other lines has (another heading's or label's): edited a line at a time.".into())
             } else if lines.iter().zip(&bl).any(|(r, l)| l.runs.iter().any(|&i| w.shows[i].rect[0] < r[0] - size || w.shows[i].rect[2] > r[2] + size)) {
                 Some("A run of its text reaches beyond it.".into())
             } else {
@@ -1287,10 +1310,14 @@ struct Sources<'a> {
     /// The word space (a TJ adjustment) where the run's font has no space glyph: the run's own.
     gap: f64,
     setting: Setting,
+    /// What its fonts' placeholder names start with: sources for several fonts in one edit (a
+    /// paragraph's styles) each name theirs apart.
+    tag: String,
 }
 
 /// What [`Sources`] took, for [`write_set`] to make the page's.
 struct Taken {
+    tag: String,
     setter: Setter<'static>,
     siblings: Vec<Ref>,
     full: Option<(Option<Dict>, FullGlyphs)>,
@@ -1323,7 +1350,7 @@ impl<'a> Sources<'a> {
                 }
             }
         }
-        Sources { setter, kinds, found, siblings, sibling_faces, full: Default::default(), font, gap, setting: Setting::default() }
+        Sources { setter, kinds, found, siblings, sibling_faces, full: Default::default(), font, gap, setting: Setting::default(), tag: String::new() }
     }
 
     /// Character `ch`'s glyph after a segment set in `cur`: what it's set in, and its code (the
@@ -1381,6 +1408,9 @@ impl<'a> Sources<'a> {
                 for mut o in parse(self.setter.show(&line, BASE, s.size).as_bytes()) {
                     if o.operator == "Tf" && o.operands.len() == 2 {
                         o.operands[1] = Obj::from(s.size);
+                        if let Some(n) = o.operands[0].as_name().filter(|n| *n != BASE.as_bytes()) {
+                            o.operands[0] = Obj::Name([self.tag.as_bytes(), n].concat());
+                        }
                     }
                     new_ops.push(o);
                 }
@@ -1427,8 +1457,8 @@ impl<'a> Sources<'a> {
             }
             let name = match set {
                 Set::Own | Set::Chain => None,
-                Set::Full => Some(FULL.to_vec()),
-                Set::Sibling(n) => Some(format!("{SIB}{n}").into_bytes()),
+                Set::Full => Some([FULL, self.tag.as_bytes()].concat()),
+                Set::Sibling(n) => Some(format!("{SIB}{}{n}", self.tag).into_bytes()),
             };
             if let Some(n) = &name {
                 new_ops.push(Operation::new("Tf", vec![Obj::Name(n.clone()), Obj::from(s.size)]));
@@ -1462,7 +1492,7 @@ impl<'a> Sources<'a> {
 
     fn taken(self) -> Taken {
         let full = (!self.full.is_empty()).then_some((self.font, self.full));
-        Taken { setter: self.setter, siblings: self.siblings, full, setting: self.setting }
+        Taken { tag: self.tag, setter: self.setter, siblings: self.siblings, full, setting: self.setting }
     }
 }
 
@@ -1488,7 +1518,7 @@ fn edit_with(d: &mut EditDoc, page: usize, index: usize, text: &str, search: Sea
         let edit = (s.op..s.op + 1, new_ops);
         ((w.content, w.spans, w.parts), w.pid, sources.taken(), edit)
     };
-    write_set(d, content, pid, taken, vec![edit])
+    write_set(d, content, pid, vec![taken], vec![edit])
 }
 
 /// How much of run `s` an edit to `text` keeps at each end as it was (its pieces, their kerning
@@ -1698,18 +1728,27 @@ fn unsettable(chars: &mut Vec<char>) -> Error {
 /// took made the page's: the chain's fonts and the run's program set anew as new objects, the
 /// sibling subsets, each under a name of the page's (the one it has, if it's there already), the
 /// edits' placeholders named so.
-fn write_set(d: &mut EditDoc, content: (Vec<u8>, Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>), pid: Ref, taken: Taken, edits: Vec<(std::ops::Range<usize>, Vec<Operation>)>) -> Result<Setting> {
+fn write_set(d: &mut EditDoc, content: (Vec<u8>, Vec<std::ops::Range<usize>>, Vec<std::ops::Range<usize>>), pid: Ref, takens: Vec<Taken>, edits: Vec<(std::ops::Range<usize>, Vec<Operation>)>) -> Result<Setting> {
     let mut pd = d.get_dict(pid).ok_or_else(|| invalid("page object missing"))?;
     let mut names: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
-    for (name, r) in taken.setter.fonts(d) {
-        names.insert(name, add_resource(d, pid, &mut pd, b"Font", "RdrE", r).into_bytes());
-    }
-    if let Some((dict, glyphs)) = &taken.full {
-        let r = dict.as_ref().and_then(|dict| full_font(d, dict, glyphs)).ok_or_else(|| invalid("the font's program can't be set anew"))?;
-        names.insert(FULL.to_vec(), add_resource(d, pid, &mut pd, b"Font", "RdrF", r).into_bytes());
-    }
-    for (k, r) in taken.siblings.iter().enumerate() {
-        names.insert(format!("{SIB}{k}").into_bytes(), add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes());
+    let mut setting = Setting::default();
+    for taken in takens {
+        let tag = taken.tag.as_bytes();
+        for (name, r) in taken.setter.fonts(d) {
+            names.insert([tag, &name].concat(), add_resource(d, pid, &mut pd, b"Font", "RdrE", r).into_bytes());
+        }
+        if let Some((dict, glyphs)) = &taken.full {
+            let r = dict.as_ref().and_then(|dict| full_font(d, dict, glyphs)).ok_or_else(|| invalid("the font's program can't be set anew"))?;
+            names.insert([FULL, tag].concat(), add_resource(d, pid, &mut pd, b"Font", "RdrF", r).into_bytes());
+        }
+        for (k, r) in taken.siblings.iter().enumerate() {
+            names.insert(format!("{SIB}{}{k}", taken.tag).into_bytes(), add_resource(d, pid, &mut pd, b"Font", "RdrF", *r).into_bytes());
+        }
+        for f in taken.setting.fallbacks {
+            for c in f.chars {
+                add_fallback(&mut setting.fallbacks, f.font.clone(), f.kind, c);
+            }
+        }
     }
     let edits: Vec<(std::ops::Range<usize>, Vec<Operation>)> = edits
         .into_iter()
@@ -1731,7 +1770,7 @@ fn write_set(d: &mut EditDoc, content: (Vec<u8>, Vec<std::ops::Range<usize>>, Ve
     let (content, spans, parts) = content;
     write_content(d, &mut pd, &content, &spans, &parts, &edits);
     d.set(pid, Obj::Dict(pd));
-    Ok(taken.setting)
+    Ok(setting)
 }
 
 /// Page `pd`'s content (`content`, parsed to `spans`, its streams' `parts`) with `edits` spliced in
