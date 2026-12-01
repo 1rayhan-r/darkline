@@ -1617,6 +1617,8 @@ mobile-tab-recents = Recents
 mobile-tab-all-pdfs = All PDFs
 # Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder).
 mobile-all-pdfs-about = See every PDF on this device, or only the ones in a folder you choose.
+# iOS, All PDFs while no folder is picked, beside Add folder: why it lists only the app's folder.
+mobile-all-pdfs-about-ios = iOS lets an app see only the folders you choose. Add one to list its PDFs here.
 # Android, the button asking for access to every file, to list every PDF.
 mobile-all-pdfs-list-all = List all PDFs
 # Both apps, the button picking a folder whose PDFs are listed.

@@ -189,6 +189,8 @@ enum Strings {
     static var tabAllPdfs: String { NSLocalizedString("mobile-tab-all-pdfs", comment: "") }
     /// Android, All PDFs before it may list anything, above its two buttons (List all PDFs, Add folder).
     static var allPdfsAbout: String { NSLocalizedString("mobile-all-pdfs-about", comment: "") }
+    /// iOS, All PDFs while no folder is picked, beside Add folder: why it lists only the app's folder.
+    static var allPdfsAboutIos: String { NSLocalizedString("mobile-all-pdfs-about-ios", comment: "") }
     /// Android, the button asking for access to every file, to list every PDF.
     static var allPdfsListAll: String { NSLocalizedString("mobile-all-pdfs-list-all", comment: "") }
     /// Both apps, the button picking a folder whose PDFs are listed.

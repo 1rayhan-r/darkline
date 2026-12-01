@@ -872,6 +872,7 @@ mobile-remove = 제거
 mobile-tab-recents = 최근 항목
 mobile-tab-all-pdfs = 모든 PDF
 mobile-all-pdfs-about = 이 기기의 모든 PDF를 보거나 선택한 폴더의 PDF만 볼 수 있습니다.
+mobile-all-pdfs-about-ios = iOS에서는 앱이 사용자가 선택한 폴더만 볼 수 있습니다. 폴더를 추가하면 그 안의 PDF가 여기에 표시됩니다.
 mobile-all-pdfs-list-all = 모든 PDF 표시
 mobile-all-pdfs-add-folder = 폴더 추가
 mobile-all-pdfs-folders = 폴더…

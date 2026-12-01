@@ -4,12 +4,18 @@ import UniformTypeIdentifiers
 /// Home (docs: first start, Home and Settings, direction A): the first time, three ways in (Open a
 /// PDF, Scan a document, Try a sample); then the scans left unfinished, the documents opened before
 /// (their first page, where they were left, a lock on a protected one), and Open and Scan in the
-/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar.
+/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar; Recents
+/// and All PDFs (every PDF in the app's folder and the folders picked) as tabs at the top.
 struct HomeView: View {
     let library: Library
+    let pdfs: PdfIndex
     @Bindable var window: WindowModel
     @State private var importing = false
+    /// The importer picks a folder for All PDFs (Add folder), not a PDF to open.
+    @State private var pickingFolder = false
     @State private var settings = false
+    /// Recents (0) or All PDFs (1), Home's tabs.
+    @SceneStorage("home-tab") private var tab = 0
     /// The last removal from the list, while its Undo shows.
     @State private var removal: Library.Removal?
     /// Rename…: the sheet's recent; the name chosen (renamed once the sheet's gone); one it couldn't take.
@@ -26,8 +32,13 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if empty {
-                FirstRun(wide: sizeClass == .regular, open: { importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
+            if tab == 1 {
+                AllPDFsView(pdfs: pdfs, window: window) {
+                    pickingFolder = true
+                    importing = true
+                }
+            } else if empty {
+                FirstRun(wide: sizeClass == .regular, open: { pickingFolder = false; importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
             } else {
                 list
             }
@@ -65,12 +76,13 @@ struct HomeView: View {
         }
         .toolbar { toolbar }
         .sheet(isPresented: $settings) { SettingsView().presentationSizing(.page) }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf]) { result in
-            if case let .success(url) = result { window.open(url: url) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: pickingFolder ? [.folder] : [.pdf]) { result in
+            if case let .success(url) = result { if pickingFolder { pdfs.add(url) } else { window.open(url: url) } }
+            pickingFolder = false
         }
         .alert(Strings.cantOpenDocument, isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.failure = nil } }), presenting: window.failure) { f in
             if f.reopens {
-                Button(Strings.openFromFiles) { importing = true }
+                Button(Strings.openFromFiles) { pickingFolder = false; importing = true }
                 if let id = f.entry {
                     Button(Strings.removeRecent, role: .destructive) { remove([id]) }
                 }
@@ -193,10 +205,19 @@ struct HomeView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker(Strings.tabRecents, selection: $tab) {
+                Text(Strings.tabRecents).tag(0)
+                Text(Strings.tabAllPdfs).tag(1)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(Strings.settings, systemImage: "gearshape") { settings = true }
         }
-        if !empty {
+        // Open and Scan: beside the list, on All PDFs too (the first run has its own).
+        if !empty || tab == 1 {
             if sizeClass == .regular {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
@@ -214,7 +235,7 @@ struct HomeView: View {
     }
 
     private var openButton: some View {
-        Button { importing = true } label: {
+        Button { pickingFolder = false; importing = true } label: {
             Text(Strings.openAPdf).onPrimaryInk()
         }
         .buttonStyle(.glassProminent)

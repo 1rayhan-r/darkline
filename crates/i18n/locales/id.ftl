@@ -872,6 +872,7 @@ mobile-remove = Hapus
 mobile-tab-recents = Terbaru
 mobile-tab-all-pdfs = Semua PDF
 mobile-all-pdfs-about = Lihat semua PDF di perangkat ini, atau hanya yang ada di folder pilihan Anda.
+mobile-all-pdfs-about-ios = iOS hanya mengizinkan app melihat folder yang Anda pilih. Tambahkan folder untuk menampilkan PDF-nya di sini.
 mobile-all-pdfs-list-all = Tampilkan semua PDF
 mobile-all-pdfs-add-folder = Tambahkan folder
 mobile-all-pdfs-folders = Folder…

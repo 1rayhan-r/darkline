@@ -929,6 +929,7 @@ mobile-remove = Kaldır
 mobile-tab-recents = Son kullanılanlar
 mobile-tab-all-pdfs = Tüm PDF'ler
 mobile-all-pdfs-about = Bu cihazdaki tüm PDF'leri veya yalnızca seçtiğiniz bir klasördekileri görün.
+mobile-all-pdfs-about-ios = iOS bir uygulamanın yalnızca seçtiğiniz klasörleri görmesine izin verir. PDF’lerini burada listelemek için bir klasör ekleyin.
 mobile-all-pdfs-list-all = Tüm PDF'leri listele
 mobile-all-pdfs-add-folder = Klasör ekle
 mobile-all-pdfs-folders = Klasörler…

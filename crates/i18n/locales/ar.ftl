@@ -1055,6 +1055,7 @@ mobile-remove = إزالة
 mobile-tab-recents = الحديثة
 mobile-tab-all-pdfs = كل ملفات PDF
 mobile-all-pdfs-about = اعرض كل ملفات PDF على هذا الجهاز، أو الملفات الموجودة في مجلد تختاره فقط.
+mobile-all-pdfs-about-ios = لا يتيح iOS للتطبيق رؤية إلا المجلدات التي تختارها. أضف مجلدًا لعرض ملفات PDF فيه هنا.
 mobile-all-pdfs-list-all = عرض كل ملفات PDF
 mobile-all-pdfs-add-folder = إضافة مجلد
 mobile-all-pdfs-folders = المجلدات…

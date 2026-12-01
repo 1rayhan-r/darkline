@@ -929,6 +929,7 @@ mobile-remove = हटाएँ
 mobile-tab-recents = हाल ही के
 mobile-tab-all-pdfs = सभी PDF
 mobile-all-pdfs-about = इस डिवाइस पर मौजूद सभी PDF देखें या सिर्फ़ अपने चुने गए फ़ोल्डर के PDF देखें.
+mobile-all-pdfs-about-ios = iOS किसी ऐप को सिर्फ़ वही फ़ोल्डर देखने देता है जो आप चुनते हैं। उसकी PDF यहाँ दिखाने के लिए एक फ़ोल्डर जोड़ें।
 mobile-all-pdfs-list-all = सभी PDF दिखाएँ
 mobile-all-pdfs-add-folder = फ़ोल्डर जोड़ें
 mobile-all-pdfs-folders = फ़ोल्डर…
