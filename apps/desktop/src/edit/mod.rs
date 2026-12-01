@@ -336,6 +336,8 @@ pub(crate) fn apply_to(s: &mut App, i: usize, op: Op) -> Result<reader_ops::edit
 
 /// Apply an operation to the active tab and show the result.
 pub fn apply(s: &mut App, op: Op) -> Option<reader_ops::edit::OpResult> {
+    // A new edit ends the generated outline's Undo note (`bookmarks::accept` sets it after).
+    s.edit.ol.applied = None;
     let ed = editor(s)?;
     let before = ed.doc.history().len();
     match ed.doc.apply(op) {
@@ -365,6 +367,7 @@ pub fn can_redo(s: &App) -> bool {
 }
 
 pub fn undo(s: &mut App) {
+    s.edit.ol.applied = None;
     let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
     if !ed.doc.can_undo() {
         return;
@@ -378,6 +381,7 @@ pub fn undo(s: &mut App) {
 }
 
 pub fn redo(s: &mut App) {
+    s.edit.ol.applied = None;
     let Some(ed) = s.tab_mut().and_then(|t| t.edit.editor.as_mut()) else { return };
     if !ed.doc.can_redo() {
         return;

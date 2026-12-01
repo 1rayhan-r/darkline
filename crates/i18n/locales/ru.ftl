@@ -37,28 +37,6 @@ find-hit-page = стр. { $page }
 previous-match = Предыдущее совпадение
 next-match = Следующее совпадение
 outline = Структура
-outline-made-from-links = { $count ->
-    [one] { $count } запись создана по ссылкам со страниц оглавления.
-    [few] { $count } записи созданы по ссылкам со страниц оглавления.
-    [many] { $count } записей создано по ссылкам со страниц оглавления.
-   *[other] { $count } записи создано по ссылкам со страниц оглавления.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } запись создана по помеченным заголовкам документа.
-    [few] { $count } записи созданы по помеченным заголовкам документа.
-    [many] { $count } записей создано по помеченным заголовкам документа.
-   *[other] { $count } записи создано по помеченным заголовкам документа.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } запись создана по строкам, похожим на заголовки.
-    [few] { $count } записи созданы по строкам, похожим на заголовки.
-    [many] { $count } записей создано по строкам, похожим на заголовки.
-   *[other] { $count } записи создано по строкам, похожим на заголовки.
-}
-outline-made-replaces = { $made } Новая структура заменит существующую в документе.
-outline-use = Использовать
-from-headings = Из заголовков
-from-contents = Из оглавления
 add-bookmark = Добавить закладку
 generate-outline = Создать структуру
 filter = Фильтр
@@ -1606,3 +1584,29 @@ shortcuts-option-types = Одна ⌥ вводит символ: добавьт�
 shortcuts-set-by-windows = Задано Windows
 swap-shortcuts = Поменять сочетания
 selection-menu = Показать меню выделения
+
+suggested-outline = Предлагаемое оглавление
+suggested-outline-entries = { $count ->
+    [one] { $count } пункт
+    [few] { $count } пункта
+   *[other] { $count } пунктов
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } из { $count } пункта
+   *[other] { $kept } из { $count } пунктов
+}
+outline-source = Источник
+outline-source-headings = Заголовки
+outline-source-contents = Страница содержания
+outline-from-links = Создано по ссылкам страницы содержания.
+outline-from-tags = Создано по размеченным заголовкам документа.
+outline-from-text = Создано по строкам, похожим на заголовки.
+outline-replaces = { $count ->
+    [one] Заменит текущее оглавление (1 пункт).
+   *[other] Заменит текущее оглавление (пунктов: { $count }).
+}
+use-outline = Использовать оглавление
+outline-none-kept = Ни один пункт не отмечен.
+keep-all-entries = Отметить все пункты
+outline-replaced = Оглавление заменено.
+outline-added = Оглавление добавлено.

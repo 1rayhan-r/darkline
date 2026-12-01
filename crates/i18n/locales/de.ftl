@@ -37,22 +37,6 @@ find-hit-page = Seite { $page }
 previous-match = Vorheriger Treffer
 next-match = Nächster Treffer
 outline = Gliederung
-outline-made-from-links = { $count ->
-    [one] { $count } Eintrag aus den Links der Inhaltsseiten erstellt.
-   *[other] { $count } Einträge aus den Links der Inhaltsseiten erstellt.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } Eintrag aus den getaggten Überschriften des Dokuments erstellt.
-   *[other] { $count } Einträge aus den getaggten Überschriften des Dokuments erstellt.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } Eintrag aus Zeilen, die wie Überschriften aussehen, erstellt.
-   *[other] { $count } Einträge aus Zeilen, die wie Überschriften aussehen, erstellt.
-}
-outline-made-replaces = { $made } Die neue Gliederung ersetzt die vorhandene Gliederung des Dokuments.
-outline-use = Verwenden
-from-headings = Aus Überschriften
-from-contents = Aus Inhaltsseiten
 add-bookmark = Lesezeichen hinzufügen
 generate-outline = Gliederung erstellen
 filter = Filtern
@@ -1506,3 +1490,28 @@ shortcuts-option-types = ⌥ allein tippt ein Zeichen: füge ⌘ oder ⌃ hinzu.
 shortcuts-set-by-windows = Von Windows festgelegt
 swap-shortcuts = Kurzbefehle tauschen
 selection-menu = Menü der Auswahl zeigen
+
+suggested-outline = Vorgeschlagene Gliederung
+suggested-outline-entries = { $count ->
+    [one] { $count } Eintrag
+   *[other] { $count } Einträge
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } von { $count } Eintrag
+   *[other] { $kept } von { $count } Einträgen
+}
+outline-source = Erstellt aus
+outline-source-headings = Überschriften
+outline-source-contents = Inhaltsverzeichnis
+outline-from-links = Erstellt aus den Links des Inhaltsverzeichnisses.
+outline-from-tags = Erstellt aus den getaggten Überschriften des Dokuments.
+outline-from-text = Erstellt aus Zeilen, die wie Überschriften aussehen.
+outline-replaces = { $count ->
+    [one] Ersetzt die aktuelle Gliederung (1 Eintrag).
+   *[other] Ersetzt die aktuelle Gliederung ({ $count } Einträge).
+}
+use-outline = Gliederung übernehmen
+outline-none-kept = Keine Einträge ausgewählt.
+keep-all-entries = Alle Einträge auswählen
+outline-replaced = Gliederung ersetzt.
+outline-added = Gliederung hinzugefügt.

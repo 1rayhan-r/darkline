@@ -37,22 +37,6 @@ find-hit-page = sayfa { $page }
 previous-match = Önceki eşleşme
 next-match = Sonraki eşleşme
 outline = Ana Hat
-outline-made-from-links = { $count ->
-    [one] İçindekiler sayfalarının bağlantılarından { $count } giriş oluşturuldu.
-   *[other] İçindekiler sayfalarının bağlantılarından { $count } giriş oluşturuldu.
-}
-outline-made-from-tags = { $count ->
-    [one] Belgenin etiketlenmiş başlıklarından { $count } giriş oluşturuldu.
-   *[other] Belgenin etiketlenmiş başlıklarından { $count } giriş oluşturuldu.
-}
-outline-made-from-text = { $count ->
-    [one] Başlığa benzeyen satırlardan { $count } giriş oluşturuldu.
-   *[other] Başlığa benzeyen satırlardan { $count } giriş oluşturuldu.
-}
-outline-made-replaces = { $made } Belgenin mevcut ana hattının yerine geçer.
-outline-use = Kullan
-from-headings = Başlıklardan
-from-contents = İçindekilerden
 add-bookmark = Yer İmi Ekle
 generate-outline = Ana Hat Oluştur
 filter = Filtrele
@@ -1506,3 +1490,19 @@ shortcuts-option-types = Tek başına ⌥ bir karakter yazar: ⌘ veya ⌃ ekley
 shortcuts-set-by-windows = Windows tarafından belirlenir
 swap-shortcuts = Kısayolları değiştir
 selection-menu = Seçimin menüsünü göster
+
+suggested-outline = Önerilen anahat
+suggested-outline-entries = { $count } öğe
+suggested-outline-kept = { $count } öğeden { $kept }
+outline-source = Kaynak
+outline-source-headings = Başlıklar
+outline-source-contents = İçindekiler sayfası
+outline-from-links = İçindekiler sayfasının bağlantılarından oluşturuldu.
+outline-from-tags = Belgenin etiketli başlıklarından oluşturuldu.
+outline-from-text = Başlığa benzeyen satırlardan oluşturuldu.
+outline-replaces = Mevcut anahattın yerini alır ({ $count } öğe).
+use-outline = Anahattı kullan
+outline-none-kept = İşaretli öğe yok.
+keep-all-entries = Tüm öğeleri işaretle
+outline-replaced = Anahat değiştirildi.
+outline-added = Anahat eklendi.

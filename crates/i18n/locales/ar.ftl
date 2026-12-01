@@ -37,34 +37,6 @@ find-hit-page = صفحة { $page }
 previous-match = المطابقة السابقة
 next-match = المطابقة التالية
 outline = المخطط
-outline-made-from-links = { $count ->
-    [zero] لم يتم إنشاء أي مدخل من روابط صفحات المحتويات.
-    [one] تم إنشاء مدخل واحد من روابط صفحات المحتويات.
-    [two] تم إنشاء مدخلين من روابط صفحات المحتويات.
-    [few] تم إنشاء { $count } مداخل من روابط صفحات المحتويات.
-    [many] تم إنشاء { $count } مدخلًا من روابط صفحات المحتويات.
-   *[other] تم إنشاء { $count } مدخل من روابط صفحات المحتويات.
-}
-outline-made-from-tags = { $count ->
-    [zero] لم يتم إنشاء أي مدخل من العناوين الموسومة في المستند.
-    [one] تم إنشاء مدخل واحد من العناوين الموسومة في المستند.
-    [two] تم إنشاء مدخلين من العناوين الموسومة في المستند.
-    [few] تم إنشاء { $count } مداخل من العناوين الموسومة في المستند.
-    [many] تم إنشاء { $count } مدخلًا من العناوين الموسومة في المستند.
-   *[other] تم إنشاء { $count } مدخل من العناوين الموسومة في المستند.
-}
-outline-made-from-text = { $count ->
-    [zero] لم يتم إنشاء أي مدخل من الأسطر التي تشبه العناوين.
-    [one] تم إنشاء مدخل واحد من الأسطر التي تشبه العناوين.
-    [two] تم إنشاء مدخلين من الأسطر التي تشبه العناوين.
-    [few] تم إنشاء { $count } مداخل من الأسطر التي تشبه العناوين.
-    [many] تم إنشاء { $count } مدخلًا من الأسطر التي تشبه العناوين.
-   *[other] تم إنشاء { $count } مدخل من الأسطر التي تشبه العناوين.
-}
-outline-made-replaces = { $made } سيحل محل المخطط الحالي للمستند.
-outline-use = استخدام
-from-headings = من العناوين
-from-contents = من المحتويات
 add-bookmark = إضافة إشارة مرجعية
 generate-outline = إنشاء مخطط
 filter = تصفية
@@ -1701,3 +1673,28 @@ shortcuts-option-types = ⌥ وحده يكتب حرفًا: أضف ⌘ أو ⌃.
 shortcuts-set-by-windows = يحدده Windows
 swap-shortcuts = تبديل الاختصارين
 selection-menu = إظهار قائمة التحديد
+
+suggested-outline = مخطط مقترح
+suggested-outline-entries = { $count ->
+    [one] إدخال واحد
+   *[other] { $count } إدخالات
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } من إدخال واحد
+   *[other] { $kept } من { $count } إدخالات
+}
+outline-source = المصدر
+outline-source-headings = العناوين
+outline-source-contents = صفحة المحتويات
+outline-from-links = أُنشئ من روابط صفحة المحتويات.
+outline-from-tags = أُنشئ من عناوين المستند الموسومة.
+outline-from-text = أُنشئ من أسطر تبدو كعناوين.
+outline-replaces = { $count ->
+    [one] سيحل محل المخطط الحالي (إدخال واحد).
+   *[other] سيحل محل المخطط الحالي ({ $count } إدخالات).
+}
+use-outline = استخدام المخطط
+outline-none-kept = لم يُحدَّد أي إدخال.
+keep-all-entries = تحديد كل الإدخالات
+outline-replaced = استُبدل المخطط.
+outline-added = أُضيف المخطط.

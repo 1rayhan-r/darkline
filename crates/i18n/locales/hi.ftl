@@ -37,22 +37,6 @@ find-hit-page = पृष्ठ { $page }
 previous-match = पिछला मिलान
 next-match = अगला मिलान
 outline = रूपरेखा
-outline-made-from-links = { $count ->
-    [one] { $count } प्रविष्टि विषय-सूची के पृष्ठों के लिंक से बनी।
-   *[other] { $count } प्रविष्टियाँ विषय-सूची के पृष्ठों के लिंक से बनीं।
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } प्रविष्टि दस्तावेज़ के टैग किए गए शीर्षकों से बनी।
-   *[other] { $count } प्रविष्टियाँ दस्तावेज़ के टैग किए गए शीर्षकों से बनीं।
-}
-outline-made-from-text = { $count ->
-    [one] { $count } प्रविष्टि शीर्षक जैसी दिखने वाली पंक्तियों से बनी।
-   *[other] { $count } प्रविष्टियाँ शीर्षक जैसी दिखने वाली पंक्तियों से बनीं।
-}
-outline-made-replaces = { $made } यह दस्तावेज़ की मौजूदा रूपरेखा की जगह लेगी।
-outline-use = उपयोग करें
-from-headings = शीर्षकों से
-from-contents = विषय-सूची से
 add-bookmark = बुकमार्क जोड़ें
 generate-outline = रूपरेखा बनाएँ
 filter = फ़िल्टर करें
@@ -1506,3 +1490,28 @@ shortcuts-option-types = सिर्फ़ ⌥ एक अक्षर टाइ
 shortcuts-set-by-windows = Windows द्वारा तय
 swap-shortcuts = शॉर्टकट स्वैप करें
 selection-menu = चयन का मेन्यू दिखाएँ
+
+suggested-outline = सुझाई गई रूपरेखा
+suggested-outline-entries = { $count ->
+    [one] { $count } प्रविष्टि
+   *[other] { $count } प्रविष्टियाँ
+}
+suggested-outline-kept = { $count ->
+    [one] { $count } में से { $kept } प्रविष्टि
+   *[other] { $count } में से { $kept } प्रविष्टियाँ
+}
+outline-source = इससे बनी
+outline-source-headings = शीर्षक
+outline-source-contents = विषय-सूची पेज
+outline-from-links = विषय-सूची पेज के लिंक से बनी।
+outline-from-tags = दस्तावेज़ के टैग किए गए शीर्षकों से बनी।
+outline-from-text = शीर्षक जैसी दिखने वाली पंक्तियों से बनी।
+outline-replaces = { $count ->
+    [one] यह मौजूदा रूपरेखा की जगह लेगी (1 प्रविष्टि)।
+   *[other] यह मौजूदा रूपरेखा की जगह लेगी ({ $count } प्रविष्टियाँ)।
+}
+use-outline = रूपरेखा इस्तेमाल करें
+outline-none-kept = कोई प्रविष्टि चुनी नहीं गई।
+keep-all-entries = सभी प्रविष्टियाँ चुनें
+outline-replaced = रूपरेखा बदल दी गई।
+outline-added = रूपरेखा जोड़ दी गई।

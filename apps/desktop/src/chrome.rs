@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::tab::Fit;
 use rune::{Color, El, Icon, PointerPress, TextStyle, Tx, col, el, icon, row, text, text_input};
 use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, SegmentedControl};
 use reader_i18n::t;
 use rune_theme_opencode::icons as ic;
 
@@ -731,7 +731,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     // A generated outline under review stands in for the document's until it's used or dropped;
     // otherwise the rows listed are the folding's or the filter's (`outline::View`).
     let preview = bookmarks::preview(s);
-    let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.rows.len()) };
+    let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.shown().rows.len()) };
     let mut list = Sidebar::new().label(t::outline()).virtual_rows(
         rows(s),
         |_: &App, i| format!("o{i}").into(),
@@ -739,9 +739,12 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             let Some(tab) = s.tab() else { return el() };
             let k = kit(dark);
             if let Some(p) = bookmarks::preview(s) {
-                let Some(item) = p.rows.get(i) else { return el() };
+                let f = p.shown();
+                let Some(item) = f.rows.get(i) else { return el() };
                 let (page, top) = (item.page, item.top);
-                let mut r = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).on_select(move |s: &mut App, _tx: &mut Tx| {
+                // A suggestion, not the outline yet: each entry ticked to keep it, named by its title.
+                let keep = Checkbox::new(!f.off[i]).label(item.title.clone()).hide_label().on_toggle(move |s: &mut App| bookmarks::toggle(s, i)).build(k);
+                let mut r = SidebarRow::new(item.title.clone()).depth(item.depth.min(u8::MAX as usize) as u8).avatar(keep).on_select(move |s: &mut App, _tx: &mut Tx| {
                     if let Some(p) = page {
                         crate::nav::jump(s, |s| s.go_to_page(p, top));
                     }
@@ -786,22 +789,43 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let note = |words: String| text(words).font(k.ty.small).color(c.text_muted).wrap().w_full();
     if let Some(p) = preview {
         use reader_core::outline::OutlineSource;
-        let n = p.rows.len() as u64;
-        let (made, other) = match p.source {
-            OutlineSource::Toc => (t::outline_made_from_links(n), t::from_headings()),
-            OutlineSource::Tagged => (t::outline_made_from_tags(n), t::from_contents()),
-            OutlineSource::Text => (t::outline_made_from_text(n), t::from_contents()),
-        };
-        let actions = row()
-            .key("outline-review")
+        // Under review: what it is and how many entries, the source to make it from when both
+        // found something, what using it does to an outline already there; then the entries to
+        // keep, and the actions under them.
+        let f = p.shown();
+        let (total, kept) = (f.rows.len() as u64, p.kept() as u64);
+        let count = if kept == total { t::suggested_outline_entries(total) } else { t::suggested_outline_kept(kept, total) };
+        let heading = col()
+            .key("outline-suggested")
             .w_full()
-            .gap(6.0)
-            .child(Button::new(t::outline_use()).on_press(bookmarks::accept).build(k).key("outline-use"))
-            .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel"))
-            .child(el().grow(1.0))
-            .child(busy_button(other, bookmarks::generating(s), k).variant(ButtonVariant::Ghost).on_press(bookmarks::generate_other).build(k).key("outline-other"));
-        let made = if tab.outline.is_empty() { made } else { t::outline_made_replaces(made) };
-        list = list.header(note(made).key("outline-made")).header(actions);
+            .gap(2.0)
+            .role("heading")
+            .label(format!("{}, {count}", t::suggested_outline()))
+            .child(text(t::suggested_outline()).font(k.ty.ui_medium).color(c.text_strong).a11y_hidden())
+            .child(text(count.clone()).font(k.ty.small).color(c.text_muted).a11y_hidden());
+        list = list.header(heading);
+        if p.found.len() > 1 {
+            let sources = [t::outline_source_headings(), t::outline_source_contents()];
+            let pick = SegmentedControl::new(&sources, Some(p.pick)).width(Some(SIDEBAR_W - 24.0)).label(t::outline_source()).on_pick(|s: &mut App, i, _tx: &mut Tx| bookmarks::pick_source(s, i));
+            list = list.header(pick.build(k).key("outline-source"));
+        } else {
+            let from = match f.source {
+                OutlineSource::Toc => t::outline_from_links(),
+                OutlineSource::Tagged => t::outline_from_tags(),
+                OutlineSource::Text => t::outline_from_text(),
+            };
+            list = list.header(note(from.into()).key("outline-from"));
+        }
+        if !tab.outline.is_empty() {
+            list = list.header(note(t::outline_replaces(tab.outline.len() as u64)).key("outline-replaces"));
+        }
+        let cancel = Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(bookmarks::dismiss).build(k).key("outline-cancel").w_full();
+        let actions = if kept > 0 {
+            col().child(Button::new(t::use_outline()).variant(ButtonVariant::Submit).shortcut("↩").on_press(bookmarks::accept).build(k).key("outline-use").w_full().default_button())
+        } else {
+            col().gap(6.0).child(note(t::outline_none_kept().into()).key("outline-none-kept")).child(Button::new(t::keep_all_entries()).on_press(bookmarks::keep_all).build(k).key("outline-keep-all").w_full())
+        };
+        list = list.footer(col().key("outline-review").w_full().gap(6.0).child(actions).child(cancel));
     } else {
         let add = IconButton::new(&ic::PLUS)
             .variant(IconButtonVariant::GhostMuted)
@@ -830,6 +854,12 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
             .key("outline-find");
         // Its tools at the end: the switch above already says Outline.
         list = list.header(row().key("outline-tools").w_full().center_y().justify_end().child(find).child(generate).child(add));
+        // A generated outline just used: said so, with Undo, until the next edit.
+        if let Some(replaced) = bookmarks::applied(s) {
+            let said = if replaced { t::outline_replaced() } else { t::outline_added() };
+            let undo = Button::new(t::undo()).variant(ButtonVariant::Ghost).control_size(ControlSize::Small).on_press(bookmarks::undo_applied).build(k).key("outline-undo");
+            list = list.header(row().key("outline-applied").w_full().gap(6.0).center_y().child(note(said.into()).grow(1.0).shrink().min_w(0.0)).child(undo));
+        }
         if crate::outline::filtering(s) {
             let field = text_input(&s.edit.ol.filter, k.ty.ui)
                 .key("outline-filter")

@@ -37,25 +37,6 @@ find-hit-page = página { $page }
 previous-match = Ocorrência anterior
 next-match = Próxima ocorrência
 outline = Tópicos
-outline-made-from-links = { $count ->
-    [one] { $count } entrada criada a partir dos links das páginas de sumário.
-    [many] { $count } de entradas criadas a partir dos links das páginas de sumário.
-   *[other] { $count } entradas criadas a partir dos links das páginas de sumário.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } entrada criada a partir dos títulos marcados do documento.
-    [many] { $count } de entradas criadas a partir dos títulos marcados do documento.
-   *[other] { $count } entradas criadas a partir dos títulos marcados do documento.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } entrada criada a partir de linhas que parecem títulos.
-    [many] { $count } de entradas criadas a partir de linhas que parecem títulos.
-   *[other] { $count } entradas criadas a partir de linhas que parecem títulos.
-}
-outline-made-replaces = { $made } Isso substitui os tópicos atuais do documento.
-outline-use = Usar
-from-headings = Dos títulos
-from-contents = Do sumário
 add-bookmark = Adicionar favorito
 generate-outline = Gerar tópicos
 filter = Filtrar
@@ -1555,3 +1536,28 @@ shortcuts-option-types = ⌥ sozinho digita um caractere: adicione ⌘ ou ⌃.
 shortcuts-set-by-windows = Definido pelo Windows
 swap-shortcuts = Trocar atalhos
 selection-menu = Mostrar o menu da seleção
+
+suggested-outline = Estrutura sugerida
+suggested-outline-entries = { $count ->
+    [one] { $count } item
+   *[other] { $count } itens
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } de { $count } item
+   *[other] { $kept } de { $count } itens
+}
+outline-source = Criada a partir de
+outline-source-headings = Títulos
+outline-source-contents = Sumário
+outline-from-links = Criada a partir dos links do sumário.
+outline-from-tags = Criada a partir dos títulos marcados do documento.
+outline-from-text = Criada a partir de linhas que parecem títulos.
+outline-replaces = { $count ->
+    [one] Substitui a estrutura atual (1 item).
+   *[other] Substitui a estrutura atual ({ $count } itens).
+}
+use-outline = Usar estrutura
+outline-none-kept = Nenhum item marcado.
+keep-all-entries = Marcar todos os itens
+outline-replaced = Estrutura substituída.
+outline-added = Estrutura adicionada.

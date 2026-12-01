@@ -37,25 +37,6 @@ find-hit-page = página { $page }
 previous-match = Coincidencia anterior
 next-match = Coincidencia siguiente
 outline = Esquema
-outline-made-from-links = { $count ->
-    [one] { $count } entrada creada a partir de los enlaces de las páginas del índice.
-    [many] { $count } de entradas creadas a partir de los enlaces de las páginas del índice.
-   *[other] { $count } entradas creadas a partir de los enlaces de las páginas del índice.
-}
-outline-made-from-tags = { $count ->
-    [one] { $count } entrada creada a partir de los encabezados etiquetados del documento.
-    [many] { $count } de entradas creadas a partir de los encabezados etiquetados del documento.
-   *[other] { $count } entradas creadas a partir de los encabezados etiquetados del documento.
-}
-outline-made-from-text = { $count ->
-    [one] { $count } entrada creada a partir de líneas que parecen encabezados.
-    [many] { $count } de entradas creadas a partir de líneas que parecen encabezados.
-   *[other] { $count } entradas creadas a partir de líneas que parecen encabezados.
-}
-outline-made-replaces = { $made } Reemplaza el esquema actual del documento.
-outline-use = Usar
-from-headings = Desde encabezados
-from-contents = Desde el índice
 add-bookmark = Añadir marcador
 generate-outline = Generar esquema
 filter = Filtrar
@@ -1555,3 +1536,28 @@ shortcuts-option-types = ⌥ solo escribe un carácter: añade ⌘ o ⌃.
 shortcuts-set-by-windows = Lo define Windows
 swap-shortcuts = Intercambiar atajos
 selection-menu = Mostrar el menú de la selección
+
+suggested-outline = Esquema sugerido
+suggested-outline-entries = { $count ->
+    [one] { $count } entrada
+   *[other] { $count } entradas
+}
+suggested-outline-kept = { $count ->
+    [one] { $kept } de { $count } entrada
+   *[other] { $kept } de { $count } entradas
+}
+outline-source = Creado a partir de
+outline-source-headings = Encabezados
+outline-source-contents = Índice
+outline-from-links = Creado a partir de los enlaces del índice.
+outline-from-tags = Creado a partir de los encabezados etiquetados del documento.
+outline-from-text = Creado a partir de líneas que parecen encabezados.
+outline-replaces = { $count ->
+    [one] Sustituye el esquema actual (1 entrada).
+   *[other] Sustituye el esquema actual ({ $count } entradas).
+}
+use-outline = Usar esquema
+outline-none-kept = No hay entradas marcadas.
+keep-all-entries = Marcar todas las entradas
+outline-replaced = Esquema sustituido.
+outline-added = Esquema añadido.
