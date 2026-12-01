@@ -34,12 +34,6 @@ pub fn kit(dark: bool) -> &'static Kit {
             (c.bg_icon_button_contrast, c.submit_fg, c.submit_icon) = (fill, ink, ink);
             c.submit_highlight = Color::WHITE.alpha(0.2);
         }
-        // The focus ring in Rune's accent (v2-blue-600, light #3b5cf6: 5.19:1 on the page, 4.97:1 on
-        // a surface, 4.47:1 on layer 03), a step darker than its border-focus (v2-blue-500,
-        // #7698fd: 2.73:1 and 2.62:1, under the 3:1 a focus indicator needs). Dark's are the same
-        // (#a2bcff, 9.63:1 on the page). The mobile apps' focus is the same token (mobile-theme.sh).
-        // Once Derringer pins a Rune dev with anomalyco/rune#2998, this line can go (the token passes).
-        k.c.border_focus = k.c.text_accent;
         // A theme colour's accent in place of Rune's blue (msg-bot's --accent: 5.5:1 or more on
         // every surface), so the selection, focus rings and the current page's ring are the
         // colour's too.
