@@ -2354,3 +2354,24 @@ fn a_borderless_right_to_left_tables_cells_read_right_to_left() {
     let md = ok(&["export", "--to", "md", s(&f)]);
     assert!(md.contains("| مدينة القاهرة | جمهورية مصر |") && !md.contains("القاهرة مدينة"), "{md}");
 }
+
+/// A list's marker at a right-to-left line's start, drawn before its words and a word space to their
+/// right, is in the line: "2. جمال حمدان.", not ".2" a line of its own (the Arabic Wikipedia page's
+/// references, its list items one long paragraph; the item's full stop, drawn first at its left end,
+/// left nothing in the line splitting a word).
+#[test]
+fn a_right_to_left_items_marker_drawn_apart_is_in_its_line() {
+    let d = tmp("rtl-marker");
+    let chars: Vec<(char, u32)> = "جمالحدنعبرزكي0123456789. ".chars().map(|c| (c, 500)).collect();
+    // One run, as a browser prints it: a space and ".2" right after the words' end, then back to the
+    // line's left end and its words left to right.
+    let item = |y: i32, n: &str, words: &str| {
+        let visual: String = words.chars().rev().collect();
+        let w = 5.0 * words.chars().count() as f32;
+        format!("BT /F9 10 Tf {} {y} Td {} Tj {} 0 Td {} Tj ET\n", 100.0 + w, codes(&chars, &format!(" .{n}")), -w, codes(&chars, &visual))
+    };
+    let c = [item(700, "2", "جمال حمدان."), item(680, "3", "عبد الرحمن زكي.")].concat();
+    let f = unicode_font_page(&d, &c, "ArabicTest", false, &chars);
+    let text = ok(&["text", s(&f)]);
+    assert!(text.contains("2. جمال حمدان") && text.contains("3. عبد الرحمن زكي"), "{text}");
+}
