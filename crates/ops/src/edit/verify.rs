@@ -104,3 +104,38 @@ pub(crate) fn blank_below(d: &EditDoc, page: usize, [x0, top, x1, _]: [f64; 4], 
     }
     Ok(most)
 }
+
+/// Where, going down page `page` between `x0` and `x1` from `top` to `bottom` (page space, as
+/// [`changed_outside`] takes it), something is first drawn that isn't text in `text`'s boxes (a
+/// picture, a rule, text that moves with nothing): drawn at 72 dpi, its colour other than at the
+/// region's top-left.
+pub(crate) fn obstacle(d: &EditDoc, page: usize, [x0, top, x1, bottom]: [f64; 4], text: &[[f64; 4]]) -> Result<Option<f64>> {
+    let base = Document::from_engine(d.source(0).pdf.clone())?;
+    let doc = if d.history().is_empty() { base } else { base.with_overlay(d.overlay()?)? };
+    let a = doc.render(&RenderRequest::page(page, 1.0), &CancelToken::new())?;
+    let (w, h) = (a.width as i64, a.height as i64);
+    let t = a.page_to_pixel;
+    let px = |x: f64, y: f64| {
+        let p = t.apply(Point::new(x as f32, y as f32));
+        let (i, j) = (p.x.floor() as i64, p.y.floor() as i64);
+        ((0..w).contains(&i) && (0..h).contains(&j)).then(|| &a.data[((j * w + i) * 4) as usize..((j * w + i) * 4 + 4) as usize])
+    };
+    let ground = px(x0, top);
+    let covered = |x: f64, y: f64| text.iter().any(|r| x >= r[0] - 1.0 && x <= r[2] + 1.0 && y >= r[1] - 2.0 && y <= r[3] + 2.0);
+    let step = 0.5;
+    let mut y = top;
+    while y <= bottom {
+        let mut x = x0;
+        while x <= x1 {
+            if let Some(p) = px(x, y)
+                && Some(p) != ground
+                && !covered(x, y)
+            {
+                return Ok(Some(y));
+            }
+            x += step;
+        }
+        y += step;
+    }
+    Ok(None)
+}

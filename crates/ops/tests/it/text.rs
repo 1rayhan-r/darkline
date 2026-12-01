@@ -234,6 +234,11 @@ fn a_page_whose_content_breaks_off_is_not_edited() {
 /// a measure of 110 pt, each line breaking where the next word wouldn't fit: its words, and the
 /// boxes of its lines (page space from the top).
 fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
+    paragraph_doc_with(words, None)
+}
+
+/// [`paragraph_doc`], and `next` as a line of its own a line and a third below it.
+fn paragraph_doc_with(words: &[&str], next: Option<&str>) -> (Vec<u8>, Vec<[f64; 4]>) {
     let w = |s: &str| s.chars().map(|c| glyph(c).1).sum::<f64>() * 12.0 / 1000.0;
     let (space, measure) = (w(" "), 110.0);
     let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
@@ -256,6 +261,9 @@ fn paragraph_doc(words: &[&str]) -> (Vec<u8>, Vec<[f64; 4]>) {
         content.push_str(&format!(" ({text}) Tj"));
         let base = 200.0 - (150.0 - 14.0 * k as f64);
         rects.push([20.0, base - 10.8, 20.0 + w(&text), base + 3.6]);
+    }
+    if let Some(t) = next {
+        content.push_str(&format!(" 0 -18.7 Td ({t}) Tj"));
     }
     content.push_str(" ET");
     let widths: Vec<String> = (32..=98).map(|c| match c as u8 as char { ' ' | 'a' | 'b' => glyph(c as u8 as char).1.to_string(), _ => "0".into() }).collect();
@@ -305,5 +313,23 @@ fn a_paragraph_is_set_anew_a_line_at_a_time_and_unchanged_text_writes_nothing() 
     for r in &runs {
         assert!(r.rect[2] <= widest + 1.5, "a line ends at {} past the measure's {widest}", r.rect[2]);
     }
+}
+
+
+#[test]
+fn a_growing_paragraph_pushes_the_text_below_it_down() {
+    let _turn = FONTS.lock().unwrap_or_else(|e| e.into_inner());
+    let words = ["ab", "ba", "aab", "abb", "bab", "aba", "ab", "bba", "aab", "ba", "abab", "ab", "bab", "ba", "aab", "abba", "ab"];
+    let (bytes, lines) = paragraph_doc_with(&words, Some("ab ba"));
+    let mut d = EditDoc::open(Arc::new(Source::open(Arc::new(Bytes::Owned(bytes)), None, 0).unwrap()));
+    let below = |d: &EditDoc| text::runs(d, 0).unwrap().into_iter().find(|r| r.text == "ab ba").unwrap().rect;
+    let was = below(&d);
+    // Three lines' more words: the line below moves down as far as the paragraph grows.
+    let grown = format!("{} abab abab abab abab abab abab abab abab abab abab abab abab", words.join(" "));
+    text::edit_block(&mut d, 0, &lines, &grown).unwrap();
+    let now = below(&d);
+    let grew = text::runs(&d, 0).unwrap().iter().filter(|r| r.text != "ab ba" && !r.text.trim().is_empty()).count() - lines.len();
+    assert!(grew > 0, "the paragraph didn't grow");
+    assert!((now[1] - was[1] - 14.0 * grew as f64).abs() < 0.01 && (now[0] - was[0]).abs() < 0.01, "the line below went from {was:?} to {now:?}, the paragraph {grew} lines longer");
 }
 
