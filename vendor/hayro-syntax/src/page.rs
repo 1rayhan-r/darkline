@@ -53,6 +53,8 @@ pub struct Pages<'a> {
     /// Page-tree nodes already read during lookups, by where their dictionary sits in the
     /// file's bytes (stable, and unique per object; direct and indirect alike).
     nodes: Mutex<FxHashMap<usize, Arc<Node<'a>>>>,
+    /// Set by `settle`: from then on the pages keep their places.
+    settled: OnceLock<()>,
 }
 
 /// A kid in a page-tree node: an indirect object, or an index into `Node::direct`.
@@ -91,6 +93,7 @@ impl<'a> Pages<'a> {
                 slots: (0..count).map(|_| OnceLock::new()).collect(),
                 walked: OnceLock::new(),
                 nodes: Mutex::new(FxHashMap::default()),
+                settled: OnceLock::new(),
             });
         }
 
@@ -108,7 +111,7 @@ impl<'a> Pages<'a> {
     fn from_walk(pages: Vec<Page<'a>>, ctx: &ReaderContext<'a>, xref: &'a XRef) -> Self {
         let walked = OnceLock::new();
         let _ = walked.set(pages);
-        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()) }
+        Self { xref, ctx: ctx.clone(), root: None, slots: Vec::new(), walked, nodes: Mutex::new(FxHashMap::default()), settled: OnceLock::new() }
     }
 
     /// Create a new `Pages` object by bruteforce-searching.
@@ -157,10 +160,30 @@ impl<'a> Pages<'a> {
         }
         let root = self.root.as_ref()?;
         let slot = self.slots.get(index)?;
-        match slot.get_or_init(|| self.descend(root, index)) {
+        match slot.get_or_init(|| self.lookup(root, index)) {
             Some(page) => Some(page),
             // The tree contradicts its counts: walk it, as for an untrusted tree.
             None => self.walk().get(index),
+        }
+    }
+
+    /// Patched: the pages keep their places from now on. Until then (while the document is
+    /// opened, on one thread) a lookup that finds the tree contradicting its counts walks it, and
+    /// the pages are the ones the walk finds; after, a page the counts lead nowhere for is a blank
+    /// page in its place (as PDFium and MuPDF show it), the others where the counts put them. Read
+    /// in parallel, whichever page found the contradiction first renumbered the pages the other
+    /// threads had yet to read: issue22011.pdf's unreadable page 40 dropped out, the pages after
+    /// it read as their neighbours, a different set each run.
+    pub fn settle(&self) {
+        let _ = self.settled.set(());
+    }
+
+    /// Page `index` by the kids' counts; once settled, a blank page where they lead nowhere.
+    fn lookup(&self, root: &Dict<'a>, index: usize) -> Option<Page<'a>> {
+        match self.descend(root, index) {
+            Ok(page) => Some(page),
+            Err(ctx) if self.settled.get().is_some() => Page::new(&Dict::empty(), &ctx, &self.ctx, false),
+            Err(_) => None,
         }
     }
 
@@ -175,6 +198,22 @@ impl<'a> Pages<'a> {
             return;
         }
         let Some(root) = &self.root else { return };
+        // The counts followed through the whole tree: the pages a lookup each would find. The
+        // walk below may find others (it reads a page listed twice once: bug_1506.pdf's 4 pages
+        // are 2), so it is no substitute for lookups made already, or to come once settled.
+        let mut pages = vec![];
+        if self.counted(root, PagesContext::new(), 0, &mut pages).is_some() && pages.len() == self.slots.len() {
+            for (slot, page) in self.slots.iter().zip(pages) {
+                let _ = slot.set(Some(page));
+            }
+            return;
+        }
+        if self.settled.get().is_some() {
+            for i in 0..self.slots.len() {
+                let _ = self.get(i);
+            }
+            return;
+        }
         let mut pages = vec![];
         let _ = resolve_pages(root, &mut pages, PagesContext::new(), &self.ctx);
         if pages.len() == self.slots.len() {
@@ -252,33 +291,55 @@ impl<'a> Pages<'a> {
         Some(node)
     }
 
-    /// Find page `index` by its kids' counts. `None` when the tree contradicts them.
-    fn descend(&self, root: &Dict<'a>, mut index: usize) -> Option<Page<'a>> {
+    /// Find page `index` by its kids' counts. When the tree contradicts them, the attributes
+    /// inherited down to where it did.
+    fn descend(&self, root: &Dict<'a>, mut index: usize) -> Result<Page<'a>, PagesContext<'a>> {
         let mut dict = root.clone();
         let mut ctx = PagesContext::new();
         for _ in 0..MAX_TREE_DEPTH {
             // Not `PageTreeFrame::new`: reading `/Kids` scans the whole array, which made each
             // lookup in a flat 50k-page tree cost 0.3 ms. The node holds the kids already.
             ctx = inherit(&dict, ctx);
-            let node = self.node(&dict)?;
+            let Some(node) = self.node(&dict) else { return Err(ctx) };
             let (kid, before) = if node.ends.is_empty() {
-                (*node.kids.get(index)?, 0)
+                (node.kids.get(index).copied(), 0)
             } else {
                 let j = node.ends.partition_point(|&e| e as usize <= index);
-                (*node.kids.get(j)?, if j == 0 { 0 } else { node.ends[j - 1] as usize })
+                (node.kids.get(j).copied(), if j == 0 { 0 } else { node.ends[j - 1] as usize })
             };
-            let kid = self.load_kid(&node, kid)?;
+            let Some(kid) = kid.and_then(|k| self.load_kid(&node, k)) else { return Err(ctx) };
             index -= before;
             if !is_pages_node(&kid) {
                 // A flat node's kid must be a page; any node's leaf is the page asked for.
-                return Page::new(&kid, &ctx, &self.ctx, false);
+                return Page::new(&kid, &ctx, &self.ctx, false).ok_or(ctx);
             }
             if node.ends.is_empty() {
-                return None;
+                return Err(ctx);
             }
             dict = kid;
         }
-        None
+        Err(ctx)
+    }
+
+    /// Every page under `dict`, in order, as `descend` finds each. `None` where the tree
+    /// contradicts the counts (then each page is looked up on its own).
+    fn counted(&self, dict: &Dict<'a>, ctx: PagesContext<'a>, depth: usize, out: &mut Vec<Page<'a>>) -> Option<()> {
+        if depth == MAX_TREE_DEPTH {
+            return None;
+        }
+        let ctx = inherit(dict, ctx);
+        let node = self.node(dict)?;
+        for &kid in &node.kids {
+            match self.load_kid(&node, kid) {
+                Some(kid) if !is_pages_node(&kid) => out.push(Page::new(&kid, &ctx, &self.ctx, false)?),
+                // In a flat node every kid is a page.
+                _ if node.ends.is_empty() => return None,
+                Some(kid) => self.counted(&kid, ctx.clone(), depth + 1, out)?,
+                // An unreadable kid holds no pages, as `node` counts it.
+                None => {}
+            }
+        }
+        Some(())
     }
 }
 
