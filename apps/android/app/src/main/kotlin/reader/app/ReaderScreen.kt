@@ -1260,6 +1260,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
 
     // Leaving the reader puts the words typed in.
     SideEffect { model.onLeave = { commitFilling(false) } }
+    // A picked text box's place in /Annots: the page under it is drawn without it while it's dragged.
+    LaunchedEffect(annot) {
+        val a = annot
+        if (a != null && a.kind == Edit.TEXT_BOX) model.annotPlace(a) { i -> if (annot === a) view?.selectedPlace = i ?: -1 } else view?.selectedPlace = -1
+    }
     // A text box typed in: above the keyboard, and its strip while text in it is selected.
     LaunchedEffect(boxTyping, boxSelected, ime) {
         if (boxTyping) view?.revealTextBox(max(ime, bottom) + with(density) { (if (boxSelected) 72.dp else 8.dp).roundToPx() })

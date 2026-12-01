@@ -26,6 +26,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.nio.ByteBuffer
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -956,7 +957,17 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun moveAnnot(a: Annot, rect: FloatArray) {
-        if (a.kind == Edit.IMAGE) changeImage(a) { e, image -> e.moveImage(image, inside(rect, image.room)) } else changeAnnot(a) { it.move(a.page, a.id, rect) }
+        val sized = abs((rect[2] - rect[0]) - (a.rect[2] - a.rect[0])) > 0.5f || abs((rect[3] - rect[1]) - (a.rect[3] - a.rect[1])) > 0.5f
+        when {
+            a.kind == Edit.IMAGE -> changeImage(a) { e, image -> e.moveImage(image, inside(rect, image.room)) }
+            // A text box made wider or narrower by a corner: set again at that width, as tall as its lines (as the desktop's edges).
+            a.kind == Edit.TEXT_BOX && sized && !a.text.isNullOrEmpty() -> changeAnnot(a) { e ->
+                val text = a.text.orEmpty()
+                val r = TextBoxSet.of(text, rect, a.width, 0, 0f)?.fitted(rect, false, a.width) ?: rect
+                e.setTextBox(a.page, a.id, r, text, Style(a.color[0], a.color[1], a.color[2], a.opacity, a.width))
+            }
+            else -> changeAnnot(a) { it.move(a.page, a.id, rect) }
+        }
     }
 
     /** A long press with no text under it: the image the page draws there, if any, picked (to move or remove). [done] hears whether one was. */

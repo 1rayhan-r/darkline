@@ -1614,6 +1614,7 @@ class PageView(context: Context) : View(context) {
             if (field === v) return
             field = v
             movedTo = null
+            prepareDrag()
             invalidate()
             a11y.invalidateRoot()
         }
@@ -1627,6 +1628,14 @@ class PageView(context: Context) : View(context) {
             a11y.invalidateRoot()
         }
     var stampActionLabels: Array<String> = emptyArray()
+
+    /** The selected annotation's place in /Annots (the app's, Edit.annotPlace; -1: unknown): the page under a text box dragged is drawn without it. */
+    var selectedPlace = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            prepareDrag()
+        }
 
     /**
      * Highlight's tool, on while the reader's Highlight is (the mark's kind, Listener.onMark's; 0:
@@ -1927,6 +1936,7 @@ class PageView(context: Context) : View(context) {
                     4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
                     5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
                 }
+                if (annotDrag >= 2 && a.kind == Edit.TEXT_BOX) sizeDrag(a)
                 if (annotDrag >= 2 && (a.kind == Edit.SIGNATURE || a.kind == Edit.IMAGE || a.kind == Edit.STAMP)) {
                     // A signature, a stamp or an image keeps its shape: the height follows the width, from the corner held still.
                     val h = abs(dragRect[2] - dragRect[0]) * (r[3] - r[1]) / max(1e-3f, r[2] - r[0])
@@ -1944,10 +1954,11 @@ class PageView(context: Context) : View(context) {
                     invalidate()
                     return true
                 }
-                annotDrag = 0
                 val moved = hypot(e.x - downX, e.y - downY) > 4 * density && e.actionMasked == MotionEvent.ACTION_UP
+                val to = dragged()
+                if (moved) keepDragged(a, to)
+                annotDrag = 0
                 if (moved) {
-                    val to = floatArrayOf(min(dragRect[0], dragRect[2]), min(dragRect[1], dragRect[3]), max(dragRect[0], dragRect[2]), max(dragRect[1], dragRect[3]))
                     movedTo = to
                     listener?.onAnnotMoved(a, to)
                 } else if (e.actionMasked == MotionEvent.ACTION_UP) {
@@ -1969,7 +1980,7 @@ class PageView(context: Context) : View(context) {
     private fun drawAnnotFrame(canvas: Canvas) {
         val a = selectedAnnot ?: return
         if (a.page !in sizes.indices) return
-        val r = if (annotDrag != 0) dragRect else movedTo ?: a.rect
+        val r = if (annotDrag != 0) dragged() else movedTo ?: a.rect
         val left = pageLeft(a.page)
         val top = pageTop(a.page)
         val pad = 3 * density
@@ -2613,7 +2624,125 @@ class PageView(context: Context) : View(context) {
     private class WasBox(val text: String, val rect: FloatArray, val size: Float, val color: Int, val index: Int)
 
     /** A box just kept: drawn over the page drawn without it until its new tiles land ([generation]). */
-    private class KeptBox(val page: Int, val set: TextBoxSet, val under: Patch?, val generation: Long)
+    private class KeptBox(val page: Int, var set: TextBoxSet, val under: Patch?, val generation: Long, var dx: Float = 0f, var dy: Float = 0f)
+
+    // A picked text box dragged: its text goes with its frame, drawn as the file will draw it, over
+    // the page drawn without it where it was (as the desktop's); by a corner, set again at the width
+    // dragged to. Let go, it's drawn where it went until the page's new tiles land: no jump.
+    private var dragUnder: Patch? = null
+    private var dragSet: TextBoxSet? = null
+    /** Set at the width a corner drags to, and the rectangle it was set in. */
+    private var dragSized: Pair<TextBoxSet, FloatArray>? = null
+    private var dragAsked = 0
+
+    /** The picked text box's text set and the page under it drawn, ready for a drag. */
+    private fun prepareDrag() {
+        dragUnder = null
+        dragSet = null
+        dragSized = null
+        dragAsked++
+        sizing = false
+        sizeWanted = null
+        val a = selectedAnnot ?: return
+        val p = pages ?: return
+        val text = a.text
+        if (a.kind != Edit.TEXT_BOX || a.page !in sizes.indices || text.isNullOrEmpty()) return
+        val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+        p.setTextBox(text, a.rect, a.width, color, scale) { s -> if (selectedAnnot === a) dragSet = s }
+        val index = selectedPlace
+        if (index < 0) return
+        val r = a.rect
+        val ps = min(scale, PATCH_MAX / max(1f, max(r[2] - r[0], r[3] - r[1])))
+        val pw = ceil(sizes[a.page].width * ps).toInt()
+        val ph = ceil(sizes[a.page].height * ps).toInt()
+        val x = floor((r[0] - 2) * ps).toInt().coerceIn(0, max(0, pw - 1))
+        val y = floor((r[1] - 2) * ps).toInt().coerceIn(0, max(0, ph - 1))
+        val w = (ceil((r[2] + 2) * ps).toInt() - x).coerceIn(1, max(1, pw - x))
+        val h = (ceil((r[3] + 2) * ps).toInt() - y).coerceIn(1, max(1, ph - y))
+        p.renderHiding(a.page, ps, x, y, w, h, index) { bmp -> if (selectedAnnot === a && bmp != null) dragUnder = Patch(bmp, x, y, ps) }
+    }
+
+    /**
+     * The rectangle the picked annotation is dragged to, normalised; a text box's by a corner as tall
+     * as its lines set at that width (the frame grows and shrinks with them).
+     */
+    private fun dragged(): FloatArray {
+        val r = floatArrayOf(min(dragRect[0], dragRect[2]), min(dragRect[1], dragRect[3]), max(dragRect[0], dragRect[2]), max(dragRect[1], dragRect[3]))
+        val sized = dragSized
+        if (annotDrag >= 2 && selectedAnnot?.kind == Edit.TEXT_BOX && sized != null) r[3] = r[1] + sized.first.height
+        return r
+    }
+
+    /** A corner's drag asks for a setting while one is out: the latest rectangle, set when that's back. */
+    private var sizing = false
+    private var sizeWanted: FloatArray? = null
+
+    /**
+     * A corner dragged: the box set again at the width it's dragged to. One setting at a time, of
+     * the latest width (queued, each move's would fall behind the finger).
+     */
+    private fun sizeDrag(a: Annot) {
+        val r = dragged()
+        if (r[2] - r[0] < a.width) return
+        sizeWanted = r
+        if (!sizing) setSized(a)
+    }
+
+    private fun setSized(a: Annot) {
+        val p = pages ?: return
+        val r = sizeWanted ?: return
+        sizeWanted = null
+        sizing = true
+        val n = dragAsked
+        val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+        p.setTextBox(a.text.orEmpty(), r, a.width, color, scale) { s ->
+            sizing = false
+            if (n != dragAsked || selectedAnnot !== a) return@setTextBox
+            if (s != null) {
+                dragSized = s to r
+                invalidate()
+            }
+            if (sizeWanted != null) setSized(a)
+        }
+    }
+
+    /** The picked text box as it's dragged now, its page under it where it was. */
+    private fun drawDragged(canvas: Canvas, page: Int, left: Float, top: Float) {
+        val a = selectedAnnot ?: return
+        if (annotDrag == 0 || a.page != page || a.kind != Edit.TEXT_BOX) return
+        val s = dragSet ?: return
+        dragUnder?.let { drawPatch(canvas, it, left, top) }
+        val r = dragged()
+        val sized = dragSized
+        if (annotDrag == 1 || sized == null) drawSet(canvas, s, left, top, r[0] - a.rect[0], r[1] - a.rect[1])
+        else drawSet(canvas, sized.first, left, top, r[0] - sized.second[0], r[1] - sized.second[1])
+    }
+
+    /** Let go of a picked text box dragged to [to]: drawn there until the page's new tiles land. */
+    private fun keepDragged(a: Annot, to: FloatArray) {
+        if (a.kind != Edit.TEXT_BOX) return
+        val s = dragSet ?: return
+        val sized = dragSized
+        if (annotDrag == 1 || sized == null) {
+            boxKept += KeptBox(a.page, s, dragUnder, nextGeneration(), to[0] - a.rect[0], to[1] - a.rect[1])
+            return
+        }
+        val k = KeptBox(a.page, sized.first, dragUnder, nextGeneration(), to[0] - sized.second[0], to[1] - sized.second[1])
+        boxKept += k
+        // Its last setting a step behind the finger (they come back off the main thread): set again
+        // where it was let go, drawn when it's back.
+        if (abs((sized.second[2] - sized.second[0]) - (to[2] - to[0])) > 0.1f) {
+            val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+            pages?.setTextBox(a.text.orEmpty(), floatArrayOf(to[0], to[1], to[2], to[1] + 1), a.width, color, scale) { s2 ->
+                if (s2 != null && k in boxKept) {
+                    k.set = s2
+                    k.dx = 0f
+                    k.dy = 0f
+                    invalidate()
+                }
+            }
+        }
+    }
 
     private var box: OpenBox? = null
     private var boxSet: TextBoxSet? = null
@@ -2871,10 +3000,12 @@ class PageView(context: Context) : View(context) {
         }
     }
 
-    private fun drawSet(canvas: Canvas, s: TextBoxSet, left: Float, top: Float) {
+    private fun drawSet(canvas: Canvas, s: TextBoxSet, left: Float, top: Float, dx: Float = 0f, dy: Float = 0f) {
         val bmp = s.bitmap ?: return
         val k = scale / s.scale
-        rf.set(left + s.x * scale, top + s.y * scale, left + s.x * scale + bmp.width * k, top + s.y * scale + bmp.height * k)
+        val x = left + (s.x + dx) * scale
+        val y = top + (s.y + dy) * scale
+        rf.set(x, y, x + bmp.width * k, y + bmp.height * k)
         canvas.drawBitmap(bmp, null, rf, patchPaint)
     }
 
@@ -2888,10 +3019,11 @@ class PageView(context: Context) : View(context) {
                 boxKept.removeAt(i)
             } else if (k.page == page) {
                 k.under?.let { drawPatch(canvas, it, left, top) }
-                drawSet(canvas, k.set, left, top)
+                drawSet(canvas, k.set, left, top, k.dx, k.dy)
             }
             i--
         }
+        drawDragged(canvas, page, left, top)
         val b = box ?: return
         if (b.page != page) return
         boxUnder?.let { drawPatch(canvas, it, left, top) }
