@@ -72,6 +72,7 @@
     <string name="just_now">Только что</string>
     <string name="remove_recent">Удалить из недавних</string>
     <string name="removed_recent">Удалено из недавних</string>
+    <string name="scan_deleted">Скан удалён</string>
     <string name="rename">Переименовать…</string>
     <string name="rename_title">Переименовать</string>
     <string name="file_name">Название</string>

@@ -151,6 +151,8 @@ enum Strings {
     static var removeRecent: String { NSLocalizedString("mobile-remove-recent", comment: "") }
     /// Android, the pill after a recent document was removed from the list (beside Undo).
     static var removedRecent: String { NSLocalizedString("mobile-removed-recent", comment: "") }
+    /// Both apps, the pill after a scan was deleted in Home's Scans tab (beside Undo; the file goes once it closes).
+    static var scanDeleted: String { NSLocalizedString("mobile-scan-deleted", comment: "") }
     /// Both apps, the menu item (a recent's long press, the document's name in its bar) that renames the file.
     static var rename: String { NSLocalizedString("mobile-rename", comment: "") }
     /// Both apps, the title and button of the prompt for a file's new name.

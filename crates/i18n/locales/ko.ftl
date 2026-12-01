@@ -856,6 +856,7 @@ mobile-page-count = { $count ->
 mobile-just-now = 방금
 mobile-remove-recent = 최근 항목에서 제거
 mobile-removed-recent = 최근 항목에서 제거됨
+mobile-scan-deleted = 스캔 삭제됨
 mobile-rename = 이름 변경…
 mobile-rename-title = 이름 변경
 mobile-file-name = 이름

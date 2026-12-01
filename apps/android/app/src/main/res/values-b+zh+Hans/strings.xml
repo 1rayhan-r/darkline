@@ -66,6 +66,7 @@
     <string name="just_now">刚刚</string>
     <string name="remove_recent">从最近使用中移除</string>
     <string name="removed_recent">已从最近使用中移除</string>
+    <string name="scan_deleted">扫描已删除</string>
     <string name="rename">重新命名…</string>
     <string name="rename_title">重新命名</string>
     <string name="file_name">名称</string>

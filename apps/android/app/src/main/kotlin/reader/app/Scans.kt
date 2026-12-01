@@ -1,9 +1,12 @@
 package reader.app
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
@@ -91,3 +94,31 @@ internal object Scans {
 
     private const val PDF = "application/pdf"
 }
+
+/** How deleting a scan went: done, Android asking the person first (another install's file), or not. */
+internal sealed interface ScanDeleted {
+    data object Done : ScanDeleted
+    class Ask(val sender: IntentSender) : ScanDeleted
+    data object Failed : ScanDeleted
+}
+
+/** Deletes the scan behind [uri]: in Documents through MediaStore, an older one in the app's own Scans folder directly. Off the main thread. */
+internal fun deleteScan(context: Context, uri: Uri): ScanDeleted = runCatching {
+    if (uri.authority == context.packageName + SCANS_AUTHORITY) {
+        val segs = uri.pathSegments
+        return@runCatching if (segs.size == 2 && segs[0] == "scans" && File(File(context.filesDir, SCANS), segs[1]).delete()) ScanDeleted.Done else ScanDeleted.Failed
+    }
+    try {
+        if (context.contentResolver.delete(uri, null, null) > 0) ScanDeleted.Done else ScanDeleted.Failed
+    } catch (e: SecurityException) {
+        // Not the app's own any more (written by an earlier install): Android asks the person.
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> ScanDeleted.Ask(MediaStore.createDeleteRequest(context.contentResolver, listOf(uri)).intentSender)
+            e is RecoverableSecurityException -> ScanDeleted.Ask(e.userAction.actionIntent.intentSender)
+            else -> ScanDeleted.Failed
+        }
+    }
+}.getOrDefault(ScanDeleted.Failed)
+
+/** Whether [a] and [b] are the same file: MediaStore names one file both through its external and external_primary volumes. */
+internal fun sameFile(a: Uri, b: Uri) = a == b || (a.authority == MediaStore.AUTHORITY && b.authority == MediaStore.AUTHORITY && a.lastPathSegment == b.lastPathSegment && a.pathSegments.getOrNull(1) == "file" && b.pathSegments.getOrNull(1) == "file")

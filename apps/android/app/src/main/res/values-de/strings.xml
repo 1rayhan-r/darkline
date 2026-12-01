@@ -68,6 +68,7 @@
     <string name="just_now">Gerade eben</string>
     <string name="remove_recent">Aus „Zuletzt verwendet“ entfernen</string>
     <string name="removed_recent">Aus „Zuletzt verwendet“ entfernt</string>
+    <string name="scan_deleted">Scan gelöscht</string>
     <string name="rename">Umbenennen …</string>
     <string name="rename_title">Umbenennen</string>
     <string name="file_name">Name</string>

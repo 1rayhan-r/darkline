@@ -68,6 +68,7 @@
     <string name="just_now">अभी-अभी</string>
     <string name="remove_recent">हाल की फ़ाइलों से हटाएँ</string>
     <string name="removed_recent">हाल की फ़ाइलों से हटाया गया</string>
+    <string name="scan_deleted">स्कैन हटाया गया</string>
     <string name="rename">नाम बदलें…</string>
     <string name="rename_title">नाम बदलें</string>
     <string name="file_name">नाम</string>

@@ -1585,6 +1585,8 @@ mobile-just-now = Just now
 mobile-remove-recent = Remove from recents
 # Android, the pill after a recent document was removed from the list (beside Undo).
 mobile-removed-recent = Removed from recents
+# Both apps, the pill after a scan was deleted in Home's Scans tab (beside Undo; the file goes once it closes).
+mobile-scan-deleted = Scan deleted
 # Both apps, the menu item (a recent's long press, the document's name in its bar) that renames the file.
 mobile-rename = Rename…
 # Both apps, the title and button of the prompt for a file's new name.

@@ -856,6 +856,7 @@ mobile-page-count = { $count ->
 mobile-just-now = 剛剛
 mobile-remove-recent = 從最近使用中移除
 mobile-removed-recent = 已從最近使用中移除
+mobile-scan-deleted = 已刪除掃描
 mobile-rename = 重新命名…
 mobile-rename-title = 重新命名
 mobile-file-name = 名稱

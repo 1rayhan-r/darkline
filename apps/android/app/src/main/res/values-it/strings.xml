@@ -70,6 +70,7 @@
     <string name="just_now">Proprio ora</string>
     <string name="remove_recent">Rimuovi dai recenti</string>
     <string name="removed_recent">Rimosso dai recenti</string>
+    <string name="scan_deleted">Scansione eliminata</string>
     <string name="rename">Rinomina…</string>
     <string name="rename_title">Rinomina</string>
     <string name="file_name">Nome</string>
