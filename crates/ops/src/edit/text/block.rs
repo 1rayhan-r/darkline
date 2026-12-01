@@ -757,7 +757,7 @@ impl Prep {
 
     /// The block as set [`Grow::Fit`] `fit` of its size: its runs' sizes so, and none of its words
     /// reused as they were drawn (at the size they had).
-    fn scaled(&self, fit: f64) -> Prep {
+    pub(super) fn scaled(&self, fit: f64) -> Prep {
         let mut p = self.clone();
         for s in &mut p.shows {
             s.size *= fit;

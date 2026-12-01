@@ -95,6 +95,18 @@ impl Editing {
         })
     }
 
+    /// The paragraph drawn as an edit setting `text` at `fit` of its size ([`Grow::Fit`], as
+    /// [`fit`](Self::fit) gave) would draw it: what stays drawn while that edit's page is drawn
+    /// anew. A run isn't set smaller.
+    pub fn preview_fit(&mut self, text: &str, fit: f64, search: Search) -> Result<Preview> {
+        let Editing { page, scale, what, fonts } = self;
+        let (page, scale) = (*page, *scale);
+        fonts.with_dependent(|d, l| match what {
+            What::Block(p) => super::block::preview(&mut p.scaled(fit), d, page, text, scale, search, l),
+            What::Run { .. } => Err(invalid("a line isn't set smaller to fit")),
+        })
+    }
+
     /// The edited text drawn as an edit to `text` would draw it (looking as far as `search` goes for
     /// what its font lacks); refused, with the reason, as the edit would be.
     pub fn preview(&mut self, text: &str, search: Search) -> Result<Preview> {

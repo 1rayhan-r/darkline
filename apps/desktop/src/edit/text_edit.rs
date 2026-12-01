@@ -173,13 +173,14 @@ struct Offer {
 type DrawnFor = (String, u32, u64);
 
 /// The open text as typed: the preview, and its glyphs as pixels (by the renderer's own
-/// rasteriser, as the page's tiles are drawn) over paper at `origin` (view points on the page),
-/// `size` big.
+/// rasteriser, as the page's tiles are drawn) over paper at `origin` (view points on the page, at
+/// zoom `zoom`), `size` big.
 struct Drawn {
     preview: Preview,
     pixels: rune::Pixels,
     origin: [f32; 2],
     size: [f32; 2],
+    zoom: f32,
 }
 
 /// The open text as typed, drawn as the edit would draw it: worked out again only when the text
@@ -210,6 +211,17 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
     let t1 = std::time::Instant::now();
     let Some(Ok(p)) = editing.as_mut().map(|(_, e)| e.preview(&key.0, engine::Search::Indexed)) else { return cache.as_ref().map(|c| c.1.clone()) };
     let t2 = std::time::Instant::now();
+    let d = Rc::new(paint(o, p, z, ds));
+    if s.trace {
+        let (p, [w, h]) = (&d.preview, d.size.map(|v| (v * ds) as u32));
+        eprintln!("trace: text: preview of {} glyphs drawn in {:.1} ms (worked out {:.1} ms, set {:.1} ms, drawn {:.1} ms, {}x{} px)", p.glyphs.len(), t0.elapsed().as_secs_f32() * 1000.0, (t1 - t0).as_secs_f32() * 1000.0, (t2 - t1).as_secs_f32() * 1000.0, t2.elapsed().as_secs_f32() * 1000.0, w, h);
+    }
+    *cache = Some((key, d.clone()));
+    Some(d)
+}
+
+/// Preview `p` of what's open drawn at zoom `z` on a screen of `ds` pixels per point.
+fn paint(o: &Open, p: Preview, z: f32, ds: f32) -> Drawn {
     // The area it takes now and took before (and the caret after it), on whole pixels (a
     // paragraph with nothing set anew: its own).
     let (end, was) = (p.carets.last().copied().unwrap_or(p.rect[2]), o.rect());
@@ -236,12 +248,7 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
         reader_core::fill_paths(&glyphs, rgba(p.color), [255; 4], w, h)
     };
     pixels.set(w as u32, h as u32, data);
-    if s.trace {
-        eprintln!("trace: text: preview of {} glyphs drawn in {:.1} ms (worked out {:.1} ms, set {:.1} ms, drawn {:.1} ms, {}x{} px)", p.glyphs.len(), t0.elapsed().as_secs_f32() * 1000.0, (t1 - t0).as_secs_f32() * 1000.0, (t2 - t1).as_secs_f32() * 1000.0, t2.elapsed().as_secs_f32() * 1000.0, w, h);
-    }
-    let d = Rc::new(Drawn { preview: p, pixels, origin, size: [w as f32 / ds, h as f32 / ds] });
-    *cache = Some((key, d.clone()));
-    Some(d)
+    Drawn { preview: p, pixels, origin, size: [w as f32 / ds, h as f32 / ds], zoom: z }
 }
 
 /// The character boundary nearest page-space (x, y) in what's open, of type `size`: on the line
@@ -651,7 +658,14 @@ fn grow(s: &mut App, grow: Grow) {
     let Some(o) = &s.edit.te.open else { return };
     let Some(p) = o.para() else { return };
     let (page, tab, lines, t) = (o.page, o.tab, p.lines.clone(), s.edit.te.text.text.clone());
-    let drawn = s.edit.te.drawn.borrow().clone().filter(|(k, _)| k.0 == t);
+    let mut drawn = s.edit.te.drawn.borrow().clone().filter(|(k, _)| k.0 == t);
+    // Set smaller: drawn as Fit sets it, what stays over the page till it's drawn anew (not the
+    // text as it didn't fit).
+    if let (Grow::Fit(f), Some((key, d))) = (grow, drawn.clone())
+        && let Some(p) = o.editing.borrow_mut().as_mut().and_then(|(_, e)| e.preview_fit(&t, f, engine::Search::Indexed).ok())
+    {
+        drawn = Some((key, Rc::new(paint(o, p, d.zoom, s.scale))));
+    }
     changed(s, Op::EditBlock { page, lines, text: t, grow }, tab, page, drawn);
 }
 
