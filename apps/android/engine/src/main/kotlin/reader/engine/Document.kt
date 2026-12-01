@@ -51,7 +51,8 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
      * core couldn't).
      */
     fun renderInto(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, bitmap: Bitmap, cancel: Cancel, annotations: Boolean = true): Int = use(FAILED) {
-        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX or if (annotations) 0 else RENDER_NO_ANNOTATIONS)
+        // Notes are left off: the reader draws them as markers of one size (PageView's notes).
+        val s = Native.renderBitmap(it, page, scale, x, y, w, h, bitmap, cancel.handle, RENDER_RGBX or RENDER_NO_NOTES or if (annotations) 0 else RENDER_NO_ANNOTATIONS)
         when {
             (s and 0xFFFF) != OK -> FAILED
             (s and RENDERED_SOLID_BIT) != 0 -> SOLID
@@ -80,6 +81,45 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
             freeze(roots)
         } finally {
             Native.outlineFree(o)
+        }
+    }
+
+    /**
+     * [page]'s notes (sticky notes, and highlights, underlines and strike-throughs with a comment;
+     * [also] the annotation at that place though it has no words yet), in reading order, with their
+     * replies that have words.
+     */
+    fun notes(page: Int, also: Int = -1): List<PageNote> = use(emptyList()) { h ->
+        val b = Native.documentAnnots(h, page) ?: return@use emptyList()
+        val buf = ByteBuffer.wrap(b).order(ByteOrder.nativeOrder())
+        class Raw(val index: Int, val kind: Int, val rect: FloatArray, val color: FloatArray?, val replyTo: Int)
+        val all = (0 until b.size / PAGE_ANNOT).map { i ->
+            val o = i * PAGE_ANNOT
+            Raw(buf.getInt(o), buf.getInt(o + 4), floatArrayOf(buf.getFloat(o + 8), buf.getFloat(o + 12), buf.getFloat(o + 16), buf.getFloat(o + 20)),
+                if (buf.get(o + 24).toInt() != 0) floatArrayOf(buf.getFloat(o + 28), buf.getFloat(o + 32), buf.getFloat(o + 36)) else null, buf.getInt(o + 40))
+        }
+        fun text(i: Int, field: Int) = Native.documentAnnotText(h, page, i, field)
+        all.filter { a ->
+            a.replyTo < 0 && (a.kind == Edit.NOTE || (a.kind in Edit.HIGHLIGHT..Edit.STRIKE && (a.index == also || text(a.index, ANNOT_CONTENTS) != null)))
+        }.map { a ->
+            val replies = all.filter { it.replyTo == a.index && text(it.index, ANNOT_STATE) == null }.mapNotNull { r ->
+                text(r.index, ANNOT_CONTENTS)?.let { PageNote.Reply(text(r.index, ANNOT_AUTHOR), text(r.index, ANNOT_MODIFIED), it) }
+            }
+            PageNote(page, a.index, a.kind, a.rect, a.color, text(a.index, ANNOT_CONTENTS).orEmpty(), text(a.index, ANNOT_AUTHOR), text(a.index, ANNOT_MODIFIED),
+                if (a.kind == Edit.NOTE) null else text(a.index, ANNOT_QUOTE), replies)
+        }.sortedWith(compareBy({ it.rect[1] }, { it.rect[0] }))
+    }
+
+    /**
+     * Where [page]'s note markers go, never over text (the desktop's rules): [zoom] pixels a page
+     * point, [room] pixels free beside the page, the sides in pixels.
+     */
+    fun noteMarkers(page: Int, zoom: Float, room: Float, noteSide: Float, side: Float, badge: Float): List<NoteMarker> = use(emptyList()) { h ->
+        val b = Native.documentNoteMarkers(h, page, zoom, room, noteSide, side, badge) ?: return@use emptyList()
+        val buf = ByteBuffer.wrap(b).order(ByteOrder.nativeOrder())
+        (0 until b.size / NOTE_MARKER).map { i ->
+            val o = i * NOTE_MARKER
+            NoteMarker(buf.getInt(o), buf.getFloat(o + 4), buf.getFloat(o + 8), buf.getFloat(o + 12), buf.getInt(o + 16) != 0)
         }
     }
 
@@ -220,6 +260,15 @@ class Document private constructor(private var handle: Long, sizes: List<PageSiz
         private const val OK = 0
         private const val RENDER_RGBX = 2 // READER_RENDER_RGBX
         private const val RENDER_NO_ANNOTATIONS = 1 // READER_RENDER_NO_ANNOTATIONS
+        private const val RENDER_NO_NOTES = 8 // READER_RENDER_NO_NOTES
+        private const val PAGE_ANNOT = 44 // sizeof(ReaderPageAnnot)
+        private const val NOTE_MARKER = 20 // sizeof(ReaderNoteMarker)
+        // reader_document_annot_text's READER_ANNOT_ fields.
+        private const val ANNOT_CONTENTS = 0
+        private const val ANNOT_AUTHOR = 1
+        private const val ANNOT_MODIFIED = 2
+        private const val ANNOT_STATE = 3
+        private const val ANNOT_QUOTE = 4
         private const val RENDERED_SOLID_BIT = 0x20000 // READER_RENDERED_SOLID in a render's result
 
         /** [renderInto]'s results. */
