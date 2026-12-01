@@ -27,6 +27,7 @@ import reader.engine.NoteMarker
 import reader.engine.PageNote
 import reader.engine.PageSize
 import reader.engine.SearchHit
+import reader.engine.TextBoxSet
 import reader.engine.TextSelection
 
 /** Pixels on a tile's side: 512 keeps a phone screen to about 20 draws and a tile to 1 MB. */
@@ -159,6 +160,8 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
     private val loadingLinks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val loadingStrings: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val data = Executors.newSingleThreadExecutor { Thread(it, "pages-data") }
+    // A text box set as it's typed in place: its own thread, so a keystroke's isn't behind a page's work.
+    private val boxes = Executors.newSingleThreadExecutor { Thread(it, "pages-text-box") }
 
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
@@ -273,6 +276,23 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
         }
     }
 
+    /** As [renderBare], the page's annotations drawn but the one at place [hidden] of its /Annots: the page under a text box typed in place. */
+    fun renderHiding(page: Int, scale: Float, x: Int, y: Int, w: Int, h: Int, hidden: Int, done: (Bitmap?) -> Unit) {
+        data.execute {
+            val bmp = runCatching { createBitmap(w, h) }.getOrNull()
+            val drawn = bmp != null && Cancel().use { doc.renderHiding(page, scale, x, y, w, h, bmp, it, hidden) } != Document.FAILED
+            main.post { done(if (drawn) bmp else null) }
+        }
+    }
+
+    /** [text] set in a text box at [rect], [size] points, drawn in [color] at [scale] (TextBoxSet.of), to [done] on the main thread (null: it can't be set). */
+    fun setTextBox(text: String, rect: FloatArray, size: Float, color: Int, scale: Float, done: (TextBoxSet?) -> Unit) {
+        boxes.execute {
+            val s = runCatching { TextBoxSet.of(text, rect, size, color, scale) }.getOrNull()
+            main.post { done(s) }
+        }
+    }
+
     /** Runs [f] with the text selection on the data thread, which owns it, and waits for it (an edit marks its text). */
     fun <T> withSelection(f: (TextSelection?) -> T): T = data.submit<T> { f(selection) }.get()
 
@@ -366,6 +386,7 @@ class Pages(doc: Document, val previewWidth: Int, tileBytes: Int) {
         // The selection is freed by the data thread's last task, after any still using it.
         data.execute { selection?.close() }
         data.shutdown()
+        boxes.shutdown()
         tiles.evictAll()
         solidTiles.evictAll()
         previews.evictAll()

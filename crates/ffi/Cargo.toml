@@ -18,6 +18,8 @@ jni = ["dep:jni-sys"]
 reader-core = { path = "../core" }
 # Editing (src/edit.rs): the desktop's operations, journal and saves.
 reader-ops = { path = "../ops" }
+# A text box's glyphs placed in the app's pixels (the version reader-ops uses).
+kurbo = "0.13"
 # 0.3.1 re-exports 0.4, which pulls in proc macros.
 jni-sys = { version = "=0.3.0", optional = true }
 # Copies of passwords (the JNI shim's, an edit session's), wiped (as reader-ops wipes its own).

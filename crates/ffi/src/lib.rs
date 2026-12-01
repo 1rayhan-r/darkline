@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 27;
+pub const READER_ABI_VERSION: u32 = 28;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -828,6 +828,46 @@ pub unsafe extern "C" fn reader_render(
     flags: u32,
     rendered: *mut u32,
 ) -> ReaderStatus {
+    unsafe { render_tile(document, page, scale, [x, y, width, height], pixels, stride, capacity, cancel, flags, None, rendered) }
+}
+
+/// Render a tile as reader_render does, with the annotation at place `hidden` of the page's
+/// `/Annots` (as reader_document_annots lists it) left out: the page under a text box being moved
+/// or typed in, which the app draws itself (reader_text_box_draw).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_render_hiding(
+    document: *const ReaderDocument,
+    page: u32,
+    scale: f32,
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    pixels: *mut u8,
+    stride: usize,
+    capacity: usize,
+    cancel: *const ReaderCancel,
+    flags: u32,
+    hidden: u32,
+    rendered: *mut u32,
+) -> ReaderStatus {
+    unsafe { render_tile(document, page, scale, [x, y, width, height], pixels, stride, capacity, cancel, flags, Some(hidden as usize), rendered) }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn render_tile(
+    document: *const ReaderDocument,
+    page: u32,
+    scale: f32,
+    [x, y, width, height]: [u32; 4],
+    pixels: *mut u8,
+    stride: usize,
+    capacity: usize,
+    cancel: *const ReaderCancel,
+    flags: u32,
+    hidden: Option<usize>,
+    rendered: *mut u32,
+) -> ReaderStatus {
     call(|| {
         let d = unsafe { doc(document) }?;
         let p = page_of(d, page)?;
@@ -836,7 +876,7 @@ pub unsafe extern "C" fn reader_render(
         }
         let fmt = format(flags)?;
         let px = unsafe { buffer(pixels, stride, capacity, width, height) }?;
-        let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, no_zoom: flags & READER_RENDER_NO_NOTES == 0, ..RenderRequest::page(p, scale) };
+        let req = RenderRequest { region: Some(PixelRect::new(x, y, width, height)), annotations: flags & READER_RENDER_NO_ANNOTATIONS == 0, no_zoom: flags & READER_RENDER_NO_NOTES == 0, hidden_annot: hidden, ..RenderRequest::page(p, scale) };
         // Straight into the caller's pixels when its rows are whole pixels and its last row has
         // its padding too: no bitmap of the core's, no copy, no premultiplying (vello's own
         // pixels are). Otherwise a render and a copy.

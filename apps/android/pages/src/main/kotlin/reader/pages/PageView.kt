@@ -60,6 +60,7 @@ import kotlin.math.roundToInt
 import reader.engine.Annot
 import reader.engine.Document
 import reader.engine.Edit
+import reader.engine.TextBoxSet
 import reader.engine.Field
 import reader.engine.PageNote
 import reader.engine.TextSelection
@@ -121,6 +122,18 @@ class PageView(context: Context) : View(context) {
         fun onNoteMarker(note: PageNote, anchor: RectF) {}
         /** A sticky note's marker dragged by [dx], [dy] page points and let go. */
         fun onNoteMoved(note: PageNote, dx: Float, dy: Float) {}
+        /** The selected annotation tapped (let go where it was pressed) at page point [x], [y]: a text box is typed in again. */
+        fun onAnnotTap(annot: Annot, x: Float, y: Float) {}
+        /**
+         * A text box typed in place was kept: [id] 0 a new one; its [text] set in [rect] (its
+         * top-left and the width it wraps at; one that [grows] is as wide as its text), [size]
+         * points, in [color] (ARGB). Its rectangle is the box that holds the text so set.
+         */
+        fun onTextBoxKept(page: Int, id: Long, rect: FloatArray, grows: Boolean, text: String, size: Float, color: Int) {}
+        /** Text box [id] typed in place was left empty, or deleted from its strip: it goes. */
+        fun onTextBoxEmptied(page: Int, id: Long) {}
+        /** A text box is typed in ([typing]) or not, and whether text in it is [selected] (its strip shows then). */
+        fun onTextBoxState(typing: Boolean, selected: Boolean) {}
     }
 
     var listener: Listener? = null
@@ -679,6 +692,7 @@ class PageView(context: Context) : View(context) {
             canvas.drawRect(pageRect(i), edge)
             drawOverlays(canvas, i, left, top)
             drawNotes(canvas, i, left, top)
+            drawTextBoxes(canvas, i, left, top)
         }
         drawMarks(canvas)
         // Over the pages and their highlights, under the handles: dimmed, not recoloured.
@@ -686,6 +700,7 @@ class PageView(context: Context) : View(context) {
         drawAnnotFrame(canvas)
         drawHandles(canvas)
         placeEditor()
+        placeBoxEditor()
         if (complete && !pinching) {
             fallbackQ = targetQ
             if (!sharpOnce) {
@@ -1599,6 +1614,7 @@ class PageView(context: Context) : View(context) {
             if (field === v) return
             field = v
             movedTo = null
+            prepareDrag()
             invalidate()
             a11y.invalidateRoot()
         }
@@ -1612,6 +1628,14 @@ class PageView(context: Context) : View(context) {
             a11y.invalidateRoot()
         }
     var stampActionLabels: Array<String> = emptyArray()
+
+    /** The selected annotation's place in /Annots (the app's, Edit.annotPlace; -1: unknown): the page under a text box dragged is drawn without it. */
+    var selectedPlace = -1
+        set(v) {
+            if (field == v) return
+            field = v
+            prepareDrag()
+        }
 
     /**
      * Highlight's tool, on while the reader's Highlight is (the mark's kind, Listener.onMark's; 0:
@@ -1762,12 +1786,10 @@ class PageView(context: Context) : View(context) {
                     }
                     TOOL_NOTE -> listener?.onShape(markPage, TOOL_NOTE, shape[0], shape[1], shape[0], shape[1])
                     else -> {
-                        if (tap && markTool == TOOL_TEXT) {
-                            // A tap: a box of a usual size from there.
-                            shape[2] = shape[0] + 180
-                            shape[3] = shape[1] + 36
-                        }
-                        if (!tap || markTool == TOOL_TEXT) {
+                        if (markTool == TOOL_TEXT) {
+                            // Typed where it sits: a tap's caret there, growing; a drag's width.
+                            startTextBox(markPage, shape[0], shape[1], if (tap) null else shape[2])
+                        } else if (!tap) {
                             waiting += Pending(markPage, markTool, shape.copyOf(), 2, toolColor, toolWidth, nextGeneration())
                             listener?.onShape(markPage, markTool, shape[0], shape[1], shape[2], shape[3])
                         } else {
@@ -1914,6 +1936,7 @@ class PageView(context: Context) : View(context) {
                     4 -> { dragRect[0] = r[0] + dx; dragRect[3] = r[3] + dy }
                     5 -> { dragRect[2] = r[2] + dx; dragRect[3] = r[3] + dy }
                 }
+                if (annotDrag >= 2 && a.kind == Edit.TEXT_BOX) sizeDrag(a)
                 if (annotDrag >= 2 && (a.kind == Edit.SIGNATURE || a.kind == Edit.IMAGE || a.kind == Edit.STAMP)) {
                     // A signature, a stamp or an image keeps its shape: the height follows the width, from the corner held still.
                     val h = abs(dragRect[2] - dragRect[0]) * (r[3] - r[1]) / max(1e-3f, r[2] - r[0])
@@ -1931,12 +1954,16 @@ class PageView(context: Context) : View(context) {
                     invalidate()
                     return true
                 }
-                annotDrag = 0
                 val moved = hypot(e.x - downX, e.y - downY) > 4 * density && e.actionMasked == MotionEvent.ACTION_UP
+                val to = dragged()
+                if (moved) keepDragged(a, to)
+                annotDrag = 0
                 if (moved) {
-                    val to = floatArrayOf(min(dragRect[0], dragRect[2]), min(dragRect[1], dragRect[3]), max(dragRect[0], dragRect[2]), max(dragRect[1], dragRect[3]))
                     movedTo = to
                     listener?.onAnnotMoved(a, to)
+                } else if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    // Let go where it was pressed (on it or a corner of a small one): a tap.
+                    listener?.onAnnotTap(a, (e.x - left) / scale, (e.y - top) / scale)
                 }
                 invalidate()
                 return true
@@ -1953,7 +1980,7 @@ class PageView(context: Context) : View(context) {
     private fun drawAnnotFrame(canvas: Canvas) {
         val a = selectedAnnot ?: return
         if (a.page !in sizes.indices) return
-        val r = if (annotDrag != 0) dragRect else movedTo ?: a.rect
+        val r = if (annotDrag != 0) dragged() else movedTo ?: a.rect
         val left = pageLeft(a.page)
         val top = pageTop(a.page)
         val pad = 3 * density
@@ -2394,19 +2421,21 @@ class PageView(context: Context) : View(context) {
      * move to their new places) until it's about 16 sp, the field whole across the view, a fifth
      * of the way down what shows. Input during it stops it where it is.
      */
-    private fun zoomOnto(f: Field) {
-        if (f.page !in sizes.indices || width == 0) return
-        val px = fontPt(f) * scale
+    private fun zoomOnto(f: Field) = zoomOnto(f.page, f.rect, fontPt(f)) { editing?.let { reveal(it.page, it.rect, revealBelow) } }
+
+    /** As [zoomOnto] a field: [rect] of [page], its text [pt] points; [landed] when the zoom ends. */
+    private fun zoomOnto(page: Int, rect: FloatArray, pt: Float, landed: () -> Unit) {
+        if (page !in sizes.indices || width == 0) return
+        val px = pt * scale
         val readable = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, resources.displayMetrics)
         if (px >= readable) return
         val m = 16 * density
-        val fw = f.rect[2] - f.rect[0]
+        val fw = rect[2] - rect[0]
         val z1 = min(zoom * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics) / px, (width - 2 * m) / (fw * fit)).coerceIn(zoom, 8f)
         if (z1 <= zoom * 1.01f) return
-        val page = f.page
         val z0 = zoom
-        val x0 = pageLeft(page) + f.rect[0] * scale
-        val y0 = pageTop(page) + f.rect[1] * scale
+        val x0 = pageLeft(page) + rect[0] * scale
+        val y0 = pageTop(page) + rect[1] * scale
         val x1 = max(m, (width - fw * fit * z1) / 2)
         val y1 = padTop + (height - padTop - padBottom) / 5f
         scroller.forceFinished(true)
@@ -2417,8 +2446,8 @@ class PageView(context: Context) : View(context) {
             addUpdateListener {
                 val t = it.animatedValue as Float
                 zoom = z0 + (z1 - z0) * t
-                sx = contentWidth() / 2 + (lefts[page] + f.rect[0]) * scale - (x0 + (x1 - x0) * t)
-                sy = padTop + (tops[page] + f.rect[1]) * scale - (y0 + (y1 - y0) * t)
+                sx = contentWidth() / 2 + (lefts[page] + rect[0]) * scale - (x0 + (x1 - x0) * t)
+                sy = padTop + (tops[page] + rect[1]) * scale - (y0 + (y1 - y0) * t)
                 clamp()
                 changed()
                 invalidate()
@@ -2428,7 +2457,7 @@ class PageView(context: Context) : View(context) {
                     if (zoomAnim !== a) return
                     zoomAnim = null
                     targetQ = levelQ()
-                    editing?.let { reveal(it.page, it.rect, revealBelow) }
+                    landed()
                     invalidate()
                 }
             })
@@ -2552,7 +2581,7 @@ class PageView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         // Input stops a zoom onto a field where it is: it lands 1:1 from there.
         if (e.actionMasked == MotionEvent.ACTION_DOWN) zoomAnim?.cancel()
-        if (noteGesture(e) || annotGesture(e) || markGesture(e) || stickyStart(e)) return true
+        if (boxGesture(e) || noteGesture(e) || annotGesture(e) || markGesture(e) || stickyStart(e)) return true
         if (dragHandle(e)) {
             // A drag after a long press began as the detector's; it hears the gesture end.
             if (e.actionMasked == MotionEvent.ACTION_UP) gestures.onTouchEvent(MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL })
@@ -2573,7 +2602,519 @@ class PageView(context: Context) : View(context) {
         }
     }
 
+    // ---- Text boxes typed where they sit ----
+    // As the desktop's (apps/desktop/src/edit/text_box.rs): the text box tool's tap puts a caret
+    // there and the box grows with its text, up to the page's edge; a drag sets the width it wraps
+    // at. A picked box tapped again (or its Edit text) is typed in again. The box is drawn as the
+    // saved file will draw it (the core sets and draws it, off the main thread: Pages.setTextBox),
+    // over the page drawn without it where it was; an EditText over it, unseen, takes the keys (an
+    // input method's composition too) and is what TalkBack reads. A tap elsewhere keeps it as one
+    // edit (the app's: Listener.onTextBoxKept), the box picked; one left empty goes.
+
+    /** The text field a text box is typed in: the app puts it over this view, as [fieldEditor]. */
+    val boxEditor: EditText by lazy { makeBoxEditor() }
+
+    /** A new box's text size in points (the last one picked). */
+    var textBoxSize = 12f
+
+    /** The box typed in: [id] 0 for a new one; [rect] its top-left and the width it wraps at. */
+    private class OpenBox(val page: Int, val id: Long, val rect: FloatArray, var size: Float, var color: Int, var grows: Boolean, val was: WasBox?, var at: FloatArray?)
+
+    /** A box as it was when it was opened (kept as it was, it's no edit), and its place in /Annots. */
+    private class WasBox(val text: String, val rect: FloatArray, val size: Float, val color: Int, val index: Int)
+
+    /** A box just kept: drawn over the page drawn without it until its new tiles land ([generation]). */
+    private class KeptBox(val page: Int, var set: TextBoxSet, val under: Patch?, val generation: Long, var dx: Float = 0f, var dy: Float = 0f)
+
+    // A picked text box dragged: its text goes with its frame, drawn as the file will draw it, over
+    // the page drawn without it where it was (as the desktop's); by a corner, set again at the width
+    // dragged to. Let go, it's drawn where it went until the page's new tiles land: no jump.
+    private var dragUnder: Patch? = null
+    private var dragSet: TextBoxSet? = null
+    /** Set at the width a corner drags to, and the rectangle it was set in. */
+    private var dragSized: Pair<TextBoxSet, FloatArray>? = null
+    private var dragAsked = 0
+
+    /** The picked text box's text set and the page under it drawn, ready for a drag. */
+    private fun prepareDrag() {
+        dragUnder = null
+        dragSet = null
+        dragSized = null
+        dragAsked++
+        sizing = false
+        sizeWanted = null
+        val a = selectedAnnot ?: return
+        val p = pages ?: return
+        val text = a.text
+        if (a.kind != Edit.TEXT_BOX || a.page !in sizes.indices || text.isNullOrEmpty()) return
+        val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+        p.setTextBox(text, a.rect, a.width, color, scale) { s -> if (selectedAnnot === a) dragSet = s }
+        val index = selectedPlace
+        if (index < 0) return
+        val r = a.rect
+        val ps = min(scale, PATCH_MAX / max(1f, max(r[2] - r[0], r[3] - r[1])))
+        val pw = ceil(sizes[a.page].width * ps).toInt()
+        val ph = ceil(sizes[a.page].height * ps).toInt()
+        val x = floor((r[0] - 2) * ps).toInt().coerceIn(0, max(0, pw - 1))
+        val y = floor((r[1] - 2) * ps).toInt().coerceIn(0, max(0, ph - 1))
+        val w = (ceil((r[2] + 2) * ps).toInt() - x).coerceIn(1, max(1, pw - x))
+        val h = (ceil((r[3] + 2) * ps).toInt() - y).coerceIn(1, max(1, ph - y))
+        p.renderHiding(a.page, ps, x, y, w, h, index) { bmp -> if (selectedAnnot === a && bmp != null) dragUnder = Patch(bmp, x, y, ps) }
+    }
+
+    /**
+     * The rectangle the picked annotation is dragged to, normalised; a text box's by a corner as tall
+     * as its lines set at that width (the frame grows and shrinks with them).
+     */
+    private fun dragged(): FloatArray {
+        val r = floatArrayOf(min(dragRect[0], dragRect[2]), min(dragRect[1], dragRect[3]), max(dragRect[0], dragRect[2]), max(dragRect[1], dragRect[3]))
+        val sized = dragSized
+        if (annotDrag >= 2 && selectedAnnot?.kind == Edit.TEXT_BOX && sized != null) r[3] = r[1] + sized.first.height
+        return r
+    }
+
+    /** A corner's drag asks for a setting while one is out: the latest rectangle, set when that's back. */
+    private var sizing = false
+    private var sizeWanted: FloatArray? = null
+
+    /**
+     * A corner dragged: the box set again at the width it's dragged to. One setting at a time, of
+     * the latest width (queued, each move's would fall behind the finger).
+     */
+    private fun sizeDrag(a: Annot) {
+        val r = dragged()
+        if (r[2] - r[0] < a.width) return
+        sizeWanted = r
+        if (!sizing) setSized(a)
+    }
+
+    private fun setSized(a: Annot) {
+        val p = pages ?: return
+        val r = sizeWanted ?: return
+        sizeWanted = null
+        sizing = true
+        val n = dragAsked
+        val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+        p.setTextBox(a.text.orEmpty(), r, a.width, color, scale) { s ->
+            sizing = false
+            if (n != dragAsked || selectedAnnot !== a) return@setTextBox
+            if (s != null) {
+                dragSized = s to r
+                invalidate()
+            }
+            if (sizeWanted != null) setSized(a)
+        }
+    }
+
+    /** The picked text box as it's dragged now, its page under it where it was. */
+    private fun drawDragged(canvas: Canvas, page: Int, left: Float, top: Float) {
+        val a = selectedAnnot ?: return
+        if (annotDrag == 0 || a.page != page || a.kind != Edit.TEXT_BOX) return
+        val s = dragSet ?: return
+        dragUnder?.let { drawPatch(canvas, it, left, top) }
+        val r = dragged()
+        val sized = dragSized
+        if (annotDrag == 1 || sized == null) drawSet(canvas, s, left, top, r[0] - a.rect[0], r[1] - a.rect[1])
+        else drawSet(canvas, sized.first, left, top, r[0] - sized.second[0], r[1] - sized.second[1])
+    }
+
+    /** Let go of a picked text box dragged to [to]: drawn there until the page's new tiles land. */
+    private fun keepDragged(a: Annot, to: FloatArray) {
+        if (a.kind != Edit.TEXT_BOX) return
+        val s = dragSet ?: return
+        val sized = dragSized
+        if (annotDrag == 1 || sized == null) {
+            boxKept += KeptBox(a.page, s, dragUnder, nextGeneration(), to[0] - a.rect[0], to[1] - a.rect[1])
+            return
+        }
+        val k = KeptBox(a.page, sized.first, dragUnder, nextGeneration(), to[0] - sized.second[0], to[1] - sized.second[1])
+        boxKept += k
+        // Its last setting a step behind the finger (they come back off the main thread): set again
+        // where it was let go, drawn when it's back.
+        if (abs((sized.second[2] - sized.second[0]) - (to[2] - to[0])) > 0.1f) {
+            val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+            pages?.setTextBox(a.text.orEmpty(), floatArrayOf(to[0], to[1], to[2], to[1] + 1), a.width, color, scale) { s2 ->
+                if (s2 != null && k in boxKept) {
+                    k.set = s2
+                    k.dx = 0f
+                    k.dy = 0f
+                    invalidate()
+                }
+            }
+        }
+    }
+
+    private var box: OpenBox? = null
+    private var boxSet: TextBoxSet? = null
+    private var boxAsked = 0
+    private var boxUnder: Patch? = null
+    private val boxKept = ArrayList<KeptBox>()
+    private var boxDrag = false
+    private var boxAnchor = 0
+    private var boxSelected = false
+    private var boxScaleAsked = 0f
+    private var boxBelow = 0
+    private val caretPaint = Paint().apply { color = 0xFF161616.toInt() }
+
+    private fun makeBoxEditor(): EditText = object : EditText(context) {
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+            super.onSelectionChanged(selStart, selEnd)
+            // Also while it's made (EditText's constructor sets a selection): no box then.
+            if (box != null) boxSelectionChanged(this)
+        }
+
+        // Presses go through to the pages: they put the caret where the glyphs are drawn (boxGesture),
+        // not where this field's own layout, unseen, would.
+        @SuppressLint("ClickableViewAccessibility")
+        override fun dispatchTouchEvent(event: MotionEvent?) = false
+    }.apply {
+        background = null
+        includeFontPadding = false
+        typeface = Typeface.SANS_SERIF
+        pivotX = 0f
+        pivotY = 0f
+        // Unseen: the box is drawn as the file will draw it, its caret and selection by the glyphs.
+        alpha = 0f
+        visibility = INVISIBLE
+        isFocusable = false
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) = setBox()
+        })
+        // Esc keeps it, as a click elsewhere does.
+        setOnKeyListener { _, code, ev ->
+            if (code == KeyEvent.KEYCODE_ESCAPE && ev.action == KeyEvent.ACTION_UP) finishTextBox()
+            code == KeyEvent.KEYCODE_ESCAPE
+        }
+    }
+
+    /** Whether a text box is typed in. */
+    val typingTextBox get() = box != null
+
+    /** The size and colour (ARGB) of the box typed in. */
+    fun textBoxStyle(): Pair<Float, Int>? = box?.let { it.size to it.color }
+
+    /** A new box on [page]: the caret at page point [x], [y], growing with its text, or (with [toX]) wrapping at the width dragged to there. */
+    fun startTextBox(page: Int, x: Float, y: Float, toX: Float?) {
+        finishTextBox()
+        if (page !in sizes.indices) return
+        val size = textBoxSize
+        // The caret's middle where the page was tapped.
+        val y0 = max(0f, y - BOX_PAD - size * 0.6f)
+        val x0 = if (toX != null) min(x, toX) - BOX_PAD else x - BOX_PAD
+        val x1 = if (toX != null) max(x, toX) + BOX_PAD else x + size
+        openBox(OpenBox(page, 0L, floatArrayOf(max(0f, x0), y0, x1, y0 + size * 1.2f + 2 * BOX_PAD), size, toolColor or 0xFF000000.toInt(), toX == null, null, null), "")
+    }
+
+    /** Type in text box [a] again, [index] its place in /Annots (-1: unknown), the caret at page point [at] (null: its end). */
+    fun editTextBox(a: Annot, index: Int, at: FloatArray?) {
+        finishTextBox()
+        if (a.page !in sizes.indices) return
+        val color = Color.rgb((a.color[0] * 255).roundToInt(), (a.color[1] * 255).roundToInt(), (a.color[2] * 255).roundToInt())
+        val text = a.text.orEmpty()
+        openBox(OpenBox(a.page, a.id, a.rect.copyOf(), a.width, color, false, WasBox(text, a.rect.copyOf(), a.width, color, index), at), text)
+    }
+
+    private fun openBox(b: OpenBox, text: String) {
+        box = b
+        boxSet = null
+        boxUnder = null
+        boxSelected = false
+        val e = boxEditor
+        e.isFocusable = true
+        e.isFocusableInTouchMode = true
+        e.setText(text)
+        e.setSelection(text.length)
+        e.visibility = VISIBLE
+        placeBoxEditor()
+        e.requestFocus()
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        imm?.restartInput(e)
+        e.post { imm?.showSoftInput(e, 0) }
+        // The page under it as it is without it, where it was.
+        val p = pages
+        val w = b.was
+        if (p != null && w != null && w.index >= 0) {
+            val ps = min(scale, PATCH_MAX / max(1f, max(w.rect[2] - w.rect[0], w.rect[3] - w.rect[1])))
+            val pw = ceil(sizes[b.page].width * ps).toInt()
+            val ph = ceil(sizes[b.page].height * ps).toInt()
+            val x = floor((w.rect[0] - 2) * ps).toInt().coerceIn(0, max(0, pw - 1))
+            val y = floor((w.rect[1] - 2) * ps).toInt().coerceIn(0, max(0, ph - 1))
+            val pw2 = (ceil((w.rect[2] + 2) * ps).toInt() - x).coerceIn(1, max(1, pw - x))
+            val ph2 = (ceil((w.rect[3] + 2) * ps).toInt() - y).coerceIn(1, max(1, ph - y))
+            p.renderHiding(b.page, ps, x, y, pw2, ph2, w.index) { bmp ->
+                if (box === b && bmp != null) boxUnder = Patch(bmp, x, y, ps)
+                invalidate()
+            }
+        }
+        listener?.onTextBoxState(true, false)
+        // Readable as it's typed: zoomed onto (as a field is) when its text would be small, the
+        // room it can grow into across the view.
+        zoomOnto(b.page, layoutRect(b), b.size) { revealTextBox(boxBelow) }
+        invalidate()
+    }
+
+    /** The view's bottom [bottom] pixels are covered (the keyboard, the strip): the box typed in is kept above them as it grows. */
+    fun revealTextBox(bottom: Int) {
+        boxBelow = bottom
+        val b = box ?: return
+        reveal(b.page, boxFrame(b), bottom)
+    }
+
+    /** The rectangle the box's text is laid out in: a growing box has the room to the page's edge. */
+    private fun layoutRect(b: OpenBox): FloatArray {
+        val r = b.rect
+        if (!b.grows) return r
+        val pw = sizes.getOrNull(b.page)?.width ?: 612f
+        return floatArrayOf(r[0], r[1], max(pw - BOX_EDGE, r[0] + b.size * 2), r[3])
+    }
+
+    /** The box set again (its text, size, colour or the zoom changed); the newest asked for is drawn. */
+    private fun setBox() {
+        val b = box ?: return
+        val p = pages ?: return
+        val n = ++boxAsked
+        p.setTextBox(boxEditor.text?.toString().orEmpty(), layoutRect(b), b.size, b.color, scale) { s ->
+            if (n != boxAsked || box !== b || s == null) return@setTextBox
+            // A box its text doesn't wrap in (placed with a tap, or never made narrower) goes on growing.
+            if (b.was != null && boxSet == null && !b.grows && s.wrapsNowhere) {
+                b.grows = true
+                boxSet = s
+                setBox()
+                return@setTextBox
+            }
+            val grew = boxSet?.let { it.height != s.height || it.width != s.width } ?: true
+            boxSet = s
+            if (grew && boxBelow > 0) reveal(b.page, boxFrame(b), boxBelow)
+            b.at?.let { at ->
+                b.at = null
+                boxEditor.setSelection(s.indexAt(at[0], at[1]))
+            }
+            invalidate()
+        }
+        invalidate()
+    }
+
+    private fun boxSelectionChanged(e: EditText) {
+        val selected = box != null && e.selectionStart != e.selectionEnd && BaseInputConnection.getComposingSpanStart(e.text) < 0
+        if (selected != boxSelected) {
+            boxSelected = selected
+            listener?.onTextBoxState(box != null, selected)
+        }
+        invalidate()
+    }
+
+    /** A size or colour (ARGB) from the strip for the box typed in, which takes the keys again. */
+    fun restyleTextBox(size: Float?, color: Int?) {
+        val b = box ?: return
+        size?.let { b.size = it }
+        color?.let { b.color = it or 0xFF000000.toInt() }
+        boxEditor.requestFocus()
+        setBox()
+    }
+
+    /** Takes the box typed in away (the strip's Delete): a new one isn't made, one there goes. */
+    fun discardTextBox() {
+        val b = box ?: return
+        boxEditor.setText("")
+        if (b.id == 0L) {
+            closeBox()
+        } else {
+            closeBox()
+            listener?.onTextBoxEmptied(b.page, b.id)
+        }
+    }
+
+    /**
+     * Keeps what was typed: a new box made, the box changed, or (left empty) taken away; one edit,
+     * the app's ([Listener.onTextBoxKept], [Listener.onTextBoxEmptied]). Drawn on until its tiles land.
+     */
+    fun finishTextBox() {
+        val b = box ?: return
+        val e = boxEditor
+        e.text?.let { BaseInputConnection.removeComposingSpans(it) }
+        val text = e.text?.toString().orEmpty().trimEnd()
+        val s = boxSet
+        val under = boxUnder
+        closeBox()
+        val w = b.was
+        when {
+            text.isBlank() -> if (b.id != 0L) listener?.onTextBoxEmptied(b.page, b.id)
+            w != null && w.text == text && w.size == b.size && w.color == b.color -> {}
+            else -> {
+                // Drawn on, as typed, until the page's new tiles land (when it's what was kept).
+                if (s != null && s.text == text) boxKept += KeptBox(b.page, s, under, nextGeneration())
+                listener?.onTextBoxKept(b.page, b.id, layoutRect(b), b.grows, text, b.size, b.color)
+            }
+        }
+        invalidate()
+    }
+
+    private fun closeBox() {
+        box = null
+        boxSet = null
+        boxUnder = null
+        boxAsked++
+        boxDrag = false
+        val e = boxEditor
+        ViewCompat.getWindowInsetsController(e)?.hide(WindowInsetsCompat.Type.ime())
+        e.isFocusable = false
+        e.visibility = INVISIBLE
+        isFocusableInTouchMode = true
+        defaultFocusHighlightEnabled = false
+        requestFocus()
+        if (boxSelected) boxSelected = false
+        listener?.onTextBoxState(false, false)
+        invalidate()
+    }
+
+    /** The box's frame as its text is set now (page points). */
+    private fun boxFrame(b: OpenBox): FloatArray = boxSet?.fitted(layoutRect(b), b.grows, b.size) ?: b.rect
+
+    /** The editor over the box, as the page is this frame (its text's size the box's, at the zoom). */
+    private fun placeBoxEditor() {
+        val b = box ?: return
+        if (b.page !in sizes.indices) return
+        val e = boxEditor
+        val f = boxFrame(b)
+        val w = max(1, ((f[2] - f[0]) * scale).roundToInt())
+        val h = max(1, ((f[3] - f[1]) * scale).roundToInt())
+        val lp = e.layoutParams
+        if (lp == null || lp.width != w || lp.height != h) {
+            e.layoutParams = (lp ?: ViewGroup.LayoutParams(w, h)).also {
+                it.width = w
+                it.height = h
+            }
+            e.setTextSize(TypedValue.COMPLEX_UNIT_PX, max(6f, b.size * scale))
+        }
+        e.translationX = pageLeft(b.page) + f[0] * scale
+        e.translationY = pageTop(b.page) + f[1] * scale
+        // Drawn again at the zoom it settled at (scaled meanwhile).
+        val s = boxSet
+        if (s != null && !pinching && zoomAnim == null && abs(s.scale - scale) > 0.02f * scale && boxScaleAsked != scale) {
+            boxScaleAsked = scale
+            post { setBox() }
+        }
+    }
+
+    private fun drawSet(canvas: Canvas, s: TextBoxSet, left: Float, top: Float, dx: Float = 0f, dy: Float = 0f) {
+        val bmp = s.bitmap ?: return
+        val k = scale / s.scale
+        val x = left + (s.x + dx) * scale
+        val y = top + (s.y + dy) * scale
+        rf.set(x, y, x + bmp.width * k, y + bmp.height * k)
+        canvas.drawBitmap(bmp, null, rf, patchPaint)
+    }
+
+    /** Page [page]'s text boxes: one just kept (until its tiles land) and the one typed in, its caret, selection and composition. */
+    private fun drawTextBoxes(canvas: Canvas, page: Int, left: Float, top: Float) {
+        val p = pages
+        var i = boxKept.size - 1
+        while (i >= 0) {
+            val k = boxKept[i]
+            if (k.page == page && p != null && p.generation >= k.generation && !staleShown.get(page)) {
+                boxKept.removeAt(i)
+            } else if (k.page == page) {
+                k.under?.let { drawPatch(canvas, it, left, top) }
+                drawSet(canvas, k.set, left, top, k.dx, k.dy)
+            }
+            i--
+        }
+        drawDragged(canvas, page, left, top)
+        val b = box ?: return
+        if (b.page != page) return
+        boxUnder?.let { drawPatch(canvas, it, left, top) }
+        val s = boxSet
+        if (s != null) drawSet(canvas, s, left, top)
+        val f = boxFrame(b)
+        rf.set(left + f[0] * scale - 2 * density, top + f[1] * scale - 2 * density, left + f[2] * scale + 2 * density, top + f[3] * scale + 2 * density)
+        framePaint.strokeWidth = 1.5f * density
+        canvas.drawRoundRect(rf, 2 * density, 2 * density, framePaint)
+        if (s == null || s.text != boxEditor.text?.toString()) return
+        val e = boxEditor
+        val a = min(e.selectionStart, e.selectionEnd).coerceAtLeast(0)
+        val z = max(e.selectionStart, e.selectionEnd).coerceAtLeast(0)
+        val cs = BaseInputConnection.getComposingSpanStart(e.text)
+        val ce = BaseInputConnection.getComposingSpanEnd(e.text)
+        val caretLine = s.lineOf(a)
+        for ((k, l) in s.lines.withIndex()) {
+            val y0 = top + l.top * scale
+            val y1 = top + l.bottom * scale
+            if (z > a && a <= l.end && z >= l.start) {
+                canvas.drawRect(left + s.caretX(k, max(a, l.start)) * scale, y0, left + s.caretX(k, min(z, l.end)) * scale, y1, selectionPaint)
+            } else if (z == a && k == caretLine) {
+                val x = left + s.caretX(k, a) * scale
+                canvas.drawRect(x - density / 2, y0, x + density / 2, y1, caretPaint)
+            }
+            // An input method's composition, underlined, as a native field draws it.
+            if (cs >= 0 && ce > cs && cs <= l.end && ce >= l.start) {
+                val x0 = left + s.caretX(k, max(cs, l.start)) * scale
+                val x1 = left + s.caretX(k, min(ce, l.end)) * scale
+                if (x1 > x0 + 2) canvas.drawRect(x0 + 1, y1 - 2 * density, x1 - 1, y1 - density, caretPaint)
+            }
+        }
+    }
+
+    /** A press while a box is typed in: on it, the caret or a selection where the glyphs are; elsewhere, the box is kept (and the press goes on). */
+    private fun boxGesture(e: MotionEvent): Boolean {
+        val b = box ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = pageAt(e.x, e.y)
+                val s = boxSet
+                val f = boxFrame(b)
+                val slop = 12 * density / scale
+                if (hit != null && hit.first == b.page && hit.second in f[0] - slop..f[2] + slop && hit.third in f[1] - slop..f[3] + slop) {
+                    // A composition is put in first, as a field's is when it's pressed.
+                    val imm = context.getSystemService(InputMethodManager::class.java)
+                    boxEditor.text?.let { t ->
+                        if (BaseInputConnection.getComposingSpanStart(t) >= 0) {
+                            BaseInputConnection.removeComposingSpans(t)
+                            imm?.restartInput(boxEditor)
+                        }
+                    }
+                    val i = s?.indexAt(hit.second, hit.third) ?: boxEditor.length()
+                    boxAnchor = i
+                    boxEditor.setSelection(i.coerceIn(0, boxEditor.length()))
+                    boxDrag = true
+                    boxEditor.requestFocus()
+                    imm?.showSoftInput(boxEditor, 0)
+                    invalidate()
+                    return true
+                }
+                finishTextBox()
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!boxDrag) return false
+                val hit = pageAt(e.x, e.y) ?: return true
+                val s = boxSet ?: return true
+                if (hit.first == b.page) boxEditor.setSelection(boxAnchor.coerceIn(0, boxEditor.length()), s.indexAt(hit.second, hit.third).coerceIn(0, boxEditor.length()))
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                boxDrag = false
+                return false
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!boxDrag) return false
+                boxDrag = false
+                return true
+            }
+        }
+        return boxDrag
+    }
+
     companion object {
+        /** A text box's text sits this far inside its box, in points (reader-ops' TEXT_PAD). */
+        private const val BOX_PAD = 2f
+
+        /** Room kept between a box that grows and the page's right edge, in points. */
+        private const val BOX_EDGE = 8f
+
         /** TalkBack's ids for notes' markers: above every page's, room for this many a page. */
         private const val NOTE_ID = 1 shl 24
         /** The selected stamp, for a screen reader. */

@@ -14,6 +14,7 @@ mod header;
 mod notes;
 mod scan;
 mod stamps;
+mod text_box;
 
 use reader::*;
 use std::ptr;

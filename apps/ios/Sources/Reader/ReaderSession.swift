@@ -222,6 +222,9 @@ final class ReaderSession: Hashable, Identifiable {
     }
     /// A note's or text box's text being typed (a new one, or one being changed).
     var textEntry: TextEntry?
+    /// The text box typed in place (TextBoxEditor's), for its bar; and a new box's size, the last picked.
+    var textBox: TextBoxState?
+    var textBoxSize: CGFloat = 12
     /// A line of the page's text being changed in place (Edit text), its bar under the pages.
     var textEdit: TextEditEntry?
 
@@ -1140,13 +1143,13 @@ struct SignTarget: Identifiable {
     let rect: CGRect?
 }
 
-/// A note's or text box's text being typed: for one about to be placed, or one being changed.
+/// A note's text being typed: for one about to be placed, or one being changed (a text box is typed
+/// in where it sits: TextBoxEditor).
 @MainActor
 @Observable
 final class TextEntry: Identifiable {
     enum Target {
         case note(page: Int, at: CGPoint)
-        case textBox(page: Int, rect: CGRect)
         case change(page: Int, annotation: DocumentEdit.Annotation)
     }
 
@@ -1163,7 +1166,6 @@ final class TextEntry: Identifiable {
 
     var isTextBox: Bool {
         switch target {
-        case .textBox: true
         case let .change(_, a): a.kind == .textBox
         case .note: false
         }
@@ -1176,11 +1178,10 @@ extension ReaderSession {
     func commit(_ entry: TextEntry) {
         guard !entry.working else { return }
         entry.working = true
-        let text = entry.text, note = colours[.note] ?? .yellow, box = colours[.textBox] ?? .black
+        let text = entry.text, note = colours[.note] ?? .yellow
         let change: @Sendable (DocumentEdit) throws -> DocumentEdit.Change
         switch entry.target {
         case let .note(page, at): change = { try $0.addNote(page: page, at: at, text: text, style: note.style(.note)) }
-        case let .textBox(page, rect): change = { try $0.addTextBox(page: page, rect: rect, text: text, style: box.style(.textBox, width: 14)) }
         case let .change(page, a): change = { try $0.restyle(page: page, id: a.id, style: a.style, text: text) }
         }
         edit(change) { [weak self] r in

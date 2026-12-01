@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 27
+#define READER_ABI_VERSION 28
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -518,6 +518,12 @@ typedef struct ReaderString ReaderString;
 typedef struct ReaderText ReaderText;
 
 /**
+ * A text box's text as it's set (reader_text_box_layout). Opaque; free it with
+ * reader_text_box_free.
+ */
+typedef struct ReaderTextBox ReaderTextBox;
+
+/**
  * What reading the file needed repairing: the kind (READER_REPAIR_*) and how much (objects found
  * by scanning, streams, object streams; 1 for a page tree found by searching the file, else 0).
  */
@@ -936,6 +942,21 @@ typedef struct ReaderStampInfo {
 } ReaderStampInfo;
 
 /**
+ * A line of a text box: the text it shows (`start..end`, UTF-16 code units, as Swift's and
+ * Kotlin's strings count; the space a line breaks at belongs to neither), its top and bottom
+ * (page points), and where the caret goes (x, page points) at each code unit boundary from
+ * `start` to `end`: `end - start + 1` of reader_text_box_carets from `carets_offset` (inside a
+ * surrogate pair, its start's).
+ */
+typedef struct ReaderTextBoxLine {
+  uint32_t start;
+  uint32_t end;
+  float top;
+  float bottom;
+  uint32_t carets_offset;
+} ReaderTextBoxLine;
+
+/**
  * A page of a scan.
  */
 typedef struct ReaderScanPageInfo {
@@ -1187,6 +1208,26 @@ enum ReaderStatus reader_render(const struct ReaderDocument *document,
                                 const struct ReaderCancel *cancel,
                                 uint32_t flags,
                                 uint32_t *rendered);
+
+/**
+ * Render a tile as reader_render does, with the annotation at place `hidden` of the page's
+ * `/Annots` (as reader_document_annots lists it) left out: the page under a text box being moved
+ * or typed in, which the app draws itself (reader_text_box_draw).
+ */
+enum ReaderStatus reader_render_hiding(const struct ReaderDocument *document,
+                                       uint32_t page,
+                                       float scale,
+                                       uint32_t x,
+                                       uint32_t y,
+                                       uint32_t width,
+                                       uint32_t height,
+                                       uint8_t *pixels,
+                                       size_t stride,
+                                       size_t capacity,
+                                       const struct ReaderCancel *cancel,
+                                       uint32_t flags,
+                                       uint32_t hidden,
+                                       uint32_t *rendered);
 
 /**
  * Render page `page` whole, scaled to fit `max_width` × `max_height` pixels, into `pixels` (as
@@ -2231,6 +2272,75 @@ enum ReaderStatus reader_stamps_add_placed(const struct ReaderStamps *stamps,
                                            uint32_t page,
                                            uint64_t id,
                                            const char *label);
+
+/**
+ * `text` (UTF-8; null: none) set in a text box at `rect` (page points; its width the width it
+ * wraps at, its top-left where it starts), `size` points high, as the saved file will draw it
+ * (`reader_edit_add_text_box`, `reader_edit_set_text_box`): its lines, carets and extent.
+ * READER_STATUS_UNSUPPORTED when a character has no font.
+ */
+enum ReaderStatus reader_text_box_layout(const char *text,
+                                         struct ReaderRect rect,
+                                         float size,
+                                         struct ReaderTextBox **layout);
+
+/**
+ * The box's lines, top to bottom (as many as `count`; empty text has one).
+ */
+const struct ReaderTextBoxLine *reader_text_box_lines(const struct ReaderTextBox *layout,
+                                                      size_t *count);
+
+/**
+ * The carets the lines' `carets_offset` are into.
+ */
+const float *reader_text_box_carets(const struct ReaderTextBox *layout, size_t *count);
+
+/**
+ * How wide its widest line and how tall its lines are, its padding included (points): the box
+ * that just holds the text, from the rectangle's top-left.
+ */
+void reader_text_box_extent(const struct ReaderTextBox *layout, float *width, float *height);
+
+/**
+ * Draw the box's glyphs in `color` (RGB, 0 to 1) by the rasteriser the page's tiles use, at
+ * `scale` pixels per point, into `pixels` (`width` x `height`, RGBA premultiplied, rows `stride`
+ * bytes apart, `capacity` bytes in all, as reader_render's) whose top-left is page point `x, y`:
+ * transparent where there's no glyph.
+ */
+enum ReaderStatus reader_text_box_draw(const struct ReaderTextBox *layout,
+                                       const float *color,
+                                       float scale,
+                                       float x,
+                                       float y,
+                                       uint32_t width,
+                                       uint32_t height,
+                                       uint8_t *pixels,
+                                       size_t stride,
+                                       size_t capacity);
+
+void reader_text_box_free(struct ReaderTextBox *layout);
+
+/**
+ * Where annotation `id` of page `page` is in its `/Annots` (as reader_document_annots lists it on
+ * reader_edit_document), into `index`: what reader_render_hiding leaves out.
+ */
+enum ReaderStatus reader_edit_annot_place(const struct ReaderEdit *edit,
+                                          uint32_t page,
+                                          uint64_t id,
+                                          uint32_t *index);
+
+/**
+ * Set text box `id` of page `page`: its `text` (UTF-8, not empty), its rectangle `rect` (as
+ * reader_edit_add_text_box's) and the style's colour and width as its size; one step to undo.
+ * What a box typed in place keeps.
+ */
+enum ReaderStatus reader_edit_set_text_box(struct ReaderEdit *edit,
+                                           uint32_t page,
+                                           uint64_t id,
+                                           struct ReaderRect rect,
+                                           const char *text,
+                                           const struct ReaderMarkupStyle *style,
+                                           struct ReaderEditState *state);
 
 /**
  * Open the scan whose draft is the folder `dir` (UTF-8), made if it isn't there, its pages read

@@ -21,6 +21,9 @@ protocol PdfDocument: AnyObject, Sendable {
     /// annotations or (a form field's box under its text typed in place) without; nil when
     /// cancelled or failed.
     func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel, annotations: Bool) -> RenderedImage?
+    /// As `render` with annotations, the one at place `hiding` of the page's `/Annots` left out:
+    /// the page under a text box typed in place.
+    func render(page: Int, scale: CGFloat, rect: CGRect, cancel: Cancel, hiding: Int) -> RenderedImage?
     func outline() -> [OutlineItem]
     func links(page: Int) -> [PageLink]
     func text(page: Int) -> PageText

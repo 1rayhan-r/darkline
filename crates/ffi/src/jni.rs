@@ -106,6 +106,15 @@
 //!     external fun editAddNote(edit: Long, page: Int, x: Float, y: Float, text: String?, style: FloatArray): Int
 //!     external fun editAddShape(edit: Long, page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float, style: FloatArray): Int
 //!     external fun editAddTextBox(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+//!     external fun editSetTextBox(edit: Long, page: Int, id: Long, x0: Float, y0: Float, x1: Float, y1: Float, text: String, style: FloatArray): Int
+//!     external fun editAnnotPlace(edit: Long, page: Int, id: Long): Int   // -1: none
+//!     external fun textBoxLayout(text: String, x0: Float, y0: Float, x1: Float, y1: Float, size: Float): Long
+//!     external fun textBoxLines(layout: Long): ByteArray?   // ReaderTextBoxLine records
+//!     external fun textBoxCarets(layout: Long): ByteArray?   // 32-bit floats
+//!     external fun textBoxExtent(layout: Long, extent: FloatArray)   // width, height
+//!     external fun textBoxDraw(layout: Long, color: FloatArray, scale: Float, x: Float, y: Float, width: Int, height: Int, pixels: ByteBuffer, stride: Int): Int
+//!     external fun textBoxFree(layout: Long)
+//!     external fun renderHiding(doc: Long, page: Int, scale: Float, x: Int, y: Int, width: Int, height: Int, pixels: ByteBuffer, stride: Int, cancel: Long, flags: Int, hidden: Int): Int
 //!     external fun editAnnots(edit: Long, page: Int): Long   // annotsItems, annotsStrings, annotsFree
 //!     external fun documentAnnots(doc: Long, page: Int): ByteArray?   // ReaderPageAnnot records
 //!     external fun documentAnnotText(doc: Long, page: Int, index: Int, field: Int): String?
@@ -995,6 +1004,90 @@ extern "system" fn edit_add_text_box(env: *mut JNIEnv, _: jclass, e: jlong, page
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+extern "system" fn edit_set_text_box(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, text: jstring, st: jfloatArray) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let (s, t) = (style(env, st), opt_c(env, text));
+        status(reader_edit_set_text_box(ed(e), page as u32, id as u64, ReaderRect { x0, y0, x1, y1 }, opt_ptr(&t), &s, ptr::null_mut()))
+    })
+}
+
+/// The annotation's place in its page's /Annots, -1 when it has none.
+extern "system" fn edit_annot_place(_: *mut JNIEnv, _: jclass, e: jlong, page: jint, id: jlong) -> jint {
+    guard(-1, || unsafe {
+        let mut at = 0u32;
+        if reader_edit_annot_place(e as *const ReaderEdit, page as u32, id as u64, &mut at) == ReaderStatus::Ok { at as jint } else { -1 }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn text_box_layout(env: *mut JNIEnv, _: jclass, text: jstring, x0: jfloat, y0: jfloat, x1: jfloat, y1: jfloat, size: jfloat) -> jlong {
+    guard(0, || unsafe {
+        let t = opt_c(env, text);
+        let mut l = ptr::null_mut();
+        let s = reader_text_box_layout(opt_ptr(&t), ReaderRect { x0, y0, x1, y1 }, size, &mut l);
+        handle(s, l)
+    })
+}
+
+/// The layout's ReaderTextBoxLine records.
+extern "system" fn text_box_lines(env: *mut JNIEnv, _: jclass, l: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_text_box_lines(l as *const ReaderTextBox, &mut n);
+        if p.is_null() { ptr::null_mut() } else { records(env, std::slice::from_raw_parts(p, n)) }
+    })
+}
+
+/// The layout's carets, as 32-bit floats.
+extern "system" fn text_box_carets(env: *mut JNIEnv, _: jclass, l: jlong) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let mut n = 0;
+        let p = reader_text_box_carets(l as *const ReaderTextBox, &mut n);
+        if p.is_null() { ptr::null_mut() } else { records(env, std::slice::from_raw_parts(p, n)) }
+    })
+}
+
+/// The layout's width and height into `extent`.
+extern "system" fn text_box_extent(env: *mut JNIEnv, _: jclass, l: jlong, extent: jfloatArray) {
+    guard((), || unsafe {
+        let (mut w, mut h) = (0.0f32, 0.0f32);
+        reader_text_box_extent(l as *const ReaderTextBox, &mut w, &mut h);
+        if len(env, extent) >= 2 {
+            (**env).SetFloatArrayRegion.unwrap()(env, extent, 0, 2, [w, h].as_ptr());
+        }
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn text_box_draw(env: *mut JNIEnv, _: jclass, l: jlong, color: jfloatArray, scale: jfloat, x: jfloat, y: jfloat, w: jint, h: jint, pixels: jobject, stride: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, pixels) else { return status(ReaderStatus::InvalidArgument) };
+        let c = floats(env, color);
+        if w < 0 || h < 0 || stride < 0 || c.len() < 3 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_text_box_draw(l as *const ReaderTextBox, c.as_ptr(), scale, x, y, w as u32, h as u32, p, stride as usize, n))
+    })
+}
+
+extern "system" fn text_box_free(_: *mut JNIEnv, _: jclass, l: jlong) {
+    unsafe { reader_text_box_free(l as *mut ReaderTextBox) }
+}
+
+#[allow(clippy::too_many_arguments)]
+extern "system" fn render_hiding(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, scale: jfloat, x: jint, y: jint, w: jint, h: jint, pixels: jobject, stride: jint, c: jlong, flags: jint, hidden: jint) -> jint {
+    guard(ReaderStatus::Internal as jint, || unsafe {
+        let Some((p, n)) = direct(env, pixels) else { return status(ReaderStatus::InvalidArgument) };
+        if x < 0 || y < 0 || w < 0 || h < 0 || stride < 0 || hidden < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        let mut done = 0u32;
+        let st = reader_render_hiding(doc as *const ReaderDocument, page as u32, scale, x as u32, y as u32, w as u32, h as u32, p, stride as usize, n, c as *const ReaderCancel, flags as u32, hidden as u32, &mut done);
+        status(st) | rendered_bits(done)
+    })
+}
+
 extern "system" fn edit_annots(_: *mut JNIEnv, _: jclass, e: jlong, page: jint) -> jlong {
     guard(0, || unsafe {
         let mut a = ptr::null_mut();
@@ -1803,6 +1896,15 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"editAddNote", c"(JIFFLjava/lang/String;[F)I", edit_add_note as *mut c_void),
             method(c"editAddShape", c"(JIIFFFF[F)I", edit_add_shape as *mut c_void),
             method(c"editAddTextBox", c"(JIFFFFLjava/lang/String;[F)I", edit_add_text_box as *mut c_void),
+            method(c"editSetTextBox", c"(JIJFFFFLjava/lang/String;[F)I", edit_set_text_box as *mut c_void),
+            method(c"editAnnotPlace", c"(JIJ)I", edit_annot_place as *mut c_void),
+            method(c"textBoxLayout", c"(Ljava/lang/String;FFFFF)J", text_box_layout as *mut c_void),
+            method(c"textBoxLines", c"(J)[B", text_box_lines as *mut c_void),
+            method(c"textBoxCarets", c"(J)[B", text_box_carets as *mut c_void),
+            method(c"textBoxExtent", c"(J[F)V", text_box_extent as *mut c_void),
+            method(c"textBoxDraw", c"(J[FFFFIILjava/nio/ByteBuffer;I)I", text_box_draw as *mut c_void),
+            method(c"textBoxFree", c"(J)V", text_box_free as *mut c_void),
+            method(c"renderHiding", c"(JIFIIIILjava/nio/ByteBuffer;IJII)I", render_hiding as *mut c_void),
             method(c"editAnnots", c"(JI)J", edit_annots as *mut c_void),
             method(c"documentAnnots", c"(JI)[B", document_annots as *mut c_void),
             method(c"documentAnnotText", c"(JIII)Ljava/lang/String;", document_annot_text as *mut c_void),
