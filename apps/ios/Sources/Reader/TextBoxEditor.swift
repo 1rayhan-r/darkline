@@ -90,6 +90,9 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     private let grip = UIView()
     private let input = Input()
     private var anchor = 0
+    /// Zoomed in for this box already, and the zoom under way.
+    private var zoomed = false
+    private var zooming = false
     /// Boxes kept, drawn until the page's revision `until` is in.
     private var leaving: [(page: Int, until: Int?, view: UIView)] = []
 
@@ -166,6 +169,8 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     private func show(_ o: Open, text: String) {
         open = o
         set = nil
+        zoomed = false
+        zooming = false
         under.contents = nil
         glyphs.contents = nil
         host.addOverPages(canvas)
@@ -417,13 +422,22 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     /// The zoom settled: the glyphs and the page under the box drawn again for it.
     func zoomEnded() {
         guard let o = open else { return }
+        zooming = false
         setBox()
         drawUnder(o)
+        bringIntoView()
     }
 
-    /// The box in view above the keyboard and the bar.
+    /// The box in view above the keyboard and the bar: zoomed in first (the zoom's own motion), once
+    /// a box, where its text would be under 14 points on screen, to 16, as a field is.
     func bringIntoView() {
-        guard let o = open else { return }
+        guard let o = open, !zooming else { return }
+        let scroll = host.scrollView, onScreen = o.size * zoom(o.page)
+        if onScreen < 14, !zoomed, scroll.zoomScale < scroll.maximumZoomScale - 0.01 {
+            zoomed = true
+            zooming = true
+            return host.zoom(to: min(scroll.zoomScale * 16 / onScreen, scroll.maximumZoomScale), showing: frame(o), page: o.page)
+        }
         host.reveal(frame(o), page: o.page)
     }
 
@@ -480,7 +494,7 @@ struct TextBoxBar: View {
                 Button { session.surface?.textBox.restyle(color: (st.red, st.green, st.blue)) } label: {
                     Circle().fill(Color(c.color)).frame(width: 22, height: 22)
                         .overlay(Circle().strokeBorder(on ? Color.primary : Color.secondary.opacity(0.4), lineWidth: on ? 2 : 1))
-                        .frame(width: 40, height: 44).contentShape(.rect)
+                        .frame(width: 34, height: 44).contentShape(.rect)
                 }
                 .accessibilityLabel(c.name)
                 .accessibilityAddTraits(on ? .isSelected : [])
@@ -492,9 +506,14 @@ struct TextBoxBar: View {
                     }
                 }
             } label: {
-                Text("\(Strings.textSize) \(Int(state.size))").frame(minHeight: 44).padding(.horizontal, 6)
+                HStack(spacing: 2) {
+                    Image(systemName: "textformat.size")
+                    Text("\(Int(state.size))").monospacedDigit()
+                }
+                .frame(minWidth: 44, minHeight: 44)
             }
             .foregroundStyle(.primary)
+            .accessibilityLabel("\(Strings.textSize) \(Int(state.size))")
             Button(role: .destructive) { session.surface?.textBox.discard() } label: {
                 Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
             }
