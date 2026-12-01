@@ -68,10 +68,12 @@ final class SurfaceContrastTests: XCTestCase {
         }
     }
 
-    /// The top bar's title.
+    /// The top bar's title: a button where it has a menu (Rename…), else words; by its name (the bar's).
     @MainActor
     private func bars(_ app: XCUIApplication) {
-        check(app, "title", app.navigationBars.staticTexts.firstMatch, text: true)
+        let bar = app.navigationBars.firstMatch
+        let button = bar.buttons[bar.identifier]
+        check(app, "title", button.exists ? button : bar.staticTexts[bar.identifier], text: true)
     }
 
     /// The search field with words in it, then the count under the pages.
