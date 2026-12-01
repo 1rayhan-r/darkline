@@ -142,6 +142,30 @@ fn an_open_books_page_is_found_by_its_spine() {
     assert!(s.quad.is_some_and(|q| q.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02)), "{s:?}");
 }
 
+#[test]
+fn an_open_books_page_held_at_its_outer_corner_is_found() {
+    // A thumb over the page's outer bottom corner, as a book's held open (the owner's left pages:
+    // their bottom-left under the left thumb; book3's page at 0 to 3 s was never outlined). As it
+    // is (a right page) and mirrored (a left page, held at its bottom-left).
+    let mut f = book(true);
+    for y in 370..H {
+        for x in 420..520 {
+            if (x as f32 - 470.0).powi(2) / 2500.0 + (y as f32 - 440.0).powi(2) / 4900.0 <= 1.0 {
+                f[y * W + x] = 120;
+            }
+        }
+    }
+    let want = [170.0 / 640.0, 40.0 / 480.0, 470.0 / 640.0, 40.0 / 480.0, 470.0 / 640.0, 440.0 / 480.0, 170.0 / 640.0, 440.0 / 480.0];
+    // Each corner within 3% of the frame's diagonal (the scan corpus's rule: 24 px here).
+    let near = |q: [f32; 8], want: [f32; 8]| (0..4).all(|i| ((q[i * 2] - want[i * 2]) * W as f32).hypot((q[i * 2 + 1] - want[i * 2 + 1]) * H as f32) <= 24.0);
+    let s = Detector::new().look(&f, W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| near(q, want)), "{s:?}");
+    let left: Vec<u8> = f.chunks(W).flat_map(|row| row.iter().rev().copied()).collect();
+    let mirrored = [1.0 - want[2], want[3], 1.0 - want[0], want[1], 1.0 - want[6], want[7], 1.0 - want[4], want[5]];
+    let s = Detector::new().look(&left, W, H, W, 0, 0.0).unwrap();
+    assert!(s.quad.is_some_and(|q| near(q, mirrored)), "{s:?}");
+}
+
 /// A book's page over `x0..x1` × `y0..y1` (a line of print every 28 px) with the book block's
 /// stacked page edges beside its right side: lighter than the page, 32 px wide at the top, 44 at
 /// the bottom (the page lying a little askew on it).
