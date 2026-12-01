@@ -102,6 +102,9 @@ pub struct RawGlyph {
     pub size: f32,
     /// Drawn in render mode 3 (invisible, e.g. an OCR layer under a scan).
     pub invisible: bool,
+    /// Only from [`Backend::content_styled`]: painted over by an opaque fill drawn after it (PLOS
+    /// ONE's "Check for updates" badge over its placeholder text, "a1111111111").
+    pub covered: bool,
     /// The marked-content id it was drawn in (tagged PDFs), innermost first.
     pub mcid: Option<i32>,
     /// Only from [`Backend::content_styled`] (0 otherwise): a key for the glyph's font (equal

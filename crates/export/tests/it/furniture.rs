@@ -86,6 +86,8 @@ fn dropped(path: &Path) -> Vec<(usize, String)> {
     // Every line left out: page, its row (top, bottom), text, whether it's repeated, and whether
     // it's set near the body's size.
     let mut left: Vec<(usize, f32, f32, String, bool, bool)> = Vec::new();
+    // Each page's glyphs painted over by a fill drawn after them.
+    let mut painted_over: std::collections::HashMap<usize, std::collections::HashSet<(i64, i64, i64)>> = Default::default();
     for start in (0..n.min(CHECKED)).step_by(WINDOW) {
         let pages: Vec<usize> = (start..(start + WINDOW).min(n.min(CHECKED))).collect();
         let Ok(f) = flow(&doc, &pages, &pass, &cancel) else { continue };
@@ -97,9 +99,15 @@ fn dropped(path: &Path) -> Vec<(usize, String)> {
             let text: String = chars.iter().map(|c| c.c).collect();
             let key = fold(&text);
             let p = s.page;
-            // Set up or down the page (a margin's stamp), a page number, nothing to read: left out
-            // on purpose.
+            // Set up or down the page (a margin's stamp), painted over (a badge over its placeholder
+            // text), a page number, nothing to read: left out on purpose.
             let vertical = chars.iter().any(|c| (c.quad.points[1].y - c.quad.points[0].y).abs() > (c.quad.points[1].x - c.quad.points[0].x).abs());
+            // A character is its glyph's (the same box), not whatever's under it.
+            let glyph = |r: reader_core::Rect| ((r.x0 * 10.0).round() as i64, (r.y0 * 10.0).round() as i64, (r.x1 * 10.0).round() as i64);
+            let covered = painted_over.entry(p).or_insert_with(|| doc.styled_page(p).map(|(_, c)| c.glyphs.iter().filter(|g| g.covered).map(|g| glyph(g.quad.bbox())).collect()).unwrap_or_default());
+            let letters: Vec<_> = chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).collect();
+            let shown = letters.iter().filter(|c| !covered.contains(&glyph(c.quad.bbox()))).count();
+            let painted = letters.len() > shown && shown <= 2 && shown * 5 <= letters.len();
             let copy = |q: usize, other: &str| {
                 let (a, b) = (numbers(&text), numbers(other));
                 text.trim() == other.trim() || (a.len() == b.len() && !a.is_empty() && a.iter().zip(&b).all(|(x, y)| x == y || y - x == q as i64 - p as i64))
@@ -108,7 +116,7 @@ fn dropped(path: &Path) -> Vec<(usize, String)> {
             let copied = lines.iter().enumerate().any(|(q, ls)| q != p && ls.iter().any(|(k, y, t)| *k == key && (y - row.y0).abs() <= 4.0 && copy(q, t)));
             let common = lines.iter().filter(|ls| at(ls)).count() * 4 >= looked;
             let most = lines.iter().enumerate().filter(|(q, ls)| *q != p && ls.iter().any(|(_, _, t)| t.trim() == text.trim())).count() + 1 >= (looked / 2).max(3);
-            let repeated = vertical || key.trim().is_empty() || key.trim() == "#" || copied || common || most;
+            let repeated = vertical || painted || key.trim().is_empty() || key.trim() == "#" || copied || common || most;
             let small = chars.iter().filter(|c| !c.c.is_whitespace()).all(|c| c.size <= 1.25 * body);
             left.push((p, row.y0, row.y1, text.trim().to_string(), repeated, small));
         }

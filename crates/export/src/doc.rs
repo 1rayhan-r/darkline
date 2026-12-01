@@ -731,7 +731,14 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         let everywhere = others().filter(|e| e.4 == exact(&l.text)).map(|e| e.0).collect::<HashSet<usize>>().len() + 1 >= most_pages.max(3);
         front || everywhere || others().any(|e| e.4 == exact(&l.text) && (e.2.y0 - l.bbox.y0).abs() <= 3.0) || others().any(|e| (e.2.y0 - l.bbox.y0).abs() <= 3.0 && e.6.iter().any(|o| offsets.contains(o))) || here * 4 >= seen.len()
     };
-    let repeated = |l: &Line, h: f32, page: usize| copies(l, h, false) >= need && !article(l) && copied(l, page);
+    // A line half again larger than every copy of it is a masthead over the first page (PLOS ONE's
+    // name over the paper, its running heads small over the rest): the document's.
+    let masthead = |l: &Line, page: usize| {
+        let v = furniture.get(&furniture_key(&l.text)).map_or(&[][..], |v| v.as_slice());
+        let mut others = v.iter().filter(|e| e.0 != page).peekable();
+        others.peek().is_some() && others.all(|e| l.size >= 1.5 * e.1)
+    };
+    let repeated = |l: &Line, h: f32, page: usize| copies(l, h, false) >= need && !article(l) && !masthead(l, page) && copied(l, page);
     let title_line = |l: &Line| {
         let same: Vec<bool> = furniture.get(&furniture_key(&l.text)).map_or(Vec::new(), |v| v.iter().filter(|e| (e.1 - l.size).abs() <= 0.15 * l.size).map(|e| e.5).collect());
         same.iter().filter(|&&o| o).count() * 2 >= same.len()
@@ -848,6 +855,8 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
     let mut out: Vec<Pre> = Vec::new();
     let mut left_out: Vec<Source> = Vec::new();
     let mut notes = 0u32;
+    // Lines of a page's foot row printed once, set after its body (`foot_row`): where they are.
+    let mut feet: Vec<(usize, Rect)> = Vec::new();
     for mut d in drafts {
         let (h, page) = (d.size.h, d.page);
         left_out.extend(d.left.iter().map(|r| Source { page, rect: Rect::EMPTY, chars: r.clone() }));
@@ -861,6 +870,7 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
             Float(Block, Src),
         }
         let mut runs: Vec<Run> = Vec::new();
+        let mut foot_row: Vec<Line> = Vec::new();
         // A running head's other parts, on its row and set alike: a section's name beside the
         // "SECTION 3.1" every page repeats, when the section is too short to repeat it.
         // Only on the page's outermost row, top or bottom (page numbers aside), where a running
@@ -877,8 +887,9 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         // title beside its category (Full Circle's "Build Your Own Wiki - Part 2" beside the
         // "HOW-TO" every how-to repeats). Beside a page number, a running head (a scan's, larger).
         let beside_head = |l: &Line| {
-            let foot = l.bbox.y0 >= 0.1 * h;
-            (!foot || !terminated(&l.text))
+            let foot = l.bbox.y1 > 0.9 * h;
+            edge(l, h)
+                && (!foot || !terminated(&l.text))
                 && heads.iter().any(|(r, s, number)| *r != l.bbox && !(foot && *number) && (*number || l.size <= 1.25 * body) && l.bbox.y1.min(r.y1) - l.bbox.y0.max(r.y0) > 0.6 * l.bbox.height().min(r.height()) && (l.size - s).abs() <= 0.2 * s)
         };
         // A one-page document's foot, which no other page repeats: its last lines, in the page's
@@ -971,6 +982,13 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                         .collect();
                     let mut cur: Vec<Line> = Vec::new();
                     for (k, mut l) in lines.into_iter().enumerate() {
+                        // A line beside a foot of words, printed once (the W-9's "Cat. No. 10231X" beside
+                        // its name): the page's, its own line after its body, not in the paragraph
+                        // the reading order would have it in.
+                        if !opts.keep_furniture && !opens[k] && l.bbox.y1 > 0.9 * h && beside_head(&l) && !is_furniture(&l, h, page) {
+                            foot_row.push(l);
+                            continue;
+                        }
                         if !opts.keep_furniture && (((is_furniture(&l, h, page) || beside_head(&l)) && !opens[k]) || lone_foot(&l)) {
                             counts.furniture += 1;
                             left_out.extend(Src::of(page, std::slice::from_ref(&l)).lines);
@@ -1147,6 +1165,11 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
                 }
             }
         }
+        for l in foot_row {
+            let src = Src::of(page, std::slice::from_ref(&l));
+            feet.extend(src.lines.first().map(|s| (page, s.rect)));
+            out.push(Pre::Block(Block::Para(l.spans), src));
+        }
     }
 
     // A figure's words that it didn't take in as labels (a legend, a panel's labels beside its
@@ -1213,7 +1236,10 @@ pub(crate) fn build(mut drafts: Vec<PageDraft>, tagged: bool, opts: &Options, co
         k += 1;
     }
     let regions = figure_regions(&out);
-    let in_region = |s: &Src| s.lines.first().is_some_and(|l| l.rect.height() < 0.9 * body && regions.iter().any(|(p, r)| *p == l.page && r.contains(l.rect.center())));
+    // And a page's foot row's lines set after it: a paragraph open around them stays open.
+    let in_region = |s: &Src| {
+        s.lines.first().is_some_and(|l| (l.rect.height() < 0.9 * body && regions.iter().any(|(p, r)| *p == l.page && r.contains(l.rect.center()))) || feet.iter().any(|(p, r)| *p == l.page && *r == l.rect))
+    };
     // Paragraphs continued across blocks and pages; lists continued; figures' alt text.
     let mut blocks: Vec<Block> = Vec::new();
     let mut sources: Vec<Src> = Vec::new();

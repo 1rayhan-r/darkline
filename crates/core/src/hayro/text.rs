@@ -7,7 +7,7 @@ use hayro_interpret::font::{Glyph, GlyphRun};
 use hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro_interpret::util::TransformExt;
 use hayro_interpret::{
-    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, SoftMask,
+    BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps, Paint, SoftMask,
     interpret_page,
 };
 use hayro_interpret::hayro_syntax::object::{Array, Dict, Name, Object};
@@ -17,7 +17,19 @@ use kurbo::{Affine, BezPath, PathEl, Rect as KRect};
 const ASCENT: f64 = 880.0;
 const DESCENT: f64 = -220.0;
 
+/// The cells glyphs are filed in by place, for the fills that may paint over them (points).
+const COVER_CELL: f64 = 24.0;
+
 struct Collect {
+    /// Styled: glyphs by the cells their boxes touch, and how much of each fills have painted over.
+    cells: std::collections::HashMap<(i32, i32), Vec<usize>>,
+    painted: Vec<f32>,
+    /// Clips' boxes, each within the one before; transparency groups, whether each shows through.
+    clips: Vec<KRect>,
+    groups: Vec<bool>,
+    /// The fill each glyph was last weighed against (fills counted), so once a fill.
+    stamp: Vec<u32>,
+    fills: u32,
     out: PageContent,
     calls: u64,
     /// Measure fonts and ink (`Backend::content_styled`).
@@ -183,6 +195,71 @@ fn rules(path: &BezPath, t: Affine, mode: &DrawMode, out: &mut Vec<Rect>) {
 const MAX_TEXT_CALLS: u64 = 500_000;
 
 impl Collect {
+    /// The glyphs drawn so far that opaque fills after them paint over, four fifths of each at
+    /// least: PLOS ONE's "Check for updates" badge (a gradient in hundreds of strips) over the
+    /// placeholder text under it. Not a strike through text, a highlight's edge.
+    fn cover(&mut self, path: &BezPath, props: &DrawProps<'_>, mode: &DrawMode) {
+        if !matches!(mode, DrawMode::Fill(_)) || props.soft_mask.is_some() || !matches!(props.blend_mode, BlendMode::Normal) || self.out.glyphs.is_empty() || self.groups.iter().any(|&g| g) {
+            return;
+        }
+        // A solid colour or a shading (the badge's grey gradient), opaque.
+        let opaque = match &props.paint {
+            Paint::Color(c) => c.to_rgba().components()[3] >= 1.0,
+            Paint::Pattern(p) => matches!(&**p, hayro_interpret::pattern::Pattern::Shading(s) if s.opacity >= 1.0),
+        };
+        if !opaque {
+            return;
+        }
+        let shape = props.transform * path.clone();
+        // What the clip leaves of it: a page-sized fill clipped to a figure's box covers the box.
+        let b = kurbo::Shape::bounding_box(&shape);
+        let b = self.clips.last().map_or(b, |c| c.intersect(b));
+        if b.width() <= 0.0 || b.height() <= 0.0 {
+            return;
+        }
+        // A rectangle covers what its box does; another shape only glyphs wholly inside it.
+        let els = shape.elements();
+        let axis = |p: kurbo::Point, q: kurbo::Point| (p.y - q.y).abs() < 0.3 || (p.x - q.x).abs() < 0.3;
+        let pts: Vec<kurbo::Point> = els.iter().filter_map(|e| match *e {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) => Some(p),
+            _ => None,
+        }).collect();
+        let rect = els.len() <= 6 && (4..=5).contains(&pts.len()) && pts.windows(2).all(|w| axis(w[0], w[1])) && els.iter().all(|e| !matches!(e, PathEl::QuadTo(..) | PathEl::CurveTo(..)));
+        // A map's water, a chart's area, its thousands of segments: not a badge over its text.
+        if !rect && els.len() > 64 {
+            return;
+        }
+        self.fills += 1;
+        let cell = |v: f64| (v / COVER_CELL).floor() as i32;
+        for cx in cell(b.x0)..=cell(b.x1) {
+            for cy in cell(b.y0)..=cell(b.y1) {
+                let Some(ids) = self.cells.get(&(cx, cy)) else { continue };
+                for &i in ids {
+                    if self.stamp[i] == self.fills || self.out.glyphs[i].covered {
+                        continue;
+                    }
+                    self.stamp[i] = self.fills;
+                    let g = self.out.glyphs[i].quad.bbox();
+                    let gb = KRect::new(g.x0 as f64, g.y0 as f64, g.x1 as f64, g.y1 as f64);
+                    let area = gb.area().max(1e-6);
+                    let over = if rect {
+                        b.intersect(gb).area()
+                    } else if b.contains(gb.origin()) && b.contains(kurbo::Point::new(gb.x1, gb.y1)) && kurbo::Shape::winding(&shape, gb.center()) != 0 {
+                        area
+                    } else {
+                        0.0
+                    };
+                    if over > 0.0 {
+                        self.painted[i] += over as f32;
+                        if self.painted[i] as f64 >= 0.8 * area {
+                            self.out.glyphs[i].covered = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn charge(&mut self) {
         self.calls += 1;
         if self.calls > MAX_TEXT_CALLS {
@@ -206,10 +283,17 @@ impl<'a> Device<'a> for Collect {
         self.out.paths += 1;
         if self.styled {
             rules(path, props.transform, mode, &mut self.out.rules);
+            self.cover(path, &props, mode);
         }
     }
-    fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
+    fn push_clip_path(&mut self, clip: &ClipPath) {
+        let b = kurbo::Shape::bounding_box(&clip.path);
+        let inside = self.clips.last().map_or(b, |c| c.intersect(b));
+        self.clips.push(inside);
+    }
+    fn push_transparency_group(&mut self, opacity: f32, mask: Option<SoftMask<'a>>, blend: BlendMode) {
+        self.groups.push(opacity < 1.0 || mask.is_some() || !matches!(blend, BlendMode::Normal));
+    }
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
         self.charge();
         let invisible = matches!(mode, DrawMode::Invisible);
@@ -239,7 +323,18 @@ impl<'a> Device<'a> for Collect {
                 }
                 _ => 0.0,
             };
-            self.out.glyphs.push(RawGlyph { text, quad: q, size, invisible, mcid, font, weight, ink });
+            if self.styled {
+                let g = q.bbox();
+                let cell = |v: f32| (v as f64 / COVER_CELL).floor() as i32;
+                for cx in cell(g.x0)..=cell(g.x1).min(cell(g.x0) + 4) {
+                    for cy in cell(g.y0)..=cell(g.y1).min(cell(g.y0) + 4) {
+                        self.cells.entry((cx, cy)).or_default().push(self.out.glyphs.len());
+                    }
+                }
+                self.painted.push(0.0);
+                self.stamp.push(0);
+            }
+            self.out.glyphs.push(RawGlyph { text, quad: q, size, invisible, covered: false, mcid, font, weight, ink });
         }
     }
     fn begin_marked_content(&mut self, _tag: &[u8], properties: Option<&hayro_interpret::hayro_syntax::object::Dict<'_>>) {
@@ -254,8 +349,12 @@ impl<'a> Device<'a> for Collect {
         let (w, h) = (image.width() as f64, image.height() as f64);
         self.out.images.push(quad(props.transform, 0.0, 0.0, w, h));
     }
-    fn pop_clip(&mut self) {}
-    fn pop_transparency_group(&mut self) {}
+    fn pop_clip(&mut self) {
+        self.clips.pop();
+    }
+    fn pop_transparency_group(&mut self) {
+        self.groups.pop();
+    }
 }
 
 pub(crate) fn content(b: &HayroBackend, index: usize) -> PageContent {
@@ -267,7 +366,7 @@ pub(crate) fn content_styled(b: &HayroBackend, index: usize) -> PageContent {
 }
 
 fn collect(b: &HayroBackend, index: usize, styled: bool) -> PageContent {
-    let mut dev = Collect { out: PageContent::default(), calls: 0, styled, marked: Vec::new(), fonts: Vec::new(), seen: Vec::new() };
+    let mut dev = Collect { cells: Default::default(), painted: Vec::new(), clips: Vec::new(), groups: Vec::new(), stamp: Vec::new(), fills: 0, out: PageContent::default(), calls: 0, styled, marked: Vec::new(), fonts: Vec::new(), seen: Vec::new() };
     // The thread's render cache holds the document's parsed fonts: a fresh cache per page spent
     // 37% of extraction parsing them again. A stop at the call cap keeps what was collected.
     super::raster::guarded(b, || {

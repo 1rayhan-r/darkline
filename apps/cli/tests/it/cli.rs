@@ -1805,6 +1805,80 @@ fn a_figures_label_and_bold_title_are_one_caption() {
     assert!(md.lines().any(|l| l == "Figure 1. **Median Household Income and Percent Change by Selected Characteristics**"), "{md}");
 }
 
+/// Text an opaque fill is drawn over is left out: PLOS ONE's "Check for updates" badge, a gradient
+/// in strips, over its placeholder "a1111111111" lines, which ran on from a paragraph as a link's
+/// text. What's drawn on the badge after it stays, and so does text a strike is drawn through.
+#[test]
+fn text_painted_over_is_left_out() {
+    let d = tmp("painted-over");
+    let mut c = String::new();
+    for k in 0..3 {
+        c.push_str(&format!("BT /F1 10 Tf 72 {} Td (a1111111111) Tj ET\n", 640 - 12 * k));
+    }
+    // The badge in strips, as a gradient is drawn, then its own words on it.
+    for k in 0..56 {
+        c.push_str(&format!("0.{} g 68 {} 70 1 re f\n", 5 + k % 4, 600 + k));
+    }
+    c.push_str("0 g BT /F1 9 Tf 74 615 Td (Check for updates) Tj ET\n");
+    c.push_str("BT /F1 10 Tf 72 500 Td (Struck through text stays in.) Tj ET\n0 g 72 503 140 0.8 re f\n");
+    for k in 0..8 {
+        c.push_str(&format!("BT /F1 10 Tf 220 {} Td (The paper's own text runs on in its column, line after line.) Tj ET\n", 640 - 14 * k));
+    }
+    let md = ok(&["export", "--to", "md", s(&pages_pdf(&d, &[c])), "-o", "-"]);
+    assert!(!md.contains("a1111111111"), "{md}");
+    assert!(md.contains("Check for updates") && md.contains("Struck through text stays in."), "{md}");
+}
+
+/// A masthead over the first page, larger than the running heads that repeat it, is read first
+/// and kept, though the page draws it after its text: PLOS ONE's name came after the paper's first
+/// column, or not at all.
+#[test]
+fn a_masthead_is_read_first() {
+    let d = tmp("masthead");
+    let pages: Vec<String> = (0..3)
+        .map(|p| {
+            let mut c = String::new();
+            for k in 0..20 {
+                c.push_str(&format!("BT /F1 10 Tf 72 {} Td (Text of page {} in the journal, line {k}, as papers run on.) Tj ET\n", 700 - 14 * k, p + 1));
+            }
+            c.push_str(if p == 0 { "BT /F1 24 Tf 72 740 Td (Journal of Things) Tj ET\n" } else { "BT /F1 9 Tf 72 760 Td (Journal of Things) Tj ET\n" });
+            c
+        })
+        .collect();
+    let md = ok(&["export", "--to", "md", s(&pages_pdf(&d, &pages)), "-o", "-"]);
+    assert_eq!(md.lines().find(|l| !l.trim().is_empty()).map(|l| l.trim_matches('*').trim_start_matches('#').trim()), Some("Journal of Things"), "{md}");
+    assert_eq!(md.matches("Journal of Things").count(), 1, "{md}");
+}
+
+/// A line beside a page's foot of words, printed once, is its own line after the page's text: the
+/// W-9's "Cat. No. 10231X" beside its name, which the reading order put in the middle of a
+/// paragraph. The paragraph running on to the next page stays one.
+#[test]
+fn a_foot_rows_line_comes_after_the_page() {
+    let d = tmp("foot-row");
+    let pages: Vec<String> = (0..3)
+        .map(|p| {
+            let mut c = String::from("BT /F1 8 Tf 420 30 Td (Form X-1 \\(Rev. 2024\\)) Tj ET\n");
+            if p == 0 {
+                c.push_str("BT /F1 8 Tf 250 30 Td (Cat. No. 12345A) Tj ET\n");
+            }
+            for k in 0..30 {
+                let t = match (p, k) {
+                    (0, 29) => "and so this paragraph runs on, set to the foot of the page and over".to_string(),
+                    (1, 0) => "to the next one, where it ends.".to_string(),
+                    _ => format!("Line {k} of page {} of the form's instructions, which run on here.", p + 1),
+                };
+                c.push_str(&format!("BT /F1 10 Tf 72 {} Td ({t}) Tj ET\n", 740 - 22 * k));
+            }
+            c
+        })
+        .collect();
+    let md = ok(&["export", "--to", "md", s(&pages_pdf(&d, &pages)), "-o", "-"]);
+    assert!(md.lines().any(|l| l.trim() == "Cat. No. 12345A"), "{md}");
+    assert!(md.contains("set to the foot of the page and over to the next one, where it ends."), "{md}");
+    assert!(!md.contains("Form X-1"), "{md}");
+}
+
 /// Word gaps against each line's own letter spacing: a title tracked 2.4 points at 12 (0.2 em, its
 /// spaces drawn) stays whole, "DEPARTMENT" not "DEP AR TMEN T", and found by search; a heading set
 /// as TeX does, words 0.2 em apart and no space drawn, keeps its space, in the text and as a heading.
