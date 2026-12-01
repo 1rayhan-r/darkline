@@ -174,7 +174,7 @@ final class GalleryCell: UITableViewCell {
     }
 
     private var tiles: [Tile] = []
-    private var labels: [UILabel] = []
+    private var labels: [CellText] = []
     var onOpen: ((Int) -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -194,8 +194,7 @@ final class GalleryCell: UITableViewCell {
             tiles.append(t)
         }
         while labels.count < captions.count + 1 {
-            let label = UILabel()
-            label.numberOfLines = 0
+            let label = CellText()
             contentView.addSubview(label)
             labels.append(label)
         }
@@ -227,15 +226,15 @@ final class GalleryCell: UITableViewCell {
             order.append(t)
             if let c = captions[n], let f = l.captions[n] {
                 labels[n].isHidden = false
-                labels[n].attributedText = c
                 labels[n].frame = f.offsetBy(dx: origin.x, dy: origin.y)
+                labels[n].set(c, width: f.width)
             }
         }
         if let shared, let f = l.shared {
             let label = labels[captions.count]
             label.isHidden = false
-            label.attributedText = shared
             label.frame = f.offsetBy(dx: origin.x, dy: origin.y)
+            label.set(shared, width: f.width)
         }
         CATransaction.commit()
         accessibilityElements = order

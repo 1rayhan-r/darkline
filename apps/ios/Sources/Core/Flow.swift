@@ -54,6 +54,9 @@ struct FlowBlock: Sendable {
     /// A table found by its rules (lattice or hybrid), best read as text; an unruled one (stream)
     /// is best shown as its region.
     var ruled = false
+    /// The window it was flowed in (its first page and how many, 0-based) and its index among that
+    /// flow's blocks: its place for the core's calls (reader_flow_copy).
+    var flow: (first: Int, count: Int, index: Int) = (0, 0, 0)
 
     /// Which block it is, the same whichever window flowed it: its page and its first line's place.
     var key: String {
@@ -90,7 +93,13 @@ enum Flow {
         let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes), count: len, deallocator: .none)
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let blocks = root["blocks"] as? [[String: Any]] else { return nil }
         let body = (root["body_size"] as? Double).flatMap { $0 > 1 ? CGFloat($0) : nil }
-        return (blocks.compactMap(block), body)
+        // Each with its window and its index among the core's blocks (some aren't kept here).
+        let kept = blocks.enumerated().compactMap { i, b in block(b).map { kept -> FlowBlock in
+            var kept = kept
+            kept.flow = (first, count, i)
+            return kept
+        } }
+        return (kept, body)
     }
 
     private static func rect(_ v: Any?) -> CGRect? {

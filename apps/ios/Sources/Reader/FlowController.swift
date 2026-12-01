@@ -1,5 +1,7 @@
+import ReaderFFI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Reading mode: the document's text flowed to the screen's width, the core's blocks in reading
 /// order (`Flow`), in the reading style (size, serif or sans, theme). Pages are flowed a window at a
@@ -11,7 +13,7 @@ import UIKit
 @MainActor
 final class FlowController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching, UITextViewDelegate, UIPopoverPresentationControllerDelegate {
     let session: ReaderSession
-    private let table = UITableView(frame: .zero, style: .plain)
+    private let table = FlowTable(frame: .zero, style: .plain)
     private let spinner = UIActivityIndicatorView(style: .medium)
 
     /// A block as shown: its text in the reading style and its height at the current width.
@@ -53,6 +55,8 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
     private var measuredWidth: CGFloat = 0
     /// The document's body text size in points, from the flow (nil till it's in, or without text).
     private var bodySize: CGFloat?
+    /// Tables shown as text scrolled sideways: by how much (their cells' places for the selection).
+    private var gridOffset: [String: CGFloat] = [:]
     private let sizer = Sizer()
     private var startedAt: CFTimeInterval = 0
     private var shown = false
@@ -95,6 +99,7 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         table.frame = view.bounds
         table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         table.dataSource = self
+        table.source = self
         table.delegate = self
         table.separatorStyle = .none
         table.allowsSelection = false
@@ -959,6 +964,10 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
                    asText: grid, gridFont: gridFont, colors: colors, captioned: captioned)
             c.onPage = { [weak self] in self?.openPage(r.page, rect: r.rect) }
             c.onAsText = { [weak self] in self?.toggleAsText(b) }
+            c.onGridScroll = { [weak self] x in
+                self?.gridOffset[b.key] = x
+                self?.table.textChanged()
+            }
             c.onOpen = b.kind == .figure ? { [weak self] in self?.openViewer(b) } : nil
             if !grid, let img = regionImage(b) { c.set(img) } else if !grid { render(b, draft: abs(speed) > 2500) }
             return c
@@ -1096,16 +1105,21 @@ final class FlowController: UIViewController, UITableViewDataSource, UITableView
         }
     }
 
-    /// Footnote `n` in a popover by its mark: the note as the flow sets it.
+    /// Footnote `n` in a popover by its mark (VoiceOver opening it in a text view).
     private func showNote(_ n: Int, from textView: UITextView, range: NSRange) {
-        guard let i = rows.firstIndex(where: { if case let .footnote(m, _) = $0.block.kind { return m == n } else { return false } }), let text = text(at: i) else { return }
         let glyphs = textView.layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
         let rect = textView.layoutManager.boundingRect(forGlyphRange: glyphs, in: textView.textContainer)
+        showNote(n, at: textView.convert(rect, to: table))
+    }
+
+    /// Footnote `n` in a popover by its mark (`rect`, in the table): the note as the flow sets it.
+    private func showNote(_ n: Int, at rect: CGRect) {
+        guard let i = rows.firstIndex(where: { if case let .footnote(m, _) = $0.block.kind { return m == n } else { return false } }), let text = text(at: i) else { return }
         let note = NoteController(text: text, colors: colors, width: min(textWidth, 360))
         note.modalPresentationStyle = .popover
         note.overrideUserInterfaceStyle = overrideUserInterfaceStyle
         if let p = note.popoverPresentationController {
-            p.sourceView = textView
+            p.sourceView = table
             p.sourceRect = rect.insetBy(dx: -6, dy: -6)
             p.permittedArrowDirections = [.up, .down]
             p.delegate = self
@@ -1180,6 +1194,9 @@ final class TextCell: UITableViewCell {
         selectionStyle = .none
         textView.isEditable = false
         textView.isSelectable = true
+        // The flow's table selects across blocks and opens links: VoiceOver still reads (and
+        // opens) this text, but touches go to the table.
+        textView.isUserInteractionEnabled = false
         textView.isScrollEnabled = false
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
@@ -1354,6 +1371,8 @@ final class RegionCell: UITableViewCell {
     var waiting: Bool { !picture.isHidden && picture.layer.contents == nil }
     var onPage: (() -> Void)?
     var onAsText: (() -> Void)?
+    /// A table as text scrolled sideways (its cells' places in the selection move).
+    var onGridScroll: ((CGFloat) -> Void)?
     /// A figure: a tap opens the image viewer (else the page, there).
     var onOpen: (() -> Void)?
     private var region: (page: Int, rect: CGRect)?
@@ -1406,6 +1425,7 @@ final class RegionCell: UITableViewCell {
         if asText {
             let g = TableGrid(b, font: gridFont, colors: colors, width: frame.width)
             g.frame = frame
+            g.onScroll = { [weak self] x in self?.onGridScroll?(x) }
             contentView.addSubview(g)
             grid = g
         }
@@ -1560,27 +1580,46 @@ final class TableGrid: UIScrollView {
 
     private var rtl = false
     private var started = false
+    /// Scrolled sideways: where to.
+    var onScroll: ((CGFloat) -> Void)?
+
+    override var contentOffset: CGPoint {
+        didSet { if contentOffset.x != oldValue.x { onScroll?(contentOffset.x) } }
+    }
+
+    /// The cells that hold something, in the core's piece order (row by row, a merged cell where
+    /// it starts), each its text (trimmed, as the core's) and its text's box in the grid.
+    nonisolated static func texts(_ b: FlowBlock, layout: Layout, font: UIFont, color: UIColor) -> [(text: NSAttributedString, box: CGRect)] {
+        let bold = Self.bold(font)
+        return layout.cells.compactMap { cell in
+            let t = (cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return nil }
+            let f = cell.row < b.headerRows ? bold : font
+            let inner = cell.frame.width - hpad
+            let p = NSMutableParagraphStyle()
+            p.lineBreakMode = .byWordWrapping
+            if layout.rtl {
+                p.alignment = .right
+                p.baseWritingDirection = .rightToLeft
+            }
+            let text = NSAttributedString(string: t, attributes: [.font: f, .foregroundColor: color, .paragraphStyle: p])
+            return (text, CGRect(x: cell.frame.minX + hpad / 2, y: cell.frame.minY + vpad / 2, width: inner, height: textHeight(t, font: f, width: inner)))
+        }
+    }
 
     init(_ b: FlowBlock, font: UIFont, colors: ReadingStyle.Colors, width: CGFloat) {
         super.init(frame: .zero)
         showsHorizontalScrollIndicator = true
         let layout = Self.layout(b, font: font, width: width)
         rtl = layout.rtl
-        let bold = Self.bold(font)
+        // Each cell's text from the layout the selection measures (CellText), where it finds it.
+        for (text, box) in Self.texts(b, layout: layout, font: font, color: colors.ink) {
+            let v = CellText(frame: box)
+            v.set(text, width: box.width)
+            v.frame.size.height = max(box.height, v.layout?.height ?? 0)
+            addSubview(v)
+        }
         for cell in layout.cells {
-            let t = cell.col < b.rows[cell.row].count ? b.rows[cell.row][cell.col] : ""
-            let f = cell.row < b.headerRows ? bold : font
-            let inner = cell.frame.width - Self.hpad
-            if !t.isEmpty {
-                let l = UILabel(frame: CGRect(x: cell.frame.minX + Self.hpad / 2, y: cell.frame.minY + Self.vpad / 2, width: inner, height: Self.textHeight(t, font: f, width: inner)))
-                l.text = t
-                l.font = f
-                l.numberOfLines = 0
-                l.lineBreakMode = .byWordWrapping
-                l.textAlignment = layout.rtl ? .right : .natural
-                l.textColor = colors.ink
-                addSubview(l)
-            }
             let line = UIView(frame: CGRect(x: cell.frame.minX, y: cell.frame.maxY - 0.5, width: cell.frame.width, height: 0.5))
             line.backgroundColor = colors.line
             addSubview(line)
@@ -1591,9 +1630,12 @@ final class TableGrid: UIScrollView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // Sideways, a right-to-left table starts at its first column, at the right.
+    // Sideways, a right-to-left table starts at its first column, at the right. One that fits the
+    // column doesn't scroll (its cells are text to select, from a long press in them).
     override func layoutSubviews() {
         super.layoutSubviews()
+        let wide = contentSize.width > bounds.width + 0.5
+        if isScrollEnabled != wide { isScrollEnabled = wide }
         if rtl, !started, bounds.width > 0 {
             started = true
             contentOffset.x = max(0, contentSize.width - bounds.width)
@@ -1632,4 +1674,87 @@ struct FlowSurface: UIViewControllerRepresentable {
     let style: ReadingStyle
     func makeUIViewController(context: Context) -> FlowController { FlowController(session: session) }
     func updateUIViewController(_ c: FlowController, context: Context) { c.setStyle(style) }
+}
+
+
+// MARK: Selection
+
+extension FlowController: FlowSelectionSource {
+    /// The texts on the rows flowed, in reading order, where they're drawn: each block's text, a
+    /// table's cells (shown as text, at its sideways scroll), a run of tiles' captions.
+    func selectionUnits() -> [SelectionUnit] {
+        var out: [SelectionUnit] = []
+        var y: CGFloat = 0
+        for i in rows.indices {
+            let h = rows[i].height
+            defer { y += h }
+            if rows[i].inside { continue }
+            let b = rows[i].block
+            if let l = rows[i].tiles {
+                let top = y + style.padding(.figure, traits: traitCollection).top
+                func caption(_ o: Int, _ f: CGRect) {
+                    guard let t = text(at: i + o) else { return }
+                    let c = rows[i + o].block
+                    out.append(SelectionUnit(key: c.key, text: t, frame: CGRect(x: leftMargin + f.minX, y: top + f.minY, width: f.width, height: f.height), pieces: ReadingStyle.pieces(c), block: c.flow))
+                }
+                for (n, o) in l.run.captions.enumerated() { if let o, let f = l.captions[n] { caption(o, f) } }
+                if let o = l.run.shared, let f = l.shared { caption(o, f) }
+                continue
+            }
+            if case .table = b.kind {
+                guard rows[i].asText else { continue }
+                let grid = TableGrid.layout(b, font: gridFont, width: textWidth)
+                let x = leftMargin - (gridOffset[b.key] ?? (grid.rtl ? max(0, grid.size.width - textWidth) : 0))
+                let top = y + style.padding(.table, traits: traitCollection).top
+                for (n, cell) in TableGrid.texts(b, layout: grid, font: gridFont, color: colors.ink).enumerated() {
+                    out.append(SelectionUnit(key: b.key + "#\(n)", text: cell.text, frame: cell.box.offsetBy(dx: x, dy: top), pieces: [(0, cell.text.length, n)], block: b.flow))
+                }
+                continue
+            }
+            guard b.region == nil, let t = text(at: i), t.length > 0 else { continue }
+            let pad = style.padding(b.kind, traits: traitCollection)
+            out.append(SelectionUnit(key: b.key, text: t, frame: CGRect(x: leftMargin, y: y + pad.top, width: textWidth, height: h - pad.top - pad.bottom + rows[i].trim),
+                                     pieces: ReadingStyle.pieces(b), block: b.flow))
+        }
+        return out
+    }
+
+    /// Copy as every platform copies it (reader_flow_copy), off the main thread: the plain text and
+    /// the HTML (tables and lists kept, pasted into Pages, Word or Notes) on the pasteboard together.
+    func copyText(from: ReaderFlowPlace, to: ReaderFlowPlace) {
+        guard let doc = session.pagesDocument as? FfiDocument else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var t: OpaquePointer?, h: OpaquePointer?
+            guard reader_flow_copy(doc.handle, from, to, nil, &t, &h) == READER_STATUS_OK else { return }
+            func string(_ s: OpaquePointer?) -> String? {
+                guard let s else { return nil }
+                defer { reader_string_free(s) }
+                var n = 0
+                guard let p = reader_string_utf8(s, &n) else { return nil }
+                return String(decoding: UnsafeBufferPointer(start: p, count: n), as: UTF8.self)
+            }
+            let text = string(t), html = string(h)
+            DispatchQueue.main.async {
+                var item: [String: Any] = [:]
+                if let text, !text.isEmpty { item[UTType.utf8PlainText.identifier] = text }
+                if let html, !html.isEmpty { item[UTType.html.identifier] = html }
+                if !item.isEmpty { UIPasteboard.general.items = [item] }
+            }
+        }
+    }
+
+    /// A link tapped in the text: a footnote's mark opens the note by it, a page link goes there, a
+    /// web address opens (checked again as it's opened).
+    func open(link url: URL, at rect: CGRect) {
+        switch url.scheme {
+        case "note":
+            if let n = Int(url.absoluteString.dropFirst(5)) { showNote(n, at: rect) }
+        case "page":
+            let parts = url.absoluteString.split(separator: ":")
+            guard parts.count == 3, let p = Int(parts[1]) else { return }
+            session.go(to: .page(p, CGPoint(x: 0, y: CGFloat(Int(parts[2]) ?? 0))))
+        default:
+            if LinkPolicy.allowed(url.absoluteString) { UIApplication.shared.open(url) }
+        }
+    }
 }
