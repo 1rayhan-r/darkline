@@ -356,8 +356,8 @@ crop = Crop…
 page-size = Page size…
 # Edit menu item: places your signature on a page.
 sign = Sign…
-# Edit menu item: adds a stamp or watermark to pages.
-stamp = Stamp…
+# Edit menu item: adds a watermark across the pages, or text at an edge (the Stamp tool puts stamps on a page).
+stamp = Watermark…
 # Edit menu item: adds page numbers or Bates numbers to pages.
 number-pages = Number pages…
 # Edit menu item: places a picture on the page.
@@ -762,10 +762,10 @@ meta-password-none = None
 # Their titles; the Number Pages title is also its button.
 number-pages-title = Number pages
 number-pages-about = Page numbers, or Bates numbers for legal productions, drawn on the pages.
-stamp-title = Stamp
+stamp-title = Watermark
 stamp-about = A watermark across the pages, or a stamp at an edge.
-# The Stamp dialog's button.
-stamp-add = Add stamp
+# The Watermark dialog's button.
+stamp-add = Add watermark
 # Field labels.
 stamp-style = Style
 stamp-format = Format
@@ -911,6 +911,102 @@ text-not-embedded = { $font } (not embedded: readers draw their own)
 text-click-line = Click a line to change its text
 # Edit text: the line as typed reaches past where the lines above and below it end, or into the text beside it.
 text-past-edge = Runs past the edge of the text around it
+
+
+## Stamps: the Stamp tool beside Sign, its library and the New Stamp dialog. A stamp is an annotation (Approved, a company seal) moved, turned and deleted like one; Edit ▸ Stamp… is text written into the page.
+
+# Edit menu item and toolbar button: puts a stamp on the page.
+stamps = Stamp
+# The toolbar's Stamp button (tooltip).
+stamps-help = Put a stamp on the page
+# The Stamp popover, as the screen reader names it.
+stamps-library = Stamps
+# The popover's two groups: the built-in stamps, and the ones the person made.
+stamps-standard = Standard
+stamps-mine = Mine
+# The popover's last button.
+stamps-new = New stamp…
+# The pill over the pages while a stamp waits to be placed.
+stamps-click-where = Click where the stamp goes, or press Return for the middle of the page
+# A placed stamp as the screen reader names it; $words are its words or its name.
+stamps-named = Stamp: { $words }
+# A library cell's tooltip.
+stamps-place = Place on a page
+# Deleting a stamp of one's own from the library (tooltip, menu item).
+stamps-delete-mine = Delete from my stamps
+# The eight standard stamps' words, written as the language writes them on a rubber stamp.
+stamp-approved = Approved
+stamp-rejected = Rejected
+stamp-draft = Draft
+stamp-final = Final
+stamp-confidential = Confidential
+stamp-received = Received
+stamp-reviewed = Reviewed
+stamp-for-comment = For comment
+# The New Stamp dialog.
+stamps-new-title = New stamp
+stamps-new-about = Words with a date, your name or the page filled in when placed, or an image such as a company seal.
+# What it's made of (a segmented control).
+stamps-from = Stamp from
+stamps-text = Text
+stamps-image = Image
+# The stamp's words; lines after the first are set smaller.
+stamps-words = Words
+stamps-words-empty = Paid
+# Buttons that put a field into the words, filled in when the stamp is placed.
+stamps-add = Add
+stamps-field-date = Date
+stamps-field-name = Name
+stamps-field-page = Page
+stamps-border = Border
+stamps-border-none = None
+stamps-border-box = Box
+stamps-border-double = Double
+stamps-choose-file = Choose file…
+stamps-choose-title = Choose a stamp image
+# What the paper around an image does: taken out (a photo or scan) or kept (a picture with its own transparency).
+stamps-background = Background
+stamps-background-remove = Remove
+stamps-background-keep = Keep
+stamps-opacity = Opacity
+# The stamp's name in the library.
+stamps-name = Name
+stamps-image-empty = A PNG, JPEG or PDF page, or an image you copied
+stamps-save = Save stamp
+stamps-need-words = Type the stamp’s words first.
+stamps-need-image = Choose an image or paste one first.
+stamps-no-image = There’s no image on the clipboard.
+stamps-cant-use = Can’t use { $name }: { $error }
+stamps-cant-keep = Can’t keep the stamp: { $error }
+# A placed stamp's menu and its strip.
+stamps-turn = Turn 90°
+stamps-opacity-menu = Opacity…
+stamps-save-mine = Save to my stamps
+stamps-saved = Saved to your stamps.
+# Settings ▸ General ▸ Stamps.
+stamps-settings = Stamps
+stamps-your-name = Your name
+stamps-your-name-about = Standard stamps carry it with the date.
+stamps-file = Your stamps
+stamps-file-about = Keep them in one file to use on another computer or phone.
+stamps-export = Export…
+stamps-import = Import…
+stamps-export-title = Export your stamps
+stamps-import-title = Import stamps
+stamps-file-filter = Stamps
+stamps-exported = Your stamps are in { $name }.
+stamps-imported = { $count ->
+    [one] One stamp imported.
+   *[other] { $count } stamps imported.
+}
+stamps-cant-file = Can’t do that: { $error }
+# Keys for a stamp picked on the page, or waiting to be placed (Settings ▸ Keyboard shortcuts).
+picked-grow = Make the picked stamp bigger
+picked-shrink = Make the picked stamp smaller
+stamps-turn-right = Turn the stamp 15° clockwise
+stamps-turn-left = Turn the stamp 15° anticlockwise
+stamps-place-middle = Put the stamp in the middle of the page
+
 ## Recovery of unsaved changes, the window, status pills, keys.
 
 # Button that closes a message.

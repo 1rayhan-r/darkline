@@ -106,6 +106,7 @@ pub fn open(s: &mut App, tx: &mut Tx) {
         return;
     }
     s.settings.open = true;
+    crate::edit::stamping::settings_opened(s);
     crate::default_app::refresh();
     crate::agents::opencode::refresh();
     s.sounds.load();

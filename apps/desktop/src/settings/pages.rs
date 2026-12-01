@@ -4,7 +4,7 @@
 use super::{Page, section, setting};
 use crate::app::App;
 use reader_i18n::t;
-use rune::{El, Tx, text};
+use rune::{El, Tx, col, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Switch};
 use rune_theme_opencode::icons as ic;
 
@@ -96,7 +96,7 @@ fn general(s: &App, k: &Kit) -> El {
     let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language)), crate::theme_color::setting(k)];
     rows.extend(default_app(k));
     rows.push(settings_file(s, k));
-    section(k, "general", None, rows)
+    col().w_full().gap(24.0).child(section(k, "general", None, rows)).child(crate::edit::stamping::settings(s, k))
 }
 
 /// The settings file: where it is, Show, Import… and Export…, and under it what in the file is

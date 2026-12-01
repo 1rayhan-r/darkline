@@ -16,7 +16,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconBut
 use rune_theme_opencode::icons as ic;
 
 /// The group by default: the most-used marks, then signing.
-pub const DEFAULT: &[&str] = &["highlight", "note", "draw", "text-box", "sign"];
+pub const DEFAULT: &[&str] = &["highlight", "note", "draw", "text-box", "sign", "stamps"];
 
 /// The theme has the clockwise turn only; this is its mirror.
 pub static ROTATE_LEFT: Icon = Icon { name: "rotate-counterclockwise", view: 16.0, body: r#"<g transform="matrix(-1 0 0 1 16 0)"><path d="M14.1992 8C14.1992 9.18669 13.8473 10.3467 13.188 11.3334C12.5288 12.3201 11.5917 13.0892 10.4953 13.5433C9.39897 13.9974 8.19257 14.1162 7.02868 13.8847C5.86479 13.6532 4.7957 13.0818 3.95658 12.2426C3.11747 11.4035 2.54602 10.3344 2.31451 9.17054C2.083 8.00666 2.20182 6.80026 2.65594 5.7039C3.11007 4.60754 3.87911 3.67047 4.8658 3.01118C5.85249 2.35189 7.01253 2 8.19922 2C9.87922 2 11.4859 2.66667 12.6926 3.82667L14.1992 5.33333M10.866 5.33333L14.1992 5.33333L14.1993 2" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/></g>"# };
@@ -60,8 +60,8 @@ fn items(s: &App) -> Vec<&'static Command> {
 /// button's padding and icon): what fits is worked out from these without reading the layout
 /// back. The group sits in the middle, so it has what's left of twice the wider end.
 fn tool_w(e: &Command, labels: bool) -> f32 {
-    // Highlight, Draw and Sign have an 18 pt ▾.
-    let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign", _))) { 20.0 } else { 0.0 };
+    // Highlight, Draw, Sign and Stamp have an 18 pt ▾.
+    let arrow = if matches!(e.tool, Some(("highlight" | "draw" | "sign" | "stamps", _))) { 20.0 } else { 0.0 };
     arrow + if labels { 52.0 + label(e).chars().count() as f32 * 7.0 } else { 30.0 }
 }
 
@@ -139,6 +139,7 @@ fn tool_button(s: &App, k: &Kit, e: &'static Command, labels: bool) -> El {
     let main = main.key(format!("tool-{id}")).preserve_focus_on_press(true);
     let arrow = match id {
         "sign" => Some(crate::edit::sign::arrow(s, k)),
+        "stamps" => Some(crate::edit::stamping::arrow(s, k)),
         "highlight" | "draw" => Some(options(s, k, id).build(k, &mut Vec::new())),
         _ => None,
     };

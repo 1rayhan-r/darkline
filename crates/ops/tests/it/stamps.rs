@@ -76,7 +76,9 @@ fn a_standard_stamp_is_drawn_for_every_reader() {
     let list = doc.annots(0);
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].subtype, "Stamp");
-    assert_eq!(list[0].contents.as_deref(), Some("Approved, Ada Lovelace · 1 Dec 2026"));
+    // Its words are in /Contents for other readers' screen readers, and not a comment here.
+    assert_eq!((list[0].contents.as_deref(), list[0].listed()), (None, false));
+    assert_eq!(stamps::words_of(&d, edit::annots::at(&d, 0, 0).unwrap()), "Approved, Ada Lovelace · 1 Dec 2026");
     assert_eq!(list[0].author.as_deref(), Some("Ada Lovelace"));
     // Readers know it by its standard name; it prints; its appearance is a form of its own.
     let a = edit::annots::at(&d, 0, 0).unwrap();
