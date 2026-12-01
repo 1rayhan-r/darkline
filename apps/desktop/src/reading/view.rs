@@ -639,9 +639,10 @@ fn table(r: &Reading, key: &str, row_: &super::Row, rows: &[Vec<String>], spans:
         let g = super::grid::lay(rows, spans, &word);
         let least_all: f32 = g.least.iter().sum();
         let tracks: Vec<rune::GridTrack> = g.least.iter().zip(&g.share).map(|(&min, &share)| rune::GridTrack::new(min, share)).collect();
-        // Left to right whatever the document's direction: the flow gives the columns in the
-        // page's order, left first (Cairo's tables were mirrored); each cell's words in their own.
-        let mut grid = col().dir(rune::Direction::Ltr).role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
+        // In the block's direction: the flow gives a right-to-left table's columns in reading
+        // order, its first the page's rightmost, set at the right as on iOS and Android (laid
+        // left to right, Cairo's tables read backwards); each cell's words in their own.
+        let mut grid = col().role("table").label(t::reading_table_page(page).to_string()).grid_columns(&tracks).row_count(rows.len()).column_count(g.kept.len());
         // The cells that hold something are the block's pieces, in this order (copy.rs).
         let mut piece = 0;
         for c in &g.cells {
