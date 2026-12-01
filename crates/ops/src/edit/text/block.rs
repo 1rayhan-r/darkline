@@ -830,9 +830,28 @@ impl Prep {
 
 impl Prep {
     /// Each byte of new text `text`'s style: as the old text had it where the edit kept it, else the
-    /// style of the character before what the edit put in (after it, at the start).
+    /// style of the character before what the edit put in (after it, at the start); where it'd take
+    /// more than [`kept`] looks at to tell, kept from its start and its end.
     fn styles_of(&self, text: &str) -> Vec<usize> {
         let old = &self.old_text;
+        // (What the edit kept by a shortest edit script: text kept between two changes, a session's
+        // edits in two places, keeps its style too.)
+        if let Some(map) = kept(old, text) {
+            let mut by = vec![usize::MAX; text.len()];
+            for (&o, &n) in &map {
+                let len = text[n..].chars().next().map_or(1, char::len_utf8);
+                by[n..n + len].fill(self.by_old[o]);
+            }
+            let mut before = by.iter().copied().find(|&s| s != usize::MAX).unwrap_or(0);
+            for s in &mut by {
+                if *s == usize::MAX {
+                    *s = before;
+                } else {
+                    before = *s;
+                }
+            }
+            return by;
+        }
         let prefix = old.bytes().zip(text.bytes()).take_while(|(a, b)| a == b).count();
         let suffix = old.bytes().rev().zip(text.bytes().rev()).take_while(|(a, b)| a == b).count().min(old.len().min(text.len()) - prefix);
         let put = if prefix > 0 { self.by_old[prefix - 1] } else { self.by_old.get(old.len() - suffix).copied().unwrap_or(0) };
