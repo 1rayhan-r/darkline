@@ -929,6 +929,7 @@ mobile-remove = Entfernen
 mobile-tab-recents = Zuletzt verwendet
 mobile-tab-all-pdfs = Alle PDFs
 mobile-all-pdfs-about = Alle PDFs auf diesem Gerät anzeigen oder nur die in einem ausgewählten Ordner.
+mobile-all-pdfs-about-ios = iOS zeigt einer App nur die Ordner, die du auswählst. Einen hinzufügen, um seine PDFs hier aufzulisten.
 mobile-all-pdfs-list-all = Alle PDFs auflisten
 mobile-all-pdfs-add-folder = Ordner hinzufügen
 mobile-all-pdfs-folders = Ordner…
