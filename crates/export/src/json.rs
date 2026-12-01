@@ -1,7 +1,11 @@
 //! A flow as JSON (`reader.flow/1`): what `reader_flow` returns and `derringer export --to json`
 //! writes. Pages are 1-based, as in every `reader.*` schema; points from the page's top-left. At
 //! the root, `body_size`: the document's body text size in points (left out when it has no text),
-//! so a reader draws a page's figure or table at the scale its own text has to the page's.
+//! so a reader draws a page's figure or table at the scale its own text has to the page's; `runs`,
+//! the figures a reading view sets together as galleries (`figure_runs`): each `figures` entry is
+//! `[block, its own caption's block or null]` (indices into `blocks`), with `shared` (a caption
+//! under them all, or null) and `rtl` (its tiles start at the right); left out when there are
+//! none. A table's `kept` and `cells` are its grid as a reading view sets it (`table_cells`).
 
 use crate::{Block, FigureRef, Flow, Link, Source, Span};
 use reader_core::Rect;
@@ -152,6 +156,11 @@ impl Flow {
                         if !widths.is_empty() {
                             t["widths"] = json!(widths.iter().map(|&w| (f64::from(w) * 1000.0).round() / 1000.0).collect::<Vec<_>>());
                         }
+                        // The grid a reading view sets (`table_cells`): the source columns kept, and
+                        // each cell where it starts, over `rows` rows and `cols` kept columns.
+                        let grid = crate::table_cells(rows, spans);
+                        t["kept"] = json!(grid.kept);
+                        t["cells"] = json!(grid.cells.iter().map(|c| json!({"row": c.row, "rows": c.rows, "at": c.at, "cols": c.cols, "text": c.text})).collect::<Vec<_>>());
                         t
                     }
                 };
@@ -172,6 +181,9 @@ impl Flow {
         });
         if let Some(size) = self.body_size {
             root["body_size"] = json!(r2(size));
+        }
+        if !self.runs.is_empty() {
+            root["runs"] = json!(self.runs.iter().map(|r| json!({"figures": r.figures.iter().map(|(f, c)| json!([f, c])).collect::<Vec<_>>(), "shared": r.shared, "rtl": r.rtl})).collect::<Vec<_>>());
         }
         root
     }

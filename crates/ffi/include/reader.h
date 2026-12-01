@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 25
+#define READER_ABI_VERSION 26
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1438,10 +1438,20 @@ enum ReaderStatus reader_selection_text(const struct ReaderSelection *selection,
  * - `title`, `heading` (`level` 1-6), `para`, `caption`: `spans`;
  * - `list`: `ordered`, `items`: `[{"depth", "number"?, "spans"}]`;
  * - `code`: `lines`;
- * - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`);
+ * - `footnote`: `n`, `mark`, `spans` (a span's `note` refers to `n`); `n` is the document's,
+ *   the same in every window (page p's k-th note, 0-based p, is (p + 1) * 1000 + k), so a mark's
+ *   note is looked up among all the loaded windows' blocks;
  * - `figure` (`alt`) and `table` (`rows`, `header_rows`, `method`: lattice, hybrid or
  *   stream): `region`, `{"page", "rect"}`, to render at screen size; a stream (unruled) table
- *   is best shown as its region.
+ *   is best shown as its region. A table's `kept` (the source columns that hold something) and
+ *   `cells` (`[{"row", "rows", "at", "cols", "text"}]`: each cell where it starts, over `rows`
+ *   rows and `cols` kept columns from kept column `at`; the cells a merged cell covers aren't
+ *   cells) are its grid as a reading view sets it.
+ *
+ * At the root, `runs` (left out when there are none): the figures a reading view sets together
+ * as a gallery of tiles, `[{"figures": [[block, caption or null]], "shared", "rtl"}]`: each
+ * figure's block and its own caption's (indices into `blocks`), a caption under them all, and
+ * whether the tiles start at the right. reader_justify packs a run's tiles into rows.
  *
  * A span is `{"text"}` with, when set, `bold`, `italic`, `code`, `sup`, `note`, and `link`:
  * `{"uri"}` or `{"page", "top"?}`.
@@ -1451,6 +1461,20 @@ enum ReaderStatus reader_flow(const struct ReaderDocument *document,
                               uint32_t page_count,
                               const struct ReaderCancel *cancel,
                               struct ReaderString **json);
+
+/**
+ * Rows of tiles for `count` pictures of shapes `aspects` (width over height), as reading mode packs
+ * a flow's figure run: each row fills `width` (less `gap` between tiles) near `height`, all in
+ * the same unit. `json` gets the rows (free it with reader_string_free),
+ * `[[first, end, fills]]`: pictures `first..end`, and whether the row fills `width` (the last
+ * row doesn't when that would take it past half again `height`).
+ */
+enum ReaderStatus reader_justify(const float *aspects,
+                                 uint32_t count,
+                                 float width,
+                                 float height,
+                                 float gap,
+                                 struct ReaderString **json);
 
 /**
  * The text from `from` to `to` (see ReaderFlowPlace) as copying it gives, in `text` (free it with

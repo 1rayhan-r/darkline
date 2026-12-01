@@ -83,6 +83,8 @@
 //!     external fun flow(doc: Long, firstPage: Int, pageCount: Int, cancel: Long): String?
 //!     // reader_flow_copy: [text, html]; each place [firstPage, pageCount, block, piece, offset], -1 the end
 //!     external fun flowCopy(doc: Long, from: IntArray, to: IntArray, cancel: Long): Array<String>?
+//!     // reader_justify: a figure run's rows of tiles, [first, end, fills (0 or 1)] per row
+//!     external fun justify(aspects: FloatArray, width: Float, height: Float, gap: Float): IntArray?
 //!     // Editing (edit.rs): a session handle; changes return their status, then editState says
 //!     // the rest: [revision, pageCount, pagesMoved, canUndo, canRedo, unsaved, journaled]
 //!     external fun editBegin(doc: Long, password: ByteArray?, journalDir: String?, key: String?): Long
@@ -612,6 +614,17 @@ extern "system" fn flow(env: *mut JNIEnv, _: jclass, doc: jlong, first: jint, co
 
 /// reader_flow_copy: `from` and `to` each [firstPage, pageCount, block, piece, offset] (ReaderFlowPlace;
 /// -1 for u32::MAX, the end); [text, html], or null on failure.
+extern "system" fn justify(env: *mut JNIEnv, _: jclass, aspects: jfloatArray, width: jfloat, height: jfloat, gap: jfloat) -> jobject {
+    guard(ptr::null_mut(), || unsafe {
+        let rows: Vec<jint> = reader_export::justify(&floats(env, aspects), width, height, gap).into_iter().flat_map(|(r, fills)| [r.start as jint, r.end as jint, jint::from(fills)]).collect();
+        let a = (**env).NewIntArray.unwrap()(env, rows.len() as jint);
+        if !a.is_null() {
+            (**env).SetIntArrayRegion.unwrap()(env, a, 0, rows.len() as jint, rows.as_ptr());
+        }
+        a
+    })
+}
+
 extern "system" fn flow_copy(env: *mut JNIEnv, _: jclass, doc: jlong, from: jintArray, to: jintArray, cancel: jlong) -> jobject {
     guard(ptr::null_mut(), || unsafe {
         let place = |a: jintArray| {
@@ -1769,6 +1782,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"selectionText", c"(J)Ljava/lang/String;", selection_text as *mut c_void),
             method(c"flow", c"(JIIJ)Ljava/lang/String;", flow as *mut c_void),
             method(c"flowCopy", c"(J[I[IJ)[Ljava/lang/String;", flow_copy as *mut c_void),
+            method(c"justify", c"([FFFF)[I", justify as *mut c_void),
             method(c"figures", c"(JJ)Ljava/lang/String;", figures as *mut c_void),
             method(c"figureImage", c"(JIFFFFJ[I)[B", figure_image as *mut c_void),
             method(c"export", c"(JIIJ[J)I", export as *mut c_void),

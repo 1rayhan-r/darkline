@@ -109,6 +109,8 @@ pub struct Row {
     pub key: String,
     pub block: FlowBlock,
     pub text: String,
+    /// Where it stands among its window's figure runs (`images::place_runs`).
+    pub at: images::At,
 }
 
 /// A figure's or table's page region, rendered for the column.
@@ -548,7 +550,9 @@ pub fn poll(s: &mut App, tx: &mut rune::Tx) -> bool {
                         let old = r.flowed_order.remove(0);
                         r.flowed.remove(&old);
                     }
-                    let rows: Vec<Row> = flow.blocks.into_iter().enumerate().map(|(i, b)| Row { key: format!("r{w}.{i}"), text: plain(&b.block), block: b }).collect();
+                    let runs = flow.runs;
+                    let mut rows: Vec<Row> = flow.blocks.into_iter().enumerate().map(|(i, b)| Row { key: format!("r{w}.{i}"), text: plain(&b.block), block: b, at: images::At::Alone }).collect();
+                    images::place_runs(&mut rows, &runs);
                     if r.rows.is_empty() {
                         r.rows = rows;
                         r.lo = w;

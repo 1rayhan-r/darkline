@@ -276,7 +276,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
         }
         Block::Caption(t_) => {
             // A caption in a run of tiles is drawn there.
-            if r.rows.iter().position(|x| x.key == rw.key).is_some_and(|n| matches!(super::images::at(&r.rows, n), super::images::At::Inside)) {
+            if rw.at == super::images::At::Inside {
                 return el().w_full().a11y_hidden();
             }
             // 0.85 of the text, as on iOS and Android.
@@ -285,7 +285,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             // A picture's own caption under it: centred under one narrower than the column, as
             // wide as it (Cairo's names under their mosques sat at the column's far edge).
             let n = r.rows.iter().position(|x| x.key == rw.key);
-            let picture = n.and_then(|n| n.checked_sub(1)).filter(|&p| matches!(r.rows[p].block.block, Block::Figure { .. }) && matches!(super::images::at(&r.rows, p), super::images::At::Alone));
+            let picture = n.and_then(|n| n.checked_sub(1)).filter(|&p| matches!(r.rows[p].block.block, Block::Figure { .. }) && r.rows[p].at == super::images::At::Alone);
             match picture.map(|p| sized(r, &r.rows[p], st).0).filter(|&w| w > 0.0 && w < measure(st) - 37.0) {
                 Some(w) => row().w_full().justify_center().mb(em).child(para(t_, f, i.muted).align(rune::Align::Center).w(w).shrink().min_w(0.0)),
                 None => para(t_, f, i.muted).mb(em),
@@ -366,9 +366,10 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
             f.line_height = (em * 0.82 * 1.45).round();
             col().w_full().mb(em * 0.7).px(8.0).py(6.0).radius(5.0).fill(i.layer).child(text(lines.join("\n")).font(f).color(i.text).wrap_anywhere().selectable(true).selection_color(i.selection).key(super::copy::piece_key(&key, 0)))
         }
-        Block::Figure { .. } => match r.rows.iter().position(|x| x.key == rw.key).map(|n| super::images::at(&r.rows, n)) {
-            // Figures with no words between them: tiles side by side, at the first.
-            Some(super::images::At::First(run)) => {
+        Block::Figure { .. } => match (&rw.at, r.rows.iter().position(|x| x.key == rw.key)) {
+            // Figures with no words between them (the core's runs): tiles side by side, at the first.
+            (super::images::At::First(run), Some(n)) => {
+                let run = run.at(n);
                 let caption = |c: usize| match &r.rows[c].block.block {
                     Block::Caption(t_) => {
                         let mut f = sans(em * 0.85, 400.0);
@@ -381,7 +382,7 @@ fn block(s: &App, r: &Reading, rw: &super::Row, st: &Style, i: &Ink, k: &Kit) ->
                 };
                 tiles(r, &run, st, i, &caption)
             }
-            Some(super::images::At::Inside) => return el().w_full().a11y_hidden(),
+            (super::images::At::Inside, _) => return el().w_full().a11y_hidden(),
             _ => {
                 let (w, aspect) = sized(r, rw, st);
                 row().w_full().justify_center().mb(em * 0.4).child(picture(r, &key, i).w(w).shrink().min_w(0.0).aspect_ratio(aspect).label(figure_name(r, rw)).role("img"))
@@ -567,7 +568,7 @@ fn tile_name(r: &Reading, rw: &super::Row, caption: Option<usize>) -> String {
     }
 }
 
-/// A run of figures as rows of tiles across the column (`images::justify`): each keeps its shape
+/// A run of figures as rows of tiles across the column (`reader_export::justify`): each keeps its shape
 /// in a row about nine lines tall, right to left where the document reads so; a figure's own
 /// caption under it, a shared one under them all, each said in its tiles' names (`tile_name`).
 fn tiles(r: &Reading, run: &super::images::Run, st: &Style, i: &Ink, caption: &dyn Fn(usize) -> Option<El>) -> El {
@@ -575,9 +576,9 @@ fn tiles(r: &Reading, run: &super::images::Run, st: &Style, i: &Ink, caption: &d
     let shape = |f: usize| r.rows[f].block.region.map_or(1.0, |(_, b)| b.width().max(1.0) / b.height().max(1.0));
     let aspects: Vec<f32> = run.figures.iter().map(|&(f, _)| shape(f)).collect();
     let (width, height, gap) = (measure(st) - 36.0, (em * 9.0).round(), 6.0);
-    let dir = super::images::direction_near(&r.rows, run.figures[0].0);
+    let dir = if run.rtl { rune::Direction::Rtl } else { rune::Direction::Ltr };
     let mut out = col().w_full().gap(gap).mb(em * 0.6);
-    for (range, fills) in super::images::justify(&aspects, width, height, gap) {
+    for (range, fills) in reader_export::justify(&aspects, width, height, gap) {
         // A row that doesn't fill: as tall as its tallest figure would be alone (never smaller
         // than that, nor wider than the column), at least the row's height.
         let alone = range.clone().map(|n| sized(r, &r.rows[run.figures[n].0], st)).map(|(w, a)| w / a).fold(height, f32::max);

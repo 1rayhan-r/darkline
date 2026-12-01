@@ -27,21 +27,50 @@ use std::time::{Duration, Instant};
 
 // ---- Tiles ----
 
-/// A run of figures shown together: each figure's row and its own caption's, and a caption under
-/// them all.
+/// A run of figures shown together (`reader_export::figure_runs`), by rows from its first
+/// figure's: each figure's and its own caption's, a caption under them all, and whether its tiles
+/// start at the right.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Run {
     pub figures: Vec<(usize, Option<usize>)>,
     pub shared: Option<usize>,
+    pub rtl: bool,
 }
 
-/// Where a row stands among figures.
+impl Run {
+    /// The run with its first figure at row `n`: its rows in the column.
+    pub fn at(&self, n: usize) -> Run {
+        Run { figures: self.figures.iter().map(|&(f, c)| (n + f, c.map(|c| n + c))).collect(), shared: self.shared.map(|s| n + s), rtl: self.rtl }
+    }
+}
+
+/// Where a row stands among figures, set as its window lands (`place_runs`).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum At {
     /// The first figure of a run of two or more: the run is drawn here.
     First(Run),
     /// A later figure of a run, or a caption in it: drawn with the first.
     Inside,
-    /// Anything else.
+    /// Anything else (a page's marker between a run's figures too: it still shows).
+    #[default]
     Alone,
+}
+
+/// A window's rows (its flow's blocks, in order) placed in its flow's figure runs.
+pub fn place_runs(rows: &mut [Row], runs: &[reader_export::FigureRun]) {
+    for run in runs {
+        let first = run.figures[0].0;
+        let members = run.figures.iter().flat_map(|&(f, c)| [Some(f), c]).flatten().chain(run.shared);
+        for i in members.filter(|&i| i != first) {
+            if let Some(r) = rows.get_mut(i) {
+                r.at = At::Inside;
+            }
+        }
+        if let Some(r) = rows.get_mut(first) {
+            let off = |i: usize| i - first;
+            r.at = At::First(Run { figures: run.figures.iter().map(|&(f, c)| (off(f), c.map(off))).collect(), shared: run.shared.map(off), rtl: run.rtl });
+        }
+    }
 }
 
 fn figure(r: &Row) -> bool {
@@ -56,101 +85,11 @@ fn page(r: &Row) -> bool {
     matches!(r.block.block, Block::Page { .. })
 }
 
-/// The run that starts at figure row `i`, and the row after it. A caption between two figures is
-/// the first's; one after the last is the last's when another had its own, else theirs together.
-/// A page's marker between two figures leaves the run whole (the marker still shows).
-fn run_from(rows: &[Row], i: usize) -> (Run, usize) {
-    let mut figures: Vec<(usize, Option<usize>)> = Vec::new();
-    let mut j = i;
-    loop {
-        if !figures.is_empty() && rows.get(j).is_some_and(page) && rows.get(j + 1).is_some_and(figure) {
-            j += 1;
-        }
-        if !rows.get(j).is_some_and(figure) {
-            break;
-        }
-        let f = j;
-        j += 1;
-        if rows.get(j).is_some_and(caption) && rows.get(j + 1).is_some_and(figure) {
-            figures.push((f, Some(j)));
-            j += 1;
-        } else {
-            figures.push((f, None));
-        }
-    }
-    let mut shared = None;
-    if rows.get(j).is_some_and(caption) && !figures.is_empty() {
-        match figures.iter().any(|f| f.1.is_some()) {
-            true => figures.last_mut().expect("a figure").1 = Some(j),
-            false => shared = Some(j),
-        }
-        j += 1;
-    }
-    (Run { figures, shared }, j)
-}
-
-/// Where row `i` stands: back over the run it may be in, to its first figure.
-pub fn at(rows: &[Row], i: usize) -> At {
-    let mut k = i;
-    while k > 0 {
-        let here = rows.get(k).is_some_and(figure);
-        if figure(&rows[k - 1]) {
-            k -= 1;
-        } else if here && k >= 2 && figure(&rows[k - 2]) && (caption(&rows[k - 1]) || page(&rows[k - 1])) {
-            k -= 2;
-        } else {
-            break;
-        }
-    }
-    if !rows.get(k).is_some_and(figure) {
-        return At::Alone;
-    }
-    let (run, end) = run_from(rows, k);
-    if run.figures.len() < 2 || i >= end || page(&rows[i]) {
-        return At::Alone;
-    }
-    if k == i { At::First(run) } else { At::Inside }
-}
-
 /// Which way the document reads around row `i`: the words after it, else before (a figure's own
 /// text is its alt, "Figure", whatever the language).
 pub fn direction_near(rows: &[Row], i: usize) -> rune::Direction {
     let words = |x: &&Row| !figure(x) && !page(x) && !x.text.trim().is_empty();
     rows[i..].iter().find(words).or_else(|| rows[..i].iter().rev().find(words)).map_or(rune::Direction::Ltr, |x| super::view::direction(&x.text))
-}
-
-/// Rows of tiles for pictures of these shapes (width over height): each row fills `width` (less
-/// `gap` between tiles) near `height`, breaking where the row's height comes closest to it. The
-/// last row fills too unless that would take it past half again `height`. Each range with
-/// whether it fills.
-pub fn justify(aspects: &[f32], width: f32, height: f32, gap: f32) -> Vec<(std::ops::Range<usize>, bool)> {
-    let tall = |sum: f32, n: usize| (width - gap * n.saturating_sub(1) as f32) / sum.max(1e-3);
-    let mut out = Vec::new();
-    let (mut start, mut sum) = (0, 0.0);
-    for (k, a) in aspects.iter().enumerate() {
-        let n = k + 1 - start;
-        if (sum + a) * height + gap * ((n - 1) as f32) < width {
-            sum += a;
-            continue;
-        }
-        // Full with it: end the row with it, or before it when that comes nearer the height.
-        let (with, without) = (tall(sum + a, n), tall(sum, n - 1));
-        if n > 1 && without / height < height / with {
-            out.push((start..k, true));
-            (start, sum) = (k, *a);
-            if a * height >= width {
-                out.push((k..k + 1, true));
-                (start, sum) = (k + 1, 0.0);
-            }
-        } else {
-            out.push((start..k + 1, true));
-            (start, sum) = (k + 1, 0.0);
-        }
-    }
-    if start < aspects.len() {
-        out.push((start..aspects.len(), tall(sum, aspects.len() - start) <= height * 1.5));
-    }
-    out
 }
 
 // ---- The viewer ----

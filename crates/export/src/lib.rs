@@ -29,10 +29,12 @@ mod model;
 mod page;
 mod tables;
 mod text;
+mod tiles;
 #[cfg(feature = "xlsx")]
 mod xlsx;
 
 pub use copy::{Copy, Piece, PieceKind, TableCell, TableCells, contents_entry, copy_pages, item_marker, pieces, table_cells};
+pub use tiles::{FigureRun, figure_runs, justify};
 pub use doc::HeadingSource;
 pub use layout::layout;
 pub use model::{Block, CellSpan, Inline, Link, Source, Span, TableMethod, plain};
@@ -440,6 +442,9 @@ pub struct Flow {
     pub left_out: Vec<Source>,
     /// The document's body text size in points ([`Pass::body_size`]), when it has text.
     pub body_size: Option<f32>,
+    /// The figures a reading view sets together as galleries ([`figure_runs`]): a run doesn't
+    /// cross windows.
+    pub runs: Vec<FigureRun>,
 }
 
 /// A figure of the document, as `figures` lists them.
@@ -494,7 +499,8 @@ pub fn flow(doc: &Document, pages: &[usize], pass: &Pass, cancel: &CancelToken) 
     let built = doc::build(drafts, pass.tagged, &opts, &[&pass.measures, &flow_edges(doc, pages)], false);
     let mut blocks: Vec<FlowBlock> = built.blocks.into_iter().zip(built.sources).map(|(block, s)| FlowBlock { block, source: s.lines, region: s.region }).collect();
     number_notes(&mut blocks);
-    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size() })
+    let runs = figure_runs(&blocks);
+    Ok(Flow { pages: pages.to_vec(), blocks, left_out: built.left_out, body_size: pass.body_size(), runs })
 }
 
 /// Footnotes numbered once per document, not per window: page p's k-th note (0-based p, in the
@@ -769,6 +775,42 @@ mod tests {
         assert_eq!(alone1, (vec![1001], vec![1001]));
         assert_eq!(alone2, (vec![2001], vec![2001]));
         assert_eq!(both, (vec![1001, 2001], vec![1001, 2001]));
+    }
+
+    /// Figure runs as every reading view sets them: two figures each with its own caption, two
+    /// sharing one, a page's start inside a run, a figure alone (no run), and an Arabic run.
+    #[test]
+    fn figure_runs_group_figures_with_their_captions() {
+        let fig = || FlowBlock { block: Block::Figure { path: None, alt: "Figure".into() }, source: vec![], region: Some((0, reader_core::Rect::new(0.0, 0.0, 100.0, 50.0))) };
+        let text = |b: Block| FlowBlock { block: b, source: vec![], region: None };
+        let cap = |t: &str| text(Block::Caption(vec![Span::plain(t)]));
+        let para = |t: &str| text(Block::Para(vec![Span::plain(t)]));
+        let page = || text(Block::Page { page: 1, empty: false, reflows: true });
+        let blocks = vec![
+            para("Words before."), // 0
+            fig(), cap("One"), fig(), cap("Two"), // 1-4: each its own
+            para("Between."), // 5
+            fig(), page(), fig(), cap("Both"), // 6-9: across a page's start, one caption for both
+            para("Between."), // 10
+            fig(), cap("Alone"), // 11-12: no run
+            para("كلمات"), // 13
+            fig(), fig(), // 14-15: the words after are Arabic
+            para("كلمات أخرى"),
+        ];
+        let runs = figure_runs(&blocks);
+        let want = |figures: Vec<(usize, Option<usize>)>, shared, rtl| FigureRun { figures, shared, rtl };
+        assert_eq!(runs, vec![want(vec![(1, Some(2)), (3, Some(4))], None, false), want(vec![(6, None), (8, None)], Some(9), false), want(vec![(14, None), (15, None)], None, true)]);
+    }
+
+    /// Gallery rows: pictures fill a row near its height, a wide one takes a row of its own, and a
+    /// last row that would stretch past half again the height doesn't fill.
+    #[test]
+    fn justify_packs_tiles_into_rows_near_their_height() {
+        assert_eq!(justify(&[1.0, 1.0, 1.0, 1.0], 400.0, 100.0, 0.0), vec![(0..4, true)]);
+        assert_eq!(justify(&[1.0, 1.0, 6.0, 1.0, 1.0], 400.0, 100.0, 0.0), vec![(0..3, true), (3..5, false)]);
+        assert_eq!(justify(&[1.0, 1.0, 8.0, 1.0, 1.0], 400.0, 100.0, 0.0), vec![(0..2, true), (2..3, true), (3..5, false)]);
+        assert_eq!(justify(&[1.0], 400.0, 100.0, 6.0), vec![(0..1, false)]);
+        assert_eq!(justify(&[], 400.0, 100.0, 6.0), vec![]);
     }
 
     /// Two pictures side by side over one caption, a paragraph, then a third over its own.
