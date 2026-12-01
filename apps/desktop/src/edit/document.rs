@@ -422,13 +422,22 @@ fn apply_properties(s: &mut App) {
     close(s);
 }
 
-/// An ISO 8601 date as people read it: "1 May 2024, 12:00 UTC" (in the current language).
-fn date_text(iso: &str) -> String {
+/// An ISO 8601 date's day as people read it: "1 May 2024" (in the current language).
+pub(crate) fn day_text(iso: &str) -> String {
     let months = [t::month_1(), t::month_2(), t::month_3(), t::month_4(), t::month_5(), t::month_6(), t::month_7(), t::month_8(), t::month_9(), t::month_10(), t::month_11(), t::month_12()];
-    let (date, time) = iso.split_once('T').unwrap_or((iso, ""));
+    let date = iso.split_once('T').map_or(iso, |(d, _)| d);
     let parts: Vec<&str> = date.split('-').collect();
     let (Some(y), Some(m), Some(d)) = (parts.first(), parts.get(1).and_then(|m| m.parse::<usize>().ok()), parts.get(2).and_then(|d| d.parse::<u32>().ok())) else { return iso.into() };
-    let date = t::date(d, months.get(m.wrapping_sub(1)).unwrap_or(&"?"), y);
+    t::date(d, months.get(m.wrapping_sub(1)).unwrap_or(&"?"), y)
+}
+
+/// An ISO 8601 date as people read it: "1 May 2024, 12:00 UTC" (in the current language).
+fn date_text(iso: &str) -> String {
+    let (_, time) = iso.split_once('T').unwrap_or((iso, ""));
+    let date = day_text(iso);
+    if date == iso {
+        return date;
+    }
     let clock = time.get(..5).and_then(|hm| Some((hm.get(..2)?.parse::<u32>().ok()?, hm.get(3..)?.parse::<u32>().ok()?)));
     let Some((h, min)) = clock else { return date };
     let zone = &time[time.find(['Z', '+', '-']).unwrap_or(time.len())..];

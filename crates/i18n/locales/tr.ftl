@@ -1503,3 +1503,17 @@ outline-none-kept = İşaretli öğe yok.
 keep-all-entries = Tüm öğeleri işaretle
 outline-replaced = Anahat değiştirildi.
 outline-added = Anahat eklendi.
+notes = Notlar
+next-note = Sonraki not
+previous-note = Önceki not
+show-notes = Notları göster
+search-notes = Notlarda ara
+notes-empty = Eklediğiniz notlar burada görünür.
+notes-no-match = “{ $query }” ile eşleşen not yok.
+clear-search = Aramayı temizle
+note-replies = { $count ->
+    [one] { $count } yanıt
+   *[other] { $count } yanıt
+}
+note-marker = Not: { $text }
+comment-marker = “{ $quote }” hakkında yorum: { $text }

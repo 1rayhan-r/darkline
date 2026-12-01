@@ -1604,3 +1604,19 @@ outline-none-kept = Ни один пункт не отмечен.
 keep-all-entries = Отметить все пункты
 outline-replaced = Оглавление заменено.
 outline-added = Оглавление добавлено.
+notes = Примечания
+next-note = Следующее примечание
+previous-note = Предыдущее примечание
+show-notes = Показывать примечания
+search-notes = Искать в примечаниях
+notes-empty = Добавленные примечания появятся здесь.
+notes-no-match = Нет примечаний, совпадающих с «{ $query }».
+clear-search = Очистить поиск
+note-replies = { $count ->
+    [one] { $count } ответ
+    [few] { $count } ответа
+    [many] { $count } ответов
+   *[other] { $count } ответа
+}
+note-marker = Примечание: { $text }
+comment-marker = Комментарий к «{ $quote }»: { $text }

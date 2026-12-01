@@ -1432,3 +1432,16 @@ outline-none-kept = チェックされた項目がありません。
 keep-all-entries = すべての項目をチェック
 outline-replaced = アウトラインを置き換えました。
 outline-added = アウトラインを追加しました。
+notes = ノート
+next-note = 次のノート
+previous-note = 前のノート
+show-notes = ノートを表示
+search-notes = ノートを検索
+notes-empty = 追加したノートがここに表示されます。
+notes-no-match = 「{ $query }」に一致するノートはありません。
+clear-search = 検索を消去
+note-replies = { $count ->
+   *[other] 返信{ $count }件
+}
+note-marker = ノート: { $text }
+comment-marker = 「{ $quote }」へのコメント: { $text }

@@ -1509,3 +1509,17 @@ outline-none-kept = कोई प्रविष्टि चुनी नही
 keep-all-entries = सभी प्रविष्टियाँ चुनें
 outline-replaced = रूपरेखा बदल दी गई।
 outline-added = रूपरेखा जोड़ दी गई।
+notes = नोट
+next-note = अगला नोट
+previous-note = पिछला नोट
+show-notes = नोट दिखाएँ
+search-notes = नोट खोजें
+notes-empty = आपके जोड़े गए नोट यहाँ दिखते हैं।
+notes-no-match = “{ $query }” से कोई नोट मेल नहीं खाता।
+clear-search = खोज साफ़ करें
+note-replies = { $count ->
+    [one] { $count } जवाब
+   *[other] { $count } जवाब
+}
+note-marker = नोट: { $text }
+comment-marker = “{ $quote }” पर टिप्पणी: { $text }

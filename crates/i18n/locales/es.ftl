@@ -1555,3 +1555,17 @@ outline-none-kept = No hay entradas marcadas.
 keep-all-entries = Marcar todas las entradas
 outline-replaced = Esquema sustituido.
 outline-added = Esquema añadido.
+notes = Notas
+next-note = Nota siguiente
+previous-note = Nota anterior
+show-notes = Mostrar notas
+search-notes = Buscar en las notas
+notes-empty = Las notas que añadas aparecen aquí.
+notes-no-match = Ninguna nota coincide con «{ $query }».
+clear-search = Borrar búsqueda
+note-replies = { $count ->
+    [one] { $count } respuesta
+   *[other] { $count } respuestas
+}
+note-marker = Nota: { $text }
+comment-marker = Comentario sobre «{ $quote }»: { $text }

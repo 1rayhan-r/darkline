@@ -222,15 +222,10 @@ their entries.
 - **Risks:** small; unmarked headers from other tools can't be removed, and the dialog says so.
 - **Ready when:** add, update and remove on corpus files leave pages drawn as before; Japanese and Arabic headers read back with `derringer text`; export leaves them out.
 
-#### Comments panel, and exporting comments
-- **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
-- **Goal:** one list of a document's comments and markups to work through on every platform (kind, colour, author, date, page, the note and the marked text), which is also the phones' screen-reader way to annotations.
-- **Have:** `inspect/annots.rs` (contents, author, date, colour, quads, the text under them), `derringer annotations`, the C interface's annotation calls, and the desktop sidebar's panels (Pages, Outline, Changes).
-- **Add:** the listing with each markup's text in ops (`text_under` moves there from the CLI) for the apps, CLI and C interface; a Comments panel on desktop and a Comments tab beside Contents on mobile: sort by page or date, filter by kind, author or colour, jump and select, edit the note, delete; replies (/IRT) shown under their comment.
-- **Export comments…:** Markdown (by page: the marked text quoted, the note under it), CSV and JSON from the CLI. Named "Export comments", never "Summarise", which reads as AI.
-- **Later:** writing replies and review states, XFDF in and out, a printed comment summary.
-- **Risks:** thousands of comments (the list is virtual, read per page); comments without an /NM id are known by page and index, which a delete shifts.
-- **Ready when:** the panel's count matches `derringer annotations` across the corpus; an edit in the panel is the same undo step as on the page; VoiceOver and TalkBack reach every comment; the Markdown pastes cleanly into Obsidian and Notion.
+#### Notes on the phones, and exporting comments
+- **Deferred 2026-12-01:** notes are built on desktop first (branch `notes`: markers of one size at any zoom, the bubble, the list on the right, `Document::annots` with words, author, date, colour and replies, ABI 21). Back when: the owner schedules the phones.
+- **Phones:** a tap on a marker (a 44 pt target) opens the bubble (words, colour, Delete); a Notes tab beside Contents lists them by page, a tap jumping there and opening the bubble; the app draws the markers from `reader_document_annots` and `reader_document_annot_text`, with a READER_RENDER flag (to add) leaving notes off the page.
+- **Export comments…, later:** Markdown, CSV and JSON from the CLI (never "Summarise"); writing replies and review states; XFDF in and out.
 
 #### Handwriting in form fields (Apple Pencil, Android stylus)
 - **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.

@@ -904,6 +904,11 @@ mod tests {
                     if types_instead(k, p).is_some() {
                         bad.push(format!("{p:?}: {} takes {k}, which types a character", a.id()));
                     }
+                    // Off macOS [ ] \ / need AltGr on many layouts (German, French, Nordic …), so
+                    // a chord on one can't be typed there (macOS remaps them, as AppKit does).
+                    if p != KeyPlatform::Mac && matches!(k.key(), ChordKey::Char('[' | ']' | '\\' | '/')) {
+                        bad.push(format!("{p:?}: {} takes {k}, which many layouts type only with AltGr", a.id()));
+                    }
                     for (b, kb) in &all[i + 1..] {
                         if kb.iter().any(|x| x.same_keys(k, p)) && clash(a, b, k, p) {
                             bad.push(format!("{p:?}: {} and {} both take {k}", a.id(), b.id()));

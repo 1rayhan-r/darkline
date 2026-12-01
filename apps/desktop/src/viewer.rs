@@ -126,6 +126,10 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
     }
     // Comparing: what changed (compare.rs).
     e = crate::compare::marks(app, tab, i, z, (r.width(), r.height()), k, e);
+    // Notes, as markers of one size at any zoom (the pages leave them out).
+    if !grid {
+        e = crate::edit::notes::markers(app, doc, i, z, k, e);
+    }
     if !focused {
         return e;
     }
