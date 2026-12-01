@@ -251,21 +251,6 @@ fn rows_under(e: &Entry) -> usize {
     e.children.iter().map(|c| 1 + rows_under(c)).sum()
 }
 
-/// A drag's drop: row `from` (with its children) lands where row `to` was, below it when
-/// moving down. False when it would land inside itself.
-pub fn move_row(items: &mut Vec<Entry>, from: usize, to: usize) -> bool {
-    let Some(p) = path(items, from) else { return false };
-    let Some(e) = at_mut(items, &p) else { return false };
-    let k = 1 + rows_under(e);
-    if to >= from && to < from + k {
-        return false;
-    }
-    let Some(e) = remove(items, from) else { return false };
-    let at = if to > from { to + 1 - k } else { to };
-    insert(items, at, e);
-    true
-}
-
 /// A drop between two rows as listed (folded entries hide their children): row `from` and its
 /// children land after `above`, or become its first child when `below` is listed as one;
 /// first of all with no `above`. Returns its row then; none when it would land inside itself.

@@ -47,10 +47,6 @@ impl Backend {
         Self::default()
     }
 
-    /// The wait before asking again for a page that isn't ready (tests make it short).
-    pub fn with_retry_delay(retry: Duration) -> Self {
-        Self { retry }
-    }
 }
 
 impl crate::Backend for Backend {

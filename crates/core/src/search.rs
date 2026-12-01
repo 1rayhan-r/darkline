@@ -533,10 +533,6 @@ impl TextPage {
             .collect()
     }
 
-    /// The page's search text (normalised and lower-cased; matches are byte ranges of it).
-    pub fn search_text(&self) -> String {
-        PageText::build(self).text.into()
-    }
 }
 
 /// Pages in search order from `start`: forward to the end, then from the first page back to

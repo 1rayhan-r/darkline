@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">Buka file</string>
-    <string name="empty_title">Belum ada dokumen</string>
-    <string name="empty_body">Buka PDF untuk mulai membaca. File yang dibuka akan muncul di sini.</string>
     <string name="open_a_pdf">Buka PDF</string>
     <string name="nothing_to_read">Belum ada bacaan</string>
-    <string name="nothing_to_read_body">Buka PDF untuk memulai. File yang Anda buka tetap ada di sini, di halaman terakhir yang dibaca.</string>
     <string name="nothing_to_read_body_scan">Buka PDF atau pindai dokumen kertas. File yang Anda buka tetap ada di sini, di halaman terakhir yang dibaca.</string>
     <string name="try_sample">Coba contoh</string>
     <string name="default_offer">Buka PDF dari aplikasi lain dengan %1$s</string>
@@ -125,7 +121,6 @@
     <string name="share_pages">Bagikan halaman…</string>
     <string name="export_to_excel">Ekspor ke Excel</string>
     <string name="truncated">File terpotong: tidak ada halamannya di bagian yang tersisa.</string>
-    <string name="markup">Markup</string>
     <string name="highlight">Sorot</string>
     <string name="underline">Garis bawah</string>
     <string name="strike_through">Coret</string>
@@ -251,7 +246,6 @@
     <string name="hold_steady">Tahan agar stabil</string>
     <string name="page_found">Halaman ditemukan</string>
     <string name="move_closer">Dekatkan</string>
-    <string name="too_dark">Terlalu gelap — ketuk senter</string>
     <plurals name="pages_captured">
         <item quantity="other">%1$d halaman diambil</item>
     </plurals>
@@ -265,12 +259,8 @@
         <item quantity="other">Tambahkan %1$d halaman ke %2$s</item>
     </plurals>
     <string name="save_as_pdf">Simpan sebagai PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="other">%1$d halaman · %2$s · dapat dicari</item>
-    </plurals>
     <string name="scanned_page">Halaman %1$d, dipindai, %2$s</string>
     <string name="reset">Atur ulang</string>
-    <string name="looks_right">Sudah pas</string>
     <plurals name="pages_added">
         <item quantity="other">%1$d halaman ditambahkan</item>
     </plurals>
@@ -318,9 +308,6 @@
     </plurals>
     <string name="select">Pilih</string>
     <string name="select_pages">Pilih halaman</string>
-    <plurals name="pages_selected">
-        <item quantity="other">%1$d dipilih</item>
-    </plurals>
     <string name="insert_after_page">Sisipkan setelah halaman %1$d</string>
     <string name="blank_page">Halaman kosong</string>
     <string name="insert_file">Dari file…</string>

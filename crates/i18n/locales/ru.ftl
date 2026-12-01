@@ -882,12 +882,8 @@ key-left = Стрелка влево
 key-right = Стрелка вправо
 key-up = Стрелка вверх
 key-down = Стрелка вниз
-mobile-open-file = Открыть файл
-mobile-empty-title = Документов пока нет
-mobile-empty-body = Откройте PDF, чтобы начать чтение. Открытые файлы появятся здесь.
 mobile-open-a-pdf = Открыть PDF
 mobile-nothing-to-read = Читать пока нечего
-mobile-nothing-to-read-body = Откройте PDF, чтобы начать. Открытые файлы останутся здесь — на той странице, где вы остановились.
 mobile-nothing-to-read-body-scan = Откройте PDF или отсканируйте бумажный документ. Открытые файлы останутся здесь — на той странице, где вы остановились.
 mobile-try-sample = Попробовать пример
 mobile-default-offer = Открывайте PDF из других приложений в { $app }
@@ -1050,7 +1046,6 @@ mobile-open-from-files = Открыть из «Файлов»…
 mobile-no-access = Возможно, у приложения больше нет доступа к файлу в этом месте. Откройте его снова в приложении «Файлы».
 mobile-damaged = Файл повреждён или не является PDF.
 mobile-truncated = Файл обрезан: в сохранившейся части нет ни одной его страницы.
-mobile-markup = Разметка
 mobile-highlight = Выделить
 mobile-underline = Подчеркнуть
 mobile-strike-through = Зачеркнуть
@@ -1207,7 +1202,6 @@ mobile-line-up-page = Наведите камеру на страницу
 mobile-hold-steady = Не двигайте камеру
 mobile-page-found = Страница найдена
 mobile-move-closer = Поднесите ближе
-mobile-too-dark = Слишком темно — включите фонарик
 mobile-pages-captured = { $count ->
     [one] Снята { $count } страница
     [few] Снято { $count } страницы
@@ -1227,15 +1221,8 @@ mobile-add-pages = { $count ->
    *[other] Добавить { $count } страницы в { $name }
 }
 mobile-save-as-pdf = Сохранить как PDF
-mobile-scan-summary = { $count ->
-    [one] { $count } страница · { $size } · с поиском
-    [few] { $count } страницы · { $size } · с поиском
-    [many] { $count } страниц · { $size } · с поиском
-   *[other] { $count } страницы · { $size } · с поиском
-}
 mobile-scanned-page = Страница { $page }, отсканирована, { $size }
 mobile-reset = Сбросить
-mobile-looks-right = Всё верно
 mobile-pages-added = { $count ->
     [one] Добавлена { $count } страница
     [few] Добавлено { $count } страницы
@@ -1267,7 +1254,6 @@ mobile-corner-top-left = Верхний левый угол
 mobile-corner-top-right = Верхний правый угол
 mobile-corner-bottom-right = Нижний правый угол
 mobile-corner-bottom-left = Нижний левый угол
-mobile-making-searchable = Распознавание текста: страница { $page } из { $count }
 mobile-scan-write-failed = Не удалось сохранить. Проверьте свободное место на устройстве и повторите попытку.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1402,12 +1388,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = Выбрать
 mobile-select-pages = Выберите страницы
-mobile-pages-selected = { $count ->
-    [one] Выбрана { $count }
-    [few] Выбрано { $count }
-    [many] Выбрано { $count }
-   *[other] Выбрано { $count }
-}
 mobile-insert-after-page = Вставить после страницы { $page }
 mobile-blank-page = Пустая страница
 mobile-insert-file = Из файла…

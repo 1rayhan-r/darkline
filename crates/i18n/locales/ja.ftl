@@ -768,12 +768,8 @@ key-left = ←
 key-right = →
 key-up = ↑
 key-down = ↓
-mobile-open-file = ファイルを開く
-mobile-empty-title = 書類はまだありません
-mobile-empty-body = PDFを開いて読み始めましょう。開いたファイルはここに表示されます。
 mobile-open-a-pdf = PDFを開く
 mobile-nothing-to-read = 読むものはまだありません
-mobile-nothing-to-read-body = PDFを開いて始めましょう。開いたファイルはここに残り、前回のページから読めます。
 mobile-nothing-to-read-body-scan = PDFを開くか、紙の書類をスキャンしましょう。開いたファイルはここに残り、前回のページから読めます。
 mobile-try-sample = サンプルを試す
 mobile-default-offer = 他のアプリのPDFを{ $app }で開く
@@ -924,7 +920,6 @@ mobile-open-from-files = 「ファイル」Appから開く…
 mobile-no-access = その場所からは読み込めなくなった可能性があります。「ファイル」Appからもう一度開いてください。
 mobile-damaged = 破損しているか、PDFではありません。
 mobile-truncated = 途中で切れています。残っている部分にページはありません。
-mobile-markup = マークアップ
 mobile-highlight = ハイライト
 mobile-underline = 下線
 mobile-strike-through = 取り消し線
@@ -1075,7 +1070,6 @@ mobile-line-up-page = ページを枠に合わせてください
 mobile-hold-steady = そのまま動かさないでください
 mobile-page-found = ページを検出しました
 mobile-move-closer = もっと近づけてください
-mobile-too-dark = 暗すぎます — ライトをタップ
 mobile-pages-captured = { $count ->
    *[other] { $count }ページ撮影済み
 }
@@ -1089,12 +1083,8 @@ mobile-add-pages = { $count ->
    *[other] { $name }に{ $count }ページを追加
 }
 mobile-save-as-pdf = PDFとして保存
-mobile-scan-summary = { $count ->
-   *[other] { $count }ページ · { $size } · 検索可能
-}
 mobile-scanned-page = ページ{ $page }、スキャン済み、{ $size }
 mobile-reset = リセット
-mobile-looks-right = これでOK
 mobile-pages-added = { $count ->
    *[other] { $count }ページを追加しました
 }
@@ -1117,7 +1107,6 @@ mobile-corner-top-left = 左上隅
 mobile-corner-top-right = 右上隅
 mobile-corner-bottom-right = 右下隅
 mobile-corner-bottom-left = 左下隅
-mobile-making-searchable = ページ{ $page }/{ $count }を検索可能にしています
 mobile-scan-write-failed = 保存できませんでした。このデバイスの空き容量を確認して、もう一度お試しください。
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1243,9 +1232,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = 選択
 mobile-select-pages = ページを選択
-mobile-pages-selected = { $count ->
-   *[other] { $count }ページを選択中
-}
 mobile-insert-after-page = ページ{ $page }の後に挿入
 mobile-blank-page = 白紙ページ
 mobile-insert-file = ファイルから…

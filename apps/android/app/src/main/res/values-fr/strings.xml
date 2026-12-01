@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">Ouvrir un fichier</string>
-    <string name="empty_title">Aucun document</string>
-    <string name="empty_body">Ouvrez un PDF pour commencer la lecture. Les fichiers ouverts apparaissent ici.</string>
     <string name="open_a_pdf">Ouvrir un PDF</string>
     <string name="nothing_to_read">Rien à lire pour l’instant</string>
-    <string name="nothing_to_read_body">Ouvrez un PDF pour commencer. Ce que vous ouvrez reste ici, à la page où vous l’avez laissé.</string>
     <string name="nothing_to_read_body_scan">Ouvrez un PDF ou numérisez un document papier. Ce que vous ouvrez reste ici, à la page où vous l’avez laissé.</string>
     <string name="try_sample">Essayer un exemple</string>
     <string name="default_offer">Ouvrir les PDF d’autres applications avec %1$s</string>
@@ -129,7 +125,6 @@
     <string name="share_pages">Partager des pages…</string>
     <string name="export_to_excel">Exporter vers Excel</string>
     <string name="truncated">Il est tronqué : aucune de ses pages ne figure dans la partie présente.</string>
-    <string name="markup">Annoter</string>
     <string name="highlight">Surligner</string>
     <string name="underline">Souligner</string>
     <string name="strike_through">Barrer</string>
@@ -257,7 +252,6 @@
     <string name="hold_steady">Ne bougez plus</string>
     <string name="page_found">Page détectée</string>
     <string name="move_closer">Rapprochez-vous</string>
-    <string name="too_dark">Trop sombre — activez la lampe</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d page capturée</item>
         <item quantity="many">%1$d de pages capturées</item>
@@ -275,14 +269,8 @@
         <item quantity="other">Ajouter %1$d pages à %2$s</item>
     </plurals>
     <string name="save_as_pdf">Enregistrer en PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d page · %2$s · recherchable</item>
-        <item quantity="many">%1$d de pages · %2$s · recherchables</item>
-        <item quantity="other">%1$d pages · %2$s · recherchables</item>
-    </plurals>
     <string name="scanned_page">Page %1$d, numérisée, %2$s</string>
     <string name="reset">Réinitialiser</string>
-    <string name="looks_right">C’est bon</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d page ajoutée</item>
         <item quantity="many">%1$d de pages ajoutées</item>
@@ -340,11 +328,6 @@
     </plurals>
     <string name="select">Sélectionner</string>
     <string name="select_pages">Sélectionner des pages</string>
-    <plurals name="pages_selected">
-        <item quantity="one">%1$d sélectionnée</item>
-        <item quantity="many">%1$d sélectionnées</item>
-        <item quantity="other">%1$d sélectionnées</item>
-    </plurals>
     <string name="insert_after_page">Insérer après la page %1$d</string>
     <string name="blank_page">Page vierge</string>
     <string name="insert_file">Depuis un fichier…</string>

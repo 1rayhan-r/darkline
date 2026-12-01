@@ -315,11 +315,6 @@ impl TextLayer {
         self.blocks.get(r.block)?.lines.get(r.line)?.words.get(r.word)
     }
 
-    /// The word whose quad contains `p`, if any.
-    pub fn word_at(&self, p: Point) -> Option<WordRef> {
-        self.words().find(|(_, w)| w.quad.contains(p)).map(|(r, _)| r)
-    }
-
     /// Plain text for copying: lines joined with spaces (hyphenated breaks
     /// joined, CJK joined without spaces), blocks separated by newlines.
     pub fn text(&self) -> String {

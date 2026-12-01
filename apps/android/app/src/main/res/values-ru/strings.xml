@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">Открыть файл</string>
-    <string name="empty_title">Документов пока нет</string>
-    <string name="empty_body">Откройте PDF, чтобы начать чтение. Открытые файлы появятся здесь.</string>
     <string name="open_a_pdf">Открыть PDF</string>
     <string name="nothing_to_read">Читать пока нечего</string>
-    <string name="nothing_to_read_body">Откройте PDF, чтобы начать. Открытые файлы останутся здесь — на той странице, где вы остановились.</string>
     <string name="nothing_to_read_body_scan">Откройте PDF или отсканируйте бумажный документ. Открытые файлы останутся здесь — на той странице, где вы остановились.</string>
     <string name="try_sample">Попробовать пример</string>
     <string name="default_offer">Открывайте PDF из других приложений в %1$s</string>
@@ -131,7 +127,6 @@
     <string name="share_pages">Поделиться страницами…</string>
     <string name="export_to_excel">Экспорт в Excel</string>
     <string name="truncated">Файл обрезан: в сохранившейся части нет ни одной его страницы.</string>
-    <string name="markup">Разметка</string>
     <string name="highlight">Выделить</string>
     <string name="underline">Подчеркнуть</string>
     <string name="strike_through">Зачеркнуть</string>
@@ -260,7 +255,6 @@
     <string name="hold_steady">Не двигайте камеру</string>
     <string name="page_found">Страница найдена</string>
     <string name="move_closer">Поднесите ближе</string>
-    <string name="too_dark">Слишком темно — включите фонарик</string>
     <plurals name="pages_captured">
         <item quantity="one">Снята %1$d страница</item>
         <item quantity="few">Снято %1$d страницы</item>
@@ -280,15 +274,8 @@
         <item quantity="other">Добавить %1$d страницы в %2$s</item>
     </plurals>
     <string name="save_as_pdf">Сохранить как PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d страница · %2$s · с поиском</item>
-        <item quantity="few">%1$d страницы · %2$s · с поиском</item>
-        <item quantity="many">%1$d страниц · %2$s · с поиском</item>
-        <item quantity="other">%1$d страницы · %2$s · с поиском</item>
-    </plurals>
     <string name="scanned_page">Страница %1$d, отсканирована, %2$s</string>
     <string name="reset">Сбросить</string>
-    <string name="looks_right">Всё верно</string>
     <plurals name="pages_added">
         <item quantity="one">Добавлена %1$d страница</item>
         <item quantity="few">Добавлено %1$d страницы</item>
@@ -351,12 +338,6 @@
     </plurals>
     <string name="select">Выбрать</string>
     <string name="select_pages">Выберите страницы</string>
-    <plurals name="pages_selected">
-        <item quantity="one">Выбрана %1$d</item>
-        <item quantity="few">Выбрано %1$d</item>
-        <item quantity="many">Выбрано %1$d</item>
-        <item quantity="other">Выбрано %1$d</item>
-    </plurals>
     <string name="insert_after_page">Вставить после страницы %1$d</string>
     <string name="blank_page">Пустая страница</string>
     <string name="insert_file">Из файла…</string>

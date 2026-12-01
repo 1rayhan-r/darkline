@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">फ़ाइल खोलें</string>
-    <string name="empty_title">अभी तक कोई दस्तावेज़ नहीं</string>
-    <string name="empty_body">पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।</string>
     <string name="open_a_pdf">PDF खोलें</string>
     <string name="nothing_to_read">अभी पढ़ने के लिए कुछ नहीं</string>
-    <string name="nothing_to_read_body">शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।</string>
     <string name="nothing_to_read_body_scan">PDF खोलें या कोई कागज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।</string>
     <string name="try_sample">नमूना आज़माएँ</string>
     <string name="default_offer">दूसरे ऐप्स से PDF %1$s में खोलें</string>
@@ -127,7 +123,6 @@
     <string name="share_pages">पृष्ठ शेयर करें…</string>
     <string name="export_to_excel">Excel में एक्सपोर्ट करें</string>
     <string name="truncated">यह अधूरी है: बचे हुए हिस्से में इसका कोई भी पृष्ठ नहीं है।</string>
-    <string name="markup">मार्कअप</string>
     <string name="highlight">हाइलाइट</string>
     <string name="underline">रेखांकित करें</string>
     <string name="strike_through">स्ट्राइक-थ्रू</string>
@@ -254,7 +249,6 @@
     <string name="hold_steady">स्थिर रखें</string>
     <string name="page_found">पृष्ठ मिल गया</string>
     <string name="move_closer">और पास जाएँ</string>
-    <string name="too_dark">बहुत अँधेरा है — टॉर्च टैप करें</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d पृष्ठ कैप्चर किया गया</item>
         <item quantity="other">%1$d पृष्ठ कैप्चर किए गए</item>
@@ -270,13 +264,8 @@
         <item quantity="other">%2$s में %1$d पृष्ठ जोड़ें</item>
     </plurals>
     <string name="save_as_pdf">PDF के रूप में सहेजें</string>
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d पृष्ठ · %2$s · खोजने योग्य</item>
-        <item quantity="other">%1$d पृष्ठ · %2$s · खोजने योग्य</item>
-    </plurals>
     <string name="scanned_page">पृष्ठ %1$d, स्कैन किया गया, %2$s</string>
     <string name="reset">रीसेट करें</string>
-    <string name="looks_right">ठीक है</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d पृष्ठ जोड़ा गया</item>
         <item quantity="other">%1$d पृष्ठ जोड़े गए</item>
@@ -329,10 +318,6 @@
     </plurals>
     <string name="select">चुनें</string>
     <string name="select_pages">पृष्ठ चुनें</string>
-    <plurals name="pages_selected">
-        <item quantity="one">%1$d चुना गया</item>
-        <item quantity="other">%1$d चुने गए</item>
-    </plurals>
     <string name="insert_after_page">पृष्ठ %1$d के बाद डालें</string>
     <string name="blank_page">खाली पृष्ठ</string>
     <string name="insert_file">फ़ाइल से…</string>

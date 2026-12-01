@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">Abrir archivo</string>
-    <string name="empty_title">Aún no hay documentos</string>
-    <string name="empty_body">Abre un PDF para empezar a leer. Los archivos que abras aparecerán aquí.</string>
     <string name="open_a_pdf">Abrir un PDF</string>
     <string name="nothing_to_read">Aún no hay nada que leer</string>
-    <string name="nothing_to_read_body">Abre un PDF para empezar. Lo que abras se queda aquí, en la página donde lo dejaste.</string>
     <string name="nothing_to_read_body_scan">Abre un PDF o escanea un documento en papel. Lo que abras se queda aquí, en la página donde lo dejaste.</string>
     <string name="try_sample">Probar un ejemplo</string>
     <string name="default_offer">Abre PDF de otras apps con %1$s</string>
@@ -129,7 +125,6 @@
     <string name="share_pages">Compartir páginas…</string>
     <string name="export_to_excel">Exportar a Excel</string>
     <string name="truncated">Está cortado: ninguna de sus páginas está en la parte que queda.</string>
-    <string name="markup">Marcado</string>
     <string name="highlight">Resaltar</string>
     <string name="underline">Subrayar</string>
     <string name="strike_through">Tachar</string>
@@ -257,7 +252,6 @@
     <string name="hold_steady">Mantenlo quieto</string>
     <string name="page_found">Página detectada</string>
     <string name="move_closer">Acércate</string>
-    <string name="too_dark">Demasiado oscuro — toca la linterna</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d página capturada</item>
         <item quantity="many">%1$d de páginas capturadas</item>
@@ -275,14 +269,8 @@
         <item quantity="other">Añadir %1$d páginas a %2$s</item>
     </plurals>
     <string name="save_as_pdf">Guardar como PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d página · %2$s · con búsqueda</item>
-        <item quantity="many">%1$d de páginas · %2$s · con búsqueda</item>
-        <item quantity="other">%1$d páginas · %2$s · con búsqueda</item>
-    </plurals>
     <string name="scanned_page">Página %1$d, escaneada, %2$s</string>
     <string name="reset">Restablecer</string>
-    <string name="looks_right">Está bien</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d página añadida</item>
         <item quantity="many">%1$d de páginas añadidas</item>
@@ -340,11 +328,6 @@
     </plurals>
     <string name="select">Seleccionar</string>
     <string name="select_pages">Seleccionar páginas</string>
-    <plurals name="pages_selected">
-        <item quantity="one">%1$d seleccionada</item>
-        <item quantity="many">%1$d seleccionadas</item>
-        <item quantity="other">%1$d seleccionadas</item>
-    </plurals>
     <string name="insert_after_page">Insertar después de la página %1$d</string>
     <string name="blank_page">Página en blanco</string>
     <string name="insert_file">Desde archivo…</string>

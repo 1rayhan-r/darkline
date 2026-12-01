@@ -936,12 +936,8 @@ key-left = السهم لليسار
 key-right = السهم لليمين
 key-up = السهم لأعلى
 key-down = السهم لأسفل
-mobile-open-file = فتح ملف
-mobile-empty-title = لا توجد مستندات بعد
-mobile-empty-body = يمكن فتح ملف PDF لبدء القراءة. تظهر هنا الملفات التي تُفتح.
 mobile-open-a-pdf = فتح ملف PDF
 mobile-nothing-to-read = لا شيء للقراءة بعد
-mobile-nothing-to-read-body = يمكن فتح ملف PDF للبدء. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.
 mobile-nothing-to-read-body-scan = يمكن فتح ملف PDF أو مسح مستند ورقي ضوئيًا. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.
 mobile-try-sample = تجربة ملف نموذجي
 mobile-default-offer = فتح ملفات PDF من التطبيقات الأخرى باستخدام { $app }
@@ -1112,7 +1108,6 @@ mobile-open-from-files = فتح من الملفات…
 mobile-no-access = ربما لم يعد بإمكان هذا التطبيق قراءته هناك. يمكن فتحه مرة أخرى من تطبيق الملفات.
 mobile-damaged = الملف تالف، أو ليس ملف PDF.
 mobile-truncated = الملف مقطوع: لا توجد أي من صفحاته في الجزء المتبقي منه.
-mobile-markup = تعليم
 mobile-highlight = تظليل
 mobile-underline = تسطير
 mobile-strike-through = شطب
@@ -1273,7 +1268,6 @@ mobile-line-up-page = ضع الصفحة داخل الإطار
 mobile-hold-steady = ثبّت الهاتف
 mobile-page-found = تم العثور على الصفحة
 mobile-move-closer = اقترب أكثر
-mobile-too-dark = الإضاءة خافتة جدًا — اضغط على الكشاف
 mobile-pages-captured = { $count ->
     [zero] لم تُلتقط أي صفحة
     [one] تم التقاط صفحة واحدة
@@ -1297,17 +1291,8 @@ mobile-add-pages = { $count ->
    *[other] إضافة { $count } صفحة إلى { $name }
 }
 mobile-save-as-pdf = حفظ بصيغة PDF
-mobile-scan-summary = { $count ->
-    [zero] لا صفحات · { $size } · قابلة للبحث
-    [one] صفحة واحدة · { $size } · قابلة للبحث
-    [two] صفحتان · { $size } · قابلتان للبحث
-    [few] { $count } صفحات · { $size } · قابلة للبحث
-    [many] { $count } صفحة · { $size } · قابلة للبحث
-   *[other] { $count } صفحة · { $size } · قابلة للبحث
-}
 mobile-scanned-page = الصفحة { $page }، ممسوحة ضوئيًا، { $size }
 mobile-reset = إعادة تعيين
-mobile-looks-right = يبدو جيدًا
 mobile-pages-added = { $count ->
     [zero] لم تُضف أي صفحة
     [one] تمت إضافة صفحة واحدة
@@ -1346,7 +1331,6 @@ mobile-corner-top-left = الزاوية العلوية اليسرى
 mobile-corner-top-right = الزاوية العلوية اليمنى
 mobile-corner-bottom-right = الزاوية السفلية اليمنى
 mobile-corner-bottom-left = الزاوية السفلية اليسرى
-mobile-making-searchable = جارٍ جعل الصفحة { $page } من { $count } قابلة للبحث
 mobile-scan-write-failed = تعذّر الحفظ. تحقق من المساحة المتوفرة على هذا الجهاز وحاول مرة أخرى.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1487,14 +1471,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = تحديد
 mobile-select-pages = حدّد الصفحات
-mobile-pages-selected = { $count ->
-    [zero] { $count } صفحة محددة
-    [one] صفحة واحدة محددة
-    [two] صفحتان محددتان
-    [few] { $count } صفحات محددة
-    [many] { $count } صفحة محددة
-   *[other] { $count } صفحة محددة
-}
 mobile-insert-after-page = إدراج بعد الصفحة { $page }
 mobile-blank-page = صفحة فارغة
 mobile-insert-file = من ملف…

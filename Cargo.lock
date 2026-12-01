@@ -3590,7 +3590,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "unicode-normalization",
  "zip",
 ]
 
@@ -3695,8 +3694,6 @@ dependencies = [
 name = "reader-render-gpu"
 version = "0.1.0"
 dependencies = [
- "png 0.18.1",
- "pollster",
  "reader-core",
  "vello",
  "wgpu",

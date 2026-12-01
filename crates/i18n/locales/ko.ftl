@@ -768,12 +768,8 @@ key-left = 왼쪽 화살표
 key-right = 오른쪽 화살표
 key-up = 위쪽 화살표
 key-down = 아래쪽 화살표
-mobile-open-file = 파일 열기
-mobile-empty-title = 아직 문서 없음
-mobile-empty-body = PDF를 열어 읽기를 시작할 수 있습니다. 연 파일이 여기에 표시됩니다.
 mobile-open-a-pdf = PDF 열기
 mobile-nothing-to-read = 아직 읽을 문서 없음
-mobile-nothing-to-read-body = PDF를 열어 시작하세요. 연 문서는 마지막으로 본 페이지 그대로 여기에 남아 있습니다.
 mobile-nothing-to-read-body-scan = PDF를 열거나 종이 문서를 스캔하세요. 연 문서는 마지막으로 본 페이지 그대로 여기에 남아 있습니다.
 mobile-try-sample = 샘플 사용해 보기
 mobile-default-offer = 다른 앱에서 PDF를 열 때 { $app } 사용
@@ -924,7 +920,6 @@ mobile-open-from-files = 파일 앱에서 열기…
 mobile-no-access = 이 앱에서 더 이상 해당 위치의 파일을 읽을 수 없을 수 있습니다. 파일 앱에서 다시 열 수 있습니다.
 mobile-damaged = 파일이 손상되었거나 PDF가 아닙니다.
 mobile-truncated = 파일이 중간에 잘려 있어 남은 부분에 페이지가 없습니다.
-mobile-markup = 마크업
 mobile-highlight = 하이라이트
 mobile-underline = 밑줄
 mobile-strike-through = 취소선
@@ -1075,7 +1070,6 @@ mobile-line-up-page = 페이지를 화면에 맞추세요
 mobile-hold-steady = 움직이지 마세요
 mobile-page-found = 페이지 인식됨
 mobile-move-closer = 더 가까이 대세요
-mobile-too-dark = 너무 어둡습니다 — 손전등을 탭하세요
 mobile-pages-captured = { $count ->
    *[other] { $count }페이지 촬영됨
 }
@@ -1089,12 +1083,8 @@ mobile-add-pages = { $count ->
    *[other] { $name }에 { $count }페이지 추가
 }
 mobile-save-as-pdf = PDF로 저장
-mobile-scan-summary = { $count ->
-   *[other] { $count }페이지 · { $size } · 검색 가능
-}
 mobile-scanned-page = 페이지 { $page }, 스캔됨, { $size }
 mobile-reset = 초기화
-mobile-looks-right = 이대로 사용
 mobile-pages-added = { $count ->
    *[other] { $count }페이지 추가됨
 }
@@ -1117,7 +1107,6 @@ mobile-corner-top-left = 왼쪽 위 모서리
 mobile-corner-top-right = 오른쪽 위 모서리
 mobile-corner-bottom-right = 오른쪽 아래 모서리
 mobile-corner-bottom-left = 왼쪽 아래 모서리
-mobile-making-searchable = { $count }페이지 중 { $page }페이지를 검색 가능하게 만드는 중
 mobile-scan-write-failed = 저장할 수 없습니다. 이 기기의 저장 공간을 확인한 후 다시 시도하세요.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1243,9 +1232,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = 선택
 mobile-select-pages = 페이지 선택
-mobile-pages-selected = { $count ->
-   *[other] { $count }개 선택됨
-}
 mobile-insert-after-page = { $page }페이지 뒤에 삽입
 mobile-blank-page = 빈 페이지
 mobile-insert-file = 파일에서…

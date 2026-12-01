@@ -286,10 +286,6 @@ impl TextIndex {
         Ok((pt, true))
     }
 
-    pub fn stop_build(&self) {
-        self.build_cancel.cancel();
-    }
-
     /// Search `req`; see `Document::find`.
     pub fn find(&self, doc: &Document, req: &FindRequest, cancel: &CancelToken, on: &mut dyn FnMut(FindEvent) -> bool) -> Result<FindSummary> {
         let t0 = Instant::now();
@@ -472,8 +468,8 @@ impl TextIndex {
     }
 
     /// Start indexing the rest of the document in the background, outward from `start`, on
-    /// low-priority threads (once per document; stops when the document is dropped, the budget
-    /// is full or `stop_build` is called).
+    /// low-priority threads (once per document; stops when the document is dropped or the budget
+    /// is full).
     pub fn start_build(&self, doc: &Document, start: usize) {
         if self.build_started.swap(true, Ordering::AcqRel) {
             return;

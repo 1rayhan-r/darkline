@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">開啟檔案</string>
-    <string name="empty_title">尚無文件</string>
-    <string name="empty_body">開啟 PDF 即可開始閱讀。開啟過的檔案會顯示在這裡。</string>
     <string name="open_a_pdf">打開 PDF</string>
     <string name="nothing_to_read">尚無可閱讀的內容</string>
-    <string name="nothing_to_read_body">開啟 PDF 即可開始。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
     <string name="nothing_to_read_body_scan">開啟 PDF 或掃描紙本文件。開啟過的檔案會保留在這裡，並停在你上次離開的頁面。</string>
     <string name="try_sample">試用範例</string>
     <string name="default_offer">使用 %1$s 開啟其他應用程式中的 PDF</string>
@@ -125,7 +121,6 @@
     <string name="share_pages">分享頁面…</string>
     <string name="export_to_excel">匯出為 Excel</string>
     <string name="truncated">檔案不完整：保留下來的部分中沒有任何頁面。</string>
-    <string name="markup">標示</string>
     <string name="highlight">螢光標示</string>
     <string name="underline">底線</string>
     <string name="strike_through">刪除線</string>
@@ -251,7 +246,6 @@
     <string name="hold_steady">請保持穩定</string>
     <string name="page_found">已偵測到頁面</string>
     <string name="move_closer">請靠近一點</string>
-    <string name="too_dark">太暗了，請點按手電筒</string>
     <plurals name="pages_captured">
         <item quantity="other">已拍攝 %1$d 頁</item>
     </plurals>
@@ -265,12 +259,8 @@
         <item quantity="other">將 %1$d 頁加入「%2$s」</item>
     </plurals>
     <string name="save_as_pdf">儲存為 PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="other">%1$d 頁 · %2$s · 可搜尋</item>
-    </plurals>
     <string name="scanned_page">第 %1$d 頁，已掃描，%2$s</string>
     <string name="reset">重設</string>
-    <string name="looks_right">沒問題</string>
     <plurals name="pages_added">
         <item quantity="other">已加入 %1$d 頁</item>
     </plurals>
@@ -318,9 +308,6 @@
     </plurals>
     <string name="select">選取</string>
     <string name="select_pages">選取頁面</string>
-    <plurals name="pages_selected">
-        <item quantity="other">已選取 %1$d 頁</item>
-    </plurals>
     <string name="insert_after_page">在第 %1$d 頁後插入</string>
     <string name="blank_page">空白頁</string>
     <string name="insert_file">從檔案…</string>

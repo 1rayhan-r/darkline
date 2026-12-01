@@ -174,20 +174,6 @@ impl OwnedImage {
         Ok(OwnedImage { data, width, height })
     }
 
-    /// Convert from BGRA8 (as many PDF renderers produce), optionally with
-    /// premultiplied alpha.
-    pub fn from_bgra(data: &[u8], width: u32, height: u32, stride: usize, premultiplied: bool) -> Result<Self, OcrError> {
-        let src = ImageRef::new(data, width, height, stride)?;
-        let mut out = Vec::with_capacity(width as usize * height as usize * 4);
-        for y in 0..height {
-            for &[b, g, r, a] in src.row(y).as_chunks::<4>().0 {
-                let un = |c: u8| if premultiplied && a > 0 && a < 255 { ((c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8 } else { c };
-                out.extend_from_slice(&[un(r), un(g), un(b), a]);
-            }
-        }
-        Ok(OwnedImage { data: out, width, height })
-    }
-
     pub fn as_ref(&self) -> ImageRef<'_> {
         ImageRef { data: &self.data, width: self.width, height: self.height, stride: self.width as usize * 4 }
     }

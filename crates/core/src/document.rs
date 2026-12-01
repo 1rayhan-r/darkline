@@ -663,17 +663,6 @@ impl Document {
         Ok(self.text_page(page)?.hits_for(matches))
     }
 
-    /// Index the document's text in the background now (low-priority threads, outward from
-    /// `start`), e.g. when the app is idle after opening it. `find` starts it otherwise.
-    pub fn start_text_index(&self, start: usize) {
-        self.inner.index.start_build(self, start);
-    }
-
-    /// Stop the background index build (indexed pages stay).
-    pub fn stop_text_index(&self) {
-        self.inner.index.stop_build();
-    }
-
     /// A key for this file's content (size and a hash of its first and last 64 KiB), for caches
     /// that outlive the process. 0 when the engine doesn't hold the bytes.
     pub fn content_key(&self) -> u64 {

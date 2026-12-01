@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 22;
+pub const READER_ABI_VERSION: u32 = 23;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -252,19 +252,19 @@ pub struct ReaderRect {
 pub struct ReaderChar {
     /// A Unicode scalar value.
     pub codepoint: u32,
-    /// The line it's on (an index into the lines).
+    /// The line it's on: the page's lines numbered from 0, in reading order.
     pub line: u32,
     pub quad: [f32; 8],
 }
 
-/// A run of characters (a line or a word): `first` and `count` index the characters.
+/// A run of characters (a word): `first` and `count` index the characters.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReaderSpan {
     pub first: u32,
     pub count: u32,
     pub bbox: ReaderRect,
-    /// Lines: 1 for right-to-left. Words: 0.
+    /// 0 (a word's direction isn't kept).
     pub rtl: u32,
 }
 
@@ -310,7 +310,6 @@ pub struct ReaderLink {
 pub struct ReaderText {
     page: Arc<reader_core::TextPage>,
     chars: Vec<ReaderChar>,
-    lines: Vec<ReaderSpan>,
     words: Vec<ReaderSpan>,
     utf8: Vec<u8>,
 }
@@ -894,8 +893,8 @@ pub unsafe extern "C" fn reader_thumbnail(
     })
 }
 
-/// Page `page`'s text: its characters with glyph boxes, lines and words (free it with
-/// reader_text_free).
+/// Page `page`'s text: its characters with glyph boxes and the line each is on, and its words
+/// (free it with reader_text_free).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_text_open(document: *const ReaderDocument, page: u32, text: *mut *mut ReaderText) -> ReaderStatus {
     call(|| {
@@ -903,23 +902,17 @@ pub unsafe extern "C" fn reader_text_open(document: *const ReaderDocument, page:
         let tp = d.text_page(page_of(d, page)?)?;
         let rect = |r: &reader_core::Rect| ReaderRect { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1 };
         let mut line_of = vec![0u32; tp.chars.len()];
-        let lines = tp
-            .lines
-            .iter()
-            .enumerate()
-            .map(|(i, l)| {
-                for c in l.chars.clone() {
-                    if let Some(x) = line_of.get_mut(c) {
-                        *x = i as u32;
-                    }
+        for (i, l) in tp.lines.iter().enumerate() {
+            for c in l.chars.clone() {
+                if let Some(x) = line_of.get_mut(c) {
+                    *x = i as u32;
                 }
-                ReaderSpan { first: l.chars.start as u32, count: l.chars.len() as u32, bbox: rect(&l.bbox), rtl: l.rtl as u32 }
-            })
-            .collect();
+            }
+        }
         let chars = tp.chars.iter().zip(&line_of).map(|(c, &line)| ReaderChar { codepoint: c.c as u32, line, quad: c.quad.points.map(|p| [p.x, p.y]).concat().try_into().unwrap_or_default() }).collect();
         let words = tp.words.iter().map(|w| ReaderSpan { first: w.chars.start as u32, count: w.chars.len() as u32, bbox: rect(&w.bbox), rtl: 0 }).collect();
         let utf8 = tp.text().into_bytes();
-        unsafe { out(text, Box::into_raw(Box::new(ReaderText { page: tp, chars, lines, words, utf8 }))) }
+        unsafe { out(text, Box::into_raw(Box::new(ReaderText { page: tp, chars, words, utf8 }))) }
     })
 }
 
@@ -927,11 +920,6 @@ pub unsafe extern "C" fn reader_text_open(document: *const ReaderDocument, page:
 pub unsafe extern "C" fn reader_text_chars(text: *const ReaderText, count: *mut usize) -> *const ReaderChar {
     // SAFETY: a text from reader_text_open, not yet freed.
     get(std::ptr::null(), || unsafe { text.as_ref() }.map_or(std::ptr::null(), |t| unsafe { slice_out(&t.chars, count) }))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_text_lines(text: *const ReaderText, count: *mut usize) -> *const ReaderSpan {
-    get(std::ptr::null(), || unsafe { text.as_ref() }.map_or(std::ptr::null(), |t| unsafe { slice_out(&t.lines, count) }))
 }
 
 #[unsafe(no_mangle)]
@@ -1198,22 +1186,6 @@ pub unsafe extern "C" fn reader_document_note_markers(document: *const ReaderDoc
             .collect();
         unsafe { edit::copy_out(&list, markers, capacity) };
         list.len()
-    })
-}
-
-/// The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a
-/// text mark by its lines, the rest by their rectangles, a little slack around (as
-/// `reader_edit_hit`). Writes it to `annot` and returns true, or false when there's none.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_document_hit(document: *const ReaderDocument, page: u32, x: f32, y: f32, annot: *mut ReaderPageAnnot) -> bool {
-    get(false, || {
-        let Ok(d) = (unsafe { doc(document) }) else { return false };
-        let Ok(p) = page_of(d, page) else { return false };
-        let Some(a) = d.annot_at(p, [x, y]).filter(|_| x.is_finite() && y.is_finite()) else { return false };
-        if let Some(out) = unsafe { annot.as_mut() } {
-            *out = page_annot(&a);
-        }
-        true
     })
 }
 

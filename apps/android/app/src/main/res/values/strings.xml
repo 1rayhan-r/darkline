@@ -1,18 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <!-- Android, the home screen's button that opens the system's file picker. -->
-    <string name="open_file">Open file</string>
-    <!-- Both apps, the home screen with no recent documents: its title. -->
-    <string name="empty_title">No documents yet</string>
-    <!-- Android, under that title. -->
-    <string name="empty_body">Open a PDF to start reading. Files you open appear here.</string>
     <!-- Both apps, Home's button that opens the system's file picker (iOS's + button too). -->
     <string name="open_a_pdf">Open a PDF</string>
     <!-- Both apps, Home with no documents yet: its title. -->
     <string name="nothing_to_read">Nothing to read yet</string>
-    <!-- Both apps, under that title. -->
-    <string name="nothing_to_read_body">Open a PDF to start. What you open stays here, at the page you left.</string>
     <!-- Both apps, under that title once the app can scan. -->
     <string name="nothing_to_read_body_scan">Open a PDF or scan a paper document. What you open stays here, at the page you left.</string>
     <!-- Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on. -->
@@ -247,8 +239,6 @@
     <string name="export_to_excel">Export to Excel</string>
     <!-- Both apps, why a document can't be opened: it's a PDF cut short before any of its pages. -->
     <string name="truncated">It’s cut short: none of its pages are in the part that’s there.</string>
-    <!-- Both apps, the reader's button that shows the markup tools (and hides them again). -->
-    <string name="markup">Markup</string>
     <!-- Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen. -->
     <string name="highlight">Highlight</string>
     <!-- Both apps, the menu over selected text: underlines it. -->
@@ -498,8 +488,6 @@
     <string name="page_found">Page found</string>
     <!-- Android, the camera's guidance when the page is too small in the frame. -->
     <string name="move_closer">Move closer</string>
-    <!-- Android, the camera's guidance when the picture is too dark to find the page. -->
-    <string name="too_dark">Too dark — tap the torch</string>
     <!-- Android, the camera's page stack, as a screen reader names it. -->
     <plurals name="pages_captured">
         <item quantity="one">%1$d page captured</item>
@@ -524,17 +512,10 @@
     </plurals>
     <!-- Android, the review's main button for a new document. -->
     <string name="save_as_pdf">Save as PDF</string>
-    <!-- Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched. -->
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d page · %2$s · searchable</item>
-        <item quantity="other">%1$d pages · %2$s · searchable</item>
-    </plurals>
     <!-- Android, a scanned page in the review, as a screen reader names it; $size is its size in the file. -->
     <string name="scanned_page">Page %1$d, scanned, %2$s</string>
     <!-- Android, puts a page's corners back where the camera found them. -->
     <string name="reset">Reset</string>
-    <!-- Android, the corner editor's button that keeps the corners and goes back to the review. -->
-    <string name="looks_right">Looks right</string>
     <!-- Android, the pill over the reader after scanned pages were added (beside Undo). -->
     <plurals name="pages_added">
         <item quantity="one">%1$d page added</item>
@@ -624,11 +605,6 @@
     <string name="select">Select</string>
     <!-- Both apps, the Pages sheet's title while picking pages, before any is picked. -->
     <string name="select_pages">Select pages</string>
-    <!-- Both apps, the Pages sheet's title: how many pages are picked. -->
-    <plurals name="pages_selected">
-        <item quantity="one">%1$d selected</item>
-        <item quantity="other">%1$d selected</item>
-    </plurals>
     <!-- Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap. -->
     <string name="insert_after_page">Insert after page %1$d</string>
     <!-- Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it. -->

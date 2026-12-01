@@ -768,12 +768,8 @@ key-left = Kiri
 key-right = Kanan
 key-up = Atas
 key-down = Bawah
-mobile-open-file = Buka file
-mobile-empty-title = Belum ada dokumen
-mobile-empty-body = Buka PDF untuk mulai membaca. File yang dibuka akan muncul di sini.
 mobile-open-a-pdf = Buka PDF
 mobile-nothing-to-read = Belum ada bacaan
-mobile-nothing-to-read-body = Buka PDF untuk memulai. File yang Anda buka tetap ada di sini, di halaman terakhir yang dibaca.
 mobile-nothing-to-read-body-scan = Buka PDF atau pindai dokumen kertas. File yang Anda buka tetap ada di sini, di halaman terakhir yang dibaca.
 mobile-try-sample = Coba contoh
 mobile-default-offer = Buka PDF dari aplikasi lain dengan { $app }
@@ -924,7 +920,6 @@ mobile-open-from-files = Buka dari File…
 mobile-no-access = Aplikasi ini mungkin tidak lagi dapat membacanya di sana. Buka lagi dari aplikasi File.
 mobile-damaged = File rusak atau bukan PDF.
 mobile-truncated = File terpotong: tidak ada halamannya di bagian yang tersisa.
-mobile-markup = Markup
 mobile-highlight = Sorot
 mobile-underline = Garis bawah
 mobile-strike-through = Coret
@@ -1075,7 +1070,6 @@ mobile-line-up-page = Posisikan halaman
 mobile-hold-steady = Tahan agar stabil
 mobile-page-found = Halaman ditemukan
 mobile-move-closer = Dekatkan
-mobile-too-dark = Terlalu gelap — ketuk senter
 mobile-pages-captured = { $count ->
    *[other] { $count } halaman diambil
 }
@@ -1089,12 +1083,8 @@ mobile-add-pages = { $count ->
    *[other] Tambahkan { $count } halaman ke { $name }
 }
 mobile-save-as-pdf = Simpan sebagai PDF
-mobile-scan-summary = { $count ->
-   *[other] { $count } halaman · { $size } · dapat dicari
-}
 mobile-scanned-page = Halaman { $page }, dipindai, { $size }
 mobile-reset = Atur ulang
-mobile-looks-right = Sudah pas
 mobile-pages-added = { $count ->
    *[other] { $count } halaman ditambahkan
 }
@@ -1117,7 +1107,6 @@ mobile-corner-top-left = Sudut kiri atas
 mobile-corner-top-right = Sudut kanan atas
 mobile-corner-bottom-right = Sudut kanan bawah
 mobile-corner-bottom-left = Sudut kiri bawah
-mobile-making-searchable = Membuat halaman { $page } dari { $count } dapat dicari
 mobile-scan-write-failed = Gagal menyimpan. Periksa ruang penyimpanan di perangkat ini, lalu coba lagi.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1243,9 +1232,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = Pilih
 mobile-select-pages = Pilih halaman
-mobile-pages-selected = { $count ->
-   *[other] { $count } dipilih
-}
 mobile-insert-after-page = Sisipkan setelah halaman { $page }
 mobile-blank-page = Halaman kosong
 mobile-insert-file = Dari file…

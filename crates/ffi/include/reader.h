@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 22
+#define READER_ABI_VERSION 23
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -511,7 +511,7 @@ typedef struct ReaderChar {
    */
   uint32_t codepoint;
   /**
-   * The line it's on (an index into the lines).
+   * The line it's on: the page's lines numbered from 0, in reading order.
    */
   uint32_t line;
   float quad[8];
@@ -528,14 +528,14 @@ typedef struct ReaderRect {
 } ReaderRect;
 
 /**
- * A run of characters (a line or a word): `first` and `count` index the characters.
+ * A run of characters (a word): `first` and `count` index the characters.
  */
 typedef struct ReaderSpan {
   uint32_t first;
   uint32_t count;
   struct ReaderRect bbox;
   /**
-   * Lines: 1 for right-to-left. Words: 0.
+   * 0 (a word's direction isn't kept).
    */
   uint32_t rtl;
 } ReaderSpan;
@@ -1137,16 +1137,14 @@ enum ReaderStatus reader_thumbnail(const struct ReaderDocument *document,
                                    uint32_t *height);
 
 /**
- * Page `page`'s text: its characters with glyph boxes, lines and words (free it with
- * reader_text_free).
+ * Page `page`'s text: its characters with glyph boxes and the line each is on, and its words
+ * (free it with reader_text_free).
  */
 enum ReaderStatus reader_text_open(const struct ReaderDocument *document,
                                    uint32_t page,
                                    struct ReaderText **text);
 
 const struct ReaderChar *reader_text_chars(const struct ReaderText *text, size_t *count);
-
-const struct ReaderSpan *reader_text_lines(const struct ReaderText *text, size_t *count);
 
 const struct ReaderSpan *reader_text_words(const struct ReaderText *text, size_t *count);
 
@@ -1245,17 +1243,6 @@ size_t reader_document_note_markers(const struct ReaderDocument *document,
                                     float badge,
                                     struct ReaderNoteMarker *markers,
                                     size_t capacity);
-
-/**
- * The topmost annotation under `x, y` (page space) of page `page`, with no edit session: a
- * text mark by its lines, the rest by their rectangles, a little slack around (as
- * `reader_edit_hit`). Writes it to `annot` and returns true, or false when there's none.
- */
-bool reader_document_hit(const struct ReaderDocument *document,
-                         uint32_t page,
-                         float x,
-                         float y,
-                         struct ReaderPageAnnot *annot);
 
 /**
  * Page `page`'s links (free them with reader_links_free).
@@ -1648,8 +1635,8 @@ enum ReaderStatus reader_edit_hit(const struct ReaderEdit *edit,
 
 /**
  * The session's id (as `reader_edit_annots` gives it) for the annotation at place `index` of
- * page `page`'s `/Annots`: what `reader_document_annots` or `reader_document_hit` found on
- * the document the session shows.
+ * page `page`'s `/Annots`: what `reader_document_annots` found on the document the session
+ * shows.
  */
 enum ReaderStatus reader_edit_annot_id(const struct ReaderEdit *edit,
                                        uint32_t page,

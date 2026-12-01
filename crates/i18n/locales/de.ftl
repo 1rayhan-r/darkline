@@ -822,12 +822,8 @@ key-left = Nach links
 key-right = Nach rechts
 key-up = Nach oben
 key-down = Nach unten
-mobile-open-file = Datei öffnen
-mobile-empty-title = Noch keine Dokumente
-mobile-empty-body = Zum Lesen ein PDF öffnen. Geöffnete Dateien erscheinen hier.
 mobile-open-a-pdf = PDF öffnen
 mobile-nothing-to-read = Noch nichts zu lesen
-mobile-nothing-to-read-body = PDF öffnen, um loszulegen. Geöffnete Dateien bleiben hier, an der zuletzt gelesenen Seite.
 mobile-nothing-to-read-body-scan = PDF öffnen oder ein Papierdokument scannen. Geöffnete Dateien bleiben hier, an der zuletzt gelesenen Seite.
 mobile-try-sample = Beispiel ausprobieren
 mobile-default-offer = PDFs aus anderen Apps mit { $app } öffnen
@@ -982,7 +978,6 @@ mobile-open-from-files = Aus „Dateien“ öffnen …
 mobile-no-access = Diese App darf die Datei dort möglicherweise nicht mehr lesen. Erneut über „Dateien“ öffnen.
 mobile-damaged = Die Datei ist beschädigt oder kein PDF.
 mobile-truncated = Die Datei ist unvollständig: Im vorhandenen Teil ist keine ihrer Seiten enthalten.
-mobile-markup = Markup
 mobile-highlight = Hervorheben
 mobile-underline = Unterstreichen
 mobile-strike-through = Durchstreichen
@@ -1135,7 +1130,6 @@ mobile-line-up-page = Seite ausrichten
 mobile-hold-steady = Ruhig halten
 mobile-page-found = Seite erkannt
 mobile-move-closer = Näher herangehen
-mobile-too-dark = Zu dunkel – Taschenlampe antippen
 mobile-pages-captured = { $count ->
     [one] { $count } Seite aufgenommen
    *[other] { $count } Seiten aufgenommen
@@ -1151,13 +1145,8 @@ mobile-add-pages = { $count ->
    *[other] { $count } Seiten zu { $name } hinzufügen
 }
 mobile-save-as-pdf = Als PDF sichern
-mobile-scan-summary = { $count ->
-    [one] { $count } Seite · { $size } · durchsuchbar
-   *[other] { $count } Seiten · { $size } · durchsuchbar
-}
 mobile-scanned-page = Seite { $page }, gescannt, { $size }
 mobile-reset = Zurücksetzen
-mobile-looks-right = Passt so
 mobile-pages-added = { $count ->
     [one] { $count } Seite hinzugefügt
    *[other] { $count } Seiten hinzugefügt
@@ -1183,7 +1172,6 @@ mobile-corner-top-left = Ecke oben links
 mobile-corner-top-right = Ecke oben rechts
 mobile-corner-bottom-right = Ecke unten rechts
 mobile-corner-bottom-left = Ecke unten links
-mobile-making-searchable = Seite { $page } von { $count } wird durchsuchbar gemacht
 mobile-scan-write-failed = Speichern fehlgeschlagen. Speicherplatz auf dem Gerät prüfen und erneut versuchen.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1312,10 +1300,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = Auswählen
 mobile-select-pages = Seiten auswählen
-mobile-pages-selected = { $count ->
-    [one] { $count } ausgewählt
-   *[other] { $count } ausgewählt
-}
 mobile-insert-after-page = Nach Seite { $page } einfügen
 mobile-blank-page = Leere Seite
 mobile-insert-file = Aus Datei …
