@@ -443,7 +443,7 @@ fn place_note(s: &mut App, page: usize, at: [f64; 2]) {
 }
 
 /// The annotation under a page point, topmost first, from the shown document's own listing:
-/// microseconds, no editor (`Document::annot_at`, the phones' `reader_document_hit`).
+/// microseconds, no editor (`Document::annot_at`).
 /// A note's marker first: it's drawn at one size at any zoom, not over its rectangle.
 pub(super) fn hit(s: &App, page: usize, pt: [f64; 2]) -> Option<reader_core::outline::PageAnnot> {
     let tab = s.tab()?;

@@ -401,14 +401,6 @@ fn floor(s: &str, at: usize) -> usize {
     s.floor_char_boundary(at.min(s.len()))
 }
 
-/// The whole document's text as copying all of it gives, flowed six pages at a time with `pass`'s
-/// measures (as reading mode flows it).
-pub fn copy_document(doc: &Document, pass: &Pass, cancel: &CancelToken) -> Result<String> {
-    let mut c = Copy::default();
-    copy_pages(doc, 0..doc.page_count(), pass, cancel, &mut c)?;
-    Ok(c.finish())
-}
-
 /// Every block of `pages` into `c`, flowed six at a time: as many windows at once as there are
 /// cores, joined in order. The same windows, so the same text; a window alone keeps only six pages'
 /// workers busy (the Arm manual's 17,150 pages took 22 s one window at a time).

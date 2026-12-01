@@ -27,7 +27,6 @@ xlsx = ["dep:rust_xlsxwriter"]
 
 [dependencies]
 reader-core = { path = "../core" }
-unicode-normalization = "0.1"
 reader-ops = { path = "../ops", optional = true }
 png = { version = "0.18", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }

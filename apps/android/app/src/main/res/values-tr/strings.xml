@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">Dosya aç</string>
-    <string name="empty_title">Henüz belge yok</string>
-    <string name="empty_body">Okumaya başlamak için bir PDF açın. Açtığınız dosyalar burada görünür.</string>
     <string name="open_a_pdf">PDF aç</string>
     <string name="nothing_to_read">Henüz okunacak bir şey yok</string>
-    <string name="nothing_to_read_body">Başlamak için bir PDF açın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.</string>
     <string name="nothing_to_read_body_scan">Bir PDF açın veya kâğıt bir belgeyi tarayın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.</string>
     <string name="try_sample">Örnek belgeyi dene</string>
     <string name="default_offer">Diğer uygulamalardaki PDF dosyalarını %1$s ile açın</string>
@@ -127,7 +123,6 @@
     <string name="share_pages">Sayfaları paylaş…</string>
     <string name="export_to_excel">Excel’e aktar</string>
     <string name="truncated">Yarıda kesilmiş: mevcut kısımda sayfalarının hiçbiri yok.</string>
-    <string name="markup">İşaretleme</string>
     <string name="highlight">Vurgula</string>
     <string name="underline">Altını çiz</string>
     <string name="strike_through">Üstünü çiz</string>
@@ -254,7 +249,6 @@
     <string name="hold_steady">Sabit tutun</string>
     <string name="page_found">Sayfa bulundu</string>
     <string name="move_closer">Daha yaklaşın</string>
-    <string name="too_dark">Çok karanlık — fenere dokunun</string>
     <plurals name="pages_captured">
         <item quantity="one">%1$d sayfa çekildi</item>
         <item quantity="other">%1$d sayfa çekildi</item>
@@ -270,13 +264,8 @@
         <item quantity="other">%2$s belgesine %1$d sayfa ekle</item>
     </plurals>
     <string name="save_as_pdf">PDF olarak kaydet</string>
-    <plurals name="scan_summary">
-        <item quantity="one">%1$d sayfa · %2$s · aranabilir</item>
-        <item quantity="other">%1$d sayfa · %2$s · aranabilir</item>
-    </plurals>
     <string name="scanned_page">Sayfa %1$d, tarandı, %2$s</string>
     <string name="reset">Sıfırla</string>
-    <string name="looks_right">Doğru görünüyor</string>
     <plurals name="pages_added">
         <item quantity="one">%1$d sayfa eklendi</item>
         <item quantity="other">%1$d sayfa eklendi</item>
@@ -329,10 +318,6 @@
     </plurals>
     <string name="select">Seç</string>
     <string name="select_pages">Sayfaları seçin</string>
-    <plurals name="pages_selected">
-        <item quantity="one">%1$d seçildi</item>
-        <item quantity="other">%1$d seçildi</item>
-    </plurals>
     <string name="insert_after_page">%1$d. sayfadan sonra ekle</string>
     <string name="blank_page">Boş sayfa</string>
     <string name="insert_file">Dosyadan…</string>

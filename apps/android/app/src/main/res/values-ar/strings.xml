@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">فتح ملف</string>
-    <string name="empty_title">لا توجد مستندات بعد</string>
-    <string name="empty_body">يمكن فتح ملف PDF لبدء القراءة. تظهر هنا الملفات التي تُفتح.</string>
     <string name="open_a_pdf">فتح ملف PDF</string>
     <string name="nothing_to_read">لا شيء للقراءة بعد</string>
-    <string name="nothing_to_read_body">يمكن فتح ملف PDF للبدء. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.</string>
     <string name="nothing_to_read_body_scan">يمكن فتح ملف PDF أو مسح مستند ورقي ضوئيًا. تبقى الملفات التي تُفتح هنا، عند آخر صفحة تم الوصول إليها.</string>
     <string name="try_sample">تجربة ملف نموذجي</string>
     <string name="default_offer">فتح ملفات PDF من التطبيقات الأخرى باستخدام ⁨%1$s⁩</string>
@@ -135,7 +131,6 @@
     <string name="share_pages">مشاركة صفحات…</string>
     <string name="export_to_excel">التصدير إلى Excel</string>
     <string name="truncated">الملف مقطوع: لا توجد أي من صفحاته في الجزء المتبقي منه.</string>
-    <string name="markup">تعليم</string>
     <string name="highlight">تظليل</string>
     <string name="underline">تسطير</string>
     <string name="strike_through">شطب</string>
@@ -266,7 +261,6 @@
     <string name="hold_steady">ثبّت الهاتف</string>
     <string name="page_found">تم العثور على الصفحة</string>
     <string name="move_closer">اقترب أكثر</string>
-    <string name="too_dark">الإضاءة خافتة جدًا — اضغط على الكشاف</string>
     <plurals name="pages_captured">
         <item quantity="zero">لم تُلتقط أي صفحة</item>
         <item quantity="one">تم التقاط صفحة واحدة</item>
@@ -290,17 +284,8 @@
         <item quantity="other">إضافة ⁨%1$d⁩ صفحة إلى ⁨%2$s⁩</item>
     </plurals>
     <string name="save_as_pdf">حفظ بصيغة PDF</string>
-    <plurals name="scan_summary">
-        <item quantity="zero">لا صفحات · ⁨%2$s⁩ · قابلة للبحث</item>
-        <item quantity="one">صفحة واحدة · ⁨%2$s⁩ · قابلة للبحث</item>
-        <item quantity="two">صفحتان · ⁨%2$s⁩ · قابلتان للبحث</item>
-        <item quantity="few">⁨%1$d⁩ صفحات · ⁨%2$s⁩ · قابلة للبحث</item>
-        <item quantity="many">⁨%1$d⁩ صفحة · ⁨%2$s⁩ · قابلة للبحث</item>
-        <item quantity="other">⁨%1$d⁩ صفحة · ⁨%2$s⁩ · قابلة للبحث</item>
-    </plurals>
     <string name="scanned_page">الصفحة ⁨%1$d⁩، ممسوحة ضوئيًا، ⁨%2$s⁩</string>
     <string name="reset">إعادة تعيين</string>
-    <string name="looks_right">يبدو جيدًا</string>
     <plurals name="pages_added">
         <item quantity="zero">لم تُضف أي صفحة</item>
         <item quantity="one">تمت إضافة صفحة واحدة</item>
@@ -373,14 +358,6 @@
     </plurals>
     <string name="select">تحديد</string>
     <string name="select_pages">حدّد الصفحات</string>
-    <plurals name="pages_selected">
-        <item quantity="zero">⁨%1$d⁩ صفحة محددة</item>
-        <item quantity="one">صفحة واحدة محددة</item>
-        <item quantity="two">صفحتان محددتان</item>
-        <item quantity="few">⁨%1$d⁩ صفحات محددة</item>
-        <item quantity="many">⁨%1$d⁩ صفحة محددة</item>
-        <item quantity="other">⁨%1$d⁩ صفحة محددة</item>
-    </plurals>
     <string name="insert_after_page">إدراج بعد الصفحة ⁨%1$d⁩</string>
     <string name="blank_page">صفحة فارغة</string>
     <string name="insert_file">من ملف…</string>

@@ -1328,18 +1328,10 @@ key-down = Down
 ## The mobile apps (iOS and Android): their own words, made into each app's string resources
 ## (cargo run -p reader-i18n --example mobile_strings). Short, as a phone's screen fits them.
 
-# Android, the home screen's button that opens the system's file picker.
-mobile-open-file = Open file
-# Both apps, the home screen with no recent documents: its title.
-mobile-empty-title = No documents yet
-# Android, under that title.
-mobile-empty-body = Open a PDF to start reading. Files you open appear here.
 # Both apps, Home's button that opens the system's file picker (iOS's + button too).
 mobile-open-a-pdf = Open a PDF
 # Both apps, Home with no documents yet: its title.
 mobile-nothing-to-read = Nothing to read yet
-# Both apps, under that title.
-mobile-nothing-to-read-body = Open a PDF to start. What you open stays here, at the page you left.
 # Both apps, under that title once the app can scan.
 mobile-nothing-to-read-body-scan = Open a PDF or scan a paper document. What you open stays here, at the page you left.
 # Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on.
@@ -1636,8 +1628,6 @@ mobile-no-access = This app may no longer read it there. Open it again from File
 mobile-damaged = It’s damaged, or it isn’t a PDF.
 # Both apps, why a document can't be opened: it's a PDF cut short before any of its pages.
 mobile-truncated = It’s cut short: none of its pages are in the part that’s there.
-# Both apps, the reader's button that shows the markup tools (and hides them again).
-mobile-markup = Markup
 # Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.
 mobile-highlight = Highlight
 # Both apps, the menu over selected text: underlines it.
@@ -1936,8 +1926,6 @@ mobile-hold-steady = Hold steady
 mobile-page-found = Page found
 # Android, the camera's guidance when the page is too small in the frame.
 mobile-move-closer = Move closer
-# Android, the camera's guidance when the picture is too dark to find the page.
-mobile-too-dark = Too dark — tap the torch
 # Android, the camera's page stack, as a screen reader names it.
 mobile-pages-captured = { $count ->
     [one] { $count } page captured
@@ -1962,17 +1950,10 @@ mobile-add-pages = { $count ->
 }
 # Android, the review's main button for a new document.
 mobile-save-as-pdf = Save as PDF
-# Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched.
-mobile-scan-summary = { $count ->
-    [one] { $count } page · { $size } · searchable
-   *[other] { $count } pages · { $size } · searchable
-}
 # Android, a scanned page in the review, as a screen reader names it; $size is its size in the file.
 mobile-scanned-page = Page { $page }, scanned, { $size }
 # Android, puts a page's corners back where the camera found them.
 mobile-reset = Reset
-# Android, the corner editor's button that keeps the corners and goes back to the review.
-mobile-looks-right = Looks right
 # Android, the pill over the reader after scanned pages were added (beside Undo).
 mobile-pages-added = { $count ->
     [one] { $count } page added
@@ -2014,8 +1995,6 @@ mobile-corner-top-right = Top right corner
 mobile-corner-bottom-right = Bottom right corner
 # iOS, the same, another corner.
 mobile-corner-bottom-left = Bottom left corner
-# iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
-mobile-making-searchable = Making page { $page } of { $count } searchable
 # iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
 mobile-scan-write-failed = Couldn’t keep that. Check the space on this device and try again.
 # Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word).
@@ -2076,11 +2055,6 @@ mobile-text-cant-set = { $count ->
 mobile-select = Select
 # Both apps, the Pages sheet's title while picking pages, before any is picked.
 mobile-select-pages = Select pages
-# Both apps, the Pages sheet's title: how many pages are picked.
-mobile-pages-selected = { $count ->
-    [one] { $count } selected
-   *[other] { $count } selected
-}
 # Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap.
 mobile-insert-after-page = Insert after page { $page }
 # Both apps, the Pages sheet's + menu: puts an empty page into that gap, the size of the page before it.

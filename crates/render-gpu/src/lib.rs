@@ -10,11 +10,9 @@
 //!   renderer into an image instead ([`PageScene::fallback`]).
 //! - [`Renderer`]: draws placed scenes into a wgpu texture the host owns (Rgba8Unorm with
 //!   storage binding, see [`target_texture`]); the host samples or blits it into its own pass.
-//!   [`Renderer::render_bitmap`] reads pixels back for headless use.
 //!
 //! Coordinates: a placement maps page space (points, top-left origin) to target pixels.
 
-pub mod compare;
 mod encode;
 mod present;
 
@@ -24,7 +22,7 @@ use encode::{Encoder, Images};
 use reader_core::display::ListOptions;
 use reader_core::display::vello_cpu::kurbo::{Affine, Rect};
 use reader_core::display::vello_cpu::peniko::{self, Color, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
-use reader_core::{Bitmap, CancelToken, Document, Error, ErrorKind, RenderRequest, Result, Transform};
+use reader_core::{Bitmap, CancelToken, Document, Error, ErrorKind, RenderRequest, Result};
 use std::sync::Arc;
 
 pub use wgpu;
@@ -42,53 +40,13 @@ pub fn pipeline_cache(device: &wgpu::Device, bytes: Option<&[u8]>) -> Option<wgp
     Some(unsafe { device.create_pipeline_cache(&wgpu::PipelineCacheDescriptor { label: Some("reader-render-gpu"), data: bytes, fallback: true }) })
 }
 
-/// A wgpu device and queue, from the host or made here.
+/// The host's wgpu device and queue.
 #[derive(Clone)]
 pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     /// The adapter's name, for logs.
     pub adapter: String,
-}
-
-impl Gpu {
-    /// A device of the system's default adapter, with no window (CLI, tests, benchmarks). On
-    /// Windows it's DX12, as Rune's windows draw there: Intel's Vulkan driver crashes in vello's
-    /// compute work (an access violation in igvk64.dll 27.20.100.8681, UHD Graphics) where DX12
-    /// draws the same pages. `WGPU_BACKEND` still chooses. Its shaders compile as Rune's do
-    /// (`dx12_compiler`) unless `WGPU_DX12_COMPILER` says otherwise.
-    pub fn headless() -> Result<Self> {
-        #[allow(unused_mut)]
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
-        #[cfg(windows)]
-        {
-            if std::env::var_os("WGPU_BACKEND").is_none() {
-                desc.backends = wgpu::Backends::DX12;
-            }
-            if std::env::var_os("WGPU_DX12_COMPILER").is_none() {
-                desc.backend_options.dx12.shader_compiler = dx12_compiler();
-            }
-        }
-        Self::from_instance(wgpu::Instance::new(desc))
-    }
-
-    /// A device of `instance`'s default adapter (a host's own wgpu instance, e.g. Rune's native
-    /// Metal one in benchmarks).
-    pub fn from_instance(instance: wgpu::Instance) -> Result<Self> {
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| Error::new(ErrorKind::Unsupported, format!("no GPU adapter: {e}")))?;
-        let limits = adapter.limits();
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("reader-render-gpu"),
-            required_limits: wgpu::Limits { max_storage_buffer_binding_size: limits.max_storage_buffer_binding_size, max_buffer_size: limits.max_buffer_size, ..Default::default() },
-            ..Default::default()
-        }))
-        .map_err(|e| Error::new(ErrorKind::Unsupported, format!("no GPU device: {e}")))?;
-        Ok(Self { device, queue, adapter: adapter.get_info().name })
-    }
 }
 
 /// A page encoded for the GPU at one scale. `Send`: build it on a worker thread.
@@ -506,55 +464,6 @@ impl Renderer {
         Err(too_big())
     }
 
-    /// Render one page region at `scale` and read it back, like [`Document::render`] does
-    /// on the CPU: `region` is in the page's pixel grid at `scale` (`None`: whole page).
-    pub fn render_page(&mut self, gpu: &Gpu, scene: &PageScene, scale: f32, region: Option<reader_core::PixelRect>) -> Result<Bitmap> {
-        let req = RenderRequest { region, ..RenderRequest::page(scene.page, scale) };
-        let r = req.resolved_region(reader_core::Size::new(scene.size.0, scene.size.1));
-        let transform = Affine::translate((-(r.x as f64), -(r.y as f64))) * Affine::scale(scale as f64);
-        let mut bmp = self.render_bitmap(gpu, r.w, r.h, peniko::color::palette::css::WHITE, &[Placement { scene, transform }])?;
-        bmp.page_to_pixel = Transform::scale(scale).then(&Transform::translate(-(r.x as f32), -(r.y as f32)));
-        Ok(bmp)
-    }
-
-    /// [`Renderer::render`] into a new texture, then read it back.
-    pub fn render_bitmap(&mut self, gpu: &Gpu, width: u32, height: u32, background: Color, pages: &[Placement<'_>]) -> Result<Bitmap> {
-        let tex = target_texture(&gpu.device, width, height);
-        let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-        self.render_complete(gpu, &view, width, height, background, pages)?;
-        Ok(Bitmap { width, height, data: read_back(gpu, &tex)?, page_to_pixel: Transform::scale(1.0), truncated: false, provisional: false })
-    }
-}
-
-/// Copy an Rgba8 texture to the CPU (blocks until the GPU is done, at most [`WATCHDOG`]).
-pub fn read_back(gpu: &Gpu, tex: &wgpu::Texture) -> Result<Vec<u8>> {
-    let (w, h) = (tex.width(), tex.height());
-    let bpr = (w * 4).next_multiple_of(256);
-    let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: bpr as u64 * h as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-    let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    enc.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-        wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: None } },
-        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-    );
-    gpu.queue.submit([enc.finish()]);
-    let mapped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = mapped.clone();
-    buf.slice(..).map_async(wgpu::MapMode::Read, move |r| flag.store(r.is_ok(), std::sync::atomic::Ordering::Release));
-    let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WATCHDOG) });
-    if !mapped.load(std::sync::atomic::Ordering::Acquire) {
-        return Err(timed_out());
-    }
-    let mut out = Vec::with_capacity(w as usize * h as usize * 4);
-    for row in buf.slice(..).get_mapped_range().unwrap().chunks_exact(bpr as usize) {
-        out.extend_from_slice(&row[..w as usize * 4]);
-    }
-    Ok(out)
-}
-
-/// Wait for submitted GPU work (benchmarks), at most [`WATCHDOG`].
-pub fn wait(gpu: &Gpu) {
-    let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WATCHDOG) });
 }
 
 /// How long a frame may take on the GPU before the device counts as stuck. A frame takes
@@ -567,19 +476,6 @@ const MAX_WORK_BYTES: u64 = 1 << 30;
 
 fn too_big() -> Error {
     Error::new(ErrorKind::Render, "the page needs more GPU memory than allowed (1 GB of work buffers)")
-}
-
-/// DXC when `dxcompiler.dll` ships beside the executable, loaded by that full path; FXC (part of
-/// Windows) otherwise, as Rune's `Gpu::dx12_compiler`. FXC never finishes a frame of the USGS
-/// map on Intel UHD Graphics and builds vello's pipelines 3-4x slower; wgpu's own lookup by bare
-/// name searches PATH, where another app's incompatible copy crashes the first compile.
-#[cfg(windows)]
-fn dx12_compiler() -> wgpu::Dx12Compiler {
-    let dll = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("dxcompiler.dll"))).filter(|p| p.is_file());
-    match dll.as_deref().and_then(std::path::Path::to_str) {
-        Some(path) => wgpu::Dx12Compiler::DynamicDxc { dxc_path: path.to_owned() },
-        None => wgpu::Dx12Compiler::Fxc,
-    }
 }
 
 fn timed_out() -> Error {

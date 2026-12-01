@@ -152,13 +152,6 @@ impl Obj {
             _ => None,
         }
     }
-    pub fn as_dict_mut(&mut self) -> Option<&mut Dict> {
-        match self {
-            Obj::Dict(d) => Some(d),
-            Obj::Stream(s) => Some(&mut s.dict),
-            _ => None,
-        }
-    }
     pub fn as_array(&self) -> Option<&Vec<Obj>> {
         match self {
             Obj::Array(a) => Some(a),

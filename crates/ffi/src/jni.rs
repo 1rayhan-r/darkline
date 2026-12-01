@@ -24,11 +24,9 @@
 //!     external fun lastError(): String
 //!     // 0 with lastStatus() PASSWORD_NEEDED (10) or PASSWORD_WRONG (11): ask, and open again
 //!     external fun openPath(path: String, password: ByteArray?): Long
-//!     external fun openBytes(data: ByteBuffer, password: ByteArray?): Long   // direct
 //!     external fun openFd(fd: Int, password: ByteArray?): Long   // ParcelFileDescriptor.fd
 //!     external fun close(doc: Long)
 //!     external fun pageCount(doc: Long): Int
-//!     external fun pageSize(doc: Long, page: Int, size: FloatArray): Int  // [width, height]
 //!     // every page's [width, height] pairs; status, | 0x10000 when they're exact
 //!     // (flags: READER_PAGE_SIZES_EXACT 1 reads every page; quick otherwise)
 //!     external fun pageSizes(doc: Long, flags: Int, exactPages: IntArray?, sizes: FloatArray): Int
@@ -49,7 +47,6 @@
 //!                            stride: Int, cancel: Long, size: IntArray): Int   // size: [width, height]
 //!     external fun textOpen(doc: Long, page: Int): Long
 //!     external fun textChars(text: Long): ByteBuffer   // ReaderChar records
-//!     external fun textLines(text: Long): ByteBuffer   // ReaderSpan
 //!     external fun textWords(text: Long): ByteBuffer   // ReaderSpan
 //!     external fun textUtf8(text: Long): ByteBuffer
 //!     external fun textRange(text: Long, start: Int, end: Int): String
@@ -280,17 +277,6 @@ extern "system" fn open_path(env: *mut JNIEnv, _: jclass, path: jstring, pass: j
     })
 }
 
-extern "system" fn open_bytes(env: *mut JNIEnv, _: jclass, data: jobject, pass: jbyteArray) -> jlong {
-    guard(0, || unsafe {
-        let Some((p, n)) = direct(env, data) else { return handle(ReaderStatus::InvalidArgument, ptr::null_mut::<u8>()) };
-        let pass = password(env, pass);
-        let (pp, pn) = pw(&pass);
-        let mut d = ptr::null_mut();
-        let s = reader_open_bytes(p, n, pp, pn, &mut d);
-        handle(s, d)
-    })
-}
-
 extern "system" fn open_fd(env: *mut JNIEnv, _: jclass, fd: jint, pass: jbyteArray) -> jlong {
     guard(0, || unsafe {
         let pass = password(env, pass);
@@ -307,21 +293,6 @@ extern "system" fn close(_: *mut JNIEnv, _: jclass, doc: jlong) {
 
 extern "system" fn page_count(_: *mut JNIEnv, _: jclass, doc: jlong) -> jint {
     unsafe { reader_page_count(doc as *const ReaderDocument) as jint }
-}
-
-extern "system" fn page_size(env: *mut JNIEnv, _: jclass, doc: jlong, page: jint, size: jfloatArray) -> jint {
-    guard(ReaderStatus::Internal as jint, || unsafe {
-        let mut s = ReaderSize::default();
-        let st = reader_page_size(doc as *const ReaderDocument, page as u32, &mut s);
-        if st == ReaderStatus::Ok && !size.is_null() {
-            if len(env, size) < 2 {
-                return status(ReaderStatus::InvalidArgument);
-            }
-            let v: [jfloat; 2] = [s.width, s.height];
-            (**env).SetFloatArrayRegion.unwrap()(env, size, 0, 2, v.as_ptr());
-        }
-        status(st)
-    })
 }
 
 extern "system" fn page_sizes(env: *mut JNIEnv, _: jclass, doc: jlong, flags: jint, exact_pages: jintArray, sizes: jfloatArray) -> jint {
@@ -480,7 +451,6 @@ views! {
     annots_items(ReaderAnnots) => reader_annots_items;
     annots_strings(ReaderAnnots) => reader_annots_strings;
     text_chars(ReaderText) => reader_text_chars;
-    text_lines(ReaderText) => reader_text_lines;
     text_words(ReaderText) => reader_text_words;
     text_utf8(ReaderText) => reader_text_utf8;
     search_hits(ReaderSearch) => reader_search_hits;
@@ -1303,13 +1273,6 @@ extern "system" fn scan_preview(env: *mut JNIEnv, _: jclass, s: jlong, page: jin
     })
 }
 
-extern "system" fn scan_set_words(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, texts: jobjectArray, quads: jfloatArray) -> jint {
-    guard(ReaderStatus::Internal as jint, || unsafe {
-        let Some((_keep, w)) = words(env, texts, quads) else { return status(ReaderStatus::InvalidArgument) };
-        status(reader_scan_set_words(sc(s), page as u32, w.as_ptr(), w.len()))
-    })
-}
-
 extern "system" fn scan_recognize(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, languages: jstring, c: jlong) -> jint {
     guard(ReaderStatus::Internal as jint, || unsafe {
         let l = opt_c(env, languages);
@@ -1584,12 +1547,10 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"lastStatus", c"()I", last_status as *mut c_void),
             method(c"lastError", c"()Ljava/lang/String;", last_error as *mut c_void),
             method(c"openPath", c"(Ljava/lang/String;[B)J", open_path as *mut c_void),
-            method(c"openBytes", c"(Ljava/nio/ByteBuffer;[B)J", open_bytes as *mut c_void),
             method(c"openFd", c"(I[B)J", open_fd as *mut c_void),
             method(c"close", c"(J)V", close as *mut c_void),
             method(c"pageCount", c"(J)I", page_count as *mut c_void),
             method(c"repairs", c"(J)[I", repairs as *mut c_void),
-            method(c"pageSize", c"(JI[F)I", page_size as *mut c_void),
             method(c"pageSizes", c"(JI[I[F)I", page_sizes as *mut c_void),
             method(c"pageHints", c"(J)I", page_hints as *mut c_void),
             method(c"cancelNew", c"()J", cancel_new as *mut c_void),
@@ -1599,7 +1560,6 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"thumbnail", c"(JIIILjava/nio/ByteBuffer;IJ[I)I", thumbnail as *mut c_void),
             method(c"textOpen", c"(JI)J", text_open as *mut c_void),
             method(c"textChars", c"(J)Ljava/nio/ByteBuffer;", text_chars as *mut c_void),
-            method(c"textLines", c"(J)Ljava/nio/ByteBuffer;", text_lines as *mut c_void),
             method(c"textWords", c"(J)Ljava/nio/ByteBuffer;", text_words as *mut c_void),
             method(c"textUtf8", c"(J)Ljava/nio/ByteBuffer;", text_utf8 as *mut c_void),
             method(c"textRange", c"(JII)Ljava/lang/String;", text_range as *mut c_void),
@@ -1691,7 +1651,6 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"scanPhotoPath", c"(JI)Ljava/lang/String;", scan_photo_path as *mut c_void),
             method(c"scanProcess", c"(JIJ)[B", scan_process as *mut c_void),
             method(c"scanPreview", c"(JIIILjava/nio/ByteBuffer;II[I)I", scan_preview as *mut c_void),
-            method(c"scanSetWords", c"(JI[Ljava/lang/String;[F)I", scan_set_words as *mut c_void),
             method(c"scanRecognize", c"(JILjava/lang/String;J)I", scan_recognize as *mut c_void),
             method(c"scanWritePdf", c"(JLjava/lang/String;IJ)I", scan_write_pdf as *mut c_void),
             method(c"editInsertScan", c"(JJI)I", edit_insert_scan as *mut c_void),

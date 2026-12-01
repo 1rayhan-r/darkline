@@ -32,7 +32,7 @@ mod text;
 #[cfg(feature = "xlsx")]
 mod xlsx;
 
-pub use copy::{Copy, Piece, PieceKind, TableCell, TableCells, contents_entry, copy_document, copy_pages, item_marker, pieces, table_cells};
+pub use copy::{Copy, Piece, PieceKind, TableCell, TableCells, contents_entry, copy_pages, item_marker, pieces, table_cells};
 pub use doc::HeadingSource;
 pub use layout::layout;
 pub use model::{Block, CellSpan, Inline, Link, Source, Span, TableMethod, plain};

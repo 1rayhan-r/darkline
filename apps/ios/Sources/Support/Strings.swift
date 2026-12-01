@@ -11,18 +11,10 @@ enum Strings {
     /// Android write them; Apple's data still gives Arabic Arabic-Indic digits).
     static let locale = Locale(identifier: (Bundle.main.preferredLocalizations.first ?? "en") + "@numbers=" + (Locale.Components(locale: .current).numberingSystem?.identifier ?? "latn"))
 
-    /// Android, the home screen's button that opens the system's file picker.
-    static var openFile: String { NSLocalizedString("mobile-open-file", comment: "") }
-    /// Both apps, the home screen with no recent documents: its title.
-    static var emptyTitle: String { NSLocalizedString("mobile-empty-title", comment: "") }
-    /// Android, under that title.
-    static var emptyBody: String { NSLocalizedString("mobile-empty-body", comment: "") }
     /// Both apps, Home's button that opens the system's file picker (iOS's + button too).
     static var openAPdf: String { NSLocalizedString("mobile-open-a-pdf", comment: "") }
     /// Both apps, Home with no documents yet: its title.
     static var nothingToRead: String { NSLocalizedString("mobile-nothing-to-read", comment: "") }
-    /// Both apps, under that title.
-    static var nothingToReadBody: String { NSLocalizedString("mobile-nothing-to-read-body", comment: "") }
     /// Both apps, under that title once the app can scan.
     static var nothingToReadBodyScan: String { NSLocalizedString("mobile-nothing-to-read-body-scan", comment: "") }
     /// Both apps, Home with no documents yet: opens a two-page sample to try highlighting, filling and signing on.
@@ -353,8 +345,6 @@ enum Strings {
     static var damaged: String { NSLocalizedString("mobile-damaged", comment: "") }
     /// Both apps, why a document can't be opened: it's a PDF cut short before any of its pages.
     static var truncated: String { NSLocalizedString("mobile-truncated", comment: "") }
-    /// Both apps, the reader's button that shows the markup tools (and hides them again).
-    static var markup: String { NSLocalizedString("mobile-markup", comment: "") }
     /// Both apps, the menu over selected text, and a markup tool: highlights it, as with a highlighter pen.
     static var highlight: String { NSLocalizedString("mobile-highlight", comment: "") }
     /// Both apps, the menu over selected text: underlines it.
@@ -669,8 +659,6 @@ enum Strings {
     static var pageFound: String { NSLocalizedString("mobile-page-found", comment: "") }
     /// Android, the camera's guidance when the page is too small in the frame.
     static var moveCloser: String { NSLocalizedString("mobile-move-closer", comment: "") }
-    /// Android, the camera's guidance when the picture is too dark to find the page.
-    static var tooDark: String { NSLocalizedString("mobile-too-dark", comment: "") }
     /// Android, the camera's page stack, as a screen reader names it.
     static func pagesCaptured(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-pages-captured", comment: ""), locale: locale, count)
@@ -693,18 +681,12 @@ enum Strings {
     }
     /// Android, the review's main button for a new document.
     static var saveAsPdf: String { NSLocalizedString("mobile-save-as-pdf", comment: "") }
-    /// Android, under the review's main button: the pages, their size in the file ($size, like 44 kB), and that their text can be searched.
-    static func scanSummary(_ count: Int, _ size: String) -> String {
-        String(format: NSLocalizedString("mobile-scan-summary", comment: ""), locale: locale, count, size)
-    }
     /// Android, a scanned page in the review, as a screen reader names it; $size is its size in the file.
     static func scannedPage(_ page: Int, _ size: String) -> String {
         String(format: NSLocalizedString("mobile-scanned-page", comment: ""), locale: locale, page, size)
     }
     /// Android, puts a page's corners back where the camera found them.
     static var reset: String { NSLocalizedString("mobile-reset", comment: "") }
-    /// Android, the corner editor's button that keeps the corners and goes back to the review.
-    static var looksRight: String { NSLocalizedString("mobile-looks-right", comment: "") }
     /// Android, the pill over the reader after scanned pages were added (beside Undo).
     static func pagesAdded(_ count: Int) -> String {
         String(format: NSLocalizedString("mobile-pages-added", comment: ""), locale: locale, count)
@@ -747,10 +729,6 @@ enum Strings {
     static var cornerBottomRight: String { NSLocalizedString("mobile-corner-bottom-right", comment: "") }
     /// iOS, the same, another corner.
     static var cornerBottomLeft: String { NSLocalizedString("mobile-corner-bottom-left", comment: "") }
-    /// iOS, the review's line while saving waits for the last pages' text to be recognised; $page and $count are numbers.
-    static func makingSearchable(_ page: Int, _ count: Int) -> String {
-        String(format: NSLocalizedString("mobile-making-searchable", comment: ""), locale: locale, page, count)
-    }
     /// iOS, on the camera and in the scan's review when a page or a change couldn't be written to the device (the scan so far is kept).
     static var scanWriteFailed: String { NSLocalizedString("mobile-scan-write-failed", comment: "") }
     /// Both apps, the scanner's auto-capture control: the option that takes pages only with the shutter (one short word).
@@ -815,10 +793,6 @@ enum Strings {
     static var select: String { NSLocalizedString("mobile-select", comment: "") }
     /// Both apps, the Pages sheet's title while picking pages, before any is picked.
     static var selectPages: String { NSLocalizedString("mobile-select-pages", comment: "") }
-    /// Both apps, the Pages sheet's title: how many pages are picked.
-    static func pagesSelected(_ count: Int) -> String {
-        String(format: NSLocalizedString("mobile-pages-selected", comment: ""), locale: locale, count)
-    }
     /// Both apps, the Pages sheet's + menu: its title, the gap new pages go into (after the last picked page, else the page in view); also the + button's name for a screen reader. $page is the page before the gap.
     static func insertAfterPage(_ page: Int) -> String {
         String(format: NSLocalizedString("mobile-insert-after-page", comment: ""), locale: locale, page)

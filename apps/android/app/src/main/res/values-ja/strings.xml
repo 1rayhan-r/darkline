@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Made by scripts/mobile-strings.sh from crates/i18n/locales (en.ftl's mobile-* messages); don't edit. -->
 <resources>
-    <string name="open_file">ファイルを開く</string>
-    <string name="empty_title">書類はまだありません</string>
-    <string name="empty_body">PDFを開いて読み始めましょう。開いたファイルはここに表示されます。</string>
     <string name="open_a_pdf">PDFを開く</string>
     <string name="nothing_to_read">読むものはまだありません</string>
-    <string name="nothing_to_read_body">PDFを開いて始めましょう。開いたファイルはここに残り、前回のページから読めます。</string>
     <string name="nothing_to_read_body_scan">PDFを開くか、紙の書類をスキャンしましょう。開いたファイルはここに残り、前回のページから読めます。</string>
     <string name="try_sample">サンプルを試す</string>
     <string name="default_offer">他のアプリのPDFを%1$sで開く</string>
@@ -125,7 +121,6 @@
     <string name="share_pages">ページを共有…</string>
     <string name="export_to_excel">Excel に書き出す</string>
     <string name="truncated">途中で切れています。残っている部分にページはありません。</string>
-    <string name="markup">マークアップ</string>
     <string name="highlight">ハイライト</string>
     <string name="underline">下線</string>
     <string name="strike_through">取り消し線</string>
@@ -251,7 +246,6 @@
     <string name="hold_steady">そのまま動かさないでください</string>
     <string name="page_found">ページを検出しました</string>
     <string name="move_closer">もっと近づけてください</string>
-    <string name="too_dark">暗すぎます — ライトをタップ</string>
     <plurals name="pages_captured">
         <item quantity="other">%1$dページ撮影済み</item>
     </plurals>
@@ -265,12 +259,8 @@
         <item quantity="other">%2$sに%1$dページを追加</item>
     </plurals>
     <string name="save_as_pdf">PDFとして保存</string>
-    <plurals name="scan_summary">
-        <item quantity="other">%1$dページ · %2$s · 検索可能</item>
-    </plurals>
     <string name="scanned_page">ページ%1$d、スキャン済み、%2$s</string>
     <string name="reset">リセット</string>
-    <string name="looks_right">これでOK</string>
     <plurals name="pages_added">
         <item quantity="other">%1$dページを追加しました</item>
     </plurals>
@@ -318,9 +308,6 @@
     </plurals>
     <string name="select">選択</string>
     <string name="select_pages">ページを選択</string>
-    <plurals name="pages_selected">
-        <item quantity="other">%1$dページを選択中</item>
-    </plurals>
     <string name="insert_after_page">ページ%1$dの後に挿入</string>
     <string name="blank_page">白紙ページ</string>
     <string name="insert_file">ファイルから…</string>

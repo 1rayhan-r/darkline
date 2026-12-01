@@ -381,10 +381,6 @@ mod engine {
             self
         }
 
-        /// The engine a recognition would use.
-        pub fn engine_name(&self) -> String {
-            self.ocr.pick(&self.options).map(|e| e.id().to_string()).unwrap_or_default()
-        }
     }
 
     impl Recognizer for OcrEngine {

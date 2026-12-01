@@ -44,10 +44,6 @@ impl ErrorKind {
         }
     }
 
-    /// Whether the person at the scanner can fix it (paper, a jam, the cover) and then go on.
-    pub fn needs_paper_handling(self) -> bool {
-        matches!(self, ErrorKind::NoPaper | ErrorKind::PaperJam | ErrorKind::DoubleFeed | ErrorKind::CoverOpen)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

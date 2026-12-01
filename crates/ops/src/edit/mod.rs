@@ -47,11 +47,6 @@ pub use redact::{RedactImage, RedactReport};
 pub use scan::{LayerWord, ScanColour, ScanEncoding, ScanPage, scans_to_pdf};
 pub use stamp::{Anchor, Numbering, StampFont, StampSpec, number_labels, stamp_labels};
 
-/// Whether the standard fonts (WinAnsi) can set `c`.
-pub fn stamp_encodes(c: char) -> bool {
-    stamp::win_ansi(&c.to_string()).is_ok()
-}
-
 use crate::pdf::{Obj, Ref};
 use crate::util::Bytes;
 use kurbo::Affine;

@@ -851,12 +851,8 @@ key-left = Freccia sinistra
 key-right = Freccia destra
 key-up = Freccia su
 key-down = Freccia giù
-mobile-open-file = Apri file
-mobile-empty-title = Nessun documento
-mobile-empty-body = Apri un PDF per iniziare a leggere. I file che apri compaiono qui.
 mobile-open-a-pdf = Apri un PDF
 mobile-nothing-to-read = Ancora niente da leggere
-mobile-nothing-to-read-body = Apri un PDF per iniziare. Ciò che apri resta qui, alla pagina in cui l’hai lasciato.
 mobile-nothing-to-read-body-scan = Apri un PDF o scansiona un documento cartaceo. Ciò che apri resta qui, alla pagina in cui l’hai lasciato.
 mobile-try-sample = Prova un esempio
 mobile-default-offer = Apri i PDF da altre app con { $app }
@@ -1015,7 +1011,6 @@ mobile-open-from-files = Apri da File…
 mobile-no-access = Questa app potrebbe non poterlo più leggere in quella posizione. Riaprilo da File.
 mobile-damaged = È danneggiato oppure non è un PDF.
 mobile-truncated = È troncato: nessuna delle sue pagine si trova nella parte presente.
-mobile-markup = Annota
 mobile-highlight = Evidenzia
 mobile-underline = Sottolinea
 mobile-strike-through = Barrato
@@ -1170,7 +1165,6 @@ mobile-line-up-page = Inquadra la pagina
 mobile-hold-steady = Tieni fermo
 mobile-page-found = Pagina trovata
 mobile-move-closer = Avvicinati
-mobile-too-dark = Troppo buio — tocca la torcia
 mobile-pages-captured = { $count ->
     [one] { $count } pagina acquisita
     [many] { $count } di pagine acquisite
@@ -1188,14 +1182,8 @@ mobile-add-pages = { $count ->
    *[other] Aggiungi { $count } pagine a { $name }
 }
 mobile-save-as-pdf = Salva come PDF
-mobile-scan-summary = { $count ->
-    [one] { $count } pagina · { $size } · ricercabile
-    [many] { $count } di pagine · { $size } · ricercabili
-   *[other] { $count } pagine · { $size } · ricercabili
-}
 mobile-scanned-page = Pagina { $page }, scansionata, { $size }
 mobile-reset = Ripristina
-mobile-looks-right = Va bene
 mobile-pages-added = { $count ->
     [one] { $count } pagina aggiunta
     [many] { $count } di pagine aggiunte
@@ -1224,7 +1212,6 @@ mobile-corner-top-left = Angolo in alto a sinistra
 mobile-corner-top-right = Angolo in alto a destra
 mobile-corner-bottom-right = Angolo in basso a destra
 mobile-corner-bottom-left = Angolo in basso a sinistra
-mobile-making-searchable = Riconoscimento del testo: pagina { $page } di { $count }
 mobile-scan-write-failed = Impossibile salvare. Controlla lo spazio disponibile sul dispositivo e riprova.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1356,11 +1343,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = Seleziona
 mobile-select-pages = Seleziona pagine
-mobile-pages-selected = { $count ->
-    [one] { $count } selezionata
-    [many] { $count } selezionate
-   *[other] { $count } selezionate
-}
 mobile-insert-after-page = Inserisci dopo la pagina { $page }
 mobile-blank-page = Pagina vuota
 mobile-insert-file = Da file…

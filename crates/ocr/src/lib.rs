@@ -22,7 +22,6 @@ mod hash;
 mod image;
 mod layout;
 mod refine;
-mod task;
 mod types;
 
 #[cfg(feature = "paddle")]
@@ -44,7 +43,6 @@ pub use engine::{Engine, RawLine, RawWord};
 pub use geom::Affine;
 pub use hash::{cache_key, image_hash};
 pub use image::{GrayImage, ImageRef, OwnedImage, PixelRect};
-pub use task::OcrTask;
 pub use types::*;
 
 /// Speed/quality trade-off.
@@ -337,17 +335,6 @@ impl Ocr {
         Ok(layer)
     }
 
-    /// Run OCR on a background thread. The returned task is a `Future` and
-    /// can also be waited on or cancelled.
-    pub fn spawn(&self, image: OwnedImage, transform: Option<Affine>, options: OcrOptions) -> OcrTask {
-        let cancel = CancelToken::new();
-        let c2 = cancel.clone();
-        let ocr = self.clone();
-        task::spawn(cancel, move || {
-            let req = OcrRequest { image: image.as_ref(), transform, options };
-            ocr.recognize_cancellable(&req, &c2)
-        })
-    }
 }
 
 impl TextLayer {

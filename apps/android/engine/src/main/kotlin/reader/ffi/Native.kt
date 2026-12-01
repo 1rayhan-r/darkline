@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 22
+    const val ABI = 23
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -43,7 +43,6 @@ object Native {
      * call. 0 with [lastStatus] PASSWORD_NEEDED (10) or PASSWORD_WRONG (11): ask, and open again.
      */
     external fun openPath(path: String, password: ByteArray?): Long
-    external fun openBytes(data: ByteBuffer, password: ByteArray?): Long
     /** Dups [fd]: the caller closes its own right after. Large files are mapped, not copied. */
     external fun openFd(fd: Int, password: ByteArray?): Long
     external fun close(doc: Long)
@@ -53,7 +52,6 @@ object Native {
      * sound file. Any: show the desktop's "This file was damaged" notice. Cheap.
      */
     external fun repairs(doc: Long): IntArray?
-    external fun pageSize(doc: Long, page: Int, size: FloatArray): Int
     /**
      * Every page's width and height pairs into [sizes]: the status, | 0x10000 when exact. Quick unless
      * [flags] has READER_PAGE_SIZES_EXACT (1): a long document gives the first page's size to all but
@@ -76,7 +74,6 @@ object Native {
     external fun thumbnail(doc: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer, stride: Int, cancel: Long, size: IntArray): Int
     external fun textOpen(doc: Long, page: Int): Long
     external fun textChars(text: Long): ByteBuffer
-    external fun textLines(text: Long): ByteBuffer
     external fun textWords(text: Long): ByteBuffer
     external fun textUtf8(text: Long): ByteBuffer
     external fun textRange(text: Long, start: Int, end: Int): String
@@ -245,15 +242,13 @@ object Native {
     external fun scanProcess(scan: Long, page: Int, cancel: Long): ByteArray?
     /** The page as it will be, upright, fitted to maxWidth x maxHeight (as [thumbnail]); flags: READER_RENDER_RGBX 2. size: [width, height]. */
     external fun scanPreview(scan: Long, page: Int, maxWidth: Int, maxHeight: Int, pixels: ByteBuffer, stride: Int, flags: Int, size: IntArray): Int
-    /** texts[i]'s box is quads[8i until 8i+8], normalised to the page as previewed. */
-    external fun scanSetWords(scan: Long, page: Int, texts: Array<String>, quads: FloatArray): Int
     /** PP-OCR (after [ocrSetModels]); languages: BCP 47, comma-separated, or null. Seconds: off the main thread. */
     external fun scanRecognize(scan: Long, page: Int, languages: String?, cancel: Long): Int
     /** A new document: path, or with path null fd (open for writing). */
     external fun scanWritePdf(scan: Long, path: String?, fd: Int, cancel: Long): Int
     /** The scan's pages at index at (after page N: N + 1), with their text, as one undo step. */
     external fun editInsertScan(edit: Long, scan: Long, at: Int): Int
-    /** Words over a page as invisible text, normalised boxes as [scanSetWords]; one undo step. */
+    /** Words over a page as invisible text, texts[i]'s box quads[8i until 8i+8] normalised to the page; one undo step. */
     external fun editAddTextLayer(edit: Long, page: Int, texts: Array<String>, quads: FloatArray): Int
     external fun detectorNew(): Long
     external fun detectorFree(detector: Long)

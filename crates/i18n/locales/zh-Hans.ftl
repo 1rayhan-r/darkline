@@ -768,12 +768,8 @@ key-left = 向左键
 key-right = 向右键
 key-up = 向上键
 key-down = 向下键
-mobile-open-file = 打开文件
-mobile-empty-title = 尚无文稿
-mobile-empty-body = 打开 PDF 即可开始阅读。您打开的文件会显示在这里。
 mobile-open-a-pdf = 打开 PDF
 mobile-nothing-to-read = 尚无可读内容
-mobile-nothing-to-read-body = 打开 PDF 即可开始。您打开的文件会保留在这里，并停在您上次阅读的页面。
 mobile-nothing-to-read-body-scan = 打开 PDF 或扫描纸质文稿。您打开的文件会保留在这里，并停在您上次阅读的页面。
 mobile-try-sample = 试用示例
 mobile-default-offer = 使用 { $app } 打开其他应用中的 PDF
@@ -924,7 +920,6 @@ mobile-open-from-files = 从“文件”App 打开…
 mobile-no-access = 此应用可能已无法在该位置读取它。请从“文件”App 重新打开。
 mobile-damaged = 该文件已损坏，或不是 PDF。
 mobile-truncated = 该文件不完整：保留下来的部分中没有任何页面。
-mobile-markup = 标记
 mobile-highlight = 高亮
 mobile-underline = 下划线
 mobile-strike-through = 删除线
@@ -1075,7 +1070,6 @@ mobile-line-up-page = 对准页面
 mobile-hold-steady = 保持稳定
 mobile-page-found = 已找到页面
 mobile-move-closer = 再靠近一些
-mobile-too-dark = 光线太暗——请轻点手电筒
 mobile-pages-captured = { $count ->
    *[other] 已拍摄 { $count } 页
 }
@@ -1089,12 +1083,8 @@ mobile-add-pages = { $count ->
    *[other] 将 { $count } 页添加到 { $name }
 }
 mobile-save-as-pdf = 存储为 PDF
-mobile-scan-summary = { $count ->
-   *[other] { $count } 页 · { $size } · 可搜索
-}
 mobile-scanned-page = 第 { $page } 页，已扫描，{ $size }
 mobile-reset = 重置
-mobile-looks-right = 看起来不错
 mobile-pages-added = { $count ->
    *[other] 已添加 { $count } 页
 }
@@ -1117,7 +1107,6 @@ mobile-corner-top-left = 左上角
 mobile-corner-top-right = 右上角
 mobile-corner-bottom-right = 右下角
 mobile-corner-bottom-left = 左下角
-mobile-making-searchable = 正在使第 { $page } 页（共 { $count } 页）可搜索
 mobile-scan-write-failed = 无法保留此内容。请检查此设备的存储空间后重试。
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1243,9 +1232,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = 选择
 mobile-select-pages = 选择页面
-mobile-pages-selected = { $count ->
-   *[other] 已选择 { $count } 页
-}
 mobile-insert-after-page = 在第 { $page } 页后插入
 mobile-blank-page = 空白页
 mobile-insert-file = 从文件…

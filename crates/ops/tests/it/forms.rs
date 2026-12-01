@@ -276,9 +276,9 @@ fn text_boxes_take_other_scripts() {
     assert!(drawn(add("山田 太郎"), r) != drawn(add("?? ??"), r));
 }
 
-/// What the shown document lists under a point (no editor: `Document::annot_at`, the phones'
-/// `reader_document_hit`) is the editor's annotation, a new one too (the shown document gives it
-/// another object number), and form fields aren't in it.
+/// What the shown document lists under a point (no editor: `Document::annot_at`) is the editor's
+/// annotation, a new one too (the shown document gives it another object number), and form
+/// fields aren't in it.
 #[test]
 fn annotations_are_found_where_shown() {
     let bytes = doc();

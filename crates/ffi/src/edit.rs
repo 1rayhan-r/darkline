@@ -932,8 +932,8 @@ pub unsafe extern "C" fn reader_edit_hit(edit: *const ReaderEdit, page: u32, x: 
 }
 
 /// The session's id (as `reader_edit_annots` gives it) for the annotation at place `index` of
-/// page `page`'s `/Annots`: what `reader_document_annots` or `reader_document_hit` found on
-/// the document the session shows.
+/// page `page`'s `/Annots`: what `reader_document_annots` found on the document the session
+/// shows.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_edit_annot_id(edit: *const ReaderEdit, page: u32, index: u32, id: *mut u64) -> ReaderStatus {
     call(|| unsafe {

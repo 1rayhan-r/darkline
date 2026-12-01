@@ -822,12 +822,8 @@ key-left = Sol Ok
 key-right = Sağ Ok
 key-up = Yukarı Ok
 key-down = Aşağı Ok
-mobile-open-file = Dosya aç
-mobile-empty-title = Henüz belge yok
-mobile-empty-body = Okumaya başlamak için bir PDF açın. Açtığınız dosyalar burada görünür.
 mobile-open-a-pdf = PDF aç
 mobile-nothing-to-read = Henüz okunacak bir şey yok
-mobile-nothing-to-read-body = Başlamak için bir PDF açın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.
 mobile-nothing-to-read-body-scan = Bir PDF açın veya kâğıt bir belgeyi tarayın. Açtığınız belgeler, bıraktığınız sayfada burada kalır.
 mobile-try-sample = Örnek belgeyi dene
 mobile-default-offer = Diğer uygulamalardaki PDF dosyalarını { $app } ile açın
@@ -982,7 +978,6 @@ mobile-open-from-files = Dosyalar’dan aç…
 mobile-no-access = Bu uygulama artık onu orada okuyamıyor olabilir. Dosyalar’dan yeniden açın.
 mobile-damaged = Hasarlı ya da bir PDF değil.
 mobile-truncated = Yarıda kesilmiş: mevcut kısımda sayfalarının hiçbiri yok.
-mobile-markup = İşaretleme
 mobile-highlight = Vurgula
 mobile-underline = Altını çiz
 mobile-strike-through = Üstünü çiz
@@ -1135,7 +1130,6 @@ mobile-line-up-page = Sayfayı hizalayın
 mobile-hold-steady = Sabit tutun
 mobile-page-found = Sayfa bulundu
 mobile-move-closer = Daha yaklaşın
-mobile-too-dark = Çok karanlık — fenere dokunun
 mobile-pages-captured = { $count ->
     [one] { $count } sayfa çekildi
    *[other] { $count } sayfa çekildi
@@ -1151,13 +1145,8 @@ mobile-add-pages = { $count ->
    *[other] { $name } belgesine { $count } sayfa ekle
 }
 mobile-save-as-pdf = PDF olarak kaydet
-mobile-scan-summary = { $count ->
-    [one] { $count } sayfa · { $size } · aranabilir
-   *[other] { $count } sayfa · { $size } · aranabilir
-}
 mobile-scanned-page = Sayfa { $page }, tarandı, { $size }
 mobile-reset = Sıfırla
-mobile-looks-right = Doğru görünüyor
 mobile-pages-added = { $count ->
     [one] { $count } sayfa eklendi
    *[other] { $count } sayfa eklendi
@@ -1183,7 +1172,6 @@ mobile-corner-top-left = Sol üst köşe
 mobile-corner-top-right = Sağ üst köşe
 mobile-corner-bottom-right = Sağ alt köşe
 mobile-corner-bottom-left = Sol alt köşe
-mobile-making-searchable = Sayfa { $page }/{ $count } aranabilir hâle getiriliyor
 mobile-scan-write-failed = Kaydedilemedi. Bu cihazdaki boş alanı kontrol edip tekrar deneyin.
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1312,10 +1300,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = Seç
 mobile-select-pages = Sayfaları seçin
-mobile-pages-selected = { $count ->
-    [one] { $count } seçildi
-   *[other] { $count } seçildi
-}
 mobile-insert-after-page = { $page }. sayfadan sonra ekle
 mobile-blank-page = Boş sayfa
 mobile-insert-file = Dosyadan…

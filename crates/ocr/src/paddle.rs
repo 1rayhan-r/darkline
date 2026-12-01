@@ -285,11 +285,6 @@ impl PaddleEngine {
         self
     }
 
-    pub fn with_config(mut self, config: PaddleConfig) -> Self {
-        self.config = config;
-        self
-    }
-
     fn run_options(&self) -> Option<RunOptions> {
         let pool = self.pool.get_or_init(|| self.config.threads.map(|n| Arc::new(ThreadPool::with_num_threads(n.max(1)))));
         pool.as_ref().map(|p| RunOptions::default().with_thread_pool(Some(p.clone())))

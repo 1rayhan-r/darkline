@@ -822,12 +822,8 @@ key-left = Left
 key-right = Right
 key-up = Up
 key-down = Down
-mobile-open-file = फ़ाइल खोलें
-mobile-empty-title = अभी तक कोई दस्तावेज़ नहीं
-mobile-empty-body = पढ़ना शुरू करने के लिए PDF खोलें। आपकी खोली गई फ़ाइलें यहाँ दिखेंगी।
 mobile-open-a-pdf = PDF खोलें
 mobile-nothing-to-read = अभी पढ़ने के लिए कुछ नहीं
-mobile-nothing-to-read-body = शुरू करने के लिए PDF खोलें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।
 mobile-nothing-to-read-body-scan = PDF खोलें या कोई कागज़ी दस्तावेज़ स्कैन करें। आप जो खोलेंगे, वह यहाँ उसी पृष्ठ पर रहेगा जहाँ आपने छोड़ा था।
 mobile-try-sample = नमूना आज़माएँ
 mobile-default-offer = दूसरे ऐप्स से PDF { $app } में खोलें
@@ -982,7 +978,6 @@ mobile-open-from-files = फ़ाइलें से खोलें…
 mobile-no-access = हो सकता है यह ऐप इसे अब वहाँ से न पढ़ पाए। इसे फ़ाइलें से फिर खोलें।
 mobile-damaged = यह क्षतिग्रस्त है, या यह PDF नहीं है।
 mobile-truncated = यह अधूरी है: बचे हुए हिस्से में इसका कोई भी पृष्ठ नहीं है।
-mobile-markup = मार्कअप
 mobile-highlight = हाइलाइट
 mobile-underline = रेखांकित करें
 mobile-strike-through = स्ट्राइक-थ्रू
@@ -1135,7 +1130,6 @@ mobile-line-up-page = पृष्ठ को फ़्रेम में ला
 mobile-hold-steady = स्थिर रखें
 mobile-page-found = पृष्ठ मिल गया
 mobile-move-closer = और पास जाएँ
-mobile-too-dark = बहुत अँधेरा है — टॉर्च टैप करें
 mobile-pages-captured = { $count ->
     [one] { $count } पृष्ठ कैप्चर किया गया
    *[other] { $count } पृष्ठ कैप्चर किए गए
@@ -1151,13 +1145,8 @@ mobile-add-pages = { $count ->
    *[other] { $name } में { $count } पृष्ठ जोड़ें
 }
 mobile-save-as-pdf = PDF के रूप में सहेजें
-mobile-scan-summary = { $count ->
-    [one] { $count } पृष्ठ · { $size } · खोजने योग्य
-   *[other] { $count } पृष्ठ · { $size } · खोजने योग्य
-}
 mobile-scanned-page = पृष्ठ { $page }, स्कैन किया गया, { $size }
 mobile-reset = रीसेट करें
-mobile-looks-right = ठीक है
 mobile-pages-added = { $count ->
     [one] { $count } पृष्ठ जोड़ा गया
    *[other] { $count } पृष्ठ जोड़े गए
@@ -1183,7 +1172,6 @@ mobile-corner-top-left = ऊपर बायाँ कोना
 mobile-corner-top-right = ऊपर दायाँ कोना
 mobile-corner-bottom-right = नीचे दायाँ कोना
 mobile-corner-bottom-left = नीचे बायाँ कोना
-mobile-making-searchable = पृष्ठ { $page }/{ $count } को खोजने योग्य बनाया जा रहा है
 mobile-scan-write-failed = इसे सहेजा नहीं जा सका। इस डिवाइस पर उपलब्ध स्थान जाँचें और फिर से कोशिश करें।
 
 ## Agents working in the window (OpenCode, and other apps through MCP).
@@ -1312,10 +1300,6 @@ mobile-text-cant-set = { $count ->
 }
 mobile-select = चुनें
 mobile-select-pages = पृष्ठ चुनें
-mobile-pages-selected = { $count ->
-    [one] { $count } चुना गया
-   *[other] { $count } चुने गए
-}
 mobile-insert-after-page = पृष्ठ { $page } के बाद डालें
 mobile-blank-page = खाली पृष्ठ
 mobile-insert-file = फ़ाइल से…
