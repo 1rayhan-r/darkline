@@ -580,6 +580,51 @@ mod tests {
         assert_eq!(got, vec![(72, 82, one), (300, 82, one), (72, 392, two)], "{all:#?}");
     }
 
+    /// A label beside a picture, outside its box, over the picture's caption, set smaller than the
+    /// text (issue13915's Figure 8, its "“1”"): a paragraph of its own. The paragraph carried over from the page before goes on
+    /// after the caption, not from the label, and the figure keeps its caption as alt text.
+    #[test]
+    fn a_figures_label_doesnt_take_the_paragraph_after_its_caption() {
+        let image = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 25 >>\nstream\nff000000ff000000ffffffff>\nendstream".to_string();
+        let line = |x: i32, y: i32, s: &str| format!("BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n");
+        let mut one = String::new();
+        for (k, words) in ["The first page reads as a paragraph of running text, long enough to be the", "body of the document, and its last sentence goes on to the next page where it"].iter().enumerate() {
+            one += &line(72, 700 - 14 * k as i32, words);
+        }
+        let mut two = "q 200 0 0 150 150 560 cm /Im1 Do Q\n".to_string();
+        // Set smaller than the text, as a figure's words are.
+        two += "BT /F1 7 Tf 356 640 Td (label) Tj ET\n";
+        two += &line(72, 520, "Figure 3: A picture with a label beside it, set as the figure's caption.");
+        for (k, words) in ["ends after the figure, as the carried over paragraph goes on and finishes here.", "Then another paragraph of the document follows, long enough to be running text."].iter().enumerate() {
+            two += &line(72, 480 - 14 * k as i32, words);
+        }
+        let bytes = pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>".into(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /F1 8 0 R >> >> >>".into(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /XObject << /Im1 7 0 R >> /Font << /F1 8 0 R >> >> >>".into(),
+            format!("<< /Length {} >>\nstream\n{one}\nendstream", one.len()),
+            format!("<< /Length {} >>\nstream\n{two}\nendstream", two.len()),
+            image,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+        ]);
+        let path = std::env::temp_dir().join(format!("reader-export-figure-label-{}.pdf", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let doc = Document::open(&path).unwrap();
+        let (blocks, _) = convert(&doc, &[0, 1], &Options::default(), None, &CancelToken::new()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let text = |b: &Block| match b {
+            Block::Para(t) => format!("para: {}", crate::model::plain(t)),
+            Block::Caption(t) => format!("caption: {}", crate::model::plain(t)),
+            Block::Figure { alt, .. } => format!("figure: {alt}"),
+            _ => String::new(),
+        };
+        let got: Vec<String> = blocks.iter().map(text).filter(|t| !t.is_empty()).collect();
+        assert!(got.iter().any(|t| t.starts_with("para: The first page") && t.contains("where it ends after the figure")), "{got:#?}");
+        assert!(got.contains(&"para: label".to_string()), "{got:#?}");
+        assert!(got.iter().any(|t| t.starts_with("figure: Figure 3:")), "{got:#?}");
+    }
+
     /// Two pictures side by side over one caption, the right one's top higher (attention.pdf's
     /// Figure 2): listed left to right, as the caption names them, not by their tops.
     #[test]
