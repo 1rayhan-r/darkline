@@ -142,14 +142,6 @@ fn report(shown: Option<u128>) {
         // Rune's GPU warm-up drains first: exit handlers unloaded NVIDIA's Vulkan driver under
         // its thread on Linux (a crash in vkCreateDevice, 8 launches of 10).
         rune::shutdown_gpu();
-        // macOS leaves without thread-local destructors: this runs inside a frame callback, and
-        // Rune's native menu bar's (`native_menu::macos::Native::clear`) panics in one at exit.
-        #[cfg(target_os = "macos")]
-        // SAFETY: _exit takes no pointers and ends the process at once; the trace is written.
-        unsafe {
-            libc::_exit(0)
-        };
-        #[cfg(not(target_os = "macos"))]
         std::process::exit(0);
     }
 }
