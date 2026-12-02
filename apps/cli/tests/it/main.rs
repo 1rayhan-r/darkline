@@ -3,6 +3,7 @@
 
 mod common;
 mod cli;
+mod flow;
 mod policy;
 mod scan;
 mod security;
