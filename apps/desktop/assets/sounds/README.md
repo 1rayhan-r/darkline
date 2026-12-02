@@ -17,7 +17,7 @@ Each is matched at -27 LUFS, with peaks around -17 to -20 dBFS.
 ## The source
 
 `source/felt-marimba.mp3` is take 1 of 4 from ElevenLabs Sound Effects (`eleven_text_to_sound_v3`,
-0.8 s, prompt influence 0.5), generated on 2026-11-30 in the flow "Derringer sounds, round 2"
+0.8 s, prompt influence 0.5), generated on 2026-11-30 in the flow "Darkline sounds, round 2"
 (flow `9ZWUKCWnKMzNzFxLjALS`, node `y96dknU7xGe0EwCLPJrq`, generation `PPi7eNr8QgZOWpl00k7X`),
 with this prompt:
 
