@@ -35,7 +35,7 @@ pub fn pill(s: &App) -> Option<String> {
 
 /// The fields of the file at `path` (none without a form), read on the opening worker.
 pub fn load(path: &std::path::Path) -> Vec<FormField> {
-    let Ok(b) = reader_ops::Bytes::open(path) else { return vec![] };
+    let Ok(b) = crate::files::bytes(path) else { return vec![] };
     reader_ops::edit::open(std::sync::Arc::new(b), super::document::password(path).as_deref(), None).map(|d| forms::fields(&d)).unwrap_or_default()
 }
 
@@ -207,7 +207,7 @@ fn focus(s: &mut App, fi: usize, wi: usize, tx: &mut Tx) {
     if s.edit.fm.certified.is_none_or(|c| c.0 != id) {
         let level = match s.tab().and_then(|t| t.edit.editor.as_ref()) {
             Some(ed) => forms::certification(&ed.doc),
-            None => s.tab().and_then(|t| reader_ops::Bytes::open(&t.path).ok().and_then(|b| reader_ops::edit::open(std::sync::Arc::new(b), super::document::password(&t.path).as_deref(), None).ok())).and_then(|d| forms::certification(&d)),
+            None => s.tab().and_then(|t| crate::files::bytes(&t.path).ok().and_then(|b| reader_ops::edit::open(std::sync::Arc::new(b), super::document::password(&t.path).as_deref(), None).ok())).and_then(|d| forms::certification(&d)),
         };
         s.edit.fm.certified = Some((id, level));
     }

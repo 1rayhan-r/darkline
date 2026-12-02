@@ -25,6 +25,12 @@ pub static ROTATE_LEFT: Icon = Icon { name: "rotate-counterclockwise", view: 16.
 // Stamp (not a "T"), "#" for page numbers (not a list), a page with an arrow out for Extract (not
 // a share box), arrows pressing in for Reduce (not a collapse chevron), a page with a plus for
 // Insert (not a folder).
+/// A scanner, lid open (the theme has none).
+pub static SCANNER: Icon = Icon {
+    name: "scanner",
+    view: 16.0,
+    body: r#"<rect x="1.5" y="8.5" width="13" height="5" rx="1.2" fill="none" stroke="currentColor"/><path d="M2.5 8.5L12.5 3.5" fill="none" stroke="currentColor" stroke-linecap="round"/><path d="M4 11H8" fill="none" stroke="currentColor" stroke-linecap="round"/>"#,
+};
 pub static PRINTER: Icon = Icon { name: "printer", view: 16.0, body: r#"<path d="M4.5 6V2.5H11.5V6M4.5 11.5H2.5V6H13.5V11.5H11.5M4.5 9.5H11.5V13.5H4.5V9.5Z" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static STAMP: Icon = Icon { name: "stamp", view: 16.0, body: r#"<path d="M6.5 8.5V6.8C6.5 6 5.5 5.5 5.5 4C5.5 2.9 6.6 2 8 2C9.4 2 10.5 2.9 10.5 4C10.5 5.5 9.5 6 9.5 6.8V8.5M2.5 11.5V10C2.5 9.2 3.2 8.5 4 8.5H12C12.8 8.5 13.5 9.2 13.5 10V11.5H2.5ZM3.5 13.5H12.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static NUMBER: Icon = Icon { name: "page-numbers", view: 16.0, body: r#"<path d="M2.5 6H13.5M2.5 10H13.5M6.5 2.5L5.5 13.5M10.5 2.5L9.5 13.5" fill="none" stroke="currentColor" stroke-linecap="square"/>"# };

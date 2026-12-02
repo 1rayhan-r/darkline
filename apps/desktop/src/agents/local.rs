@@ -17,7 +17,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 static ON: AtomicBool = AtomicBool::new(false);
 static NEWS: AtomicBool = AtomicBool::new(false);

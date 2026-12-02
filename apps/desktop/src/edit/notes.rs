@@ -137,7 +137,7 @@ pub fn all(s: &App) -> Arc<Vec<Note>> {
     if l.reading != doc.id() {
         l.reading = doc.id();
         let (waker, shared) = (s.waker.clone(), shared.clone());
-        std::thread::spawn(move || {
+        let _ = crate::background::spawn("notes", move || {
             let notes = Arc::new(read_all(&doc));
             let mut l = shared.lock().unwrap();
             if l.reading == doc.id() {

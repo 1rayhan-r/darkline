@@ -6,11 +6,11 @@
 use crate::app::{Opened, RENDER_BUDGET};
 use crate::session::{self, Session};
 use crate::tab::{Fit, Restore};
-use reader_core::{Document, PageRenderer};
+use reader_core::PageRenderer;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use rune::time::Instant;
 
 /// A tab the launch will show, in order.
 pub struct BootTab {
@@ -130,7 +130,7 @@ pub fn start(session_on: bool) {
             }
         }
     }
-    let renderer = Arc::new(PageRenderer::new(0, RENDER_BUDGET));
+    let renderer = Arc::new(crate::background::page_renderer(RENDER_BUDGET));
     let (tx, rx) = channel();
     let split = sess.as_ref().and_then(|s| s.split.clone());
     if let Some(t) = tabs.get_mut(active) {
@@ -149,7 +149,7 @@ pub fn start(session_on: bool) {
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders
 /// when `prerender` says how it will be shown), then its outline.
 pub fn open(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
-    std::thread::Builder::new().name("open".into()).spawn(move || {
+    crate::background::spawn("open", move || {
         reader_core::memtag::set(reader_core::memtag::Tag::Open);
         open_now(id, path, prerender, renderer, tx)
     }).expect("spawn open");
@@ -158,7 +158,7 @@ pub fn open(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f3
 pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>, [f32; 2], f32)>, renderer: Arc<PageRenderer>, tx: Sender<Opened>) {
     let t0 = Instant::now();
     crate::launch::mark("doc.open.begin");
-    let result = Document::open_with_password(&path, crate::edit::document::password(&path).as_deref());
+    let result = crate::files::open_document(&path, crate::edit::document::password(&path).as_deref());
     crate::launch::mark("doc.open.done");
     let ms = t0.elapsed().as_secs_f32() * 1000.0;
     match &result {

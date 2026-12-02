@@ -85,7 +85,7 @@ fn parse(text: &str) -> Result<DocumentMut, String> {
 }
 
 fn read() -> Config {
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let Some(path) = path() else { return Config { doc: DocumentMut::new(), broken: None, modified: None } };
     let (doc, broken) = match std::fs::read_to_string(&path) {
         Ok(text) => match parse(&text) {
@@ -239,12 +239,18 @@ pub fn reload() -> bool {
 }
 
 /// The file `from` in place of this one, if it reads (why not, else). The app applies it next.
-pub fn import(from: &Path) -> Result<(), String> {
-    let text = std::fs::read_to_string(from).map_err(|e| e.to_string())?;
-    let doc = parse(&text)?;
-    let path = path().ok_or_else(|| t::settings_file_no_folder().to_string())?;
-    write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
-    *config().write().unwrap_or_else(|e| e.into_inner()) = Config { doc, broken: None, modified: modified(&path) };
+pub fn import(text: &str) -> Result<(), String> {
+    let doc = parse(text)?;
+    // Without `fs` (the browser, which gives the app no folder) the settings last the page.
+    let modified = match path() {
+        Some(path) => {
+            write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+            modified(&path)
+        }
+        None if !cfg!(feature = "fs") => None,
+        None => return Err(t::settings_file_no_folder().to_string()),
+    };
+    *config().write().unwrap_or_else(|e| e.into_inner()) = Config { doc, broken: None, modified };
     Ok(())
 }
 
@@ -253,9 +259,9 @@ fn contents(c: &Config) -> String {
     if c.doc.is_empty() { format!("version = {VERSION}\n") } else { c.doc.to_string() }
 }
 
-/// A copy of the file at `to`: the same file, as it is now.
-pub fn export(to: &Path) -> std::io::Result<()> {
-    write(to, with(contents).as_bytes())
+/// The file as it is now, for a copy of it.
+pub fn export() -> String {
+    with(contents)
 }
 
 /// The file, written (`version` alone) if nothing has been set yet, to show it to the person.

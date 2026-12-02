@@ -20,10 +20,11 @@ use reader_ops::inspect::{ImageInfo, PixelData};
 use rune::{Color, El, FileDialogOptions, Pixels, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, ImageZoom, Kit, Preview};
 use rune_theme_opencode::icons as ic;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 // ---- Tiles ----
 
@@ -204,7 +205,7 @@ fn draw(s: &mut App) {
     o.want += 1;
     let (want, fig) = (o.want, o.fig.clone());
     let wake = crate::ocr::wake;
-    let _ = std::thread::Builder::new().name("image-view".into()).spawn(move || {
+    let _ = crate::background::spawn("image-view", move || {
         let r = fig.rect;
         let fit = ((view[0] - 96.0) / r.width().max(1.0)).min((view[1] - 160.0) / r.height().max(1.0)).max(0.1);
         let (rgba_, w, h, natural) = match image_of(&file, &fig) {
@@ -232,7 +233,7 @@ fn ask_all(s: &mut App) {
     let pass = tab.reading.pass.clone();
     let tx = channel_of(&mut s.viewer);
     let wake = crate::ocr::wake;
-    let _ = std::thread::Builder::new().name("figures".into()).spawn(move || {
+    let _ = crate::background::spawn("figures", move || {
         let cancel = CancelToken::new();
         let Some(pass) = pass.or_else(|| Pass::sample(&doc, &cancel).ok().map(Arc::new)) else { return };
         if let Ok(all) = reader_export::figures(&doc, &pass, &cancel) {
@@ -384,25 +385,20 @@ pub fn save(s: &mut App, tx: &mut Tx) {
     let stem = s.tab().and_then(|t| t.path.file_stem()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let options = FileDialogOptions { title: t::image_save().trim_end_matches('…').trim_end().into(), file_name: Some(format!("{}.{ext}", t::image_file_name(stem, n.to_string()))), ..Default::default() }.filter(ext.to_uppercase(), &[ext]);
     let back = channel_of(&mut s.viewer);
-    tx.save_file(options, move |_: &mut App, result, _tx| {
-        tracing::debug!("image: save to {result:?}");
-        let Ok(Some(path)) = result else { return };
-        let _ = std::thread::Builder::new().name("save-image".into()).spawn(move || {
+    crate::files::ask_save(tx, options, move |_: &mut App, target, _tx| {
+        tracing::debug!("image: save to {}", crate::files::name(&target));
+        let _ = crate::background::spawn("save-image", move || {
             let bytes = match single {
                 Some(PixelData::Encoded { bytes, .. }) => Some(bytes),
                 Some(PixelData::Raw { width, height, channels, data }) => png(width, height, &rgba(channels, &data)),
                 None => render(&doc, &fig, 300.0 / 72.0).and_then(|b| png(b.width, b.height, &b.data)),
             };
-            let ok = bytes.is_some_and(|b| write(&path, &b));
-            tracing::debug!("image: saved {} ({ok})", path.display());
+            let ok = bytes.is_some_and(|b| crate::files::write(&target, &b).map_err(|e| tracing::warn!("image: can't save {}: {e}", crate::files::name(&target))).is_ok());
+            tracing::debug!("image: saved {} ({ok})", crate::files::name(&target));
             let _ = back.send(Msg::Said(if ok { t::image_saved() } else { t::image_save_failed() }.to_string()));
             crate::ocr::wake();
         });
     });
-}
-
-fn write(path: &Path, bytes: &[u8]) -> bool {
-    std::fs::write(path, bytes).map_err(|e| tracing::warn!("image: can't save {}: {e}", path.display())).is_ok()
 }
 
 /// The viewer's messages, and its zoom's glide.

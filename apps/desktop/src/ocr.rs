@@ -231,7 +231,7 @@ fn warm_up(dir: &Path, engine: &Mutex<Option<Result<OcrEngine, String>>>, starte
     if marker.exists() {
         return skip("Vision is prepared for this binary and OS");
     }
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     if trace {
         eprintln!("trace: {:>7.1} ms OCR warm-up: preparing Vision", crate::app::process_ms());
     }

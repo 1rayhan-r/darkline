@@ -1,4 +1,8 @@
 //! The desktop reader: a thin Rune shell over reader-core.
+//!
+//! What a browser can't do is behind cargo features (Cargo.toml): with one off, its module is
+//! swapped for one of the same name in src/off that does nothing, so the rest of the app is the
+//! same in every build.
 // A Windows GUI program, so opening the app shows no console window (the CLI is the console one).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -7,19 +11,33 @@
 static COUNTING: reader_core::memtag::Counting = reader_core::memtag::Counting;
 
 mod about;
+#[cfg(feature = "agents")]
+mod agents;
+#[cfg(not(feature = "agents"))]
+#[path = "off/agents.rs"]
 mod agents;
 mod app;
+#[cfg(feature = "scanner")]
+mod scan;
+#[cfg(not(feature = "scanner"))]
+#[path = "off/scan.rs"]
 mod scan;
 mod arrange;
+mod background;
 mod boot;
 mod brand;
 mod chrome;
 mod commands;
 mod compare;
 mod config;
+#[cfg(feature = "fs")]
+mod default_app;
+#[cfg(not(feature = "fs"))]
+#[path = "off/default_app.rs"]
 mod default_app;
 mod edit;
 mod export;
+mod files;
 mod frames;
 mod gpu;
 mod i18n;
@@ -29,8 +47,14 @@ mod layout;
 mod logs;
 mod menu;
 mod nav;
+// The offers' queue: the default PDF reader's, then Connect OpenCode's.
+#[cfg(feature = "fs")]
 mod offers;
 mod open_url;
+#[cfg(feature = "ocr-native")]
+mod ocr;
+#[cfg(not(feature = "ocr-native"))]
+#[path = "off/ocr.rs"]
 mod ocr;
 #[cfg(windows)]
 mod ocr_models;
@@ -39,6 +63,10 @@ mod own_menu;
 mod palette;
 #[cfg(windows)]
 mod portable;
+#[cfg(feature = "printing")]
+mod print;
+#[cfg(not(feature = "printing"))]
+#[path = "off/print.rs"]
 mod print;
 mod reading;
 mod recovery;
@@ -46,6 +74,8 @@ mod repair;
 mod rest;
 mod session;
 mod settings;
+// The agents' sounds (taking and giving back control).
+#[cfg(feature = "agents")]
 mod sounds;
 mod split;
 mod tab;
@@ -118,6 +148,7 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
         .on_button(nav::on_button)
         .child(chrome::tab_bar(s, k, insets, strip_w))
         .child(chrome::body(s, k, dark, viewer::viewer(s, k, dark)));
+    let root = files::drop_target(root);
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
     // Settings' screen, over the document below the titlebar and under every dialog.
@@ -193,7 +224,7 @@ fn main() {
     let _ = rune::set_app_icon(include_bytes!("../assets/icon/png/icon-256.png"));
     frames::init();
     // The theme's kit is parsed from its tokens once per appearance; do it while AppKit starts.
-    std::thread::spawn(|| {
+    let _ = crate::background::spawn("kit", || {
         chrome::kit(true);
         chrome::kit(false);
     });
@@ -251,6 +282,8 @@ fn main() {
     } else {
         app
     };
+    // The print dialogs' parent window (none in the browser, which takes no native window hooks).
+    let app = print::attach(app);
     let app = app
         .on_open_files(|s: &mut App, files: &[std::path::PathBuf], _tx: &mut rune::Tx| {
             for f in files {
@@ -267,7 +300,6 @@ fn main() {
             gpu::settle();
             reader_log::flush();
         })
-        .on_window(print::on_window)
         .on_popup_menu(|s: &mut App, req: PopupMenuRequest, _tx: &mut Tx| s.popup = Some(req))
         .on_focus(|s: &mut App, focused: bool, _tx: &mut Tx| {
             if focused {

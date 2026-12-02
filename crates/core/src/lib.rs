@@ -22,6 +22,7 @@ pub mod notes;
 pub mod ocr;
 pub mod outline;
 pub mod pages;
+pub mod par;
 pub mod private;
 pub mod render;
 pub mod search;

@@ -224,7 +224,7 @@ pub fn loaded(s: &mut App, tab: u64) {
 
 /// Change the active tab's folding with `f`, and keep it.
 fn fold(s: &mut App, what: &str, f: impl FnOnce(&[OutlineRow], &mut View)) {
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let Some((rows, v)) = tab_view(s) else { return };
     f(rows, v);
     remember(s);
@@ -280,7 +280,7 @@ pub fn filtering(s: &App) -> bool {
 
 /// What's typed in the filter, applied.
 pub fn filter_changed(s: &mut App) {
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let text = std::mem::take(&mut s.edit.ol.filter.text);
     if let Some((rows, v)) = tab_view(s) {
         v.set_filter(rows, &text);

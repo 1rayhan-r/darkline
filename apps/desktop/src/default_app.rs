@@ -9,7 +9,8 @@
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 use reader_i18n::t;
 use rune::{El, Transition, Tx};
@@ -152,7 +153,7 @@ struct History {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    rune::time::system_now().duration_since(rune::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn save(h: &History) {
@@ -226,6 +227,7 @@ pub fn acted(s: &mut App) {
 }
 
 impl Offer {
+    #[cfg(feature = "agents")]
     pub fn showing(&self) -> bool {
         self.showing
     }
@@ -233,6 +235,7 @@ impl Offer {
 
 /// The app in real use: past the first launch's first hour and two minutes into this one, with
 /// documents opened.
+#[cfg(feature = "agents")]
 pub fn in_real_use(s: &mut App) -> bool {
     if !ready() {
         return false;
@@ -245,6 +248,7 @@ pub fn in_real_use(s: &mut App) -> bool {
 }
 
 /// This offer still to come: not answered, and another app opens PDFs (or it isn't known yet).
+#[cfg(feature = "agents")]
 pub fn due(s: &mut App) -> bool {
     !history(&mut s.default_app).answered && SHARED.lock().unwrap().status.is_none_or(|st| st == Status::Other)
 }

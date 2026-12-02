@@ -22,6 +22,26 @@ enum Title {
     Colour(u8),
 }
 
+/// What a build can do that another can't (Cargo.toml's features). A command that needs what the
+/// build left out isn't in it: in no menu, toolbar, palette, keys or Settings (`all`), and the
+/// pages' menus ask `built` for theirs. DESIGN.md: no greyed or do-nothing items.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Needs {
+    Scanner,
+    Printing,
+    Agents,
+}
+
+impl Needs {
+    const fn built(self) -> bool {
+        match self {
+            Needs::Scanner => cfg!(feature = "scanner"),
+            Needs::Printing => cfg!(feature = "printing"),
+            Needs::Agents => cfg!(feature = "agents"),
+        }
+    }
+}
+
 /// One command, or a separator in a menu (no action).
 pub struct Command {
     /// The menu it's in ("" for none: its keys, the palette and Settings reach it).
@@ -67,6 +87,8 @@ pub struct Command {
     pub tool: Option<(&'static str, &'static Icon)>,
     /// Whether it can run now; always when unset.
     enabled: Option<fn(&App) -> bool>,
+    /// What the build must do for it to be there at all.
+    needs: Option<Needs>,
 }
 
 fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx)) -> Command {
@@ -95,6 +117,7 @@ fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Comma
         about: false,
         tool: None,
         enabled: None,
+        needs: None,
     }
 }
 
@@ -297,6 +320,9 @@ impl Command {
     fn sub_(self, sub: Msg, long: Msg) -> Self {
         Self { sub: Some(sub), long: Some(long), ..self }
     }
+    fn needs(self, needs: Needs) -> Self {
+        Self { needs: Some(needs), ..self }
+    }
     fn popup_only_(self) -> Self {
         Self { popup_only: true, ..self }
     }
@@ -322,8 +348,48 @@ pub fn all() -> &'static [Command] {
                 (_, _, Title::Colour(n)) => Box::leak(format!("theme-colour-{}", crate::theme_color::id(n.into())).into_boxed_str()),
             };
         }
-        list
+        let (list, out): (Vec<Command>, Vec<Command>) = list.into_iter().partition(|c| c.needs.is_none_or(Needs::built));
+        let _ = LEFT_OUT.set(out.iter().map(|c| c.id).collect());
+        if out.is_empty() { list } else { tidy(list) }
     })
+}
+
+/// The ids of the commands this build left out (`Needs`).
+static LEFT_OUT: OnceLock<Vec<&'static str>> = OnceLock::new();
+
+/// Whether the command `id` is in this build: false for one that needs what it left out. The
+/// pages' menus (edit/page_commands.rs) go by it.
+pub fn built(id: &str) -> bool {
+    all();
+    !LEFT_OUT.get().is_some_and(|out| out.contains(&id))
+}
+
+/// The table with commands taken out: in each menu, a separator with nothing kept before it, or
+/// nothing after it, or right after another, goes. A menu's items needn't sit together in the
+/// table, and commands in no menu (`key`'s) don't count.
+fn tidy(list: Vec<Command>) -> Vec<Command> {
+    let mut gone = vec![false; list.len()];
+    // Per menu: whether an item is kept yet, and the separator waiting for the next item.
+    let mut menus: Vec<(&'static str, bool, Option<usize>)> = Vec::new();
+    for (i, c) in list.iter().enumerate().filter(|(_, c)| !c.menu.is_empty()) {
+        let k = menus.iter().position(|m| m.0 == c.menu).unwrap_or_else(|| {
+            menus.push((c.menu, false, None));
+            menus.len() - 1
+        });
+        let (_, items, waiting) = &mut menus[k];
+        if c.action.is_some() {
+            *items = true;
+            *waiting = None;
+        } else if !*items || waiting.is_some() {
+            gone[i] = true;
+        } else {
+            *waiting = Some(i);
+        }
+    }
+    for i in menus.into_iter().filter_map(|m| m.2) {
+        gone[i] = true;
+    }
+    list.into_iter().zip(gone).filter(|(_, g)| !g).map(|(c, _)| c).collect()
 }
 
 /// "Go to page…" as "go-to-page".
@@ -346,11 +412,9 @@ pub fn tool(id: &str) -> Option<&'static Command> {
 
 pub fn open_dialog(tx: &mut Tx) {
     let options = FileDialogOptions { title: t::open_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        if let Ok(Some(paths)) = result {
-            for p in paths {
-                s.open_path(p);
-            }
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
+        for p in paths {
+            s.open_path(p);
         }
     });
 }
@@ -470,7 +534,7 @@ fn table() -> Vec<Command> {
     #[allow(unused_mut)]
     let mut list = vec![
         item("File", msg::OPEN, same("mod+o"), |_, tx| open_dialog(tx)),
-        plain("File", msg::SCAN_NEW, crate::scan::new_document),
+        plain("File", msg::SCAN_NEW, crate::scan::new_document).needs(Needs::Scanner),
         item("File", msg::CLOSE_TAB, same("mod+w"), |s, _| {
             // Split: the focused pane (only its view, for one document split against itself).
             if crate::split::close_focused(s) {
@@ -491,12 +555,12 @@ fn table() -> Vec<Command> {
         // Preview's Inspector; Alt+Enter as Explorer's and GNOME's Properties.
         item("File", msg::PROPERTIES, per("mod+i", "alt+enter", "alt+enter"), |s, tx| crate::edit::document::pick(s, "properties", tx)).tool("properties", &ic::INFO),
         separator("File"),
-        plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf).doc(),
+        plain("File", msg::SAVE_AS_PDF, crate::print::save_as_pdf).doc().needs(Needs::Printing),
         plain("File", msg::EXPORT_MARKDOWN, |s, _| crate::export::open(s, crate::export::Kind::Markdown)).sub_(msg::EXPORT, msg::EXPORT_AS_MARKDOWN).when(has_document).doc(),
         plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub_(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document).doc(),
         plain("File", msg::EXPORT_WORD, |s, _| crate::export::open(s, crate::export::Kind::Word)).sub_(msg::EXPORT, msg::EXPORT_AS_WORD).when(has_document).doc(),
         plain("File", msg::EXPORT_EXCEL, |s, _| crate::export::open(s, crate::export::Kind::Excel)).sub_(msg::EXPORT, msg::EXPORT_AS_EXCEL).when(has_document).doc(),
-        item("File", msg::PRINT, same("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER),
+        item("File", msg::PRINT, same("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER).needs(Needs::Printing),
         separator("File").popup_only_(),
         // Titled "About <the app>" (`about::title`); its words here give it the id `about`.
         plain("File", msg::ABOUT_BACK, crate::about::open).about_(),
@@ -521,7 +585,7 @@ fn table() -> Vec<Command> {
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
         // ⇧⌘I, Ctrl+Shift+I off macOS: the chord PDF editors commonly give it.
         item("Edit", msg::INSERT_FROM_FILE, same("mod+shift+i"), crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
-        plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER),
+        plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER).needs(Needs::Scanner),
         plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT).layer_(PagesSelected),
         plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard().doc(),
@@ -550,8 +614,8 @@ fn table() -> Vec<Command> {
         separator("Edit").after_standard(),
         item("Edit", msg::DELETE_PAGES, same("backspace, delete"), crate::edit::pages::delete_selected).after_standard().layer_(PagesSelected).when(crate::edit::page_commands::deletable),
         separator("Edit").after_standard(),
-        item("Edit", msg::AGENTS_STOP_MENU, same("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working),
-        plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now),
+        item("Edit", msg::AGENTS_STOP_MENU, same("mod+period"), |s, _| crate::agents::stop(s)).after_standard().when(crate::agents::working).needs(Needs::Agents),
+        plain("Edit", msg::AGENTS_RESUME_MENU, |s, _| crate::agents::resume(s)).after_standard().when(crate::agents::stopped_now).needs(Needs::Agents),
         // Reading mode (Page | Text): the same id, reading-mode, on every platform. Off macOS
         // Ctrl+H, as on Android's hardware keyboards (Ctrl+Alt is AltGr).
         item("View", msg::READING_MODE, per("mod+alt+r", "ctrl+h", "ctrl+h"), |s, _| crate::nav::jump(s, crate::reading::toggle)).when(has_document).doc(),
@@ -665,10 +729,10 @@ fn table() -> Vec<Command> {
         key(Document, msg::PREVIOUS_PAGE, per("alt+up", "ctrl+pageup", "ctrl+pageup"), |s, _| by_page(s, false)),
         key(Document, msg::NEXT_PAGE, per("alt+down", "ctrl+pagedown", "ctrl+pagedown"), |s, _| by_page(s, true)),
         // The selection's page commands in no menu bar menu (the pages' menus have them).
-        key(PagesSelected, msg::PAGES_INTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Interleave)).when(two_selected).listed().id_("interleave"),
-        key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
-        key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
-        key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages"),
+        key(PagesSelected, msg::PAGES_INTERLEAVE, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Interleave)).when(two_selected).listed().id_("interleave"),
+        key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
+        key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
+        key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages").needs(Needs::Scanner),
         // The selection's menu from the keyboard, under its last line: the system's menu keys on
         // Windows and Linux (macOS has none for a window's content; the palette has it).
         key(TextSelection, msg::SELECTION_MENU, per("", "shift+f10, contextmenu", "shift+f10, contextmenu"), crate::chrome::selection_menu).when(crate::export::has_selection).listed().menu_key().id_("selection-menu"),
@@ -735,9 +799,9 @@ fn table() -> Vec<Command> {
         key(SplitChooser, msg::PREVIOUS_CHOICE, same("up"), |s, _| crate::split::chooser_step(s, false)).instead(&["scroll-up", "grid-up"]).id_("choose-previous"),
         key(SplitChooser, msg::NEXT_CHOICE, same("down"), |s, _| crate::split::chooser_step(s, true)).instead(&["scroll-down", "grid-down"]).id_("choose-next"),
         key(SplitChooser, msg::CHOOSE, same("enter"), |s, _| crate::split::chooser_pick(s)).instead(&["grid-open"]).id_("choose"),
-        key(Scan, msg::SCAN_NEXT_PAGE, same("enter"), |s, _| crate::scan::next_page(s)).when(crate::scan::can_next_page).instead(&["grid-open"]),
+        key(Scan, msg::SCAN_NEXT_PAGE, same("enter"), |s, _| crate::scan::next_page(s)).when(crate::scan::can_next_page).instead(&["grid-open"]).needs(Needs::Scanner),
         // macOS's "stop" over Stop agents while scanning; elsewhere Esc stops.
-        key(Scan, msg::STOP_SCANNING, per("mod+period", "", ""), |s, _| crate::scan::stop(s)).when(crate::scan::scanning).instead(&["stop-the-agent"]).id_("stop-scanning").listed(),
+        key(Scan, msg::STOP_SCANNING, per("mod+period", "", ""), |s, _| crate::scan::stop(s)).when(crate::scan::scanning).instead(&["stop-the-agent"]).id_("stop-scanning").listed().needs(Needs::Scanner),
         // Fields that belong to something.
         key(Find, msg::NEXT_MATCH, same("enter"), |s, _| s.next_hit(true)).id_("find-bar-next"),
         key(Find, msg::PREVIOUS_MATCH, same("shift+enter"), |s, _| s.next_hit(false)).id_("find-bar-previous"),
@@ -796,3 +860,30 @@ const SET_COLOUR: [fn(&mut App, &mut Tx); 1 + crate::theme_color::ALL.len()] = [
 
 /// Show tab n's actions (a command's action is a plain function).
 const SHOW_N: [fn(&mut App, &mut Tx); 8] = [|s, _| show_tab(s, 0), |s, _| show_tab(s, 1), |s, _| show_tab(s, 2), |s, _| show_tab(s, 3), |s, _| show_tab(s, 4), |s, _| show_tab(s, 5), |s, _| show_tab(s, 6), |s, _| show_tab(s, 7)];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A build that leaves commands out (the browser's) shows no empty group in a menu: a
+    /// separator that ends its menu or follows another goes; commands in no menu don't count.
+    #[test]
+    fn left_out_commands_leave_no_stray_separators() {
+        let nothing = |_: &mut App, _: &mut Tx| {};
+        let list = vec![
+            separator("Edit"),
+            plain("File", msg::OPEN, nothing),
+            separator("File"),
+            plain("", msg::CLOSE_TAB, nothing),
+            separator("File"),
+            plain("Edit", msg::SAVE_AS, nothing),
+            plain("File", msg::SAVE, nothing),
+            separator("File"),
+            separator("File"),
+            separator("Edit"),
+        ];
+        let kept: Vec<(&str, bool)> = tidy(list).iter().map(|c| (c.menu, c.action.is_some())).collect();
+        assert_eq!(kept, [("File", true), ("File", false), ("", true), ("Edit", true), ("File", true)]);
+        assert_eq!(built("rescan-pages"), cfg!(feature = "scanner"));
+    }
+}

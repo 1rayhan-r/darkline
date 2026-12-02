@@ -189,7 +189,13 @@ fn portal(uri: &str) -> zbus::Result<()> {
     Ok(())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// The browser: a new tab (from the click that asked, as browsers require).
+#[cfg(target_arch = "wasm32")]
+fn system(uri: &str) -> Result<(), String> {
+    rune::web::open_url(uri).map_err(|e| format!("{e:?}"))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_arch = "wasm32")))]
 fn system(_uri: &str) -> Result<(), String> {
     Err("opening links isn't supported here yet".into())
 }

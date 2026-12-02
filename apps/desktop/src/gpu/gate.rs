@@ -24,7 +24,8 @@
 //! Intel UHD 620 scrolls the USGS map at 47-99 ms a frame on the GPU against 16.7 on tiles, but
 //! draws a new view of it in 140 ms against the CPU's 250 once warm.
 
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// Windows only, for now. The evidence of a GPU slower than tiles is an Intel UHD 620's. A busy
 /// moment must be told from a slow GPU, and macOS's CPU counters (`HOST_CPU_LOAD_INFO`) can't tell

@@ -106,7 +106,7 @@ pub fn pill(s: &App) -> Option<String> {
 /// Put the image in file `path` on page `page`, centred on `at` (page space), and pick it.
 fn insert(s: &mut App, page: usize, at: [f64; 2], path: &Path) {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let bytes = match std::fs::read(path) {
+    let bytes = match crate::files::read(path) {
         Ok(b) => b,
         Err(e) => {
             s.edit.error = Some(t::cant_read(name, e));
@@ -144,8 +144,7 @@ pub fn add_dialog(s: &mut App, tx: &mut Tx) {
         return;
     }
     let options = FileDialogOptions { title: t::add_image_title().into(), ..Default::default() }.filter(t::images_filter(), &KINDS);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        let Ok(Some(paths)) = result else { return };
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
         let viewport = s.viewport;
         let Some(tab) = s.tab_mut() else { return };
         let page = tab.view.current_page(viewport);
@@ -156,6 +155,7 @@ pub fn add_dialog(s: &mut App, tx: &mut Tx) {
         let mid_y = (top + viewport[1] / l.zoom / 2.0).clamp(0.0, size.h);
         for (n, p) in paths.iter().enumerate() {
             insert(s, page, [size.w as f64 / 2.0 + 18.0 * n as f64, mid_y as f64 + 18.0 * n as f64], p);
+            crate::files::release(p);
         }
     });
 }

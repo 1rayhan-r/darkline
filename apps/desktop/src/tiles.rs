@@ -10,7 +10,8 @@ use std::ops::Range;
 use rune::{Color, Pixels};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// A bitmap the view shows, and where it sits on its page (pixels at its own scale).
 pub struct Shown {
@@ -552,7 +553,7 @@ pub fn sync(s: &mut App) -> bool {
     // Every on-screen tile at this scale shown, after an open or a zoom.
     let want = (id, current_q);
     if s.sharp_since.is_none_or(|(k, _)| k != want) {
-        s.sharp_since = Some((want, std::time::Instant::now()));
+        s.sharp_since = Some((want, rune::time::now()));
         if s.trace {
             eprintln!("trace: {:>7.1} ms scale changed to {:.0}%", crate::app::process_ms(), tab.view.layout.zoom * 100.0);
         }
@@ -616,10 +617,11 @@ const JUMP_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
 /// with every page drawn instead of white ones for a few frames.
 pub fn jumped(s: &mut App) {
     sync(s);
-    if s.headless {
+    // Without threads nothing draws while this waits.
+    if s.headless || cfg!(not(feature = "threads")) {
         return;
     }
-    let t = std::time::Instant::now();
+    let t = rune::time::now();
     let mut bare = bare_previews(s);
     if bare.is_empty() {
         return;

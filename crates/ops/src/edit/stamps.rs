@@ -887,7 +887,8 @@ struct ListFile {
 /// The stamps one has made, and the name standard stamps carry, kept in `dir` (one per device):
 /// `stamps.json`, and each image stamp's pixels as `<id>.png` beside it.
 pub struct Library {
-    dir: PathBuf,
+    /// Where it's kept; nowhere for one that lasts as long as it's open (`in_memory`).
+    dir: Option<PathBuf>,
     pub name: String,
     pub stamps: Vec<Saved>,
 }
@@ -927,14 +928,20 @@ impl Library {
             },
             _ => true,
         });
-        Library { dir: dir.to_path_buf(), name: list.name, stamps }
+        Library { dir: Some(dir.to_path_buf()), name: list.name, stamps }
+    }
+
+    /// An empty library kept nowhere, for a host with no folder to keep one in (a browser).
+    pub fn in_memory() -> Library {
+        Library { dir: None, name: String::new(), stamps: Vec::new() }
     }
 
     fn save(&self) -> Result<()> {
-        make_dir(&self.dir)?;
+        let Some(dir) = &self.dir else { return Ok(()) };
+        make_dir(dir)?;
         let list = ListFile { name: self.name.clone(), stamps: self.stamps.clone() };
         let json = serde_json::to_vec_pretty(&list).map_err(|e| invalid(e.to_string()))?;
-        write_private(&self.dir.join("stamps.json"), &json)
+        write_private(&dir.join("stamps.json"), &json)
     }
 
     /// Keep `design` as `label`; its id.
@@ -950,8 +957,10 @@ impl Library {
         let id = super::annots::stamp().0;
         if let Design::Image { png, .. } = &design {
             sign::decode_png(png)?;
-            make_dir(&self.dir)?;
-            write_private(&self.dir.join(format!("{id}.png")), png)?;
+            if let Some(dir) = &self.dir {
+                make_dir(dir)?;
+                write_private(&dir.join(format!("{id}.png")), png)?;
+            }
         }
         let label = label.trim();
         let label = if label.is_empty() { default_label(&design) } else { label.to_string() };
@@ -966,8 +975,10 @@ impl Library {
         if self.stamps.len() == n {
             return Err(invalid("no such stamp"));
         }
-        if valid_id(id) {
-            let _ = std::fs::remove_file(self.dir.join(format!("{id}.png")));
+        if valid_id(id)
+            && let Some(dir) = &self.dir
+        {
+            let _ = std::fs::remove_file(dir.join(format!("{id}.png")));
         }
         self.save()
     }
@@ -983,6 +994,12 @@ impl Library {
 
     /// All the library's stamps in one file at `path`.
     pub fn export(&self, path: &Path) -> Result<()> {
+        let json = self.export_bytes()?;
+        std::fs::write(path, json).map_err(|e| invalid(format!("couldn't write the stamps: {e}")))
+    }
+
+    /// All the library's stamps as one file's contents.
+    pub fn export_bytes(&self) -> Result<Vec<u8>> {
         let stamps = self
             .stamps
             .iter()
@@ -995,17 +1012,21 @@ impl Library {
                 },
             })
             .collect();
-        let json = serde_json::to_vec_pretty(&Export { version: 1, stamps }).map_err(|e| invalid(e.to_string()))?;
-        std::fs::write(path, json).map_err(|e| invalid(format!("couldn't write the stamps: {e}")))
+        serde_json::to_vec_pretty(&Export { version: 1, stamps }).map_err(|e| invalid(e.to_string()))
     }
 
     /// The stamps in an exported file added (those already here, the same, skipped); how many.
     pub fn import(&mut self, path: &Path) -> Result<usize> {
         let bytes = std::fs::read(path).map_err(|e| invalid(format!("couldn't read the stamps: {e}")))?;
+        self.import_bytes(&bytes)
+    }
+
+    /// `import` from an exported file's contents.
+    pub fn import_bytes(&mut self, bytes: &[u8]) -> Result<usize> {
         if bytes.len() > 200 << 20 {
             return Err(invalid("that file is too large to be stamps"));
         }
-        let ex: Export = serde_json::from_slice(&bytes).map_err(|_| invalid("that isn't a stamps file"))?;
+        let ex: Export = serde_json::from_slice(bytes).map_err(|_| invalid("that isn't a stamps file"))?;
         if ex.version != 1 {
             return Err(invalid("that stamps file is from a newer version"));
         }

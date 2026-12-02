@@ -1,0 +1,258 @@
+//! Files held in memory (without the `fs` feature: the browser). A file the person picks or drops
+//! is read whole and kept under `/NAME`, a path that stands for it everywhere a path does; a save
+//! replaces what's kept and goes out through the handle the browser's save picker gave, or as a
+//! download.
+
+use crate::app::App;
+use reader_core::{Document, Error, ErrorKind, Result};
+use reader_ops::Bytes;
+use reader_ops::edit::{EditDoc, SaveOptions, SaveReport};
+use rune::{El, FileDialogOptions, FileHandle, Tx};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+/// Where a save goes: a handle from the browser's save picker.
+pub type Target = FileHandle;
+
+#[derive(Default)]
+struct Held {
+    files: HashMap<PathBuf, Arc<Vec<u8>>>,
+    /// Where each file's saves go (Save As); a download otherwise.
+    targets: HashMap<PathBuf, FileHandle>,
+}
+
+static HELD: Mutex<Option<Held>> = Mutex::new(None);
+
+fn with<R>(f: impl FnOnce(&mut Held) -> R) -> R {
+    f(HELD.lock().unwrap().get_or_insert_with(Held::default))
+}
+
+type Then = Box<dyn FnOnce(&mut App, Vec<PathBuf>, &mut Tx)>;
+/// Files read (names and bytes), and who asked for them.
+type Arrived = (Vec<(String, Vec<u8>)>, Then);
+
+thread_local! {
+    /// Files read, waiting for `poll` to hand them to whoever asked (the UI thread's own).
+    static ARRIVED: RefCell<Vec<Arrived>> = const { RefCell::new(Vec::new()) };
+}
+
+fn not_held(path: &Path) -> Error {
+    Error::new(ErrorKind::Io, format!("{}: not open in this page", path.display()))
+}
+
+fn get(path: &Path) -> Result<Arc<Vec<u8>>> {
+    with(|h| h.files.get(path).cloned()).ok_or_else(|| not_held(path))
+}
+
+fn not_found(path: &Path) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotFound, format!("{}: not open in this page", path.display()))
+}
+
+pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    with(|h| h.files.get(path).map(|b| b.as_ref().clone())).ok_or_else(|| not_found(path))
+}
+
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    String::from_utf8(read(path)?).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+pub fn len(path: &Path) -> Option<u64> {
+    with(|h| h.files.get(path).map(|b| b.len() as u64))
+}
+
+/// Keep `bytes` as a file named `name`; the path that stands for it. A name already held (another
+/// file of that name open) gets a folder of its own, `/2/NAME`, so neither replaces the other.
+pub fn hold(name: &str, bytes: Vec<u8>) -> PathBuf {
+    with(|h| {
+        let path = (1..).map(|n| if n == 1 { PathBuf::from(format!("/{name}")) } else { PathBuf::from(format!("/{n}/{name}")) }).find(|p| !h.files.contains_key(p)).expect("a free name");
+        h.files.insert(path.clone(), Arc::new(bytes));
+        path
+    })
+}
+
+pub fn bytes(path: &Path) -> Result<Bytes> {
+    Ok(Bytes::Owned(get(path)?.as_ref().clone()))
+}
+
+pub fn open_document(path: &Path, password: Option<&str>) -> Result<Document> {
+    Document::from_bytes(get(path)?.as_ref().clone(), password)
+}
+
+/// The document written whole into memory, read back (it parses, with the password it's saved
+/// under) and kept under `path`, then handed out: to the handle saves of it go to, else as a
+/// download.
+pub fn save_doc(doc: &EditDoc, path: &Path, _in_place: bool, o: &SaveOptions) -> Result<SaveReport> {
+    let mut out = Vec::new();
+    let report = doc.save_to(&mut out, o)?;
+    Document::from_bytes(out.clone(), o.encrypt.as_ref().map(|e| e.user_password.as_str()))?;
+    deliver(path, &out);
+    // Its size, as a save to disk reports the file's.
+    let report = SaveReport { bytes: out.len() as u64, ..report };
+    with(|h| h.files.insert(path.to_path_buf(), Arc::new(out)));
+    Ok(report)
+}
+
+/// A name beside `path` for a save that's checked before it replaces it.
+pub fn temp_beside(path: &Path, tag: &str) -> PathBuf {
+    PathBuf::from(format!("{}.{tag}", path.display()))
+}
+
+/// A checked save (`temp_beside`) put in place: kept as `to` and handed out as a save of it.
+pub fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    let b = with(|h| h.files.remove(from)).ok_or_else(|| not_found(from))?;
+    deliver(to, &b);
+    with(|h| h.files.insert(to.to_path_buf(), b));
+    Ok(())
+}
+
+/// The file at `from` written to `target` and kept under the path that stands for it.
+pub fn put(from: &Path, target: &Target) -> std::io::Result<PathBuf> {
+    let b = with(|h| h.files.remove(from)).ok_or_else(|| not_found(from))?;
+    let path = path_of(target);
+    write_async(target.clone(), b.as_ref().clone());
+    with(|h| h.files.insert(path.clone(), b));
+    Ok(path)
+}
+
+/// `reader_ops::edit::repair::write` in memory: the copy written whole, read back and checked to
+/// hold every page the repaired reading shows, then put in place.
+pub fn write_repaired(doc: &EditDoc, path: &Path, in_place: bool) -> Result<SaveReport> {
+    let tmp = temp_beside(path, "repair");
+    let o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
+    let res = (|| {
+        let report = save_doc(doc, &tmp, false, &o)?;
+        let copy = reader_ops::edit::open(Arc::new(bytes(&tmp)?), None, Some(&tmp))?;
+        reader_ops::edit::repair::verify(doc, &copy).map_err(|why| Error::new(ErrorKind::Unsupported, format!("not repaired: the copy {why}")))?;
+        replace(&tmp, path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(report)
+    })();
+    if res.is_err() {
+        remove(&tmp);
+    }
+    res
+}
+
+pub fn remove(path: &Path) {
+    with(|h| h.files.remove(path));
+}
+
+/// A file picked only to be read (an image, an imported file, pages inserted) let go of once read.
+pub fn release(path: &Path) {
+    remove(path);
+}
+
+/// Hands `bytes` out through the place saves of `path` go (`has_place`; Save asks for one
+/// first when there's none). A checked save's file beside it (`temp_beside`) has none.
+fn deliver(path: &Path, bytes: &[u8]) {
+    if let Some(t) = with(|h| h.targets.get(path).cloned()) {
+        write_async(t, bytes.to_vec());
+    }
+}
+
+/// Whether saves of `path` have somewhere to go: a file the browser's save picker gave. A file
+/// that was opened has none (the browser lends it to read only), so its first Save asks where.
+pub fn has_place(path: &Path) -> bool {
+    with(|h| h.targets.contains_key(path))
+}
+
+/// `bytes` written to `target` (in the background: the browser's writes are asynchronous).
+pub fn write(target: &Target, bytes: &[u8]) -> std::result::Result<(), String> {
+    write_async(target.clone(), bytes.to_vec());
+    Ok(())
+}
+
+/// The browser's writes are asynchronous: this one finishes on the page's microtask queue (a
+/// download, where the browser has no save picker). Natively, where a build without `fs` is
+/// only made to check it, at once.
+fn write_async(target: FileHandle, bytes: Vec<u8>) {
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(e) = target.write(&bytes).await {
+            tracing::warn!("can't write {}: {e}", target.name());
+        }
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Err(e) = target.write_bytes(&bytes) {
+        tracing::warn!("can't write {}: {e}", target.name());
+    }
+}
+
+/// How the target is named in messages.
+pub fn name(target: &Target) -> String {
+    target.name().to_string()
+}
+
+pub fn file_name(target: &Target) -> String {
+    target.name().to_string()
+}
+
+/// The path that stands for the file `target` names; its saves go to `target` from now on.
+pub fn path_of(target: &Target) -> PathBuf {
+    let path = PathBuf::from(format!("/{}", target.name()));
+    with(|h| h.targets.insert(path.clone(), target.clone()));
+    path
+}
+
+/// The browser's save picker (a download where it has none); `then` with the handle.
+pub fn ask_save(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Target, &mut Tx) + 'static) {
+    tx.pick_save_file(options, move |s: &mut App, result, tx| {
+        if let Ok(Some(h)) = result {
+            then(s, h, tx);
+        }
+    });
+}
+
+/// The browser's file picker; `then` with the files once they're read (none when it was
+/// cancelled).
+pub fn ask_open(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Vec<PathBuf>, &mut Tx) + 'static) {
+    tx.pick_files(options, move |s: &mut App, result, tx| match result {
+        Ok(Some(handles)) if !handles.is_empty() => read_all(handles, Box::new(then)),
+        _ => then(s, Vec::new(), tx),
+    });
+}
+
+/// PDFs dropped on the window: opened, as from the file picker.
+pub fn drop_target(root: El) -> El {
+    root.on_drop_file_handles(|_s: &mut App, files: &[FileHandle], _tx: &mut Tx| {
+        let pdfs: Vec<FileHandle> = files.iter().filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))).cloned().collect();
+        read_all(pdfs, Box::new(|s: &mut App, paths: Vec<PathBuf>, _tx: &mut Tx| paths.into_iter().for_each(|p| s.open_path(p))));
+    })
+}
+
+/// The files read, then handed over at the next `poll`. In a browser the reads are
+/// asynchronous (the page's microtask queue); natively, at once.
+fn read_all(handles: Vec<FileHandle>, then: Then) {
+    if handles.is_empty() {
+        return;
+    }
+    let arrived = |files: Vec<(String, Vec<u8>)>| {
+        ARRIVED.with(|a| a.borrow_mut().push((files, then)));
+        crate::ocr::wake();
+    };
+    #[cfg(target_arch = "wasm32")]
+    wasm_bindgen_futures::spawn_local(async move {
+        let mut files = Vec::new();
+        for h in handles {
+            match h.read().await {
+                Ok(b) => files.push((h.name().to_string(), b)),
+                Err(e) => tracing::warn!("can't read {}: {e}", h.name()),
+            }
+        }
+        arrived(files);
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    arrived(handles.iter().filter_map(|h| h.read_bytes().ok().map(|b| (h.name().to_string(), b))).collect());
+}
+
+/// Files read since the last frame, kept and handed to whoever asked. True when any came.
+pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
+    let arrived = ARRIVED.with(|a| std::mem::take(&mut *a.borrow_mut()));
+    let any = !arrived.is_empty();
+    for (files, then) in arrived {
+        let paths = files.into_iter().map(|(name, b)| hold(&name, b)).collect();
+        then(s, paths, tx);
+    }
+    any
+}

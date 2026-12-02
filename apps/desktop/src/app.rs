@@ -14,7 +14,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// Bytes of rendered pixels the core keeps (previews and tiles together). Less on Windows, where
 /// most machines' GPU is integrated and draws from the same RAM.
@@ -137,17 +138,22 @@ pub struct App {
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
     /// The offer to be the default PDF reader: its pacing.
+    #[cfg(feature = "fs")]
     pub default_app: crate::default_app::Offer,
     /// Agents working in the window (src/agents).
     pub agents: crate::agents::Agents,
     /// The sounds' switches and when the next one is due (src/sounds.rs).
+    #[cfg(feature = "agents")]
     pub sounds: crate::sounds::Sounds,
     /// The offers' one queue.
+    #[cfg(feature = "fs")]
     pub offers: crate::offers::Offers,
     pub about: crate::about::About,
+    #[cfg(feature = "scanner")]
     pub scan: crate::scan::Scan,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
+    #[cfg(feature = "printing")]
     pub print: crate::print::Printing,
     /// The toolbar's Page Layout popover is open.
     pub layout_open: bool,
@@ -226,9 +232,12 @@ pub fn init() -> App {
         None => channel(),
     };
     let (prefetch, prefetch_rx) = channel::<(Document, usize)>();
-    std::thread::Builder::new()
-        .name("text-prefetch".into())
-        .spawn(move || {
+    // Without threads there's no reading ahead: a page's text is read when it's first needed
+    // (the receiver goes, so sends fail quietly).
+    #[cfg(not(feature = "threads"))]
+    drop(prefetch_rx);
+    #[cfg(feature = "threads")]
+    crate::background::spawn("text-prefetch", move || {
                 reader_core::memtag::set(reader_core::memtag::Tag::Text);
             // Idle a second: let go of closed documents' render caches.
             loop {
@@ -251,7 +260,7 @@ pub fn init() -> App {
         tabs: Vec::new(),
         active: 0,
         next_id: 1,
-        renderer: boot.map(|b| b.renderer.clone()).unwrap_or_else(|| Arc::new(PageRenderer::new(0, RENDER_BUDGET))),
+        renderer: boot.map(|b| b.renderer.clone()).unwrap_or_else(|| Arc::new(crate::background::page_renderer(RENDER_BUDGET))),
         landed: Arc::new(AtomicBool::new(false)),
         tiles: HashMap::new(),
         viewport: [0.0, 0.0],
@@ -263,7 +272,9 @@ pub fn init() -> App {
         prefetched: HashSet::new(),
         copy_rx: None,
         agents: Default::default(),
+        #[cfg(feature = "agents")]
         sounds: Default::default(),
+        #[cfg(feature = "fs")]
         offers: Default::default(),
         export: crate::export::State::default(),
         sidebar: false,
@@ -289,10 +300,13 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        #[cfg(feature = "fs")]
         default_app: Default::default(),
         about: Default::default(),
+        #[cfg(feature = "scanner")]
         scan: Default::default(),
         recovery: Default::default(),
+        #[cfg(feature = "printing")]
         print: Default::default(),
         layout_open: false,
         style: None,
@@ -511,9 +525,7 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         let deferred = std::mem::take(&mut s.deferred);
         if !deferred.is_empty() {
             let (renderer, tx) = (s.renderer.clone(), s.opened_tx.clone());
-            std::thread::Builder::new()
-                .name("open-rest".into())
-                .spawn(move || {
+            crate::background::spawn("open-rest", move || {
                 reader_core::memtag::set(reader_core::memtag::Tag::Open);
                     for (id, path) in deferred {
                         crate::boot::open_now(id, path, None, renderer.clone(), tx.clone());
@@ -535,6 +547,8 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= crate::export::poll(s);
     changed |= crate::recovery::poll(s, tx);
     changed |= crate::scan::poll(s, tx);
+    // Files the browser read for an open (files/memory.rs; nothing with paths on disk).
+    changed |= crate::files::poll(s, tx);
     changed |= crate::default_app::news();
     changed |= crate::agents::poll(s, tx);
     changed |= crate::reading::poll(s, tx);
@@ -924,10 +938,7 @@ impl App {
         drop(tab);
         // What the document freed goes back to the system once the threads holding its caches
         // have let go of them.
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_millis(1500));
-            crate::ocr::trim_heap();
-        });
+        let _ = crate::background::spawn_after("trim-heap", Duration::from_millis(1500), crate::ocr::trim_heap);
         if self.active >= self.tabs.len() {
             self.active = self.tabs.len().saturating_sub(1);
         } else if i < self.active {
@@ -1040,7 +1051,7 @@ impl App {
         if now {
             session::save_or_log(&dir, &sess);
         } else {
-            std::thread::spawn(move || session::save_or_log(&dir, &sess));
+            let _ = crate::background::spawn("session", move || session::save_or_log(&dir, &sess));
         }
     }
 
@@ -1266,7 +1277,7 @@ impl App {
         let (tx, rx) = channel();
         self.copy_rx = Some(rx);
         let waker = self.waker.clone();
-        std::thread::spawn(move || {
+        let _ = crate::background::spawn("copy", move || {
             if let Ok(text) = doc.selection_text(&sel) {
                 let _ = tx.send(text);
                 if let Some(w) = waker {
@@ -1286,7 +1297,7 @@ impl App {
         let (tx, rx) = channel();
         self.copy_rx = Some(rx);
         let waker = self.waker.clone();
-        std::thread::spawn(move || {
+        let _ = crate::background::spawn("copy", move || {
             if let Ok(text) = reader_export::selection_markdown(&doc, &sel, &reader_core::CancelToken::new()) {
                 let _ = tx.send(text);
                 if let Some(w) = waker {
@@ -1317,10 +1328,8 @@ impl App {
             }
         };
         let (tx, rx) = channel();
-        let (resolve_tx, resolve_rx) = channel::<usize>();
         let cancel = CancelToken::new();
         tab.search.rx = Some(rx);
-        tab.search.resolve = Some(resolve_tx);
         tab.search.cancel = Some(cancel.clone());
         if trace {
             eprintln!("trace: {:>7.1} ms search started {query:?} from page {}", process_ms(), from + 1);
@@ -1333,27 +1342,23 @@ impl App {
         // Rectangles for the pages the view asks for (on screen), one page at a time.
         {
             let (doc, q, tx, cancel, wake) = (doc.clone(), q.clone(), tx.clone(), cancel.clone(), wake.clone());
-            std::thread::Builder::new()
-                .name("search-resolve".into())
-                .spawn(move || {
+            let lane = crate::background::Lane::new("search-resolve", move |page: usize| {
                 reader_core::memtag::set(reader_core::memtag::Tag::Index);
-                    while let Ok(page) = resolve_rx.recv() {
-                        if cancel.is_cancelled() {
-                            break;
-                        }
-                        let hits = doc.find_on_page(page, &q, usize::MAX).and_then(|(_, m)| doc.resolve_matches(page, &m)).unwrap_or_default();
-                        if tx.send(SearchMsg::Resolved(page, hits)).is_err() {
-                            break;
-                        }
-                        wake();
-                    }
-                })
-                .expect("spawn search resolve");
+                if cancel.is_cancelled() {
+                    return false;
+                }
+                let hits = doc.find_on_page(page, &q, usize::MAX).and_then(|(_, m)| doc.resolve_matches(page, &m)).unwrap_or_default();
+                if tx.send(SearchMsg::Resolved(page, hits)).is_err() {
+                    return false;
+                }
+                wake();
+                true
+            })
+            .expect("spawn search resolve");
+            tab.search.resolve = Some(lane);
         }
         // Matches on all cores, from the page on screen on, streamed in order.
-        std::thread::Builder::new()
-            .name("search".into())
-            .spawn(move || {
+        crate::background::spawn("search", move || {
                 reader_core::memtag::set(reader_core::memtag::Tag::Index);
                 let req = FindRequest { start: from, ..FindRequest::new(q) };
                 let (mut found, mut pages, mut first) = (0usize, 0usize, false);

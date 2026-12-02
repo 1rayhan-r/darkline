@@ -25,7 +25,7 @@ pub mod visual;
 use crate::{CancelToken, Document, Error, Rect, Result};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::time::Instant;
+use crate::par::Instant;
 
 /// Pages with fewer words than this on both sides are compared by their pixels.
 pub const MIN_TEXT_WORDS: usize = 20;
@@ -354,7 +354,7 @@ fn pool<T: Send>(n: usize, threads: usize, cancel: &CancelToken, work: impl Fn(u
     }
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
-    let r = std::thread::scope(|s| {
+    let r = crate::par::scope(|s| {
         let (tx, rx) = mpsc::channel::<(usize, Result<T>)>();
         for _ in 0..threads.clamp(1, n) {
             let (tx, next, stop, work) = (tx.clone(), &next, &stop, &work);

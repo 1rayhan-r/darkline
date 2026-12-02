@@ -110,6 +110,7 @@ fn dir(s: &App) -> Option<PathBuf> {
 }
 
 /// The person's saved signatures, by id (an agent's `sign` with one of them).
+#[cfg(feature = "agents")]
 pub(crate) fn saved(s: &App) -> Vec<(String, Signature)> {
     dir(s).map(|d| load(&d)).unwrap_or_default()
 }
@@ -136,7 +137,7 @@ fn load(dir: &Path) -> Vec<(String, Signature)> {
 fn library(s: &mut App) -> &mut Vec<Saved> {
     if s.edit.sg.library.is_none() {
         let scale = s.scale.max(1.0);
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         let list: Vec<Saved> = dir(s).map(|d| load(&d)).unwrap_or_default().into_iter().map(|(id, sig)| Saved { thumb: thumb(&sig, 36.0, scale), id, sig }).collect();
         if s.trace {
             eprintln!("trace: {} saved signatures read in {:.1} ms", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
@@ -162,15 +163,18 @@ fn save(s: &mut App) {
         return;
     }
     let Some(sig) = s.edit.sg.create.as_ref().and_then(|c| current(c, &s.edit.sg.text)) else { return };
-    let Some(dir) = dir(s) else {
+    let dir = dir(s);
+    // Without `fs` (the browser, which gives the app no folder) the library lasts the page.
+    if dir.is_none() && cfg!(feature = "fs") {
         set_error(s, t::sign_no_folder().into());
         return;
-    };
-    let id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+    }
+    let id = format!("{:016x}", rune::time::system_now().duration_since(rune::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
     let written = (|| -> std::io::Result<()> {
-        std::fs::create_dir_all(&dir)?;
+        let Some(dir) = &dir else { return Ok(()) };
+        std::fs::create_dir_all(dir)?;
         #[cfg(unix)]
-        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
         if let Ink::Image { png } = &sig.ink {
             std::fs::write(dir.join(format!("{id}.png")), png)?;
         }
@@ -266,11 +270,12 @@ fn draw(s: &mut App, d: &Drag) {
 
 fn choose_image(_s: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions { title: t::sign_choose_image_title().into(), ..Default::default() }.filter(t::images_filter(), &["png", "jpg", "jpeg"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        let Ok(Some(paths)) = result else { return };
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
         let Some(path) = paths.first() else { return };
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let read = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| engine::image(&name, &b).map_err(|e| e.to_string()));
+        let bytes = crate::files::read(path);
+        crate::files::release(path);
+        let read = bytes.map_err(|e| e.to_string()).and_then(|b| engine::image(&name, &b).map_err(|e| e.to_string()));
         if let Some(c) = s.edit.sg.create.as_mut() {
             match read {
                 Ok(sig) => {

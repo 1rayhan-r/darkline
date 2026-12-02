@@ -141,21 +141,34 @@ impl State {
 
 type Notify = Arc<dyn Fn() + Send + Sync>;
 
+/// Runs a piece of work soon, after the current call returns: how tiles get drawn without the
+/// `threads` feature. The app passes its UI framework's task queue, so a tile at a time is drawn
+/// between frames.
+#[cfg(not(feature = "threads"))]
+pub type Spawn = Arc<dyn Fn(Box<dyn FnOnce() + Send>) + Send + Sync>;
+
 struct Shared {
     state: Mutex<State>,
     work: Condvar,
     notify: Mutex<Option<Notify>>,
+    #[cfg(not(feature = "threads"))]
+    spawn: Mutex<Option<Spawn>>,
+    /// A step is queued with the spawner (one at a time).
+    #[cfg(not(feature = "threads"))]
+    stepping: std::sync::atomic::AtomicBool,
 }
 
 /// Renders tiles on background threads into a bounded cache.
 pub struct PageRenderer {
     shared: Arc<Shared>,
+    #[cfg(feature = "threads")]
     threads: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl PageRenderer {
     /// `threads` workers (0 picks from the core count), `budget` bytes of cached pixels.
     pub fn new(threads: usize, budget: usize) -> Self {
+        #[cfg(feature = "threads")]
         let threads = if threads == 0 {
             std::thread::available_parallelism().map(|n| n.get().saturating_sub(2)).unwrap_or(4).clamp(2, 8)
         } else {
@@ -176,15 +189,38 @@ impl PageRenderer {
             }),
             work: Condvar::new(),
             notify: Mutex::new(None),
+            #[cfg(not(feature = "threads"))]
+            spawn: Mutex::new(None),
+            #[cfg(not(feature = "threads"))]
+            stepping: std::sync::atomic::AtomicBool::new(false),
         });
+        #[cfg(not(feature = "threads"))]
+        {
+            let _ = threads;
+            Self { shared }
+        }
+        #[cfg(feature = "threads")]
         let threads = (0..threads)
             .map(|i| {
                 let shared = shared.clone();
                 std::thread::Builder::new().name(format!("page-render-{i}")).spawn(move || worker(shared)).expect("spawn render worker")
             })
             .collect();
+        #[cfg(feature = "threads")]
         Self { shared, threads }
     }
+
+    /// Without the `threads` feature: where tiles get drawn, a tile per piece of work (see
+    /// [`Spawn`]). Until it's set, tiles are drawn when they're wanted, on the calling thread.
+    #[cfg(not(feature = "threads"))]
+    pub fn set_spawner(&self, f: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) {
+        *self.shared.spawn.lock().unwrap() = Some(Arc::new(f));
+    }
+
+    /// With the `threads` feature (turned on by another crate that wants it) tiles are drawn on
+    /// the renderer's own threads: nothing to set.
+    #[cfg(feature = "threads")]
+    pub fn set_spawner(&self, _f: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) {}
 
     /// Called from a worker thread whenever a tile lands (wake the UI here).
     pub fn set_notify(&self, f: impl Fn() + Send + Sync + 'static) {
@@ -278,6 +314,8 @@ impl PageRenderer {
         s.queue = queue;
         drop(s);
         self.shared.work.notify_all();
+        #[cfg(not(feature = "threads"))]
+        kick(&self.shared);
     }
 
     /// Drop everything cached or queued for a document (its tab closed).
@@ -364,7 +402,12 @@ impl PageRenderer {
 
     /// Block until the queue drains or `timeout` passes (headless snapshots, tests, CLI).
     pub fn wait_idle(&self, timeout: std::time::Duration) -> bool {
-        let t0 = std::time::Instant::now();
+        let t0 = crate::par::Instant::now();
+        // No workers: the queue is drawn here.
+        #[cfg(not(feature = "threads"))]
+        while let Some((job, cancel)) = next_job(&self.shared) {
+            draw(&self.shared, job, cancel);
+        }
         while self.busy() {
             if t0.elapsed() > timeout {
                 return false;
@@ -385,12 +428,14 @@ impl Drop for PageRenderer {
     fn drop(&mut self) {
         self.shared.state.lock().unwrap().shutdown = true;
         self.shared.work.notify_all();
+        #[cfg(feature = "threads")]
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
     }
 }
 
+#[cfg(feature = "threads")]
 fn worker(shared: Arc<Shared>) {
     crate::memtag::set(crate::memtag::Tag::Render);
     loop {
@@ -415,53 +460,104 @@ fn worker(shared: Arc<Shared>) {
                 s = shared.work.wait(s).unwrap();
             }
         };
-        let t0 = std::time::Instant::now();
-        let mut req = job.key.request();
-        // A tile that already has a placeholder waits for the exact one.
-        req.provisional_ok = !shared.state.lock().unwrap().cache.contains_key(&job.key);
-        let result = job.doc.render(&req, &cancel).map(|mut bitmap| {
-            let solid = solid_colour(&bitmap.data);
-            if solid.is_some() {
-                bitmap.data = Vec::new();
-            }
-            (bitmap, solid)
-        });
-        let ms = t0.elapsed().as_secs_f32() * 1000.0;
-        let landed = {
-            let mut s = shared.state.lock().unwrap();
-            s.in_flight.remove(&job.key);
-            match result {
-                Ok((bitmap, solid)) => {
-                    // A placeholder: the exact tile goes to the back of the queue, after the
-                    // other placeholders.
-                    if bitmap.provisional && !s.queue.iter().any(|j| j.key == job.key) {
-                        s.queue.push_back(job.clone());
-                        shared.work.notify_one();
-                    }
-                    let (x, y) = match job.key.kind {
-                        TileKind::Preview => (0, 0),
-                        TileKind::Tile { col, row } => (col as u32 * TILE, row as u32 * TILE),
-                    };
-                    s.tick += 1;
-                    s.rendered += 1;
-                    s.bytes += bitmap.byte_len();
-                    let tick = s.tick;
-                    if let Some(old) = s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms, solid }), tick }) {
-                        s.bytes -= old.tile.bitmap.byte_len();
-                    }
-                    let keep: HashSet<TileKey> = [job.key].into_iter().collect();
-                    s.evict(&keep);
-                    true
-                }
-                Err(e) if e.kind == crate::error::ErrorKind::Cancelled => false,
-                Err(_) => {
-                    s.failed.insert(job.key);
-                    false
-                }
-            }
-        };
-        if landed && let Some(n) = shared.notify.lock().unwrap().clone() {
-            n();
+        draw(&shared, job, cancel);
+    }
+}
+
+/// Draws one job into the cache and tells the UI when it lands.
+fn draw(shared: &Shared, job: TileJob, cancel: CancelToken) {
+    let t0 = crate::par::Instant::now();
+    let mut req = job.key.request();
+    // A tile that already has a placeholder waits for the exact one.
+    req.provisional_ok = !shared.state.lock().unwrap().cache.contains_key(&job.key);
+    let result = job.doc.render(&req, &cancel).map(|mut bitmap| {
+        let solid = solid_colour(&bitmap.data);
+        if solid.is_some() {
+            bitmap.data = Vec::new();
         }
+        (bitmap, solid)
+    });
+    let ms = t0.elapsed().as_secs_f32() * 1000.0;
+    let landed = {
+        let mut s = shared.state.lock().unwrap();
+        s.in_flight.remove(&job.key);
+        match result {
+            Ok((bitmap, solid)) => {
+                // A placeholder: the exact tile goes to the back of the queue, after the
+                // other placeholders.
+                if bitmap.provisional && !s.queue.iter().any(|j| j.key == job.key) {
+                    s.queue.push_back(job.clone());
+                    shared.work.notify_one();
+                }
+                let (x, y) = match job.key.kind {
+                    TileKind::Preview => (0, 0),
+                    TileKind::Tile { col, row } => (col as u32 * TILE, row as u32 * TILE),
+                };
+                s.tick += 1;
+                s.rendered += 1;
+                s.bytes += bitmap.byte_len();
+                let tick = s.tick;
+                if let Some(old) = s.cache.insert(job.key, Entry { tile: Arc::new(Tile { key: job.key, bitmap, x, y, ms, solid }), tick }) {
+                    s.bytes -= old.tile.bitmap.byte_len();
+                }
+                let keep: HashSet<TileKey> = [job.key].into_iter().collect();
+                s.evict(&keep);
+                true
+            }
+            Err(e) if e.kind == crate::error::ErrorKind::Cancelled => false,
+            Err(_) => {
+                s.failed.insert(job.key);
+                false
+            }
+        }
+    };
+    if landed && let Some(n) = shared.notify.lock().unwrap().clone() {
+        n();
+    }
+}
+
+/// The next job, marked in flight.
+#[cfg(not(feature = "threads"))]
+fn next_job(shared: &Shared) -> Option<(TileJob, CancelToken)> {
+    let mut s = shared.state.lock().unwrap();
+    let job = s.queue.pop_front()?;
+    let cancel = CancelToken::new();
+    s.in_flight.insert(job.key, cancel.clone());
+    Some((job, cancel))
+}
+
+/// Queues a step with the spawner unless one is queued; with no spawner, draws the queue now.
+#[cfg(not(feature = "threads"))]
+fn kick(shared: &Arc<Shared>) {
+    use std::sync::atomic::Ordering;
+    let spawn = shared.spawn.lock().unwrap().clone();
+    let Some(spawn) = spawn else {
+        while let Some((job, cancel)) = next_job(shared) {
+            draw(shared, job, cancel);
+        }
+        return;
+    };
+    if !shared.stepping.swap(true, Ordering::AcqRel) {
+        let shared = shared.clone();
+        spawn(Box::new(move || step(shared)));
+    }
+}
+
+/// One tile, then the next step queued while there's more: frames and input get their turn
+/// between tiles.
+#[cfg(not(feature = "threads"))]
+fn step(shared: Arc<Shared>) {
+    use std::sync::atomic::Ordering;
+    shared.stepping.store(false, Ordering::Release);
+    if shared.state.lock().unwrap().shutdown {
+        return;
+    }
+    match next_job(&shared) {
+        Some((job, cancel)) => {
+            draw(&shared, job, cancel);
+            kick(&shared);
+        }
+        // Idle: let go of closed documents' render caches.
+        None => crate::hayro::raster::trim_thread_caches(),
     }
 }

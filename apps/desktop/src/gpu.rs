@@ -116,7 +116,7 @@ mod imp {
     }
 
     fn now_secs() -> u64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+        rune::time::system_now().duration_since(rune::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
     }
 
     fn remembered(p: &std::path::Path) -> Option<gate::Memory> {
@@ -478,7 +478,7 @@ mod imp {
 
         /// Block until nothing is queued or building (headless snapshots), at most `timeout`.
         pub fn wait_idle(&self, timeout: std::time::Duration) {
-            let t = std::time::Instant::now();
+            let t = rune::time::now();
             while t.elapsed() < timeout {
                 let st = self.shared.0.lock().unwrap();
                 if st.queue.is_empty() && st.building.is_empty() {
@@ -514,7 +514,7 @@ mod imp {
             };
             let id = job.doc.id();
             let key = (id, job.page, job.scale.to_bits());
-            let t = std::time::Instant::now();
+            let t = rune::time::now();
             let size = job.doc.page_size(job.page).map(|s| (s.w, s.h)).unwrap_or((1.0, 1.0));
             // Notes are the viewer's markers (`edit::notes`), as on the CPU tiles.
             let list = job.doc.display_list(job.page, job.scale, ListOptions { no_zoom: false, ..ListOptions::default() });
@@ -624,7 +624,7 @@ mod imp {
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = std::thread::Builder::new().name("gpu-reference".into()).spawn(move || {
             let c0 = gate::Clock::now();
-            let t = std::time::Instant::now();
+            let t = rune::time::now();
             let ok = !jobs.is_empty()
                 && jobs.iter().all(|(d, page, scale, region)| {
                     let mut req = RenderRequest::page(*page, *scale).region(*region);
@@ -678,7 +678,7 @@ mod imp {
         /// the CPUs' time read at most every half second, the reference being rendered, and how
         /// many have been.
         gate: gate::Gate,
-        clock: Option<(std::time::Instant, gate::Clock)>,
+        clock: Option<(rune::time::Instant, gate::Clock)>,
         check: Option<Check>,
         references: usize,
         /// Frame intervals, moving GPU frames against tile frames (`gate::Frames`), and a slow
@@ -704,7 +704,7 @@ mod imp {
     /// handlers.
     pub fn settle() {
         let builds = std::mem::take(&mut *BUILDS.lock().unwrap_or_else(|e| e.into_inner()));
-        let t = std::time::Instant::now();
+        let t = rune::time::now();
         let n = builds.len();
         for b in builds {
             while !b.is_finished() && t.elapsed() < SETTLE {
@@ -742,7 +742,7 @@ mod imp {
             .spawn(move || {
                 let file = cache_file();
                 let bytes = file.as_deref().and_then(load_cache);
-                let t = std::time::Instant::now();
+                let t = rune::time::now();
                 let Some((built, cache)) = handle.with(|device, _| {
                     let cache = reader_render_gpu::pipeline_cache(device, bytes.as_deref());
                     (Renderer::with_cache(device, cache.clone()).map(|r| (r, Presenter::new(device))), cache)
@@ -780,7 +780,7 @@ mod imp {
     /// (its CPU side took 82-123 ms on a UHD 620, later ones 28-44; 0.36-1.25 s with the CPUs
     /// busy) is paid here while the window shows CPU tiles, not in its first GPU frame.
     fn warm_up(handle: &rune::compose::GpuHandle, renderer: &mut Renderer, trace: bool) {
-        let t = std::time::Instant::now();
+        let t = rune::time::now();
         let done = handle.with(|device, queue| {
             let gpu = Gpu { device: device.clone(), queue: queue.clone(), adapter: String::new() };
             let target = reader_render_gpu::target_texture(device, 256, 256);
@@ -824,7 +824,7 @@ mod imp {
 
     impl rune::Compositor<App> for Compositor {
         fn render(&mut self, f: &mut rune::Frame<'_, App>) {
-            let now = std::time::Instant::now();
+            let now = rune::time::now();
             if let Some((v, gpu, tiles)) = self.frames.begin(now).filter(|_| gate::ENABLED) {
                 if self.trace {
                     eprintln!("trace: {:>7.1} ms gpu: moving frames {:.1} ms on the GPU, {:.1} ms on tiles: {v:?}", crate::app::process_ms(), gpu.as_secs_f64() * 1e3, tiles.as_secs_f64() * 1e3);
@@ -975,7 +975,7 @@ mod imp {
             let drawn: Vec<(usize, [f32; 4])> = sites.iter().map(|(_, r, s, _)| (Arc::as_ptr(s) as usize, *r)).collect();
             let view = &eng.target.as_ref().unwrap().1;
             if self.clock.is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_millis(500)) {
-                self.clock = gate::Clock::now().map(|c| (std::time::Instant::now(), c));
+                self.clock = gate::Clock::now().map(|c| (rune::time::now(), c));
             }
             // GPU pages on this frame: not a tile frame, a moving one if they're redrawn moved.
             self.frames.set(gate::Kind::Other);
@@ -985,7 +985,7 @@ mod imp {
             let shift = if again || drawn == eng.drawn { None } else { moved_only(&eng.drawn, &drawn, (w, h)) };
             let rendered = drawn != eng.drawn && shift.is_none() || again;
             if rendered {
-                let t = std::time::Instant::now();
+                let t = rune::time::now();
                 let placements: Vec<Placement<'_>> = sites
                     .iter()
                     .map(|(_, r, s, _)| Placement { scene: s, transform: Affine::translate((r[0] as f64, r[1] as f64)) * Affine::scale(r[2] as f64 / s.size().0 as f64) })
@@ -1039,7 +1039,7 @@ mod imp {
                         if self.trace {
                             eprintln!("trace: {:>7.1} ms gpu: a frame held the window {:.1} ms with the CPUs {:.0}% busy: slower", crate::app::process_ms(), took.as_secs_f64() * 1e3, busy * 100.0);
                         }
-                        self.slow |= self.gate.record(&gate::Verdict::Slower, std::time::Instant::now());
+                        self.slow |= self.gate.record(&gate::Verdict::Slower, rune::time::now());
                     } else if !new_scene {
                     } else if self.check.is_none() && self.references < gate::REFERENCES && gate::candidate(took, busy) {
                         self.references += 1;
@@ -1076,7 +1076,7 @@ mod imp {
                     }
                     None => gate::Verdict::Unsure("no CPU reference"),
                 };
-                too_slow = self.gate.record(&v, std::time::Instant::now());
+                too_slow = self.gate.record(&v, rune::time::now());
                 self.check = None;
             }
             // Slower than CPU tiles here: every page goes to them for the session, and the

@@ -12,7 +12,8 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// The first release with the client MCP route (`/api/experimental/client-mcp`, PRs #57504-5).
 const SINCE: (u32, u32, u32) = (2, 3, 1);

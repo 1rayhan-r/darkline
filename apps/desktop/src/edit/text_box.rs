@@ -106,7 +106,7 @@ pub fn shown(s: &App, text: &str, rect: [f64; 4], size: f64, color: [f64; 3], z:
     {
         return Some(d.clone());
     }
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let Ok(p) = annots::text_box_preview(text, rect, size) else { return cache.as_ref().map(|c| c.1.clone()) };
     // The box the text takes, a little over for glyphs that reach past their advance.
     let snap = |v: f32| (v * ds).floor() / ds;
@@ -139,7 +139,7 @@ pub fn under(s: &App, page: usize, annot: Ref, rect: [f64; 4], z: f32) -> Option
     {
         return u.clone();
     }
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     // The box's rectangle and a little over (as its text is drawn, `shown`), in the page's pixels.
     let (fw, fh) = RenderRequest::full_pixels(doc.page_size(page).ok()?, px);
     let x0 = ((rect[0] as f32 * z - 2.0) * ds).floor().max(0.0) as u32;

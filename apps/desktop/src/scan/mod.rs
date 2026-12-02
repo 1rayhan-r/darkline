@@ -18,23 +18,19 @@ use reader_ops::Bytes;
 use reader_ops::edit::{self, LayerWord, Op, Pick, SaveOptions, ScanPage};
 use reader_scan::process::{ColourChoice, Options};
 use reader_scan::{Capabilities, ColourMode, DeviceId, DeviceInfo, ErrorKind, Feeder, Scanners, Settings, Side, Size, Source, State as Power};
-use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl, Select, Switch, TextInput};
 use rune_theme_opencode::icons as ic;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 use work::{Cmd, Msg, Reader, Worker};
 
-/// A scanner, lid open (the theme has none).
-pub static SCANNER: Icon = Icon {
-    name: "scanner",
-    view: 16.0,
-    body: r#"<rect x="1.5" y="8.5" width="13" height="5" rx="1.2" fill="none" stroke="currentColor"/><path d="M2.5 8.5L12.5 3.5" fill="none" stroke="currentColor" stroke-linecap="round"/><path d="M4 11H8" fill="none" stroke="currentColor" stroke-linecap="round"/>"#,
-};
+pub use crate::tools::SCANNER;
 
 /// How often the row asks an idle scanner how it is (paper in, paper out).
 const STATUS_EVERY: Duration = Duration::from_millis(2500);
@@ -875,51 +871,6 @@ pub fn rescan(s: &mut App, tx: &mut Tx) {
     s.scan.rescan_also.clear();
 }
 
-/// Interleave (fronts, then backs: the first half then the second), or Deinterleave, the
-/// selected pages in their places; one step.
-pub fn interleave(s: &mut App, how: Order) {
-    let Some(tab) = s.tab() else { return };
-    let sel: Vec<usize> = tab.edit.selected.iter().copied().collect();
-    if sel.len() < 2 || crate::edit::editor(s).is_none() {
-        return;
-    }
-    let Some(ed) = s.tab().and_then(|t| t.edit.editor.as_ref()) else { return };
-    let mut picks = ed.doc.picks();
-    let chosen: Vec<Pick> = sel.iter().filter_map(|&p| picks.get(p).cloned()).collect();
-    let order: Vec<usize> = arrange(chosen.len(), how);
-    for (slot, &from) in sel.iter().zip(&order) {
-        picks[*slot] = chosen[from];
-    }
-    let select: BTreeSet<usize> = sel.iter().copied().collect();
-    crate::edit::set_pages(s, picks, select);
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Order {
-    Interleave,
-    BacksReversed,
-    Deinterleave,
-}
-
-/// Where each of `n` pages comes from, in the new order.
-fn arrange(n: usize, how: Order) -> Vec<usize> {
-    let h = n.div_ceil(2);
-    match how {
-        Order::Interleave | Order::BacksReversed => {
-            let mut out = Vec::with_capacity(n);
-            for k in 0..h {
-                out.push(k);
-                let b = if how == Order::BacksReversed { n.checked_sub(k + 1).filter(|b| *b >= h) } else { Some(h + k).filter(|b| *b < n) };
-                if let Some(b) = b {
-                    out.push(b);
-                }
-            }
-            out
-        }
-        Order::Deinterleave => (0..n).step_by(2).chain((1..n).step_by(2)).collect(),
-    }
-}
-
 // ---- Saving ----
 
 /// A save of tab `i` waits while its scan runs or its pages' text is being read: true when it
@@ -934,6 +885,7 @@ pub fn wait_to_save(s: &mut App, i: usize, to: &Option<PathBuf>) -> bool {
 }
 
 /// A save of tab `tab` waits for its scan (its pages still coming, or their text being read).
+#[cfg(feature = "agents")]
 pub(crate) fn save_waits(s: &App, tab: u64) -> bool {
     s.scan.save_after.as_ref().is_some_and(|(t, _)| *t == tab)
 }
@@ -1361,6 +1313,7 @@ fn problem_words(s: &App, p: &Problem) -> String {
 
 // ---- An agent's scan (agents::live's scan tool) ----
 
+#[cfg(feature = "agents")]
 /// What an agent's scan asks for beyond the scanner's remembered settings (for this run only).
 pub(crate) struct AgentScan {
     /// A scanner the app knows (found, or added by the person), by id or name.
@@ -1371,11 +1324,13 @@ pub(crate) struct AgentScan {
     pub dpi: Option<u32>,
 }
 
+#[cfg(feature = "agents")]
 /// The row opened for an agent: its pages into tab `into` before page `at`, or a new document.
 pub(crate) fn agent_open(s: &mut App, into: Option<(u64, usize)>) {
     open(s, into);
 }
 
+#[cfg(feature = "agents")]
 /// Stop: the agent's run stops, its pages kept (the row's own Stop).
 pub(crate) fn agent_stop(s: &mut App) {
     s.scan.start_when_ready = false;
@@ -1384,6 +1339,7 @@ pub(crate) fn agent_stop(s: &mut App) {
     }
 }
 
+#[cfg(feature = "agents")]
 /// The row as an agent's call follows it: the scanners, the run, what stopped it.
 pub(crate) fn agent_state(s: &App) -> serde_json::Value {
     serde_json::json!({
@@ -1400,6 +1356,7 @@ pub(crate) fn agent_state(s: &App) -> serde_json::Value {
     })
 }
 
+#[cfg(feature = "agents")]
 /// Start an agent's run: on a scanner the app knows, with its settings for this run; once the
 /// scanner has connected, if it hasn't yet.
 pub(crate) fn agent_start(s: &mut App, a: AgentScan) -> Result<(), String> {

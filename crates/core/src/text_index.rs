@@ -23,7 +23,8 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use crate::par::Instant;
+use std::time::Duration;
 
 /// Default byte budget for one document's index.
 pub const DEFAULT_BUDGET: usize = 128 << 20;
@@ -170,7 +171,9 @@ pub(crate) struct TextIndex {
     /// Bumped whenever a page's text changes (OCR), which makes memos stale.
     generation: AtomicU64,
     memos: Mutex<VecDeque<Arc<Memo>>>,
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     build_started: AtomicBool,
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     build_cancel: CancelToken,
     building: Arc<AtomicUsize>,
 }
@@ -361,7 +364,7 @@ impl TextIndex {
         let mut stopped_by_caller = false;
         let mut cancelled = false;
 
-        std::thread::scope(|s| {
+        crate::par::scope(|s| {
             let (tx, rx) = mpsc::channel::<(usize, Vec<(u32, usize, Vec<TextMatch>)>)>();
             for _ in 0..threads {
                 let tx = tx.clone();
@@ -418,7 +421,12 @@ impl TextIndex {
                     cancelled = true;
                     break;
                 }
-                match rx.recv_timeout(Duration::from_millis(2)) {
+                #[cfg(feature = "threads")]
+                let got = rx.recv_timeout(Duration::from_millis(2));
+                // The workers ran inline (src/par.rs): everything is queued and the senders are gone.
+                #[cfg(not(feature = "threads"))]
+                let got = rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected);
+                match got {
                     Ok((k, out)) => {
                         pending.insert(k, out);
                     }
@@ -471,6 +479,15 @@ impl TextIndex {
     /// low-priority threads (once per document; stops when the document is dropped or the budget
     /// is full).
     pub fn start_build(&self, doc: &Document, start: usize) {
+        // Without threads there's no background: `find` indexes the pages it searches.
+        #[cfg(not(feature = "threads"))]
+        let _ = (doc, start);
+        #[cfg(feature = "threads")]
+        self.start_build_threads(doc, start);
+    }
+
+    #[cfg(feature = "threads")]
+    fn start_build_threads(&self, doc: &Document, start: usize) {
         if self.build_started.swap(true, Ordering::AcqRel) {
             return;
         }

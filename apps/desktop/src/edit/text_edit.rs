@@ -189,7 +189,7 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
     {
         return Some(d.clone());
     }
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     // What's known of the document's fonts: what's typed before the index is ready is drawn in a
     // standard font until it is.
     let mut editing = o.editing.borrow_mut();
@@ -200,9 +200,9 @@ fn drawn(s: &App, o: &Open, z: f32) -> Option<Rc<Drawn>> {
         };
         *editing = e.ok().map(|e| ((key.1, key.2), e));
     }
-    let t1 = std::time::Instant::now();
+    let t1 = rune::time::now();
     let Some(Ok(p)) = editing.as_mut().map(|(_, e)| e.preview(&key.0, engine::Search::Indexed)) else { return cache.as_ref().map(|c| c.1.clone()) };
-    let t2 = std::time::Instant::now();
+    let t2 = rune::time::now();
     let d = Rc::new(paint(o, p, z, ds));
     if s.trace {
         let (p, [w, h]) = (&d.preview, d.size.map(|v| (v * ds) as u32));
@@ -265,7 +265,7 @@ fn runs(s: &App, page: usize) -> Rc<Vec<Run>> {
         return r.clone();
     }
     cache.retain(|k, _| k.0 == key.0);
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let r: Rc<Vec<Run>> = Rc::new(engine::runs(&ed.doc, page).unwrap_or_default().into_iter().filter(|r| !r.text.trim().is_empty()).collect());
     if s.trace {
         eprintln!("trace: text: page {} read as {} lines in {:.1} ms", page + 1, r.len(), t0.elapsed().as_secs_f32() * 1000.0);
@@ -291,11 +291,9 @@ fn paras(s: &App, page: usize) -> Option<Arc<Vec<Para>>> {
     if asked.insert(key) {
         let (doc, ed, out, passes, told, id, trace) = (doc.clone(), ed.doc.clone(), s.edit.te.paras.clone(), s.edit.te.passes.clone(), s.edit.te.told.clone(), tab.id, s.trace);
         let manual: Vec<Manual> = s.edit.te.manual.get(&tab.id).into_iter().flatten().filter(|m| m.page() == page).cloned().collect();
-        std::thread::Builder::new()
-            .name("text-blocks".into())
-            .spawn(move || {
+        crate::background::spawn("text-blocks", move || {
                 reader_core::memtag::set(reader_core::memtag::Tag::Edit);
-                let t0 = std::time::Instant::now();
+                let t0 = rune::time::now();
                 let cancel = reader_core::CancelToken::new();
                 let had = passes.lock().ok().and_then(|p| p.get(&id).cloned());
                 let Some(pass) = had.or_else(|| reader_export::Pass::sample(&doc, &cancel).ok().map(Arc::new)) else { return };
@@ -445,7 +443,7 @@ fn open_para(s: &mut App, page: usize, p: Para, pt: [f64; 2]) {
     let tab_id = tab.id;
     let Some(ed) = tab.edit.editor.as_ref() else { return };
     prepare(&ed.doc, page, s.trace);
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let opened = engine::Editing::block(&ed.doc, page, &p.lines, 0.0).map(|mut e| {
         let from = e.text();
         let at = e.preview(&from, engine::Search::Indexed).map(|v| caret_at(&v, pt[0], pt[1], p.size)).unwrap_or(0);
@@ -497,11 +495,9 @@ pub fn started(s: &App) {
 /// it's done), and draw the open text again when it's ready.
 fn prepare(doc: &reader_ops::pdf::EditDoc, page: usize, trace: bool) {
     let doc = doc.clone();
-    std::thread::Builder::new()
-        .name("text-fonts".into())
-        .spawn(move || {
+    crate::background::spawn("text-fonts", move || {
             reader_core::memtag::set(reader_core::memtag::Tag::Edit);
-            let (g, t0) = (engine::fonts_generation(&doc), std::time::Instant::now());
+            let (g, t0) = (engine::fonts_generation(&doc), rune::time::now());
             engine::prepare_fonts(&doc, page);
             if engine::fonts_generation(&doc) != g {
                 if trace {

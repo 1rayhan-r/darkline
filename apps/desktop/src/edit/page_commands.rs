@@ -65,9 +65,9 @@ pub static ALL: &[PageCommand] = &[
     PageCommand { id: "duplicate-pages", scope: Scope::Selection, icon: &ic::OUTLINE_COPY, title: |_| t::pages_duplicate().into(), bar: None, applies: always, group: 0, danger: false, run: Run::Now(|s, _| super::duplicate(s)) },
     PageCommand { id: "extract", scope: Scope::Selection, icon: &crate::tools::EXTRACT, title: |_| t::pages_extract().into(), bar: Some(t::pages_extract), applies: always, group: 0, danger: false, run: Run::Now(super::extract_dialog) },
     // Interleaving takes two pages or more.
-    PageCommand { id: "interleave", scope: Scope::Selection, icon: &crate::tools::INTERLEAVE, title: |_| t::pages_interleave().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::scan::interleave(s, crate::scan::Order::Interleave)) },
-    PageCommand { id: "interleave-reversed", scope: Scope::Selection, icon: &crate::tools::INTERLEAVE, title: |_| t::pages_interleave_reversed().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed)) },
-    PageCommand { id: "deinterleave", scope: Scope::Selection, icon: &crate::tools::DEINTERLEAVE, title: |_| t::pages_deinterleave().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)) },
+    PageCommand { id: "interleave", scope: Scope::Selection, icon: &crate::tools::INTERLEAVE, title: |_| t::pages_interleave().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Interleave)) },
+    PageCommand { id: "interleave-reversed", scope: Scope::Selection, icon: &crate::tools::INTERLEAVE, title: |_| t::pages_interleave_reversed().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::BacksReversed)) },
+    PageCommand { id: "deinterleave", scope: Scope::Selection, icon: &crate::tools::DEINTERLEAVE, title: |_| t::pages_deinterleave().into(), bar: None, applies: |n, _| n >= 2, group: 1, danger: false, run: Run::Now(|s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Deinterleave)) },
     // Shown before any scanner is known, as Insert from scanner is: the scanner side starts only
     // when the scan row first opens (scan/mod.rs), so the launch stays still.
     PageCommand { id: "rescan-pages", scope: Scope::Selection, icon: &ic::REFRESH, title: t::rescan_pages, bar: None, applies: always, group: 2, danger: false, run: Run::Now(crate::scan::rescan) },
@@ -94,6 +94,10 @@ impl PageCommand {
     }
 
     pub fn applies(&self, s: &App) -> bool {
+        // One the build left out (a scanner's, without one): the command registry says.
+        if !crate::commands::built(self.id) {
+            return false;
+        }
         let total = s.tab().map_or(0, |t| t.view.layout.len());
         (self.applies)(count(s), total)
     }

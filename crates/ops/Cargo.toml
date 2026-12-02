@@ -10,9 +10,16 @@ description = "PDF structure and editing: inspect fonts, images, annotations, fo
 # No doctests: rustdoc costs a second a crate in cargo test.
 doctest = false
 
+[features]
+default = ["threads", "system-fonts"]
+# Saves, compression and inspection on all cores (reader-core's threads).
+threads = ["reader-core/threads"]
+# Text the standard fonts can't set, from the system's fonts (edit/scripts.rs; reader-core's).
+system-fonts = ["reader-core/system-fonts"]
+
 [dependencies]
 # The system's fonts: text the standard fonts can't set (edit/scripts.rs).
-reader-core = { path = "../core", features = ["system-fonts", "store"] }
+reader-core = { path = "../core", default-features = false, features = ["store"] }
 # Inspection reads through the same lazy parser and interpreter as reader-core (versions match
 # reader-core's; hayro-syntax is the patched copy in vendor/).
 hayro-interpret = "0.9"
@@ -55,3 +62,7 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Saves replace files with ReplaceFileW and MoveFileExW (pdf/durable.rs); the version Rune uses.
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+# The browser (wasm32-unknown-unknown): random bytes from crypto.getRandomValues.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }

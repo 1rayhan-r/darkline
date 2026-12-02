@@ -20,7 +20,8 @@ use crate::settings::{Page, section, setting};
 use reader_i18n::t;
 use rune::{El, Tx};
 use rune_kit::{Kit, Switch};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// Settings ▸ Sounds.
 pub const SETTINGS: Page = Page { id: "sounds", title: t::sounds, icon: &rune_theme_opencode::icons::OUTLINE_AUDIO, shown: |_| true, view: page };
@@ -314,7 +315,8 @@ mod os {
 mod os {
     use super::Sound;
     use rune::{AudioOutput, AudioOutputSpec, AudioOutputState, SampleFormat};
-    use std::time::{Duration, Instant};
+    use rune::time::Instant;
+use std::time::Duration;
 
     /// Opens the system's output, plays the sound to its end, and lets go of the device.
     pub fn play(sound: Sound) -> Result<(), String> {
