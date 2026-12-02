@@ -1727,3 +1727,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } स्टांप आयात किए गए।
 }
 mobile-stamps-cant-file = यह नहीं किया जा सकता: { $error }
+mobile-clean-margin = मार्जिन साफ़ करें
+mobile-thumb-over-text = अंगूठा टेक्स्ट को ढक सकता है
+mobile-brush = ब्रश
+mobile-apply = लागू करें
+mobile-text-protected = टेक्स्ट सुरक्षित · स्याही का कोई पिक्सेल नहीं छुआ गया

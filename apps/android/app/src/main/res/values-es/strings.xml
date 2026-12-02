@@ -394,6 +394,11 @@
     <string name="scan_page_added">Página %1$d añadida</string>
     <string name="move_left">Mover a la izquierda</string>
     <string name="move_right">Mover a la derecha</string>
+    <string name="clean_margin">Limpiar margen</string>
+    <string name="thumb_over_text">El pulgar puede cubrir el texto</string>
+    <string name="brush">Pincel</string>
+    <string name="apply">Aplicar</string>
+    <string name="text_protected">Texto protegido · 0 píxeles de tinta tocados</string>
     <string name="delete_page">Eliminar página</string>
     <string name="straightening">Enderezando…</string>
     <string name="scan_size">%1$s · con búsqueda</string>

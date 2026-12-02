@@ -424,6 +424,11 @@
     <string name="scan_page_added">تمت إضافة الصفحة ⁨%1$d⁩</string>
     <string name="move_left">نقل لليسار</string>
     <string name="move_right">نقل لليمين</string>
+    <string name="clean_margin">تنظيف الهامش</string>
+    <string name="thumb_over_text">قد يغطي الإبهام النص</string>
+    <string name="brush">الفرشاة</string>
+    <string name="apply">تطبيق</string>
+    <string name="text_protected">النص محمي · لم يُمس أي بكسل من الحبر</string>
     <string name="delete_page">حذف الصفحة</string>
     <string name="straightening">جارٍ التقويم…</string>
     <string name="scan_size">⁨%1$s⁩ · قابل للبحث</string>

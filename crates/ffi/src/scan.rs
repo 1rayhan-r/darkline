@@ -13,7 +13,7 @@
 use crate::{Fail, Format, ReaderCancel, ReaderEdit, ReaderEditState, ReaderStatus, ReaderString, bad, blit, buffer, call, format, get, out, text_arg, token};
 use reader_core::{Document, PixelRect, RenderRequest};
 use reader_ops::edit::{LayerWord, Op, SaveOptions, ScanPage};
-use reader_scan::process::{ColourChoice, Options, Photo, Processed, flatten, flatten_rgb_to, glare_stats, merge_glare, merge_lowlight, process};
+use reader_scan::process::{ColourChoice, Options, Photo, Processed, detect_thumb_over_text, fill_margin_mask, flatten, flatten_rgb_to, glare_stats, merge_glare, merge_lowlight, process};
 use std::collections::VecDeque;
 use serde_json::{Value, json};
 use std::ffi::{CStr, CString, c_char};
@@ -206,6 +206,13 @@ struct Entry {
     /// Recent preview frames attached at capture time for glare / low-light burst restoration;
     /// cleared immediately once `made()` consumes them.
     burst: Vec<BurstFrame>,
+    /// Optional user-painted manual margin brush mask (`(w, h, mask_u8)`), applied text-safely
+    /// via `fill_margin_mask` inside `made()`; clearing restores the original untouched page.
+    margin_mask: Option<(u32, u32, Vec<u8>)>,
+    /// Non-destructive hint computed from the flattened page: true if a finger/thumb touches text.
+    thumb_over_text: bool,
+    /// Share of the last painted margin mask protected by the printed-ink guard (0..1).
+    margin_guarded_share: f32,
 }
 
 impl Entry {
@@ -319,7 +326,7 @@ impl Draft {
             if !dir.join(format!("{name}.jpg")).is_file() {
                 continue;
             }
-            pages.push(Entry { name, corners, found, mode, turn, exif, words, version: i as u64, made: None, burst: Vec::new() });
+            pages.push(Entry { name, corners, found, mode, turn, exif, words, version: i as u64, made: None, burst: Vec::new(), margin_mask: None, thumb_over_text: false, margin_guarded_share: 0.0 });
         }
         let versions = pages.len() as u64;
         Ok(Draft { created, target, pages, next, versions })
@@ -365,7 +372,7 @@ impl ReaderScan {
 
     /// Page `page` made in every mode, made now if it isn't (without holding the scan).
     fn made(&self, page: u32, cancel: &reader_core::CancelToken) -> Result<Arc<Made>, Fail> {
-        let (name, corners, exif, version, burst) = {
+        let (name, corners, exif, version, burst, margin_mask) = {
             let mut d = self.lock();
             let i = d.page(page)?;
             if let Some(m) = d.pages[i].made.as_ref().filter(|m| m.version == d.pages[i].version) {
@@ -373,7 +380,7 @@ impl ReaderScan {
             }
             let e = &mut d.pages[i];
             let burst = std::mem::take(&mut e.burst);
-            (e.name.clone(), e.corners, e.exif, e.version, burst)
+            (e.name.clone(), e.corners, e.exif, e.version, burst, e.margin_mask.clone())
         };
         let jpeg = read_photo(&self.dir.join(format!("{name}.jpg")))?;
         let stop = || if cancel.is_cancelled() { Err(Fail(ReaderStatus::Cancelled, "cancelled".into())) } else { Ok(()) };
@@ -419,6 +426,38 @@ impl ReaderScan {
             }
         }
         drop(burst);
+        // Compute non-destructive thumb-over-text hint & apply optional manual margin brush mask.
+        let thumb_hint = matches!(flat.image.format, reader_scan::Format::Raw(reader_scan::Pixels::Rgb8))
+            && detect_thumb_over_text(&flat.image.data, flat.image.width as usize, flat.image.height as usize);
+        let mut guarded_share = 0.0f32;
+        if let Some((mw, mh, ref mdata)) = margin_mask
+            && mw > 0
+            && mh > 0
+            && mdata.len() >= (mw as usize * mh as usize)
+        {
+            let (fw, fh) = (flat.image.width as usize, flat.image.height as usize);
+            let mut full_mask = vec![0u8; fw * fh];
+            for y in 0..fh {
+                let sy = (y * mh as usize / fh).min(mh as usize - 1);
+                for x in 0..fw {
+                    let sx = (x * mw as usize / fw).min(mw as usize - 1);
+                    full_mask[y * fw + x] = mdata[sy * mw as usize + sx];
+                }
+            }
+            if let Ok(filled) = fill_margin_mask(&flat, &full_mask) {
+                flat = filled.page;
+                guarded_share = filled.guarded_share;
+            }
+        }
+        {
+            let mut d = self.lock();
+            if let Ok(i) = d.page(page)
+                && d.pages[i].version == version
+            {
+                d.pages[i].thumb_over_text = thumb_hint;
+                d.pages[i].margin_guarded_share = guarded_share;
+            }
+        }
         // A photo's page: cut out already (no feeder backing to crop), never dropped as blank, and
         // found upright (the person's turns, if any, go on as its /Rotate: Entry::shown).
         let o = |colour| Options { straighten: true, crop: false, upright: true, detect_blank: false, colour, keep_device_images: false };
@@ -628,7 +667,7 @@ pub unsafe extern "C" fn reader_scan_add(scan: *mut ReaderScan, jpeg: *const u8,
         d.next += 1;
         d.versions += 1;
         let version = d.versions;
-        let entry = Entry { name, corners: c, found: c, mode: READER_SCAN_AUTO, turn: 0, exif, words: Vec::new(), version, made: None, burst: Vec::new() };
+        let entry = Entry { name, corners: c, found: c, mode: READER_SCAN_AUTO, turn: 0, exif, words: Vec::new(), version, made: None, burst: Vec::new(), margin_mask: None, thumb_over_text: false, margin_guarded_share: 0.0 };
         let (index, gone) = match at {
             Some(i) => {
                 let mode = d.pages[i].mode;
@@ -1014,6 +1053,76 @@ pub unsafe extern "C" fn reader_scan_attach_burst(scan: *mut ReaderScan, page: u
         let mut d = s.lock();
         let i = d.page(page)?;
         d.pages[i].burst = frames;
+        Ok(())
+    })
+}
+
+/// Non-destructive thumb-over-text hint for page `page` (`*detected = 1` if a finger/thumb
+/// touches printed text; `0` otherwise). Call after `reader_scan_process`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_thumb_over_text(scan: *const ReaderScan, page: u32, detected: *mut u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let d = s.lock();
+        let i = d.page(page)?;
+        unsafe { out(detected, u32::from(d.pages[i].thumb_over_text)) }
+    })
+}
+
+/// Apply a user-painted manual margin brush mask (`mask_w` × `mask_h`, non-zero = brush) to page
+/// `page` using text-safe harmonic fill (0 printed-ink pixels touched). Returns the share of the
+/// painted mask protected by the ink guard (`0..1`) in `guarded_share` (if non-null).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_fill_margin(
+    scan: *mut ReaderScan,
+    page: u32,
+    mask: *const u8,
+    mask_len: usize,
+    mask_w: u32,
+    mask_h: u32,
+    guarded_share: *mut f32,
+) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let need = mask_w as usize * mask_h as usize;
+        if mask.is_null() || mask_w == 0 || mask_h == 0 || mask_len < need {
+            return Err(bad("invalid margin mask"));
+        }
+        let data = unsafe { std::slice::from_raw_parts(mask, need) }.to_vec();
+        {
+            let mut d = s.lock();
+            let i = d.page(page)?;
+            d.versions += 1;
+            d.pages[i].version = d.versions;
+            d.pages[i].made = None;
+            d.pages[i].margin_mask = Some((mask_w, mask_h, data));
+        }
+        let cancel = reader_core::CancelToken::new();
+        let _ = s.made(page, &cancel)?;
+        let share = {
+            let d = s.lock();
+            let i = d.page(page)?;
+            d.pages[i].margin_guarded_share
+        };
+        if !guarded_share.is_null() {
+            unsafe { out(guarded_share, share) }?;
+        }
+        Ok(())
+    })
+}
+
+/// Clear any manual margin brush strokes on page `page`, restoring the untouched original page.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_clear_margin(scan: *mut ReaderScan, page: u32) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        d.versions += 1;
+        d.pages[i].version = d.versions;
+        d.pages[i].made = None;
+        d.pages[i].margin_mask = None;
+        d.pages[i].margin_guarded_share = 0.0;
         Ok(())
     })
 }

@@ -35,6 +35,114 @@ pub struct Filled {
     pub guarded_share: f32,
 }
 
+/// Non-destructive check for a skin-toned finger/thumb intruding from a page border into printed
+/// text lines (used only to surface a calm "Thumb may cover text · Retake" hint; never erases).
+pub fn detect_thumb_over_text(rgb: &[u8], w: usize, h: usize) -> bool {
+    if w < 64 || h < 64 || rgb.len() < w * h * 3 {
+        return false;
+    }
+    let scale = (240.0 / w.max(h) as f32).min(1.0);
+    let sw = ((w as f32 * scale).round() as usize).max(32);
+    let sh = ((h as f32 * scale).round() as usize).max(32);
+    let mut grey = vec![0u8; sw * sh];
+    let mut cr_buf = vec![128i32; sw * sh];
+    let mut rg_diff = vec![0i32; sw * sh];
+    for y in 0..sh {
+        let sy = (y * h / sh).min(h - 1);
+        for x in 0..sw {
+            let sx = (x * w / sw).min(w - 1);
+            let k = (sy * w + sx) * 3;
+            let (r, g, b) = (rgb[k] as i32, rgb[k + 1] as i32, rgb[k + 2] as i32);
+            let yv = ((77 * r + 150 * g + 29 * b) >> 8).clamp(0, 255);
+            let idx = y * sw + x;
+            grey[idx] = yv as u8;
+            cr_buf[idx] = 128 + ((128 * r - 107 * g - 21 * b) >> 8);
+            rg_diff[idx] = r - g;
+        }
+    }
+    // White-balance-invariant paper baseline from interior 60% of the flattened page.
+    let mut roi_y = Vec::with_capacity(sw * sh / 2);
+    for y in (sh / 5)..(4 * sh / 5) {
+        for x in (sw / 5)..(4 * sw / 5) {
+            roi_y.push(grey[y * sw + x]);
+        }
+    }
+    if roi_y.is_empty() {
+        return false;
+    }
+    roi_y.sort_unstable();
+    let p75_y = roi_y[roi_y.len() * 3 / 4] as i32;
+    let mut paper_crs = Vec::with_capacity(roi_y.len());
+    for y in (sh / 5)..(4 * sh / 5) {
+        for x in (sw / 5)..(4 * sw / 5) {
+            let idx = y * sw + x;
+            if grey[idx] as i32 >= p75_y - 20 {
+                paper_crs.push(cr_buf[idx]);
+            }
+        }
+    }
+    if paper_crs.is_empty() {
+        return false;
+    }
+    paper_crs.sort_unstable();
+    let paper_cr = paper_crs[paper_crs.len() / 2];
+
+    let mut skin = vec![false; sw * sh];
+    for i in 0..sw * sh {
+        let yv = grey[i] as i32;
+        skin[i] = cr_buf[i] >= paper_cr + 9 && yv >= 45 && yv <= p75_y + 15 && rg_diff[i] > 16;
+    }
+    // Keep only skin pixels connected to the outer 3 px border of the page (a hand/thumb holding the page).
+    let mut border_skin = vec![false; sw * sh];
+    let mut q = std::collections::VecDeque::new();
+    for y in 0..sh {
+        for x in 0..sw {
+            if (x < 3 || y < 3 || x + 3 >= sw || y + 3 >= sh) && skin[y * sw + x] {
+                let idx = y * sw + x;
+                border_skin[idx] = true;
+                q.push_back((x, y));
+            }
+        }
+    }
+    let mut skin_cnt = 0usize;
+    while let Some((x, y)) = q.pop_front() {
+        skin_cnt += 1;
+        for (dx, dy) in [(-1i32, 0), (1, 0), (0, -1), (0, 1)] {
+            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+            if nx >= 0 && ny >= 0 && (nx as usize) < sw && (ny as usize) < sh {
+                let ni = ny as usize * sw + nx as usize;
+                if skin[ni] && !border_skin[ni] {
+                    border_skin[ni] = true;
+                    q.push_back((nx as usize, ny as usize));
+                }
+            }
+        }
+    }
+    let share = skin_cnt as f32 / (sw * sh) as f32;
+    if !(0.008..=0.25).contains(&share) {
+        return false;
+    }
+    // Find dark printed-ink pixels (darker than local 11x11 paper mean by >= 18 levels) outside the thumb.
+    let local = box_mean_u8(&grey, sw, sh, 5);
+    let mut ink = vec![false; sw * sh];
+    for i in 0..sw * sh {
+        ink[i] = !border_skin[i] && (grey[i] as i32) < (local[i] as i32 - 18);
+    }
+    // Count printed-ink pixels within a 5 px ring around the inward thumb boundary (excluding outer margin).
+    let ring = dilate_bool(&border_skin, sw, sh, 5);
+    let (mx, my) = (sw / 10, sh / 12);
+    let mut near_ink = 0usize;
+    for y in my..(sh - my) {
+        for x in mx..(sw - mx) {
+            let i = y * sw + x;
+            if ring[i] && !border_skin[i] && ink[i] {
+                near_ink += 1;
+            }
+        }
+    }
+    near_ink >= 20
+}
+
 /// Fast O(N) sensor-clipped specular glare detection on an RGB8 buffer (`w` × `h`).
 pub fn glare_stats(rgb: &[u8], w: usize, h: usize) -> GlareStats {
     if w == 0 || h == 0 || rgb.len() < w * h * 3 {

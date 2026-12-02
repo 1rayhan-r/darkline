@@ -141,13 +141,13 @@ private val Tokens.dark get() = this === DarkTokens
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, saving: Boolean, onKeepScanning: () -> Unit, onCrop: (Int) -> Unit, onRetake: (Int) -> Unit, onPrimary: () -> Unit, onDismiss: () -> Unit) {
+internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, saving: Boolean, onKeepScanning: () -> Unit, onCrop: (Int) -> Unit, onBrush: (Int) -> Unit, onRetake: (Int) -> Unit, onPrimary: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalTokens.current
     val pages by model.pages.collectAsStateWithLifecycle()
     var selected by remember { mutableIntStateOf(pages.lastIndex.coerceAtLeast(0)) }
     if (selected > pages.lastIndex) selected = pages.lastIndex.coerceAtLeast(0)
     if (pages.isEmpty()) return
-    val r = Review(model, pages, selected, { selected = it }, primary, error, saving, onKeepScanning, onCrop, onRetake, onPrimary)
+    val r = Review(model, pages, selected, { selected = it }, primary, error, saving, onKeepScanning, onCrop, onBrush, onRetake, onPrimary)
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.let { it.width.toDp() to it.height.toDp() } }
     if (window.first >= 600.dp && window.second >= 480.dp) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -182,6 +182,7 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                     r.Preview(Modifier.fillMaxHeight().aspectRatio(3f / 4f, matchHeightConstraintsFirst = true))
                 }
+                r.ThumbBanner()
                 r.Actions(rows = false)
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { r.ModeControl() }
@@ -195,8 +196,31 @@ internal fun ReviewSheet(model: ScanModel, primary: String, error: String?, savi
 /** The review's parts, laid out by the phone's sheet or the tablet's dialog. */
 private class Review(
     val model: ScanModel, val pages: List<ScanPage>, val selected: Int, val select: (Int) -> Unit, val primary: String, val error: String?, val saving: Boolean,
-    val onKeepScanning: () -> Unit, val onCrop: (Int) -> Unit, val onRetake: (Int) -> Unit, val onPrimary: () -> Unit,
+    val onKeepScanning: () -> Unit, val onCrop: (Int) -> Unit, val onBrush: (Int) -> Unit, val onRetake: (Int) -> Unit, val onPrimary: () -> Unit,
 ) {
+    @Composable
+    fun ThumbBanner() {
+        val hints by model.thumbHints.collectAsStateWithLifecycle()
+        if (page !in hints) return
+        val t = LocalTokens.current
+        val shape = RoundedCornerShape(10.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).clip(shape)
+                .background(Color(0xFFF59E0B).copy(alpha = if (t.dark) 0.18f else 0.12f))
+                .border(0.5.dp, Color(0xFFD97706).copy(alpha = 0.45f), shape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.thumb_over_text), Modifier.weight(1f), style = style(13.sp, FontWeight.Medium, t.text))
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.clip(RoundedCornerShape(7.dp)).background(t.contrast).clickable(role = Role.Button) { onRetake(selected) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+                Text(stringResource(R.string.retake), style = style(12.sp, FontWeight.SemiBold, t.onContrast))
+            }
+        }
+    }
     val page get() = pages[selected]
 
     /** "N pages", the scan's size (as last known while a page is made) or what failed; Keep scanning. */
@@ -371,7 +395,14 @@ private class Review(
                 select(i + 1)
             },
         )
-        if (pages.size > 1) HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = t.border)
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.clean_margin)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_crop), null, Modifier.size(20.dp)) },
+            onClick = {
+                close()
+                onBrush(i)
+            },
+        )
+        HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = 1.dp, color = t.border)
         DropdownMenuItem(
             text = { Text(stringResource(R.string.delete_page), color = t.danger) }, leadingIcon = { Icon(painterResource(R.drawable.ic_r_delete), null, Modifier.size(20.dp), tint = t.danger) },
             onClick = {
@@ -684,4 +715,143 @@ private fun turnedBitmap(img: ImageBitmap, turn: Int): ImageBitmap {
     if (q == 0) return img
     val b = img.asAndroidBitmap()
     return android.graphics.Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f * q) }, true).asImageBitmap()
+}
+
+@Composable
+internal fun MarginBrushEditor(model: ScanModel, index: Int, onClose: () -> Unit) {
+    val t = LocalTokens.current
+    val pages by model.pages.collectAsStateWithLifecycle()
+    val page = pages.getOrNull(index) ?: return
+    val large by model.large.collectAsStateWithLifecycle()
+    val thumbs by model.thumbs.collectAsStateWithLifecycle()
+    LaunchedEffect(page) { model.show(page) }
+    val img = large?.takeIf { it.first == page }?.second ?: thumbs[page]
+
+    var strokes by remember { mutableStateOf<List<Pair<Float, List<Offset>>>>(emptyList()) }
+    var radius by remember { mutableFloatStateOf(0.055f) }
+    var busy by remember { mutableStateOf(false) }
+    var guardedShare by remember { mutableStateOf<Float?>(null) }
+
+    fun applyMask() {
+        if (strokes.isEmpty() || busy) return
+        busy = true
+        val mw = 240
+        val mh = 320
+        val mask = ByteArray(mw * mh)
+        for ((rNorm, pts) in strokes) {
+            val rPx = (rNorm * mw).coerceAtLeast(3f)
+            val r2 = rPx * rPx
+            for (k in pts.indices) {
+                val p0 = pts[k]
+                val p1 = pts.getOrElse(k + 1) { p0 }
+                val steps = (kotlin.math.hypot(((p1.x - p0.x) * mw).toDouble(), ((p1.y - p0.y) * mh).toDouble()) / 2.0).toInt().coerceAtLeast(1)
+                for (s in 0..steps) {
+                    val u = s.toFloat() / steps
+                    val cx = (p0.x + (p1.x - p0.x) * u) * mw
+                    val cy = (p0.y + (p1.y - p0.y) * u) * mh
+                    val x0 = (cx - rPx).toInt().coerceAtLeast(0)
+                    val x1 = (cx + rPx).toInt().coerceAtMost(mw - 1)
+                    val y0 = (cy - rPx).toInt().coerceAtLeast(0)
+                    val y1 = (cy + rPx).toInt().coerceAtMost(mh - 1)
+                    for (y in y0..y1) {
+                        for (x in x0..x1) {
+                            val dx = x - cx
+                            val dy = y - cy
+                            if (dx * dx + dy * dy <= r2) mask[y * mw + x] = 1
+                        }
+                    }
+                }
+            }
+        }
+        model.fillMargin(index, mask, mw, mh) { g ->
+            busy = false
+            strokes = emptyList()
+            guardedShare = if (g >= 0f) g else null
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
+            Box(Modifier.align(Alignment.CenterStart).size(40.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.14f)).clickable(role = Role.Button, onClick = onClose), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_r_close), stringResource(R.string.close), Modifier.size(20.dp), tint = Color.White)
+            }
+            Text(stringResource(R.string.clean_margin), Modifier.align(Alignment.Center), style = style(16.sp, FontWeight.SemiBold, Color.White))
+            Box(
+                Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.14f))
+                    .clickable(role = Role.Button) {
+                        strokes = emptyList()
+                        guardedShare = null
+                        model.clearMargin(index)
+                    }.padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(stringResource(R.string.reset), style = style(13.sp, FontWeight.Medium, Color.White))
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            if (img != null) {
+                val aspect = img.width.toFloat() / img.height.coerceAtLeast(1)
+                Box(
+                    Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
+                        .pointerInput(radius) {
+                            detectDragGestures(
+                                onDragStart = { off ->
+                                    val p = Offset((off.x / size.width).coerceIn(0f, 1f), (off.y / size.height).coerceIn(0f, 1f))
+                                    strokes = strokes + (radius to listOf(p))
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val off = change.position
+                                    val p = Offset((off.x / size.width).coerceIn(0f, 1f), (off.y / size.height).coerceIn(0f, 1f))
+                                    if (strokes.isNotEmpty()) {
+                                        val last = strokes.last()
+                                        strokes = strokes.dropLast(1) + (last.first to (last.second + p))
+                                    }
+                                },
+                            )
+                        },
+                ) {
+                    Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        for ((rNorm, pts) in strokes) {
+                            val rPx = rNorm * size.width
+                            for (pt in pts) {
+                                drawCircle(Color(0xFFF59E0B).copy(alpha = 0.42f), radius = rPx, center = Offset(pt.x * size.width, pt.y * size.height))
+                            }
+                        }
+                    }
+                }
+            }
+            guardedShare?.let {
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.72f)).border(0.5.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.text_protected), style = style(12.sp, FontWeight.Medium, Color.White))
+                }
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.brush), style = style(13.sp, FontWeight.Medium, Color.White.copy(alpha = 0.85f)))
+                androidx.compose.material3.Slider(value = radius, onValueChange = { radius = it }, valueRange = 0.025f..0.11f, modifier = Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeutralButton(stringResource(R.string.clear), null, Modifier.weight(1f).height(48.dp)) { strokes = emptyList() }
+                Box(
+                    Modifier.weight(1.4f).height(48.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (strokes.isNotEmpty() && !busy) t.contrast else t.contrast.copy(alpha = 0.4f))
+                        .clickable(enabled = strokes.isNotEmpty() && !busy, role = Role.Button) { applyMask() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = t.onContrast, strokeWidth = 2.dp)
+                    else Text(stringResource(R.string.apply), style = style(15.sp, FontWeight.SemiBold, t.onContrast))
+                }
+                NeutralButton(stringResource(R.string.done), null, Modifier.weight(1f).height(48.dp)) { onClose() }
+            }
+        }
+    }
 }

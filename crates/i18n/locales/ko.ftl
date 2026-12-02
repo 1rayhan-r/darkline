@@ -1647,3 +1647,8 @@ mobile-stamps-imported = { $count ->
    *[other] 스탬프 { $count }개를 가져왔습니다.
 }
 mobile-stamps-cant-file = 작업을 수행할 수 없습니다: { $error }
+mobile-clean-margin = 여백 정리
+mobile-thumb-over-text = 엄지가 글자를 가리고 있을 수 있습니다
+mobile-brush = 브러시
+mobile-apply = 적용
+mobile-text-protected = 텍스트 보호됨 · 잉크 픽셀 변경 없음

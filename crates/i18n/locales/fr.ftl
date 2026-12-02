@@ -1773,3 +1773,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } tampons importés.
 }
 mobile-stamps-cant-file = Action impossible : { $error }
+mobile-clean-margin = Nettoyer la marge
+mobile-thumb-over-text = Le pouce masque peut-être le texte
+mobile-brush = Pinceau
+mobile-apply = Appliquer
+mobile-text-protected = Texte protégé · 0 pixel d’encre touché

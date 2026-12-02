@@ -306,6 +306,47 @@ final class ScanDraft {
         written { scan.index(id).map { j in scan.write({ reader_scan_delete($0, UInt32(j)) }, then: { $0.remove(at: j) }) } ?? false }
     }
 
+    func thumbOverText(_ id: UUID, done: @escaping @MainActor (Bool) -> Void) {
+        let scan = self.scan
+        work.async {
+            var flag: UInt32 = 0
+            let hit = scan.index(id).map { reader_scan_thumb_over_text(scan.ptr, UInt32($0), &flag) == READER_STATUS_OK && flag != 0 } ?? false
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(hit) } }
+        }
+    }
+
+    func fillMargin(_ id: UUID, mask: [UInt8], width: Int, height: Int, done: @escaping @MainActor (Float?, UIImage?, UIImage?) -> Void) {
+        let scan = self.scan
+        work.async {
+            guard let i = scan.index(id) else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(nil, nil, nil) } }
+                return
+            }
+            var guarded: Float = 0
+            let ok = mask.withUnsafeBufferPointer { b in
+                reader_scan_fill_margin(scan.ptr, UInt32(i), b.baseAddress, b.count, UInt32(width), UInt32(height), &guarded) == READER_STATUS_OK
+            }
+            let thumb = ok ? Self.preview(scan, i, 240) : nil
+            let pic = ok ? Self.preview(scan, i, 1200) : nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(ok ? guarded : nil, thumb, pic) } }
+        }
+    }
+
+    func clearMargin(_ id: UUID, done: @escaping @MainActor (UIImage?, UIImage?) -> Void) {
+        let scan = self.scan
+        work.async {
+            guard let i = scan.index(id), reader_scan_clear_margin(scan.ptr, UInt32(i)) == READER_STATUS_OK else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { done(nil, nil) } }
+                return
+            }
+            var info = ReaderScanPageInfo()
+            _ = reader_scan_process(scan.ptr, UInt32(i), nil, &info)
+            let thumb = Self.preview(scan, i, 240)
+            let pic = Self.preview(scan, i, 1200)
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(thumb, pic) } }
+        }
+    }
+
     /// Makes page `id` as it'll go into the document (its bytes in each mode), with its thumbnail,
     /// its larger picture and (text) a larger image for recognising its words.
     func process(_ id: UUID, text: Bool, done: @escaping @MainActor (ScanPage, UIImage?, UIImage?, CVPixelBuffer?) -> Void) {

@@ -105,6 +105,10 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     /** The pages the core is making now (the review's Straightening… chip). */
     val making: StateFlow<Set<ScanPage>> = _making
 
+    private val _thumbHints = MutableStateFlow<Set<ScanPage>>(emptySet())
+    /** Pages with a non-destructive "Thumb may cover text" retake hint (never auto-erased). */
+    val thumbHints: StateFlow<Set<ScanPage>> = _thumbHints
+
     private val _added = MutableStateFlow<ScanPage?>(null)
     /** The page just taken (the camera's "Page N added · Undo"), until the next. */
     val added: StateFlow<ScanPage?> = _added
@@ -365,10 +369,12 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 val s = scan ?: return@launch
                 val i = _pages.value.indexOf(p).takeIf { it >= 0 } ?: return@launch
                 val info = s.process(i) ?: return@launch
+                val thumb = s.thumbOverText(i)
                 val look = s.preview(i, THUMB * 3 / 4, THUMB)
                 withContext(Dispatchers.Main) {
                     if (p !in _pages.value) return@withContext
                     _sizes.value = _sizes.value.filterKeys { it in _pages.value } + (p to info.sizes)
+                    _thumbHints.value = (_thumbHints.value.filter { it in _pages.value }.toSet() - p) + if (thumb) setOf(p) else emptySet()
                     look?.let { _thumbs.value = live(_thumbs.value) + (p to it.asImageBitmap()) }
                 }
                 if (p == wanted) large(p)
@@ -400,6 +406,46 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _reading.update { it - 1 }
             }
+        }
+    }
+
+    /** Apply manual text-safe margin brush mask on page [index]; calls [done] with guarded share (0..1). */
+    fun fillMargin(index: Int, mask: ByteArray, width: Int, height: Int, done: (Float) -> Unit) {
+        val p = _pages.value.getOrNull(index) ?: return
+        _making.update { it + p }
+        viewModelScope.launch(make) {
+            var guarded = -1f
+            try {
+                val s = scan ?: return@launch
+                guarded = s.fillMargin(index, mask, width, height)
+                if (guarded >= 0f) {
+                    val look = s.preview(index, THUMB * 3 / 4, THUMB)
+                    withContext(Dispatchers.Main) {
+                        look?.let { _thumbs.value = live(_thumbs.value) + (p to it.asImageBitmap()) }
+                    }
+                    large(p)
+                }
+            } finally {
+                _making.update { it - p }
+                withContext(Dispatchers.Main) { done(guarded) }
+            }
+        }
+    }
+
+    /** Clear manual margin brush strokes on page [index], restoring the untouched original page. */
+    fun clearMargin(index: Int, done: () -> Unit = {}) {
+        val p = _pages.value.getOrNull(index) ?: return
+        viewModelScope.launch(make) {
+            val s = scan ?: return@launch
+            if (s.clearMargin(index)) {
+                s.process(index)
+                val look = s.preview(index, THUMB * 3 / 4, THUMB)
+                withContext(Dispatchers.Main) {
+                    look?.let { _thumbs.value = live(_thumbs.value) + (p to it.asImageBitmap()) }
+                }
+                large(p)
+            }
+            withContext(Dispatchers.Main) { done() }
         }
     }
 

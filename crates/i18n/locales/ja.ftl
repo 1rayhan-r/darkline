@@ -1647,3 +1647,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count }件のスタンプをインポートしました。
 }
 mobile-stamps-cant-file = 実行できません：{ $error }
+mobile-clean-margin = 余白を整える
+mobile-thumb-over-text = 親指が文字に重なっている可能性があります
+mobile-brush = ブラシ
+mobile-apply = 適用
+mobile-text-protected = 文字を保護済み · インクへの影響なし

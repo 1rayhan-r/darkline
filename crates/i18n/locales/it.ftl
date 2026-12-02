@@ -1774,3 +1774,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } timbri importati.
 }
 mobile-stamps-cant-file = Impossibile eseguire l’operazione: { $error }
+mobile-clean-margin = Pulisci margine
+mobile-thumb-over-text = Il pollice potrebbe coprire il testo
+mobile-brush = Pennello
+mobile-apply = Applica
+mobile-text-protected = Testo protetto · 0 pixel di inchiostro toccati

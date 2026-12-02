@@ -1727,3 +1727,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } Stempel importiert.
 }
 mobile-stamps-cant-file = Nicht möglich: { $error }
+mobile-clean-margin = Rand bereinigen
+mobile-thumb-over-text = Daumen verdeckt möglicherweise Text
+mobile-brush = Pinsel
+mobile-apply = Anwenden
+mobile-text-protected = Text geschützt · 0 Tintenpixel berührt

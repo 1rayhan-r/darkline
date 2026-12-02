@@ -1647,3 +1647,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } stempel diimpor.
 }
 mobile-stamps-cant-file = Tidak dapat melakukannya: { $error }
+mobile-clean-margin = Bersihkan margin
+mobile-thumb-over-text = Ibu jari mungkin menutupi teks
+mobile-brush = Kuas
+mobile-apply = Terapkan
+mobile-text-protected = Teks terlindungi · 0 piksel tinta tersentuh

@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 30
+#define READER_ABI_VERSION 31
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -2760,6 +2760,32 @@ enum ReaderStatus reader_edit_add_text_layer(struct ReaderEdit *edit,
 enum ReaderStatus reader_scan_attach_burst(struct ReaderScan *scan,
                                            uint32_t page,
                                            const struct ReaderDetector *detector);
+
+/**
+ * Non-destructive thumb-over-text hint for page `page` (`*detected = 1` if a finger/thumb
+ * touches printed text; `0` otherwise). Call after `reader_scan_process`.
+ */
+enum ReaderStatus reader_scan_thumb_over_text(const struct ReaderScan *scan,
+                                              uint32_t page,
+                                              uint32_t *detected);
+
+/**
+ * Apply a user-painted manual margin brush mask (`mask_w` × `mask_h`, non-zero = brush) to page
+ * `page` using text-safe harmonic fill (0 printed-ink pixels touched). Returns the share of the
+ * painted mask protected by the ink guard (`0..1`) in `guarded_share` (if non-null).
+ */
+enum ReaderStatus reader_scan_fill_margin(struct ReaderScan *scan,
+                                          uint32_t page,
+                                          const uint8_t *mask,
+                                          size_t mask_len,
+                                          uint32_t mask_w,
+                                          uint32_t mask_h,
+                                          float *guarded_share);
+
+/**
+ * Clear any manual margin brush strokes on page `page`, restoring the untouched original page.
+ */
+enum ReaderStatus reader_scan_clear_margin(struct ReaderScan *scan, uint32_t page);
 
 /**
  * A page detector for one camera (free it with reader_detector_free).

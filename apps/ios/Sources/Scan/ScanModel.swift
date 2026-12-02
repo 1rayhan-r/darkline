@@ -98,6 +98,12 @@ final class ScanModel: Identifiable {
     var cropping: ScanPage? {
         didSet { lookingChanged() }
     }
+    /// The page whose margin is being brushed (unmerged owner review prototype).
+    var brushing: ScanPage? {
+        didSet { lookingChanged() }
+    }
+    /// Pages with a non-destructive "Thumb may cover text" retake hint (never auto-erased).
+    private(set) var thumbHints: Set<UUID> = []
     /// The page the next capture takes again.
     var retaking: Int?
     private(set) var capturing = false
@@ -435,6 +441,24 @@ final class ScanModel: Identifiable {
 
     /// A page changed in the review or the editor: made again; its words read again only if its
     /// corners moved (a turn or another mode keeps them: the core turns them with the page).
+    func fillMargin(_ page: ScanPage, mask: [UInt8], width: Int, height: Int, done: @escaping @MainActor (Float?) -> Void) {
+        draft.fillMargin(page.id, mask: mask, width: width, height: height) { [weak self] guarded, thumb, pic in
+            guard let self else { return }
+            if let thumb { self.thumbs[page.id] = thumb }
+            if let pic { self.keepPicture(page.id, pic) }
+            done(guarded)
+        }
+    }
+
+    func clearMargin(_ page: ScanPage, done: @escaping @MainActor () -> Void = {}) {
+        draft.clearMargin(page.id) { [weak self] thumb, pic in
+            guard let self else { return }
+            if let thumb { self.thumbs[page.id] = thumb }
+            if let pic { self.keepPicture(page.id, pic) }
+            done()
+        }
+    }
+
     func update(_ page: ScanPage) {
         let corners = draft.pages.first { $0.id == page.id }.map { $0.corners != page.corners } ?? true
         draft.update(page)
@@ -496,6 +520,10 @@ final class ScanModel: Identifiable {
             self.photos[p.id] = nil
             self.thumbs[p.id] = thumb
             if let picture { self.keepPicture(p.id, picture) }
+            self.draft.thumbOverText(p.id) { [weak self] hit in
+                guard let self else { return }
+                if hit { self.thumbHints.insert(p.id) } else { self.thumbHints.remove(p.id) }
+            }
             if self.draft.pages.first?.id == p.id { self.firstPageChanged() }
             guard recognise else { return }
             guard let text else { return self.finishedReading(p.id) }

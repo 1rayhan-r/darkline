@@ -374,6 +374,11 @@
     <string name="scan_page_added">ページ%1$dを追加しました</string>
     <string name="move_left">左へ移動</string>
     <string name="move_right">右へ移動</string>
+    <string name="clean_margin">余白を整える</string>
+    <string name="thumb_over_text">親指が文字に重なっている可能性があります</string>
+    <string name="brush">ブラシ</string>
+    <string name="apply">適用</string>
+    <string name="text_protected">文字を保護済み · インクへの影響なし</string>
     <string name="delete_page">ページを削除</string>
     <string name="straightening">補正中…</string>
     <string name="scan_size">%1$s · 検索可能</string>

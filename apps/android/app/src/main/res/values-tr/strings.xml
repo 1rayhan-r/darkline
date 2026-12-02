@@ -384,6 +384,11 @@
     <string name="scan_page_added">Sayfa %1$d eklendi</string>
     <string name="move_left">Sola taşı</string>
     <string name="move_right">Sağa taşı</string>
+    <string name="clean_margin">Kenar boşluğunu temizle</string>
+    <string name="thumb_over_text">Başparmak metni kapatıyor olabilir</string>
+    <string name="brush">Fırça</string>
+    <string name="apply">Uygula</string>
+    <string name="text_protected">Metin korundu · 0 mürekkep pikseline dokunuldu</string>
     <string name="delete_page">Sayfayı sil</string>
     <string name="straightening">Düzleştiriliyor…</string>
     <string name="scan_size">%1$s · aranabilir</string>

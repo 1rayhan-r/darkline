@@ -1510,6 +1510,46 @@ extern "system" fn scan_attach_burst(_: *mut JNIEnv, _: jclass, s: jlong, page: 
     })
 }
 
+extern "system" fn scan_thumb_over_text(_: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jint {
+    guard(-1, || unsafe {
+        if page < 0 {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let mut det = 0u32;
+        if status(reader_scan_thumb_over_text(s as *const ReaderScan, page as u32, &mut det)) != 0 {
+            return -1;
+        }
+        det as jint
+    })
+}
+
+extern "system" fn scan_fill_margin(env: *mut JNIEnv, _: jclass, s: jlong, page: jint, mask: jbyteArray, w: jint, h: jint) -> jfloat {
+    guard(-1.0, || unsafe {
+        if page < 0 || w <= 0 || h <= 0 || mask.is_null() {
+            status(ReaderStatus::InvalidArgument);
+            return -1.0;
+        }
+        let n = len(env, mask);
+        let mut raw = vec![0i8; n];
+        (**env).GetByteArrayRegion.unwrap()(env, mask, 0, n as jint, raw.as_mut_ptr());
+        let mut guarded = 0.0f32;
+        if status(reader_scan_fill_margin(s as *mut ReaderScan, page as u32, raw.as_ptr().cast(), n, w as u32, h as u32, &mut guarded)) != 0 {
+            return -1.0;
+        }
+        guarded
+    })
+}
+
+extern "system" fn scan_clear_margin(_: *mut JNIEnv, _: jclass, s: jlong, page: jint) -> jint {
+    guard(-1, || unsafe {
+        if page < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_scan_clear_margin(s as *mut ReaderScan, page as u32))
+    })
+}
+
 extern "system" fn ocr_model_count(_: *mut JNIEnv, _: jclass) -> jint {
     guard(0, || reader_ocr_model_count() as jint)
 }
@@ -2158,6 +2198,9 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"scanPage", c"(JI)[B", scan_page as *mut c_void),
             method(c"scanAdd", c"(J[B[FII)I", scan_add as *mut c_void),
             method(c"scanAttachBurst", c"(JIJ)I", scan_attach_burst as *mut c_void),
+            method(c"scanThumbOverText", c"(JI)I", scan_thumb_over_text as *mut c_void),
+            method(c"scanFillMargin", c"(JI[BII)F", scan_fill_margin as *mut c_void),
+            method(c"scanClearMargin", c"(JI)I", scan_clear_margin as *mut c_void),
             method(c"scanSet", c"(JI[FII)I", scan_set as *mut c_void),
             method(c"scanMove", c"(JII)I", scan_move as *mut c_void),
             method(c"scanDelete", c"(JI)I", scan_delete as *mut c_void),

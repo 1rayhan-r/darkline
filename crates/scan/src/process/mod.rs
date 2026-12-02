@@ -14,7 +14,7 @@ mod illum;
 mod photo;
 mod raster;
 
-pub use burst::{Filled, GlareStats, fill_margin_mask, glare_stats, merge_glare, merge_lowlight};
+pub use burst::{Filled, GlareStats, detect_thumb_over_text, fill_margin_mask, glare_stats, merge_glare, merge_lowlight};
 pub use encode::{Encoded, Encoding};
 pub use photo::{Photo, flatten, flatten_rgb_to};
 
