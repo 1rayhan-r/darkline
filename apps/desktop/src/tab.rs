@@ -371,7 +371,7 @@ pub struct Tab {
     pub second: Option<View>,
     /// The file needed repairing to be read (repair.rs).
     pub damaged: Option<crate::repair::Damaged>,
-    /// Reading mode: the document as a column of text (reading.rs).
+    /// Reading mode: the document as a column of text (reading/).
     pub reading: crate::reading::Reading,
 }
 
