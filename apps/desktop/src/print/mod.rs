@@ -4,7 +4,7 @@
 //! accessory for our two options (`macos.rs`). Linux: the desktop portal's dialog (`portal.rs`).
 //! File ▸ Save as PDF… writes the same job to a file.
 //!
-//! Nothing is written before a dialog opens (`pdf-reader-research/printing-fast.md`): macOS
+//! Nothing is written before a dialog opens: macOS
 //! previews pages made on demand and, on Print, hands the spooler the original (an APFS clone)
 //! when it prints right as it is, else our writer's pages; Linux writes the job the dialog asked
 //! for into a pipe the portal reads. Everything slow runs on a worker; the UI thread only shows

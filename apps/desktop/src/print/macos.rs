@@ -2,7 +2,7 @@
 //! preview, printer, copies, pages, paper, layout, two-sided, presets and PDF menu) and a small
 //! accessory with our two options, Comments and Markups and Print as Image.
 //!
-//! Nothing is written before the panel (`pdf-reader-research/printing-fast.md`). Its preview
+//! Nothing is written before the panel opens. Its preview
 //! asks only for the pages it shows; the view makes each a print-ready page on demand (a few
 //! milliseconds) and draws it with CoreGraphics where core's layout function puts it on the
 //! paper, or draws our rendering of it (Print as Image). On Print, the view's `beginDocument`
