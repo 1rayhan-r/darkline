@@ -3,7 +3,7 @@
 # yielding to them. It waits while /tmp/reader-bench.lock names a live process (a measurement
 # holds it; a dead holder's lock is free), and registers itself in /tmp/reader-builds/ while it
 # runs, so a measurement that takes the lock waits for it to finish. Builds share sccache and one
-# warm target directory per branch family: ~/build/target-$M4_FAMILY (default main).
+# warm target directory per branch family: ~/build/target-$M4_FAMILY (default dev).
 #   scripts/m4-run.sh cargo test --workspace --release
 set -u
 export PATH=$HOME/.cargo/bin:$PATH
@@ -17,7 +17,7 @@ holder() {
 mkdir -p "$REG" && chmod 1777 "$REG" 2>/dev/null
 # Before anything holds a lock: a server started under one inherits its descriptor and keeps it.
 sccache --start-server > /dev/null 2>&1
-export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$HOME/build/target-${M4_FAMILY:-main}}
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$HOME/build/target-${M4_FAMILY:-dev}}
 said=
 while :; do
     while p=$(holder); do

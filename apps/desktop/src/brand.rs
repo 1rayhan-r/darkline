@@ -15,8 +15,8 @@ pub const BUNDLE_ID: &str = "dev.kommander.darkline";
 pub const ENV_PREFIX: &str = "READER";
 
 /// Where About's links go.
-pub const WEBSITE: &str = "https://github.com/kommander/darkline";
-pub const SOURCE: &str = "https://github.com/kommander/darkline";
+pub const WEBSITE: &str = "https://github.com/anomalyco/darkline";
+pub const SOURCE: &str = "https://github.com/anomalyco/darkline";
 
 /// Who makes it, as About's foot names it, and where its wordmark goes.
 pub const MAKER: &str = "Anomaly";
