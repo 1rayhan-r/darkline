@@ -29,11 +29,11 @@ something works is the code's to say.
 - **The browser build's OCR and printing**: `ocr-native` and `printing` are off there; PP-OCR runs in wasm (5 s a page in the spike) and Rune prints a PDF blob on the web (`print_pdf`). Deferred 2026-12-02. Back when: the owner asks for either in the browser.
 - **Gaps between pages in the page grid**: the sidebar's gaps take inserts (a line and + under the pointer, a right-click), the grid's don't yet; the toolbar's ⋯ (Insert after page n) and the menu bar insert after the grid's selection. Deferred 2026-11-30. Back when: people insert from the grid.
 - **The outline's right-click menu on the desktop** (Select pages 12–18, Open in split view, Expand all, Collapse all, from the approved pages concept): the outline is editable there, and its menu should come with the outline editing's own commands. Deferred 2026-11-30. Back when: the outline's editing commands get a menu.
-- **OCR of figure and screenshot text in born-digital PDFs, on request (like Live Text)**: automatic OCR is scans only; the CLI has `derringer ocr --force`. Deferred 2026-11-27. Back when: someone asks for it in the app (a menu item).
+- **OCR of figure and screenshot text in born-digital PDFs, on request (like Live Text)**: automatic OCR is scans only; the CLI has `darkline ocr --force`. Deferred 2026-11-27. Back when: someone asks for it in the app (a menu item).
 - **In-app pruning of half-written Vision (`e5bundlecache`) entries**: rejected for now; users rarely have them, the folder layout is Apple's private one, and the real fix is test harnesses not killing the app mid-compile. Deferred 2026-11-27. Back when: users hit stale entries.
 - **PP-OCR on Core ML or the GPU, or our own OCR engine**: Vision is faster and as accurate on macOS. Deferred 2026-11-27. Back when: Vision falls short, or PP-OCR's speed matters on Linux.
 - **Resize: link destinations and structure BBoxes**: `Op::Resize` moves annotations but not the coordinates in /Dest arrays (`/XYZ`, `/FitR`) or tagged-PDF `/BBox` attributes, so a link may land a little off on a resized page. Deferred 2026-11-27. Back when: resized documents with precise destinations matter.
-- **Crop: each page fitted to its own content in the app**: the app applies one box to every chosen page; `derringer crop --auto` fits each page. Deferred 2026-11-27. Back when: users crop scanned books in the app.
+- **Crop: each page fitted to its own content in the app**: the app applies one box to every chosen page; `darkline crop --auto` fits each page. Deferred 2026-11-27. Back when: users crop scanned books in the app.
 - **Fast print: a clone plus an incremental update for "all pages with changes"**: the writer makes those jobs for now. Deferred 2026-11-27. Back when: printing edited large files is slow.
 - **Fast print: the stray cancelled AppKit job in the CUPS history**: harmless, and avoiding it means working around AppKit's print operation. Deferred 2026-11-27. Back when: users notice or it confuses a printer queue.
 - **Printing hidden-layer pages as vector**: such pages print as images; stripping the hidden content instead would keep them vector. Deferred 2026-11-27. Back when: layered documents print poorly.
@@ -48,7 +48,7 @@ something works is the code's to say.
 - **Opening web links on Windows** (`ShellExecute`): the port came without it, so a link there says it can't be opened yet. Deferred 2026-11-27. Back when: Windows users follow links.
 - **Back and Forward across restarts or after reordering pages**: the history lives with the tab, not the session, and an edit that moves pages leaves its places pointing at the old page numbers (clamped to the last page). Deferred 2026-11-27. Back when: users miss it after a restart or notice a wrong place.
 - **Back and Forward buttons in the default toolbar**: they have tool ids (`back`, `forward`) for a customised toolbar; the keys, mouse buttons, View menu and palette reach them. Deferred 2026-11-27. Back when: users want them on screen.
-- **Linearization (fast web view)**: `optimize` had a `--linearize` that only said `unsupported`, so it's gone until it works (`optimize` compresses losslessly meanwhile, and `derringer mcp` doesn't list it); it needs an object-ordering pass and hint tables. Deferred 2026-11-27. Back when: fast web view matters for files we write.
+- **Linearization (fast web view)**: `optimize` had a `--linearize` that only said `unsupported`, so it's gone until it works (`optimize` compresses losslessly meanwhile, and `darkline mcp` doesn't list it); it needs an object-ordering pass and hint tables. Deferred 2026-11-27. Back when: fast web view matters for files we write.
 - **An append-only journal**: it's rewritten whole on each write, added images included; fine for operations, heavy for many large images. Deferred 2026-11-27. Back when: journals of image-heavy edits get slow.
 - **Journals for encrypted documents (encrypting them)**: encrypted documents aren't journaled at all, since a journal holds the operations (form values, text, notes) in clear; their unsaved edits live only in memory. Deferred 2026-11-27. Back when: a keychain (or the document's own key) can encrypt the journal.
 - **Recovery on Windows**: extended attributes and alternate data streams aren't carried across a save, and renaming over a file the app has mapped is untested. Deferred 2026-11-27. Back when: Windows users meet one of them.
@@ -81,7 +81,7 @@ something works is the code's to say.
 - **Compare: recognised text of scans (OCR) through the text diff**: scans compare by pixels. Deferred 2026-11-28. Back when: the Compare UI's Compare Recognised Text.
 - **Compare: formatting changes (font, size, colour)**: not compared; it's the main source of noise elsewhere. Deferred 2026-11-28. Back when: users ask for it.
 - **Compare: anchors for pages without text**: the alignment's anchors are matched lines; pages compared by pixels give none (the page pairs place them). Deferred 2026-11-28. Back when: the Compare UI's sync needs them.
-- **Compare: `textdiff` printed from the engine's changes**: `derringer textdiff` keeps its own line diff and `reader.textdiff/1`. Deferred 2026-11-28. Back when: the two drift apart.
+- **Compare: `textdiff` printed from the engine's changes**: `darkline textdiff` keeps its own line diff and `reader.textdiff/1`. Deferred 2026-11-28. Back when: the two drift apart.
 - **Compare: words hyphenated across a page break**: a word split at a line's end is one word within a page, two across pages. Deferred 2026-11-28. Back when: a reflow over a page break shows it.
 - **The rest of the memory plan** (research: `pdf-reader-research/memory.md`, measurements beside it). The owner settled at "memory okay, nothing leaks" after the large-mask fix (switching peak 3.3 -> 1.9 GB on the M4). Deferred 2026-11-28. Back when: the owner's `perf-mem` review branch, off `main` once the work in flight is merged, reviewed by the owner and not merged. Its goal: the fastest and least-memory PDF app there is, at minimal code complexity, beating every reader on every row of the M4 scoreboard (Preview, Chrome, Firefox, Skim, PDF Expert; SumatraPDF and Edge once Windows runs). Speed: first window, first sharp page, scroll frames, zoom tiles, search. Memory: at rest, peak, scrolling, after close. A row that can't be won says why (the complexity it would cost, or what can't be avoided). The scoreboard is run on the M4 under the lock with the corrected comparison at the branch's start and end; each change is kept only for measured wins, with its lines added and removed and its speed and memory deltas noted; the end is a short summary for the owner (key rows before, after and the best other reader; wins and losses; net lines). Candidates: these and the scoreboard losses (the 8x zoom tile vs PDFium, the CJK white paper's open, peak memory vs Preview):
   - **Shared per-document render caches**: fonts, outlines and glyph bitmaps parsed once per document instead of once per worker (up to 8), byte-capped, dropped for background tabs; less peak and less fragmentation.
@@ -166,7 +166,7 @@ their entries.
 - **Deferred 2026-11-30 by the owner.** **Owner decision:** when to do it. Back when: the owner asks for signed documents.
 - **Goal:** check the signatures on PDFs people receive, then sign with a certificate, offline.
 - **Approach:** validation first: more people receive signed PDFs than sign them, and Preview shows nothing. Pure Rust: RustCrypto's `cms` (SignedData, and its builder for signing), `x509-cert`, `rsa`, `p256` and `p384`, `sha2` (in the tree); the chain checked against the system's trust store behind a backend trait (Security.framework, Android's, Windows' later, Linux's CA bundle); no network unless asked.
-- **Validation:** per signature: who, the chain and whether it's trusted, intact (the /ByteRange digest), the revision it covers and whether later changes are ones its DocMDP or FieldMDP allows (form filling, comments), the claimed or timestamped time; a banner and a Signatures panel; `derringer signatures` (`reader.signatures/1`) and its MCP tool.
+- **Validation:** per signature: who, the chain and whether it's trusted, intact (the /ByteRange digest), the revision it covers and whether later changes are ones its DocMDP or FieldMDP allows (form filling, comments), the claimed or timestamped time; a banner and a Signatures panel; `darkline signatures` (`reader.signatures/1`) and its MCP tool.
 - **Signing:** PAdES B-B into a /Sig field, its appearance from today's visual signatures (`edit/sign.rs`), always as an incremental update with /Contents reserved and filled in after hashing; keys from a PKCS#12 file everywhere, then the Keychain and smart cards (CryptoTokenKit) on Apple, KeyChain on Android, PKCS#11 on Linux; B-T with an RFC 3161 timestamp from a server the user names; B-LT (/DSS) later.
 - **Risks:** crypto correctness (audited crates, no primitives of ours); `cms` is before 1.0; the major PAdES validators must call ours valid; a rewrite (compress, Save As, repair) breaks signatures, so it warns first.
 - **Order:** validation in ops and the CLI; the desktop's banner and panel; mobile; signing from PKCS#12; the systems' identities; timestamps.
@@ -180,7 +180,7 @@ their entries.
 - **Update and remove:** each is marked as a pagination artifact (`/Artifact <</Type /Pagination /Subtype /Header>>`), so ours and other editors' can be found, replaced and removed, and export, reflow and read aloud skip them by their mark.
 - **Mobile:** the number operation in the C interface (stamps are there), and a sheet in each app.
 - **Risks:** small; unmarked headers from other tools can't be removed, and the dialog says so.
-- **Ready when:** add, update and remove on corpus files leave pages drawn as before; Japanese and Arabic headers read back with `derringer text`; export leaves them out.
+- **Ready when:** add, update and remove on corpus files leave pages drawn as before; Japanese and Arabic headers read back with `darkline text`; export leaves them out.
 
 #### Exporting comments
 - **Export comments…:** Markdown, CSV and JSON from the CLI (never "Summarise"); writing replies and review states; XFDF in and out.
@@ -203,7 +203,7 @@ their entries.
 - **C interface:** a call that recognises a page into the cache; the text and search calls merge cached words.
 - **Owner decision:** Android's PP-OCR models (31 MB measured: PP-OCRv6 small, detection 9.9 MB and recognition 21.2 MB) fetched on first use as now, or bundled (the competitor research's preference); fetching is one network call, asked once.
 - **Risks:** battery and heat (only pages shown, and searches asked for); about a second for the first page; the cache's size on a phone.
-- **Ready when:** on a 100-page scan, the page shown selects within about a second on a mid-range phone, search finds words on every page with progress, a reopen is instant from the cache, and a searchable copy reads back with `derringer text`; the OCR text layer stays a critical-path test.
+- **Ready when:** on a 100-page scan, the page shown selects within about a second on a mid-range phone, search finds words on every page with progress, a reopen is instant from the cache, and a searchable copy reads back with `darkline text`; the OCR text layer stays a critical-path test.
 
 #### Night mode
 - **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
@@ -217,16 +217,16 @@ their entries.
 #### Flatten annotations and form values into a copy
 - **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** one file that shows the same everywhere: comments, markups, form values and visual signatures drawn into the pages.
-- **Have:** printing flattens already (`print/mod.rs`: annotations drawn by the print rules, form values through `forms::ensure_appearances`), and `derringer print -o` writes that file, but it also drops the outline, links, tags and attachments, as a print job should.
+- **Have:** printing flattens already (`print/mod.rs`: annotations drawn by the print rules, form values through `forms::ensure_appearances`), and `darkline print -o` writes that file, but it also drops the outline, links, tags and attachments, as a print job should.
 - **Approach:** an `Op::Flatten` sharing print's annotation drawing: the chosen annotations drawn into the content and removed, fields removed, the rest kept (outline, links, metadata, tags, attachments); written as a copy. Options: comments and markups, form fields, visual signatures, or all.
-- **Pieces:** `derringer flatten` and its MCP tool; desktop File ▸ Save flattened copy…; mobile Share ▸ Flattened copy (in the open-and-share mockups) through a C call.
+- **Pieces:** `darkline flatten` and its MCP tool; desktop File ▸ Save flattened copy…; mobile Share ▸ Flattened copy (in the open-and-share mockups) through a C call.
 - **Risks:** certified or certificate-signed files (warn: the copy's signature won't hold); annotations without appearances (drawn from their data, as the renderer does); the Hidden and Print flags.
-- **Ready when:** flattened corpus copies look as the originals did in our renderer, Preview, Chrome and the major PDF viewers, keep their outline, and list no fields and no annotations but links; fill, flatten, then `derringer text` finds the value (a form-filling critical-path test).
+- **Ready when:** flattened corpus copies look as the originals did in our renderer, Preview, Chrome and the major PDF viewers, keep their outline, and list no fields and no annotations but links; fill, flatten, then `darkline text` finds the value (a form-filling critical-path test).
 
 #### Layers and attachments panels (desktop)
 - **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** see and switch a document's layers; see, open, save, add and remove its attachments; both in the sidebar.
-- **Have:** `derringer layers` and `derringer attachments --extract` (`inspect/resources.rs`, `inspect/files.rs`), print's layer print states, hayro-interpret's `OcgState` (the default configuration only).
+- **Have:** `darkline layers` and `darkline attachments --extract` (`inspect/resources.rs`, `inspect/files.rs`), print's layer print states, hayro-interpret's `OcgState` (the default configuration only).
 - **Layers:** a Layers panel from the document's /Order tree (nesting, locked groups) with show and hide; the renderer takes a visibility override (a small patch to `OcgState`) that's part of the tile and scene keys; per view, not saved; print and export follow the view.
 - **Attachments:** an Attachments panel (name, size, date, description; file-attachment annotations with their page): Open as a private read-only copy in the system's app (a PDF in a new tab), Save to…, and Add and Remove as edits. Executables and scripts are never opened; copies are quarantined on macOS.
 - **Risks:** CAD files with hundreds of layers; the GPU scene cache keeping a hidden layer.
@@ -235,4 +235,4 @@ their entries.
 #### Covered elsewhere
 - **The share extension and the open-and-share round trip:** design agent 2's mockups (pending owner review) and "Mobile open and share" below.
 - **Book scanning (split spreads, flatten curves, remove fingers):** the scanner plan.
-- **Respect the system's high-contrast mode (Windows contrast themes, macOS Increase contrast)**: Derringer never reads Rune's `system_contrast()`, so under a contrast theme it keeps its own colours; a design change across the app. Deferred 2026-11-30. Back when: the app's colours get a design for it.
+- **Respect the system's high-contrast mode (Windows contrast themes, macOS Increase contrast)**: Darkline never reads Rune's `system_contrast()`, so under a contrast theme it keeps its own colours; a design change across the app. Deferred 2026-11-30. Back when: the app's colours get a design for it.
