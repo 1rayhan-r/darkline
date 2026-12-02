@@ -27,7 +27,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const WORDMARK: &str = include_str!("../assets/about/anomaly-wordmark.svg");
 /// build.rs: name, version and licence of every third-party crate in this build, a crate a line.
 const CRATES: &str = include_str!(concat!(env!("OUT_DIR"), "/acknowledgements.tsv"));
-/// The app icon's own 32 px drawing: its pixels are the derringer's.
+/// The app icon's own 32 px drawing: its pixels are the mark's.
 const ICON_32: &str = include_str!("../assets/icon/icon-32.svg");
 const SIZE: (f32, f32) = (360.0, 480.0);
 /// Seconds "Copied" stays before the button says Copy version again.
@@ -46,7 +46,7 @@ pub fn close(s: &mut App) {
     s.about.open = false;
 }
 
-/// The menu item's title, "About Derringer", in the current language.
+/// The menu item's title, "About Darkline", in the current language.
 pub fn title() -> &'static str {
     static TITLES: Mutex<Vec<(reader_i18n::Language, &'static str)>> = Mutex::new(Vec::new());
     let lang = reader_i18n::Language::current();
@@ -79,7 +79,7 @@ fn hex(v: &str) -> Color {
 const TILE: &str = "#111111";
 const RED: &str = "#f84b4b";
 
-/// The derringer's pixels on the icon's 32 grid: `[x, y]`, from the red group of `icon-32.svg`.
+/// The mark's pixels on the icon's 32 grid: `[x, y]`, from the red group of `icon-32.svg`.
 fn pixels() -> &'static [[u8; 2]] {
     static CELLS: OnceLock<Vec<[u8; 2]>> = OnceLock::new();
     CELLS.get_or_init(|| {
@@ -94,7 +94,7 @@ fn pixels() -> &'static [[u8; 2]] {
 }
 
 /// The app icon at `size` points, drawn from its pixels.
-fn derringer(size: f32) -> El {
+fn mark(size: f32) -> El {
     // The tile spans 3..29 of the icon's 32: the drawing's own margin is the card's.
     let u = size / 26.0;
     let mut tile = el().key("icon").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
@@ -224,7 +224,7 @@ fn head(s: &App, k: &Kit, icon: f32) -> El {
     let c = &k.c;
     col()
         .items_center()
-        .child(derringer(icon))
+        .child(mark(icon))
         .child(text(brand::NAME).font(display(k, 28.0)).color(c.text_strong).mt(22.0))
         .child(text(t::about_tagline()).font(k.ty.ui).color(c.text_muted).wrap().align(rune::Align::Center).max_w(SIZE.0 - 48.0).mt(4.0))
         .child(version(k).mt(18.0))
