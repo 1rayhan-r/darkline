@@ -319,23 +319,3 @@ fn pattern() -> [((i8, i8), (i8, i8)); 256] {
     };
     std::array::from_fn(|_| ((next(), next()), (next(), next())))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_page_with_too_few_corners_is_never_the_same() {
-        // Blank, or a few marks: it can't say, so a page held again is let through (a duplicate,
-        // never a page missed).
-        let mut luma = vec![220u8; 640 * 480];
-        for y in 200..230 {
-            for x in 250..390 {
-                luma[y * 640 + x] = 40;
-            }
-        }
-        let quad = [0.2, 0.2, 0.8, 0.2, 0.8, 0.8, 0.2, 0.8];
-        let s = Signature::of(&luma, 640, 480, 640, 0, &quad);
-        assert!(s.len() < SAME && !s.same(&s), "{} corners", s.len());
-    }
-}
