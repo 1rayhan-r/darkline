@@ -35,7 +35,7 @@ pub struct Filled {
     pub guarded_share: f32,
 }
 
-/// Fast O(N) specular glare detection on an RGB8 buffer (`w` × `h`).
+/// Fast O(N) sensor-clipped specular glare detection on an RGB8 buffer (`w` × `h`).
 pub fn glare_stats(rgb: &[u8], w: usize, h: usize) -> GlareStats {
     if w == 0 || h == 0 || rgb.len() < w * h * 3 {
         return GlareStats::default();
@@ -44,11 +44,7 @@ pub fn glare_stats(rgb: &[u8], w: usize, h: usize) -> GlareStats {
     for y in 0..h {
         for x in 0..w {
             let k = (y * w + x) * 3;
-            let (r, g, b) = (rgb[k], rgb[k + 1], rgb[k + 2]);
-            let hi = r.max(g).max(b);
-            let lo = r.min(g).min(b);
-            let yv = ((r as u32 * 77 + g as u32 * 150 + b as u32 * 29) >> 8) as u8;
-            if yv >= 244 && hi.saturating_sub(lo) <= 18 {
+            if rgb[k] >= 252 && rgb[k + 1] >= 252 && rgb[k + 2] >= 252 {
                 hits += 1;
                 sx += x as f64;
                 sy += y as f64;
@@ -64,16 +60,125 @@ pub fn glare_stats(rgb: &[u8], w: usize, h: usize) -> GlareStats {
 /// Single-frame input is returned unchanged. Misaligned frames (RMS > 1.5 px or < 12 inliers)
 /// are automatically rejected so hand motion never causes ghosting.
 pub fn merge_lowlight(frames: &[&Page]) -> Result<Page> {
-    merge_burst(frames, false)
+    merge_burst_lowlight(frames)
 }
 
-/// Align and merge a 2..=5 frame shifting-glare burst into one glare-reduced `Page`.
-/// Pixels inside specular highlights take the least-specular aligned observation across the burst.
+/// Patch truly sensor-clipped specular glare blobs (`R,G,B >= 252`) on `frames[0]` from aligned
+/// auxiliary frames (which may be full-resolution or lower-resolution previews).
+///
+/// Preserves `frames[0]` at its exact full resolution and leaves every non-clipped pixel
+/// bit-for-bit identical; fills clipped pixels only where an aligned auxiliary observation is
+/// genuinely unclipped (`luma < 238`).
 pub fn merge_glare(frames: &[&Page]) -> Result<Page> {
-    merge_burst(frames, true)
+    if frames.is_empty() {
+        return Err(Error::new(ErrorKind::Failed, "burst merge requires at least one frame"));
+    }
+    if frames.len() == 1 {
+        return Ok(frames[0].clone());
+    }
+    let ref_r = Raster::decode(&frames[0].image)?;
+    let (rw, rh, ch) = (ref_r.w as usize, ref_r.h as usize, ref_r.ch as usize);
+    let mut clipped = vec![false; rw * rh];
+    let mut clipped_cnt = 0usize;
+    for (i, slot) in clipped.iter_mut().enumerate() {
+        let hit = if ch == 3 {
+            let k = i * 3;
+            ref_r.data[k] >= 252 && ref_r.data[k + 1] >= 252 && ref_r.data[k + 2] >= 252
+        } else {
+            ref_r.data[i] >= 252
+        };
+        if hit {
+            *slot = true;
+            clipped_cnt += 1;
+        }
+    }
+    let share = clipped_cnt as f32 / (rw * rh).max(1) as f32;
+    if !(0.005..=0.35).contains(&share) {
+        return Ok(raster_to_page(frames[0], &ref_r));
+    }
+    let mask = dilate_bool(&clipped, rw, rh, 2);
+
+    // Align auxiliary frames at a shared <= 480 px working resolution (zero full-res copies!).
+    let scale = (480.0 / rw.max(rh) as f32).min(1.0);
+    let sw = ((rw as f32 * scale).round() as usize).max(32);
+    let sh = ((rh as f32 * scale).round() as usize).max(32);
+    let ref_grey_s = down_grey(&ref_r.grey(), rw, rh, sw, sh);
+
+    struct AlignedAux {
+        r: Raster,
+        /// Similarity mapping working-space ref (sw x sh) -> working-space aux (sw x sh).
+        sim: [f32; 4],
+    }
+    let mut aux_list: Vec<AlignedAux> = Vec::with_capacity(frames.len().saturating_sub(1).min(4));
+    for p in frames.iter().skip(1).take(4) {
+        let Ok(r) = Raster::decode(&p.image) else { continue };
+        if r.ch != ref_r.ch || r.w < 32 || r.h < 32 {
+            continue;
+        }
+        let mov_grey_s = down_grey(&r.grey(), r.w as usize, r.h as usize, sw, sh);
+        if let Some(sim) = align_similarity_work(&ref_grey_s, &mov_grey_s, sw, sh) {
+            aux_list.push(AlignedAux { r, sim });
+        }
+    }
+    if aux_list.is_empty() {
+        return Ok(raster_to_page(frames[0], &ref_r));
+    }
+
+    let mut out = ref_r.data.clone();
+    let sx_to_work = sw as f32 / rw as f32;
+    let sy_to_work = sh as f32 / rh as f32;
+
+    for y in 0..rh {
+        let wy = y as f32 * sy_to_work;
+        for x in 0..rw {
+            let idx = y * rw + x;
+            if !mask[idx] {
+                continue;
+            }
+            let wx = x as f32 * sx_to_work;
+            let mut best_y = 238.0f32;
+            let mut best_px = [0u8; 3];
+            let mut found = false;
+            for aux in &aux_list {
+                let (aw, ah) = (aux.r.w as usize, aux.r.h as usize);
+                let mx_w = aux.sim[0] * wx - aux.sim[1] * wy + aux.sim[2];
+                let my_w = aux.sim[1] * wx + aux.sim[0] * wy + aux.sim[3];
+                let ax = mx_w * (aw as f32 / sw as f32);
+                let ay = my_w * (ah as f32 / sh as f32);
+                if ax < 0.0 || ay < 0.0 || ax >= (aw - 1) as f32 || ay >= (ah - 1) as f32 {
+                    continue;
+                }
+                let (x0, y0) = (ax as usize, ay as usize);
+                let (fx, fy) = (ax - x0 as f32, ay - y0 as f32);
+                let mut px = [0u8; 3];
+                for (c, slot) in px.iter_mut().enumerate().take(ch) {
+                    let s = |xx: usize, yy: usize| aux.r.data[(yy * aw + xx) * ch + c] as f32;
+                    let v = (s(x0, y0) * (1.0 - fx) + s(x0 + 1, y0) * fx) * (1.0 - fy)
+                        + (s(x0, y0 + 1) * (1.0 - fx) + s(x0 + 1, y0 + 1) * fx) * fy;
+                    *slot = v.round().clamp(0.0, 255.0) as u8;
+                }
+                let yv = if ch == 3 {
+                    px[0] as f32 * 0.299 + px[1] as f32 * 0.587 + px[2] as f32 * 0.114
+                } else {
+                    px[0] as f32
+                };
+                if yv < best_y {
+                    best_y = yv;
+                    best_px = px;
+                    found = true;
+                }
+            }
+            if found {
+                out[idx * ch..idx * ch + ch].copy_from_slice(&best_px[..ch]);
+            }
+        }
+    }
+
+    let merged = Raster { w: ref_r.w, h: ref_r.h, ch: ref_r.ch, data: out };
+    Ok(raster_to_page(frames[0], &merged))
 }
 
-fn merge_burst(frames: &[&Page], glare_mode: bool) -> Result<Page> {
+fn merge_burst_lowlight(frames: &[&Page]) -> Result<Page> {
     if frames.is_empty() {
         return Err(Error::new(ErrorKind::Failed, "burst merge requires at least one frame"));
     }
@@ -123,69 +228,25 @@ fn merge_burst(frames: &[&Page], glare_mode: bool) -> Result<Page> {
         return Ok(raster_to_page(frames[ref_idx], ref_r));
     }
 
-    // Build per-frame specular masks when in glare mode.
-    let glare_masks: Vec<Vec<bool>> = if glare_mode {
-        aligned.iter().map(|buf| specular_mask(buf, w, h, ch)).collect()
-    } else {
-        Vec::new()
-    };
-
     let mut out = vec![0u8; w * h * ch];
     let mut vals = [0f32; 5];
     for p in 0..w * h {
-        if glare_mode && glare_masks[0][p] {
-            // Reference pixel is glared: choose the least-specular aligned observation from
-            // another frame (preferring non-glare frames) to recover hidden print cleanly.
-            let mut best_i = 0usize;
-            let mut best_score = f32::MAX;
+        // Robust Huber-weighted merge around the per-channel median (sigma/tau = 16).
+        for c in 0..ch {
             for (fi, buf) in aligned.iter().enumerate() {
-                let y = pixel_luma(buf, p, ch);
-                let penalty = if glare_masks[fi][p] { 1000.0 } else { 0.0 };
-                let score = y + penalty;
-                if score < best_score {
-                    best_score = score;
-                    best_i = fi;
-                }
+                vals[fi] = buf[p * ch + c] as f32;
             }
-            for c in 0..ch {
-                out[p * ch + c] = aligned[best_i][p * ch + c];
+            let slice = &mut vals[..k];
+            slice.sort_by(f32::total_cmp);
+            let med = slice[k / 2];
+            let (mut num, mut den) = (0.0f32, 0.0f32);
+            for &v in slice.iter() {
+                let diff = (v - med).abs();
+                let wt = if diff <= 16.0 { 1.0 } else { 16.0 / diff };
+                num += wt * v;
+                den += wt;
             }
-        } else if glare_mode {
-            // Reference pixel is glare-free: keep it crisp (average only non-glare frames close to ref).
-            for c in 0..ch {
-                let r0 = aligned[0][p * ch + c] as f32;
-                let (mut num, mut den) = (r0 * 2.0, 2.0f32);
-                for (fi, buf) in aligned.iter().enumerate().skip(1) {
-                    if glare_masks[fi][p] {
-                        continue;
-                    }
-                    let v = buf[p * ch + c] as f32;
-                    let diff = (v - r0).abs();
-                    if diff <= 18.0 {
-                        num += v;
-                        den += 1.0;
-                    }
-                }
-                out[p * ch + c] = (num / den).clamp(0.0, 255.0).round() as u8;
-            }
-        } else {
-            // Robust Huber-weighted merge around the per-channel median (sigma/tau = 16).
-            for c in 0..ch {
-                for (fi, buf) in aligned.iter().enumerate() {
-                    vals[fi] = buf[p * ch + c] as f32;
-                }
-                let slice = &mut vals[..k];
-                slice.sort_by(f32::total_cmp);
-                let med = slice[k / 2];
-                let (mut num, mut den) = (0.0f32, 0.0f32);
-                for &v in slice.iter() {
-                    let diff = (v - med).abs();
-                    let wt = if diff <= 16.0 { 1.0 } else { 16.0 / diff };
-                    num += wt * v;
-                    den += wt;
-                }
-                out[p * ch + c] = (num / den.max(1e-4)).clamp(0.0, 255.0).round() as u8;
-            }
+            out[p * ch + c] = (num / den.max(1e-4)).clamp(0.0, 255.0).round() as u8;
         }
     }
 
@@ -336,32 +397,7 @@ fn raster_to_page(template: &Page, r: &Raster) -> Page {
     }
 }
 
-#[inline]
-fn pixel_luma(buf: &[u8], p: usize, ch: usize) -> f32 {
-    if ch == 3 {
-        let k = p * 3;
-        (buf[k] as f32 * 0.299) + (buf[k + 1] as f32 * 0.587) + (buf[k + 2] as f32 * 0.114)
-    } else {
-        buf[p] as f32
-    }
-}
 
-fn specular_mask(buf: &[u8], w: usize, h: usize, ch: usize) -> Vec<bool> {
-    let mut raw = vec![false; w * h];
-    for i in 0..w * h {
-        if ch == 3 {
-            let k = i * 3;
-            let (r, g, b) = (buf[k], buf[k + 1], buf[k + 2]);
-            let hi = r.max(g).max(b);
-            let lo = r.min(g).min(b);
-            let y = ((r as u32 * 77 + g as u32 * 150 + b as u32 * 29) >> 8) as u8;
-            raw[i] = y >= 242 && hi.saturating_sub(lo) <= 20;
-        } else {
-            raw[i] = buf[i] >= 244;
-        }
-    }
-    dilate_bool(&raw, w, h, 3)
-}
 
 fn focus_metric(grey: &[u8], w: usize, h: usize) -> f32 {
     if w < 16 || h < 16 {
@@ -394,8 +430,14 @@ fn align_similarity(ref_g: &[u8], mov_g: &[u8], w: usize, h: usize) -> Option<[f
     let sh = ((h as f32 * scale).round() as usize).max(32);
     let ra = down_grey(ref_g, w, h, sw, sh);
     let rb = down_grey(mov_g, w, h, sw, sh);
-    let rah = down_grey(&ra, sw, sh, sw / 2, sh / 2);
-    let rbh = down_grey(&rb, sw, sh, sw / 2, sh / 2);
+    let sim_s = align_similarity_work(&ra, &rb, sw, sh)?;
+    // Rescale translation back to full resolution [a, b, tx / scale, ty / scale].
+    Some([sim_s[0], sim_s[1], sim_s[2] / scale, sim_s[3] / scale])
+}
+
+fn align_similarity_work(ra: &[u8], rb: &[u8], sw: usize, sh: usize) -> Option<[f32; 4]> {
+    let rah = down_grey(ra, sw, sh, sw / 2, sh / 2);
+    let rbh = down_grey(rb, sw, sh, sw / 2, sh / 2);
     let (hw, hh) = (sw / 2, sh / 2);
 
     let mut src_pts = Vec::with_capacity(64);
@@ -404,9 +446,9 @@ fn align_similarity(ref_g: &[u8], mov_g: &[u8], w: usize, h: usize) -> Option<[f
         let cy = (0.1 + 0.8 * (gy as f32 + 0.5) / 8.0) * sh as f32;
         for gx in 0..8 {
             let cx = (0.1 + 0.8 * (gx as f32 + 0.5) / 8.0) * sw as f32;
-            if let Some((px, py)) = strong_pt(&ra, sw, sh, cx, cy, 8)
-                && let Some((fx, fy)) = lk_pyr2(&ra, &rah, &rb, &rbh, (sw, sh), (hw, hh), (px, py))
-                && let Some((bx, by)) = lk_pyr2(&rb, &rbh, &ra, &rah, (sw, sh), (hw, hh), (fx, fy))
+            if let Some((px, py)) = strong_pt(ra, sw, sh, cx, cy, 8)
+                && let Some((fx, fy)) = lk_pyr2(ra, &rah, rb, &rbh, (sw, sh), (hw, hh), (px, py))
+                && let Some((bx, by)) = lk_pyr2(rb, &rbh, ra, &rah, (sw, sh), (hw, hh), (fx, fy))
                 && (bx - px).hypot(by - py) <= 1.2
             {
                 src_pts.push([px, py]);
@@ -417,9 +459,7 @@ fn align_similarity(ref_g: &[u8], mov_g: &[u8], w: usize, h: usize) -> Option<[f
     if src_pts.len() < 12 {
         return None;
     }
-    let sim_s = ransac_sim(&src_pts, &dst_pts)?;
-    // Rescale translation back to full resolution [a, b, tx / scale, ty / scale].
-    Some([sim_s[0], sim_s[1], sim_s[2] / scale, sim_s[3] / scale])
+    ransac_sim(&src_pts, &dst_pts)
 }
 
 fn warp_similarity(src: &[u8], w: usize, h: usize, ch: usize, s: [f32; 4]) -> Vec<u8> {
