@@ -3,7 +3,7 @@
 # Bash on Windows, as the Release workflow's build-windows jobs publish it,
 # into dist/ or <out>:
 #   <cli>-setup-<v>-windows-<x64|arm64>.exe    the per-user setup (apps/setup), the app and CLI inside it
-#   <cli>-<v>-windows-<x64|arm64>-portable.exe the app alone, DXC inside it (src/portable.rs), to run anywhere
+#   <cli>-<v>-windows-<x64|arm64>-portable.exe the same app alone, to run anywhere (src/portable.rs)
 #   <cli>-<v>-windows-<x64|arm64>.exe          the CLI alone, for scripts and agents
 #   install.sh, install.ps1, SHA256SUMS       the install scripts (macOS and Linux; Windows) and the checksums
 # Unsigned: Hex Authenticode-signs its executables and installers through Azure Artifact
@@ -37,8 +37,18 @@ portable="$out/$CLI-$v-windows-$label-portable.exe"
 rm -f "$cli" "$setup" "$portable" "$out/install.sh" "$out/install.ps1" "$out/SHA256SUMS"
 
 rustup target add "$triple" >&2
+# The app carries DXC (src/portable.rs), which DX12 compiles its shaders with (FXC otherwise,
+# slower and wrong on some GPUs): the Windows SDK's, or READER_DXC's, signed by Microsoft. The CLI
+# draws nothing on the GPU.
+dxc=${READER_DXC:-"/c/Program Files (x86)/Windows Kits/10/Redist/D3D/$label/dxcompiler.dll"}
+[ -f "$dxc" ] || { echo "No dxcompiler.dll at $dxc (the Windows SDK's; READER_DXC names another)." >&2; exit 1; }
+signer=$(powershell.exe -NoProfile -Command "\$s = Get-AuthenticodeSignature '$(cygpath -w "$dxc")'; if (\$s.Status -eq 'Valid') { \$s.SignerCertificate.Subject }" | tr -d '\r')
+case "$signer" in
+  *"O=Microsoft Corporation"*) ;;
+  *) echo "$dxc isn't validly signed by Microsoft." >&2; exit 1 ;;
+esac
 # The setup built without an app is the uninstaller the setup's app carries (apps/setup/build.rs).
-READER_SETUP_PAYLOAD= cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli -p reader-setup --target "$triple"
+READER_DXC=$(cygpath -w "$dxc") READER_SETUP_PAYLOAD= cargo build --locked --profile "$PROFILE" -p reader-desktop -p reader-cli -p reader-setup --target "$triple"
 bin="$TARGET/$triple/$PROFILE"
 stage=$(mktemp -d)
 payload=$(mktemp -d)
@@ -50,33 +60,20 @@ cp "$bin/$CLI.exe" "$stage/$CLI.exe"
 for exe in "$stage/$APP.exe" "$stage/$CLI.exe"; do
   [ "$(head -c 2 "$exe")" = MZ ] || { echo "$exe is not a Windows executable." >&2; exit 1; }
 done
-# DX12 compiles the app's shaders with DXC when dxcompiler.dll sits beside it (Rune's
-# Gpu::dx12_compiler; FXC otherwise, slower and wrong on some GPUs): the Windows SDK's, or
-# READER_DXC's, signed by Microsoft. The CLI draws nothing on the GPU.
-dxc=${READER_DXC:-"/c/Program Files (x86)/Windows Kits/10/Redist/D3D/$label/dxcompiler.dll"}
-[ -f "$dxc" ] || { echo "No dxcompiler.dll at $dxc (the Windows SDK's; READER_DXC names another)." >&2; exit 1; }
-signer=$(powershell.exe -NoProfile -Command "\$s = Get-AuthenticodeSignature '$(cygpath -w "$dxc")'; if (\$s.Status -eq 'Valid') { \$s.SignerCertificate.Subject }" | tr -d '\r')
-case "$signer" in
-  *"O=Microsoft Corporation"*) cp "$dxc" "$stage/dxcompiler.dll" ;;
-  *) echo "$dxc isn't validly signed by Microsoft." >&2; exit 1 ;;
-esac
 # An executable for the other architecture cannot run here.
 if [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = arm64 ]; }; then
   "$stage/$CLI.exe" --version | tr -d '\r' | grep -qxF "$CLI $v" || { echo "$CLI.exe is not version $v." >&2; exit 1; }
 fi
 
 cp "$stage/$CLI.exe" "$cli"
-# The setup: the install folder (the app and DXC, the CLI in bin, the uninstaller), packed and
-# compressed into it (apps/setup/build.rs).
-cp "$stage/$APP.exe" "$stage/dxcompiler.dll" "$payload/"
+# The portable app is the app itself: a portable marker beside it makes it one.
+cp "$stage/$APP.exe" "$portable"
+# The setup: the install folder (the app, the CLI in bin, the uninstaller), packed and compressed
+# into it (apps/setup/build.rs).
+cp "$stage/$APP.exe" "$payload/"
 cp "$stage/$CLI.exe" "$payload/bin/"
 READER_SETUP_PAYLOAD=$(cygpath -w "$payload") cargo build --locked --profile "$PROFILE" -p reader-setup --target "$triple"
 cp "$bin/reader-setup.exe" "$setup"
-# The portable app: the app built again with DXC inside it, the copy checked above, which it
-# unpacks into its cache folder on first launch. Last, as it replaces the app the target holds.
-READER_DXC=$(cygpath -w "$dxc") cargo build --locked --profile "$PROFILE" -p reader-desktop --features portable --target "$triple"
-cp "$bin/reader-desktop.exe" "$portable"
-[ "$(head -c 2 "$portable")" = MZ ] || { echo "$portable is not a Windows executable." >&2; exit 1; }
 # Installed and uninstalled as a user would, where it can run: a runner's profile, or when asked.
 if { [ "${CI:-}" = true ] || [ "${READER_VERIFY_INSTALL:-}" = 1 ]; } && { [ "$(uname -m)" = "$arch" ] || { [ "$arch" = aarch64 ] && [ "$(uname -m)" = arm64 ]; }; }; then
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/scripts/verify-windows-release.ps1")" \

@@ -44,7 +44,7 @@ fn payload(out: &Path) {
     walk(&root, &root, &mut files);
     files.sort();
     // zstd at its strongest with a 64 MiB window (the decoder's default limit is 128 MiB): the
-    // app, its CLI and DXC compress from 38 MB (Deflate, the release zip) to what the setup reports.
+    // app (DXC inside it, already compressed) and its CLI compress to what the setup reports.
     let mut enc = zstd::stream::Encoder::new(std::fs::File::create(&packed).unwrap(), 19).unwrap();
     enc.long_distance_matching(true).unwrap();
     enc.window_log(26).unwrap();
