@@ -374,6 +374,11 @@
     <string name="scan_page_added">已添加第 %1$d 页</string>
     <string name="move_left">左移</string>
     <string name="move_right">右移</string>
+    <string name="clean_margin">清理页边距</string>
+    <string name="thumb_over_text">拇指可能遮挡了文字</string>
+    <string name="brush">画笔</string>
+    <string name="apply">应用</string>
+    <string name="text_protected">文字已受保护 · 未改动任何墨迹像素</string>
     <string name="delete_page">删除页面</string>
     <string name="straightening">正在矫正…</string>
     <string name="scan_size">%1$s · 可搜索</string>

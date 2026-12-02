@@ -404,6 +404,11 @@
     <string name="scan_page_added">Страница %1$d добавлена</string>
     <string name="move_left">Сдвинуть влево</string>
     <string name="move_right">Сдвинуть вправо</string>
+    <string name="clean_margin">Очистить поля</string>
+    <string name="thumb_over_text">Палец может закрывать текст</string>
+    <string name="brush">Кисть</string>
+    <string name="apply">Применить</string>
+    <string name="text_protected">Текст защищён · 0 пикселей чернил затронуто</string>
     <string name="delete_page">Удалить страницу</string>
     <string name="straightening">Выравнивание…</string>
     <string name="scan_size">%1$s · с поиском</string>

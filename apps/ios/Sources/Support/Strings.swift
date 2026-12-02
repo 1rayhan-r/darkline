@@ -937,6 +937,16 @@ enum Strings {
     static var moveLeft: String { NSLocalizedString("mobile-move-left", comment: "") }
     /// Both apps, a scanned page's menu: moves it one place later.
     static var moveRight: String { NSLocalizedString("mobile-move-right", comment: "") }
+    /// Both apps, a scanned page's menu: opens the manual margin brush editor to clean a thumb or edge shadow.
+    static var cleanMargin: String { NSLocalizedString("mobile-clean-margin", comment: "") }
+    /// Both apps, scan review banner when a finger or thumb appears to overlap printed text (non-destructive retake nudge).
+    static var thumbOverText: String { NSLocalizedString("mobile-thumb-over-text", comment: "") }
+    /// Both apps, manual margin brush editor: label beside the brush size slider.
+    static var brush: String { NSLocalizedString("mobile-brush", comment: "") }
+    /// Both apps, manual margin brush editor: applies the text-safe harmonic fill to the brushed margin.
+    static var apply: String { NSLocalizedString("mobile-apply", comment: "") }
+    /// Both apps, manual margin brush editor: confirmation pill after applying the text-safe margin fill.
+    static var textProtected: String { NSLocalizedString("mobile-text-protected", comment: "") }
     /// Both apps, a scanned page's menu, last: deletes the page from the scan.
     static var deletePage: String { NSLocalizedString("mobile-delete-page", comment: "") }
     /// Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened).

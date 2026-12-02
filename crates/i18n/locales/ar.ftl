@@ -1923,3 +1923,8 @@ mobile-stamps-imported = { $count ->
    *[other] تم استيراد { $count } ختم.
 }
 mobile-stamps-cant-file = تعذر تنفيذ ذلك: { $error }
+mobile-clean-margin = تنظيف الهامش
+mobile-thumb-over-text = قد يغطي الإبهام النص
+mobile-brush = الفرشاة
+mobile-apply = تطبيق
+mobile-text-protected = النص محمي · لم يُمس أي بكسل من الحبر

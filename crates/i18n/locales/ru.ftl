@@ -1828,3 +1828,8 @@ mobile-stamps-imported = { $count ->
    *[other] Импортировано { $count } штампа.
 }
 mobile-stamps-cant-file = Не удалось выполнить действие: { $error }
+mobile-clean-margin = Очистить поля
+mobile-thumb-over-text = Палец может закрывать текст
+mobile-brush = Кисть
+mobile-apply = Применить
+mobile-text-protected = Текст защищён · 0 пикселей чернил затронуто

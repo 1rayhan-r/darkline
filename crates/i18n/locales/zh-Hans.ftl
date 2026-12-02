@@ -1647,3 +1647,8 @@ mobile-stamps-imported = { $count ->
    *[other] 已导入 { $count } 个图章。
 }
 mobile-stamps-cant-file = 无法完成操作：{ $error }
+mobile-clean-margin = 清理页边距
+mobile-thumb-over-text = 拇指可能遮挡了文字
+mobile-brush = 画笔
+mobile-apply = 应用
+mobile-text-protected = 文字已受保护 · 未改动任何墨迹像素

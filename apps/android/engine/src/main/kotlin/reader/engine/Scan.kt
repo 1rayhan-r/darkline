@@ -48,6 +48,15 @@ class Scan private constructor(private var handle: Long) : Closeable {
     /** Attaches the detector's recent preview burst frames to page [i] for glare / low-light restoration. */
     fun attachBurst(i: Int, detector: Detector): Boolean = detector.nativeHandle != 0L && Native.scanAttachBurst(handle, i, detector.nativeHandle) == 0
 
+    /** Non-destructive hint: true if a thumb/finger appears to cover printed text on page [i]. */
+    fun thumbOverText(i: Int): Boolean = Native.scanThumbOverText(handle, i) == 1
+
+    /** Applies a manual margin brush mask to page [i] (text-safe, 0 ink px touched); returns guarded share (0..1) or < 0 on error. */
+    fun fillMargin(i: Int, mask: ByteArray, width: Int, height: Int): Float = Native.scanFillMargin(handle, i, mask, width, height)
+
+    /** Clears any manual margin brush strokes on page [i], restoring the untouched original page. */
+    fun clearMargin(i: Int): Boolean = Native.scanClearMargin(handle, i) == 0
+
     fun set(i: Int, corners: FloatArray?, mode: Int, turn: Int): Boolean = Native.scanSet(handle, i, corners, mode, turn) == 0
 
     fun move(from: Int, to: Int): Boolean = Native.scanMove(handle, from, to) == 0

@@ -384,6 +384,11 @@
     <string name="scan_page_added">पृष्ठ %1$d जोड़ा गया</string>
     <string name="move_left">बाएँ ले जाएँ</string>
     <string name="move_right">दाएँ ले जाएँ</string>
+    <string name="clean_margin">मार्जिन साफ़ करें</string>
+    <string name="thumb_over_text">अंगूठा टेक्स्ट को ढक सकता है</string>
+    <string name="brush">ब्रश</string>
+    <string name="apply">लागू करें</string>
+    <string name="text_protected">टेक्स्ट सुरक्षित · स्याही का कोई पिक्सेल नहीं छुआ गया</string>
     <string name="delete_page">पृष्ठ हटाएँ</string>
     <string name="straightening">सीधा किया जा रहा है…</string>
     <string name="scan_size">%1$s · खोजने योग्य</string>

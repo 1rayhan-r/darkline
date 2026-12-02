@@ -737,6 +737,16 @@
     <string name="move_left">Move left</string>
     <!-- Both apps, a scanned page's menu: moves it one place later. -->
     <string name="move_right">Move right</string>
+    <!-- Both apps, a scanned page's menu: opens the manual margin brush editor to clean a thumb or edge shadow. -->
+    <string name="clean_margin">Clean margin</string>
+    <!-- Both apps, scan review banner when a finger or thumb appears to overlap printed text (non-destructive retake nudge). -->
+    <string name="thumb_over_text">Thumb may cover text</string>
+    <!-- Both apps, manual margin brush editor: label beside the brush size slider. -->
+    <string name="brush">Brush</string>
+    <!-- Both apps, manual margin brush editor: applies the text-safe harmonic fill to the brushed margin. -->
+    <string name="apply">Apply</string>
+    <!-- Both apps, manual margin brush editor: confirmation pill after applying the text-safe margin fill. -->
+    <string name="text_protected">Text protected · 0 ink px touched</string>
     <!-- Both apps, a scanned page's menu, last: deletes the page from the scan. -->
     <string name="delete_page">Delete page</string>
     <!-- Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened). -->

@@ -1721,3 +1721,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } kaşe içe aktarıldı.
 }
 mobile-stamps-cant-file = Bu işlem yapılamıyor: { $error }
+mobile-clean-margin = Kenar boşluğunu temizle
+mobile-thumb-over-text = Başparmak metni kapatıyor olabilir
+mobile-brush = Fırça
+mobile-apply = Uygula
+mobile-text-protected = Metin korundu · 0 mürekkep pikseline dokunuldu

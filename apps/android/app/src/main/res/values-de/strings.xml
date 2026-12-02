@@ -384,6 +384,11 @@
     <string name="scan_page_added">Seite %1$d hinzugefügt</string>
     <string name="move_left">Nach links</string>
     <string name="move_right">Nach rechts</string>
+    <string name="clean_margin">Rand bereinigen</string>
+    <string name="thumb_over_text">Daumen verdeckt möglicherweise Text</string>
+    <string name="brush">Pinsel</string>
+    <string name="apply">Anwenden</string>
+    <string name="text_protected">Text geschützt · 0 Tintenpixel berührt</string>
     <string name="delete_page">Seite löschen</string>
     <string name="straightening">Wird begradigt …</string>
     <string name="scan_size">%1$s · durchsuchbar</string>

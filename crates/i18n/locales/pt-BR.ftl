@@ -1774,3 +1774,8 @@ mobile-stamps-imported = { $count ->
    *[other] { $count } carimbos importados.
 }
 mobile-stamps-cant-file = Não é possível fazer isso: { $error }
+mobile-clean-margin = Limpar margem
+mobile-thumb-over-text = O polegar pode estar cobrindo o texto
+mobile-brush = Pincel
+mobile-apply = Aplicar
+mobile-text-protected = Texto protegido · 0 pixel de tinta alterado

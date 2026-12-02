@@ -154,6 +154,7 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
     var failed by remember { mutableStateOf(false) }
     var review by rememberSaveable { mutableStateOf(false) }
     var crop by rememberSaveable { mutableStateOf<Int?>(null) }
+    var brush by rememberSaveable { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     // Asked as the scanner opens; denied, the preview says so and offers the app's settings.
@@ -287,8 +288,12 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         }
     }
 
-    BackHandler(enabled = crop != null || review) {
-        if (crop != null) crop = null else review = false
+    BackHandler(enabled = brush != null || crop != null || review) {
+        when {
+            brush != null -> brush = null
+            crop != null -> crop = null
+            else -> review = false
+        }
     }
     Box(Modifier.fillMaxSize()) {
         CameraDark {
@@ -301,12 +306,13 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
                 onClose = close, onTake = take, onReview = { if (pages.isNotEmpty()) review = true },
             )
         }
-        if (review && pages.isNotEmpty() && crop == null) {
+        if (review && pages.isNotEmpty() && crop == null && brush == null) {
             val primary = target?.let { pluralStringResource(R.plurals.add_pages, pages.size, pages.size, it.name) } ?: stringResource(R.string.save_as_pdf)
             ReviewSheet(
                 model, primary, error,
                 onKeepScanning = { review = false },
                 onCrop = { crop = it },
+                onBrush = { brush = it },
                 onRetake = {
                     model.retaking = it
                     review = false
@@ -317,6 +323,7 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
             )
         }
         crop?.let { i -> CameraDark { CornerEditor(model, i) { crop = null } } }
+        brush?.let { i -> CameraDark { MarginBrushEditor(model, i) { brush = null } } }
         // Text recognition's models coming (the first scan that needs them): how much, over everything.
         val ocr by OcrFetch.percent.collectAsStateWithLifecycle()
         ocr?.let { Pill(stringResource(R.string.getting_ocr, it), Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp)) }

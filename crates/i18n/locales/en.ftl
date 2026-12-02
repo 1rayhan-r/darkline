@@ -2312,6 +2312,16 @@ mobile-scan-page-added = Page { $page } added
 mobile-move-left = Move left
 # Both apps, a scanned page's menu: moves it one place later.
 mobile-move-right = Move right
+# Both apps, a scanned page's menu: opens the manual margin brush editor to clean a thumb or edge shadow.
+mobile-clean-margin = Clean margin
+# Both apps, scan review banner when a finger or thumb appears to overlap printed text (non-destructive retake nudge).
+mobile-thumb-over-text = Thumb may cover text
+# Both apps, manual margin brush editor: label beside the brush size slider.
+mobile-brush = Brush
+# Both apps, manual margin brush editor: applies the text-safe harmonic fill to the brushed margin.
+mobile-apply = Apply
+# Both apps, manual margin brush editor: confirmation pill after applying the text-safe margin fill.
+mobile-text-protected = Text protected · 0 ink px touched
 # Both apps, a scanned page's menu, last: deletes the page from the scan.
 mobile-delete-page = Delete page
 # Both apps, on a scanned page's preview while it's being made (cut along its corners, flattened).

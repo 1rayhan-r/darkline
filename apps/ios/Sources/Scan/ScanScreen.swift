@@ -418,6 +418,7 @@ struct ReviewSheet: View {
         }
         .background(Color(.bgBase))
         .fullScreenCover(item: $model.cropping) { CornerEditor(model: model, page: $0) }
+        .fullScreenCover(item: $model.brushing) { MarginBrushEditor(model: model, page: $0) }
         .onAppear { updateTotal() }
         .onChange(of: pages.map(\.sizes)) { updateTotal() }
         .onChange(of: pages.map(\.mode)) { updateTotal() }
@@ -440,6 +441,28 @@ struct ReviewSheet: View {
                 PageBox(model: model, page: page)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.vertical, 12)
+                if model.thumbHints.contains(page.id) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "hand.raised.fill")
+                            .foregroundStyle(.orange)
+                        Text(Strings.thumbOverText)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Button(Strings.retake) { model.retake(page) }
+                            .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .onPrimaryInk()
+                            .primaryBackground(in: .rect(cornerRadius: 7))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.orange.opacity(0.14), in: .rect(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.4), lineWidth: 0.5))
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+                }
                 HStack(spacing: 5) { actions(page, rows: false) }
                     .padding(.bottom, 10)
                 ModeControl(mode: mode(page), sizes: page.sizes, dark: false)
@@ -565,6 +588,7 @@ struct ReviewSheet: View {
         Menu {
             if i > 0 { Button(Strings.moveLeft, systemImage: "arrow.left") { model.move(page, by: -1) } }
             if i + 1 < pages.count { Button(Strings.moveRight, systemImage: "arrow.right") { model.move(page, by: 1) } }
+            Button(Strings.cleanMargin, systemImage: "paintbrush.pointed") { model.brushing = page }
             Divider()
             Button(Strings.deletePage, systemImage: "trash", role: .destructive) { model.remove(page) }
         } label: {
@@ -959,5 +983,163 @@ private struct Loupe: View {
             .shadow(color: .black.opacity(0.5), radius: 8, y: 3)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// Manual margin brush editor (unmerged owner review prototype): drag to paint over a thumb or
+/// shadow in the margin; applies text-safe harmonic fill (0 printed-ink pixels touched).
+struct MarginBrushEditor: View {
+    let model: ScanModel
+    let page: ScanPage
+    @State private var strokes: [(radius: CGFloat, points: [CGPoint])] = []
+    @State private var radius: CGFloat = 0.055
+    @State private var busy = false
+    @State private var guardedShare: Float?
+    @Environment(\.dismiss) private var dismiss
+
+    private var image: UIImage? { model.pictures[page.id] ?? model.thumbs[page.id] }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 0) {
+                ZStack {
+                    Text(Strings.cleanMargin).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    HStack {
+                        GlassIcon(symbol: "xmark", label: Strings.cancel) { dismiss() }
+                        Spacer()
+                        Button(Strings.reset) {
+                            strokes = []
+                            guardedShare = nil
+                            model.clearMargin(page)
+                        }
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.14), in: .rect(cornerRadius: 10))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 48)
+
+                ZStack(alignment: .bottom) {
+                    GeometryReader { geo in
+                        if let img = image {
+                            let fit = fittedRect(img.size, in: geo.size)
+                            ZStack(alignment: .topLeading) {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .frame(width: fit.width, height: fit.height)
+                                    .position(x: fit.midX, y: fit.midY)
+                                Canvas { ctx, _ in
+                                    for stroke in strokes {
+                                        let r = stroke.radius * fit.width
+                                        for pt in stroke.points {
+                                            let rect = CGRect(x: fit.minX + pt.x * fit.width - r, y: fit.minY + pt.y * fit.height - r, width: r * 2, height: r * 2)
+                                            ctx.fill(Path(ellipseIn: rect), with: .color(.orange.opacity(0.42)))
+                                        }
+                                    }
+                                }
+                            }
+                            .contentShape(.rect)
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { val in
+                                        let nx = min(max((val.location.x - fit.minX) / max(fit.width, 1), 0), 1)
+                                        let ny = min(max((val.location.y - fit.minY) / max(fit.height, 1), 0), 1)
+                                        let pt = CGPoint(x: nx, y: ny)
+                                        if val.translation == .zero || strokes.isEmpty {
+                                            strokes.append((radius: radius, points: [pt]))
+                                        } else {
+                                            strokes[strokes.count - 1].points.append(pt)
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                    .padding(16)
+
+                    if guardedShare != nil {
+                        Text(Strings.textProtected)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(.black.opacity(0.72), in: .capsule)
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
+                            .padding(.bottom, 22)
+                    }
+                }
+
+                VStack(spacing: 12) {
+                    HStack(spacing: 10) {
+                        Text(Strings.brush).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                        Slider(value: $radius, in: 0.025...0.11).tint(.orange)
+                    }
+                    HStack(spacing: 10) {
+                        Button(Strings.clear) { strokes = [] }
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Color.white.opacity(0.16), in: .rect(cornerRadius: 12))
+                        Button { applyMask() } label: {
+                            ZStack {
+                                if busy { ProgressView().onPrimaryTint() }
+                                else { Text(Strings.apply).font(.system(size: 15, weight: .semibold)).onPrimaryInk() }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .primaryBackground(in: .rect(cornerRadius: 12))
+                        }
+                        .disabled(strokes.isEmpty || busy)
+                        .opacity(strokes.isEmpty ? 0.45 : 1)
+                        Button(Strings.done) { dismiss() }
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Color.white.opacity(0.16), in: .rect(cornerRadius: 12))
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 18)
+            }
+        }
+    }
+
+    private func fittedRect(_ imageSize: CGSize, in bounds: CGSize) -> CGRect {
+        let scale = min(bounds.width / max(imageSize.width, 1), bounds.height / max(imageSize.height, 1))
+        let w = imageSize.width * scale, h = imageSize.height * scale
+        return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
+    }
+
+    private func applyMask() {
+        guard !strokes.isEmpty, !busy else { return }
+        busy = true
+        let mw = 240, mh = 320
+        var mask = [UInt8](repeating: 0, count: mw * mh)
+        for stroke in strokes {
+            let rPx = max(stroke.radius * CGFloat(mw), 3), r2 = rPx * rPx
+            for k in stroke.points.indices {
+                let p0 = stroke.points[k], p1 = k + 1 < stroke.points.count ? stroke.points[k + 1] : p0
+                let dist = hypot((p1.x - p0.x) * CGFloat(mw), (p1.y - p0.y) * CGFloat(mh))
+                let steps = max(Int(dist / 2), 1)
+                for s in 0...steps {
+                    let u = CGFloat(s) / CGFloat(steps)
+                    let cx = (p0.x + (p1.x - p0.x) * u) * CGFloat(mw)
+                    let cy = (p0.y + (p1.y - p0.y) * u) * CGFloat(mh)
+                    let x0 = max(Int(cx - rPx), 0), x1 = min(Int(cx + rPx), mw - 1)
+                    let y0 = max(Int(cy - rPx), 0), y1 = min(Int(cy + rPx), mh - 1)
+                    for y in y0...y1 {
+                        for x in x0...x1 {
+                            let dx = CGFloat(x) - cx, dy = CGFloat(y) - cy
+                            if dx * dx + dy * dy <= r2 { mask[y * mw + x] = 1 }
+                        }
+                    }
+                }
+            }
+        }
+        model.fillMargin(page, mask: mask, width: mw, height: mh) { guarded in
+            busy = false
+            strokes = []
+            guardedShare = guarded
+        }
     }
 }

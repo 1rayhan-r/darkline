@@ -1773,3 +1773,8 @@ mobile-stamps-imported = { $count ->
    *[other] Se importaron { $count } sellos.
 }
 mobile-stamps-cant-file = No se puede hacer: { $error }
+mobile-clean-margin = Limpiar margen
+mobile-thumb-over-text = El pulgar puede cubrir el texto
+mobile-brush = Pincel
+mobile-apply = Aplicar
+mobile-text-protected = Texto protegido · 0 píxeles de tinta tocados

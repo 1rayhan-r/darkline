@@ -374,6 +374,11 @@
     <string name="scan_page_added">Halaman %1$d ditambahkan</string>
     <string name="move_left">Pindah ke kiri</string>
     <string name="move_right">Pindah ke kanan</string>
+    <string name="clean_margin">Bersihkan margin</string>
+    <string name="thumb_over_text">Ibu jari mungkin menutupi teks</string>
+    <string name="brush">Kuas</string>
+    <string name="apply">Terapkan</string>
+    <string name="text_protected">Teks terlindungi · 0 piksel tinta tersentuh</string>
     <string name="delete_page">Hapus halaman</string>
     <string name="straightening">Meluruskan…</string>
     <string name="scan_size">%1$s · dapat dicari</string>

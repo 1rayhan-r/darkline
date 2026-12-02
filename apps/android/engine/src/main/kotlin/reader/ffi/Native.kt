@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 30
+    const val ABI = 31
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -250,6 +250,9 @@ object Native {
     /** The page's index, or -1 ([lastStatus]). corners: 8 floats or null (the whole photo); replace -1 appends, else a retake. */
     external fun scanAdd(scan: Long, jpeg: ByteArray, corners: FloatArray?, exif: Int, replace: Int): Int
     external fun scanAttachBurst(scan: Long, page: Int, detector: Long): Int
+    external fun scanThumbOverText(scan: Long, page: Int): Int
+    external fun scanFillMargin(scan: Long, page: Int, mask: ByteArray, width: Int, height: Int): Float
+    external fun scanClearMargin(scan: Long, page: Int): Int
     external fun scanSet(scan: Long, page: Int, corners: FloatArray?, mode: Int, turn: Int): Int
     external fun scanMove(scan: Long, from: Int, to: Int): Int
     external fun scanDelete(scan: Long, page: Int): Int
