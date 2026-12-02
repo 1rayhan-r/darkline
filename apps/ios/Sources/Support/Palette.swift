@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The few colours the app draws itself; the rest is the system's. Highlights sit on paper, which
-/// is white in both appearances, so they use the desktop theme's light scales (docs/design.md):
+/// is white in both appearances, so they use the desktop theme's light scales:
 /// search hits amber 9 at 40%, the current hit ember 9 at 45%, the selection the accent at 28%.
 /// The theme's own colours are the asset catalog's, made by scripts/mobile-theme.sh from Rune's.
 enum Palette {
