@@ -46,6 +46,39 @@ pub struct Flip {
     from: ([f32; 2], f32),
     to: ([f32; 2], f32),
     speed: ([f32; 2], f32),
+    /// The offsets of what's drawn over the page at one size (notes' markers, `Flip::mark`).
+    marks: std::sync::Mutex<Vec<Mark>>,
+    /// Gone to rest (`View::release_flips`): a mark asked for after starts where it goes.
+    released: std::sync::atomic::AtomicBool,
+}
+
+/// What's drawn over a moving page at one size (`Flip::mark`): its key, the page point it's held
+/// at, its offset, and where that goes and how fast it starts.
+struct Mark {
+    key: usize,
+    at: [f32; 2],
+    live: Live<[f32; 2]>,
+    to: [f32; 2],
+    speed: [f32; 2],
+}
+
+impl Flip {
+    /// The offset for something drawn over this page at one size whatever the page's scale (a
+    /// note's marker), held at page point `at` (view points, in the new layout), placed at
+    /// `at` beside the page rather than in it: the page's offset plus how far its scale moves
+    /// that point. A spring is linear, so it moves exactly as that point of the page does.
+    pub fn mark(&self, key: usize, at: [f32; 2]) -> Live<[f32; 2]> {
+        let mut marks = self.marks.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = marks.iter().find(|m| m.key == key && m.at == at) {
+            return m.live.clone();
+        }
+        let along = |(o, s): ([f32; 2], f32), d: f32| [o[0] + (s - d) * at[0], o[1] + (s - d) * at[1]];
+        let (from, to, speed) = (along(self.from, 1.0), along(self.to, 1.0), along(self.speed, 0.0));
+        let released = self.released.load(std::sync::atomic::Ordering::Relaxed);
+        let live = Live::new(if released { to } else { from });
+        marks.push(Mark { key, at, live: live.clone(), to, speed });
+        live
+    }
 }
 
 /// Where a trackpad gesture is (`Tab::wheel`).
@@ -274,6 +307,9 @@ pub struct View {
     pub pinch_at: Option<(Instant, [f32; 2])>,
     pub offset: Live<[f32; 2]>,
     pub scale: Live<f32>,
+    /// One over `scale`: what's drawn at one size over the pages (notes' markers) undoes the
+    /// pinch with it, set with it.
+    pub unscale: Live<f32>,
     /// How far a trackpad has pulled the view past the content's ends, in points before the
     /// rubber band's resistance: positive past the end, negative before the start. Only the
     /// live offset shows it; `scroll` stays inside the content.
@@ -394,6 +430,7 @@ impl View {
             pinch_at: None,
             offset: Live::new([0.0, 0.0]),
             scale: Live::new(1.0),
+            unscale: Live::new(1.0),
             over: [0.0, 0.0],
             gesture: Gesture::Idle,
             cover: None,
@@ -489,6 +526,7 @@ impl View {
             self.offset.snap(to);
         }
         self.scale.set(1.0);
+        self.unscale.set(1.0);
         self.pinch = 1.0;
         self.place_bars(viewport);
     }
@@ -778,7 +816,7 @@ impl View {
                 // Still moving from the last change: it goes on at the speed it had.
                 let speed = if was.contains(&i) && r.width() > 0.0 { (v, vw / r.width()) } else { ([0.0, 0.0], 0.0) };
                 let passing = leaving || !was.contains(&i);
-                Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), spring: if leaving { EXIT } else { MOVE }, passing, leaving, from, to, speed }
+                Flip { offset: Live::new(from.0), scale: Live::new(from.1), opacity: Live::new(1.0), spring: if leaving { EXIT } else { MOVE }, passing, leaving, from, to, speed, marks: Default::default(), released: Default::default() }
             })
             .collect();
         self.flips = flips;
@@ -798,6 +836,10 @@ impl View {
                     fl.offset.set_with_velocity(fl.to.0, fl.speed.0);
                     fl.scale.set_with_velocity(fl.to.1, fl.speed.1);
                     fl.opacity.set(1.0);
+                    fl.released.store(true, std::sync::atomic::Ordering::Relaxed);
+                    for m in fl.marks.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+                        m.live.set_with_velocity(m.to, m.speed);
+                    }
                 }
                 false
             }

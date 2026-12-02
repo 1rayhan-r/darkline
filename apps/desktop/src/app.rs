@@ -1183,6 +1183,7 @@ impl App {
             tab.view.offset.snap([free[0] + at[0] - p[0], free[1] + at[1] - p[1]]);
         }
         tab.view.scale.set(f1);
+        tab.view.unscale.set(1.0 / f1);
         tab.view.pinch_at = Some((Instant::now(), p));
     }
 

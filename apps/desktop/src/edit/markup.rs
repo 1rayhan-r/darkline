@@ -999,8 +999,10 @@ fn current_color(s: &App) -> usize {
     (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
 }
 
-/// The picked annotation's strip: Colour and Edit text for markup, Delete for anything; a text
-/// box's being typed in while text in it is selected, for the box.
+/// A text box's strip while it's typed in and text in it is selected (its colour and size), and
+/// a picked stamp's (Turn 90°, Opacity, Save to my stamps, Delete). Other annotations have no
+/// bar over them on the desktop: their actions are in their right-click menu (`open_menu`),
+/// a note's controls in its bubble.
 fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
     let mk = &s.edit.mk;
     let delete = |f: fn(&mut App)| strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(f).build(k).key("strip-delete").preserve_focus_on_press(true);
@@ -1015,39 +1017,100 @@ fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
         return Some(strip("annot-strip", k, items).absolute(x, y));
     }
     let (page, a) = picked_annot(s)?;
-    // Not while it's dragged or made wider; a press on it or a handle that hasn't moved it is no
-    // reason to hide it.
-    let widened = mk.sizing.is_some_and(|(_, r)| a.markup.as_ref().is_none_or(|m| !matches!(m.shape, Shape::FreeText { rect, .. } if rect == r)));
-    // A note's Colour, words and Delete are in its bubble.
-    if page != i || a.subtype == "Text" || mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) || widened {
+    // Not while it's dragged; a press on it that hasn't moved it is no reason to hide it.
+    if page != i || mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) {
         return None;
     }
-    let markup = a.markup.is_some();
-    let mut labels = vec![t::pages_delete()];
-    let mut items = Vec::new();
-    // A text box is typed in where it is (double-click or Return): its colour and size here.
-    if let Some(Shape::FreeText { size, .. }) = a.markup.as_ref().map(|m| &m.shape) {
-        labels.extend([t::colour(), t::markup_text_size()]);
-        items.push(colours(s, k, false).build(k, &mut Vec::new()));
-        items.push(sizes(s, k, *size).build(k, &mut Vec::new()));
-        items.push(strip_rule(k));
-    } else if markup {
-        labels.extend([t::colour(), t::markup_edit_text()]);
-        items.push(colours(s, k, false).build(k, &mut Vec::new()));
-        items.push(strip_button(k, Some(&super::text_edit::ICON), t::markup_edit_text(), false).on_press(open_note).build(k).key("strip-edit").preserve_focus_on_press(true));
-        items.push(strip_rule(k));
-    }
-    // A stamp placed here: Turn 90°, Opacity, Save to my stamps.
-    let mut rules = markup as usize;
-    if let Some((more, buttons)) = super::stamping::strip(s, k) {
-        labels.extend(more);
-        items.extend(buttons);
-        items.push(strip_rule(k));
-        rules += 1;
-    }
+    // A stamp placed here: Turn 90°, Opacity (its slider opens from here), Save to my stamps.
+    let (mut labels, mut items) = super::stamping::strip(s, k)?;
+    labels.push(t::pages_delete());
+    items.push(strip_rule(k));
     items.push(delete(delete_picked));
-    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, rules));
+    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, 1));
     Some(strip("annot-strip", k, items).absolute(x, y))
+}
+
+/// A right-click on the pages at view point (`x`, `y`): the annotation there (not a stamp,
+/// which has its own) is picked and its menu opens at `at`. False when there's none.
+pub fn context_menu(s: &mut App, x: f32, y: f32, at: crate::own_menu::At) -> bool {
+    let Some(tab) = s.tab() else { return false };
+    if tab.doc.is_none() || tab.view.layout.len() == 0 || tab.view.layout.arrange.grid() || s.edit.mk.tool != Tool::Select {
+        return false;
+    }
+    let (page, p) = tab.view.layout.to_page(reader_core::Point::new(tab.view.scroll[0] + x, tab.view.scroll[1] + y));
+    let Some(r) = pick(s, page, [p.x as f64, p.y as f64]) else { return false };
+    close_note(s);
+    s.edit.pi.picked = None;
+    s.edit.mk.picked = Some((page, r));
+    open_menu(s, at);
+    true
+}
+
+/// The picked annotation's menu (a right-click on it or its marker; the menu keys): its words
+/// (Add note, or Edit text where it has some), its colour, a text box's size, Delete.
+pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
+    use crate::own_menu::{Item, Row, Rows};
+    let Some((_, a)) = picked_annot(s) else { return };
+    let Some(m) = a.markup else {
+        // Something without a shape here (a link's box, a field): only Delete.
+        let rows = Rows::new().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
+        crate::own_menu::open(s, t::pages_delete(), rows, at, |s, _, _| delete_picked(s));
+        return;
+    };
+    let light = matches!(m.shape, Shape::Highlight(_) | Shape::Note(_));
+    let words = matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_) | Shape::Note(_));
+    let text_box = if let Shape::FreeText { size, .. } = m.shape { Some(size) } else { None };
+    let now = current_color(s);
+    let swatches = COLORS.iter().enumerate().map(|(i, (name, _))| Row::Item(Item::new(format!("colour-{i}"), name.text()).swatch(color(i, light)).checked(i == now))).collect();
+    let mut rows = Rows::new();
+    if words {
+        let label = if m.contents.is_some() || matches!(m.shape, Shape::Note(_)) { t::markup_edit_text() } else { t::add_note() };
+        rows = rows.item(Item::new("words", label).icon(&super::text_edit::ICON)).group();
+    }
+    rows = rows.item(Item::new("colours", t::colour()).swatch(color(now, light)).sub(swatches));
+    if let Some(size) = text_box {
+        let presets = SIZES.iter().map(|v| Row::Item(Item::new(format!("size-{v}"), format!("{v:.0}")).checked(*v == size))).collect();
+        rows = rows.item(Item::new("sizes", t::markup_text_size()).sub(presets));
+    }
+    let rows = rows.group().item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).shortcut_of("delete-selected").danger()).done();
+    crate::own_menu::open(s, t::colour(), rows, at, |s, picked, _| match picked {
+        "words" => open_note(s),
+        "delete" => delete_picked(s),
+        c if c.starts_with("colour-") => {
+            if let Ok(i) = c["colour-".len()..].parse::<usize>() {
+                pick_color(s, i);
+            }
+        }
+        c if c.starts_with("size-") => {
+            if let Ok(v) = c["size-".len()..].parse::<f64>() {
+                pick_size(s, v);
+            }
+        }
+        _ => {}
+    });
+}
+
+/// The picked annotation's menu from the keyboard (Shift+F10, the Menu key): under its marker
+/// when it has one (a note, a comment on words), else under it; a stamp's own.
+pub fn menu_from_keys(s: &mut App) {
+    let Some((page, a)) = picked_annot(s) else { return };
+    let Some(tab) = s.tab() else { return };
+    let (l, scroll, canvas) = (&tab.view.layout, tab.view.scroll, s.canvas_at);
+    if page >= l.len() {
+        return;
+    }
+    let (z, r) = (l.zoom, l.page_rect(page));
+    let (x, y) = match super::notes::picked_marker(s, z) {
+        Some((mx, my, side)) => (mx, my + side),
+        None if a.subtype == "Text" => (a.rect[0] as f32 * z, a.rect[1] as f32 * z + super::notes::MARKER),
+        None => (a.rect[0] as f32 * z, a.rect[3] as f32 * z),
+    };
+    let at = crate::own_menu::At::Point(canvas[0] + r.x0 + x - scroll[0], canvas[1] + r.y0 + y - scroll[1] + 4.0);
+    if super::stamping::picked_stamp(s) {
+        super::stamping::open_menu_at(s, at);
+    } else {
+        open_menu(s, at);
+    }
 }
 
 /// Drawing's pill at the foot of the pages, or redaction's while its tool is on or anything is
@@ -1230,26 +1293,27 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
                 e = super::text_box::draw(e, "text-box-moved", &d, under.as_deref());
             }
         }
-        let (mut x0, mut y0) = (r[0] as f32 * z - 2.0, r[1] as f32 * z - 2.0);
-        let (mut rw, mut rh) = ((r[2] - r[0]) as f32 * z + 4.0, (r[3] - r[1]) as f32 * z + 4.0);
-        // A note is its marker, of one size at any zoom (`notes::markers`): ringed there, its
-        // bubble beside it.
-        if a.subtype == "Text" {
-            (x0, y0, rw, rh) = (x0 - 1.0, y0 - 1.0, super::notes::MARKER + 6.0, super::notes::MARKER + 6.0);
-        } else if let Some(m) = a.markup.as_ref().filter(|m| m.contents.is_some() && matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_)))
-            && let Some((mx, my, side)) = super::notes::picked_marker(s, z)
+        let (x0, y0) = (r[0] as f32 * z - 2.0, r[1] as f32 * z - 2.0);
+        let (rw, rh) = ((r[2] - r[0]) as f32 * z + 4.0, (r[3] - r[1]) as f32 * z + 4.0);
+        // A note is its marker, of one size at any zoom, ringed there (`notes::layer`), its
+        // bubble beside it; so is a comment on words, its words outlined here, each line.
+        let mut marker = a.subtype == "Text";
+        if !marker
+            && let Some(m) = a.markup.as_ref().filter(|m| m.contents.is_some() && matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_)))
+            && super::notes::picked_marker(s, z).is_some()
         {
-            // A comment on words: ringed at its marker in the margin, where its bubble opens, and
-            // its words outlined, each line.
             if let Shape::Highlight(rs) | Shape::Underline(rs) | Shape::StrikeOut(rs) = &m.shape {
                 for l in rs {
                     e = e.child(el().absolute(l[0] as f32 * z - 2.0, l[1] as f32 * z - 1.0).size((l[2] - l[0]) as f32 * z + 4.0, (l[3] - l[1]) as f32 * z + 2.0).radius(2.0).border(1.5, k.c.border_focus));
                 }
             }
-            (x0, y0, rw, rh) = (mx - 3.0, my - 3.0, side + 6.0, side + 6.0);
+            marker = true;
         }
-        // Keyed as rune-kit keys a popover's trigger: the note editor's anchor.
-        e = e.child(el().key("markup-note-trigger").absolute(x0, y0).size(rw, rh).radius(2.0).border(1.5, k.c.border_focus));
+        // Keyed as rune-kit keys a popover's trigger: the note editor's anchor, and where the
+        // menu keys open its menu.
+        if !marker {
+            e = e.child(el().key("markup-note-trigger").absolute(x0, y0).size(rw, rh).radius(2.0).border(1.5, k.c.border_focus));
+        }
         if text_box.is_some() {
             for (side, x) in [("left", x0), ("right", x0 + rw)] {
                 e = e.child(el().key(format!("text-box-{side}")).absolute(x - 3.5, y0 + rh / 2.0 - 3.5).size(7.0, 7.0).radius(3.5).fill(k.c.bg_base).border(1.5, k.c.border_focus));

@@ -248,9 +248,52 @@ fn marker(side: f32) -> El {
     el().size(side, side).radius(side / 4.0).fill(c.bg_icon_button_contrast).border(1.5, c.white).center().child(icon(&ic::COMMENT, side * 0.6).color(c.submit_fg))
 }
 
-/// Page `i`'s note markers at zoom `z`, and the hovered one's first lines. The picked one, while
-/// it's dragged, is drawn where it would go (`markup::overlay` draws its ring).
-pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+/// Where a marker holds to its page while the page moves or is pinched, as fractions of its box:
+/// the point `placed` puts beside the text. A note's top left (where it was put); a comment's
+/// edge nearer its words, level with their line; a badge's middle over its line's end.
+fn hold(m: &Placed, z: f32) -> (f32, f32) {
+    if !m.comment {
+        return (0.0, 0.0);
+    }
+    if m.side == BADGE {
+        return (0.5, 0.8);
+    }
+    let (Some(first), Some(last)) = (m.annot.lines.first(), m.annot.lines.last()) else { return (0.0, 0.5) };
+    if m.x >= last[2] * z {
+        (0.0, 0.5)
+    } else if m.x + m.side <= first[0] * z {
+        (1.0, 0.5)
+    } else {
+        (0.5, 0.5)
+    }
+}
+
+/// The pointed-at comment's words, outlined on page `i` at zoom `z` (with the text, so they
+/// scale with it), so its marker says which.
+pub fn outlines(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) -> El {
+    let Some(at) = s.edit.nt.hover.filter(|(p, _)| *p == i) else { return e };
+    if !markers_on() && picked(s) != Some(at) {
+        return e;
+    }
+    if let Some(m) = placed(doc, i, z, room(s, i)).into_iter().find(|m| m.comment && m.annot.index == at.1) {
+        for r in &m.annot.lines {
+            e = e.child(el().absolute(r[0] * z - 2.0, r[1] * z - 1.0).size((r[2] - r[0]) * z + 4.0, (r[3] - r[1]) * z + 2.0).radius(2.0).border(1.5, k.c.border_focus));
+        }
+    }
+    e
+}
+
+/// Page `i`'s note markers, and the hovered one's first lines, over the page rather than in it:
+/// one size in every frame, whatever its zoom. Each keeps its place beside the text (`hold`)
+/// as the page is pinched (undoing `View::scale` with `View::unscale`) or moves to a new layout
+/// (its `Flip::mark`), where the page's own scale would stretch it. The picked one is ringed
+/// here (`focused`: the pane that takes markup), and, while it's dragged, drawn where it would go.
+pub fn layer(s: &App, v: &crate::tab::View, doc: &Document, i: usize, k: &Kit, focused: bool) -> Vec<El> {
+    let mut out = Vec::new();
+    let z = v.layout.zoom;
+    let page = v.layout.page_rect(i);
+    let (px, py) = (page.x0, page.y0 - v.origin_y);
+    let flip = v.flip(i);
     let off = markup::moving(s).filter(|_| picked(s).is_some_and(|(p, _)| p == i));
     let held = picked(s);
     let on = markers_on();
@@ -268,6 +311,16 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
         {
             (x, y) = (x + o[0] as f32 * z, y + o[1] as f32 * z);
         }
+        let (hx, hy) = hold(&m, z);
+        let anchor = [x + hx * m.side, y + hy * m.side];
+        let fixed = |e: El| {
+            let e = e.live_scale(&v.unscale);
+            match flip {
+                // On the page's own spring, as the page's offset and scale are.
+                Some(f) => e.live_offset(f.mark(m.annot.index, anchor).smooth(f.spring)),
+                None => e,
+            }
+        };
         let hover = move |s: &mut App, on: bool, _tx: &mut Tx| {
             let h = &mut s.edit.nt.hover;
             if on {
@@ -281,13 +334,19 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
         let dragged = off.is_some() && held == Some(at) && !m.comment;
         let mut mk = marker(m.side)
             .key(format!("note-{i}-{}", m.annot.index))
-            .absolute(x, y)
+            .absolute(px + x, py + y)
+            .origin(hx, hy)
             .role("button")
             .label(marker_name(doc, i, &m.annot))
             .focusable(true)
             .focus_ring(2.0, 1.0, k.c.border_focus)
             .cursor(if dragged { Cursor::Move } else { Cursor::Default })
-            .on_hover_change(hover);
+            .on_hover_change(hover)
+            // Its own menu, not the page's: what's done to the note or the words it's on.
+            .on_secondary_press(move |s: &mut App, p: rune::PointerPress, _tx: &mut Tx| {
+                select(s, at.0, at.1);
+                markup::open_menu(s, crate::own_menu::At::from(p));
+            });
         if m.comment {
             // Beside the text, over nothing to select: it takes its own click.
             mk = mk.on_press(move |s: &mut App| open_comment(s, at.0, at.1)).press_on_return();
@@ -312,18 +371,17 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
                 _ => false,
             });
         }
-        e = e.child(mk);
-        let pointed = s.edit.nt.hover == Some(at);
-        // Pointed at, a comment's words are outlined, so its marker says which.
-        if pointed && m.comment {
-            for r in &m.annot.lines {
-                e = e.child(el().absolute(r[0] * z - 2.0, r[1] * z - 1.0).size((r[2] - r[0]) * z + 4.0, (r[3] - r[1]) * z + 2.0).radius(2.0).border(1.5, k.c.border_focus));
-            }
+        // Picked: ringed, keyed as rune-kit keys a popover's trigger (the bubble's anchor).
+        if focused && held == Some(at) {
+            mk = mk.child(el().key("markup-note-trigger").absolute(-3.0, -3.0).size(m.side + 6.0, m.side + 6.0).radius(2.0).border(1.5, k.c.border_focus));
         }
-        // Its first lines while pointed at, at once (not after a tooltip's delay), unless its
-        // bubble is open; on the side with room.
+        out.push(fixed(mk));
+        // Its first lines while pointed at, at once (not after a tooltip's delay), unless a
+        // bubble or a menu is up: one thing over the text at a time. On the side with room.
+        let pointed = s.edit.nt.hover == Some(at);
         if pointed
-            && !(markup::bubble_open(s) && held == Some(at))
+            && !markup::bubble_open(s)
+            && s.own_menu.is_none()
             && let Some(words) = m.annot.contents.as_deref()
         {
             let c = &k.c;
@@ -335,11 +393,11 @@ pub fn markers(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) ->
             } else {
                 (x + m.side + 6.0, y)
             };
-            let card = col().key("note-preview").absolute(cx, cy).w(260.0).px(10.0).py(7.0).radius(k.radius.md).fill(c.bg_base).border(1.0, c.border_base).child(text(words.to_string()).font(k.ty.small).color(c.text_base).wrap().max_lines(4));
-            e = e.child(k.elevate(card, &k.elevation.floating));
+            let card = col().key("note-preview").absolute(px + cx, py + cy).w(260.0).origin((anchor[0] - cx) / 260.0, 0.0).px(10.0).py(7.0).radius(k.radius.md).fill(c.bg_base).border(1.0, c.border_base).child(text(words.to_string()).font(k.ty.small).color(c.text_base).wrap().max_lines(4));
+            out.push(fixed(k.elevate(card, &k.elevation.floating)));
         }
     }
-    e
+    out
 }
 
 // ---- The sidebar ----
