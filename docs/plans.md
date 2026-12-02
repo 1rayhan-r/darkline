@@ -233,6 +233,6 @@ their entries.
 - **Ready when:** a layered map or drawing hides a layer in one re-render of the visible pages and prints as shown; add, save and extract gives back the same bytes; an attachment's name can't write outside the chosen folder (the security test stays).
 
 #### Covered elsewhere
-- **The share extension and the open-and-share round trip:** design agent 2's mockups (pending owner review) and "Mobile open and share" below.
+- **The share extension and the open-and-share round trip:** design agent 2's mockups (pending owner review) and "Mobile open and share" above.
 - **Book scanning (split spreads, flatten curves, remove fingers):** the scanner plan.
 - **Respect the system's high-contrast mode (Windows contrast themes, macOS Increase contrast)**: Darkline never reads Rune's `system_contrast()`, so under a contrast theme it keeps its own colours; a design change across the app. Deferred 2026-11-30. Back when: the app's colours get a design for it.

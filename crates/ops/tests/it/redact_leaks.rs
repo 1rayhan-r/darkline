@@ -3,7 +3,7 @@
 //! really in that channel; each is redacted and saved, then the channel is read back.
 
 use reader_core::{CancelToken, Document, RenderRequest};
-use reader_ops::edit::{self, EditDoc, Op, SaveOptions, redact};
+use reader_ops::edit::{self, Op, SaveOptions, redact};
 use reader_ops::pdf::{Obj, Source};
 use reader_ops::Bytes;
 use std::sync::Arc;
@@ -455,10 +455,6 @@ fn a_redacted_encrypted_document_stays_encrypted() {
     let src = Source::open(Arc::new(Bytes::Owned(out)), Some("pw"), 0).unwrap();
     assert_eq!(src.trailer.permissions.map(|p| p & (1 << 4)), Some(0), "copying stays forbidden");
 }
-
-/// `EditDoc` is what the app saves through: nothing here decides about encryption by itself.
-#[allow(dead_code)]
-fn _uses(_: &EditDoc) {}
 
 // ---- Audit item 7: what the first fixes didn't reach ----
 
