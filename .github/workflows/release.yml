@@ -31,7 +31,7 @@ name: Release
 # .github/release/signing.pub, and once that's there every release must be signed: SHA256SUMS.sig
 # for OpenSSL, SHA256SUMS.sshsig for ssh-keygen); variables APPLE_TEAM_ID, APPLE_NOTARY_KEY_ID
 # and APPLE_NOTARY_ISSUER_ID.
-# A dev build: git push origin main:dev. A stable one: tag v<version>. Locally, each
+# A dev build: a push to dev (the default branch) or a dispatch from dev. A stable one: tag v<version>. Locally, each
 # scripts/release-*.sh builds what its job builds.
 on:
   workflow_dispatch:
