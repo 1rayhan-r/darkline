@@ -3,10 +3,13 @@
 //! menu bar and the Dock instead of its file name. A bundle's own Info.plist takes precedence.
 //! Windows: the executable's icon, name and manifest, and the DLLs it loads late (`windows_resources`).
 //! Every platform: the crates About's Acknowledgements lists (`acknowledgements`).
+//! The Windows portable app: the DXC it carries (`portable_dxc`).
 
 fn main() {
     acknowledgements();
     ocr_models();
+    #[cfg(windows)]
+    portable_dxc();
     println!("cargo:rerun-if-changed=src/brand.rs");
     let brand = std::fs::read_to_string("src/brand.rs").expect("src/brand.rs");
     let constant = |name: &str| {
@@ -103,6 +106,30 @@ fn third_party(tree: &str, root: &std::path::Path) -> Vec<String> {
         })
         .collect();
     rows.into_iter().collect()
+}
+
+/// The portable app (feature `portable`, src/portable.rs): `OUT_DIR/dxcompiler.dll.zst`, DXC
+/// compressed for it to carry, and `OUT_DIR/dxc.rs`, its length and SHA-256. From `READER_DXC`
+/// (scripts/release-windows.sh names the copy it checked is Microsoft's), else the Windows
+/// SDK's for the target's architecture.
+#[cfg(windows)]
+fn portable_dxc() {
+    use sha2::Digest;
+    if std::env::var_os("CARGO_FEATURE_PORTABLE").is_none() {
+        return;
+    }
+    println!("cargo:rerun-if-env-changed=READER_DXC");
+    let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64") { "arm64" } else { "x64" };
+    let dll = std::env::var_os("READER_DXC").map(std::path::PathBuf::from).unwrap_or_else(|| format!(r"C:\Program Files (x86)\Windows Kits\10\Redist\D3D\{arch}\dxcompiler.dll").into());
+    println!("cargo:rerun-if-changed={}", dll.display());
+    let bytes = std::fs::read(&dll).unwrap_or_else(|e| panic!("{}: {e} (READER_DXC names the dxcompiler.dll the portable app carries)", dll.display()));
+    assert!(bytes.starts_with(b"MZ"), "{} isn't a DLL", dll.display());
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let packed = std::fs::File::create(out.join("dxcompiler.dll.zst")).expect("write dxcompiler.dll.zst");
+    zstd::stream::copy_encode(&bytes[..], packed, 19).expect("compress DXC");
+    let sum = sha2::Sha256::digest(&bytes);
+    let rs = format!("/// DXC's length and SHA-256 (build.rs).\nconst DXC_LEN: u64 = {};\nconst DXC_SHA256: [u8; 32] = {:?};\n", bytes.len(), sum.as_slice());
+    std::fs::write(out.join("dxc.rs"), rs).expect("write dxc.rs");
 }
 
 /// Windows: the executable's icon, resource 1 (assets/icon/icon.ico; src/main.rs hands it to Rune

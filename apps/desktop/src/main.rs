@@ -37,6 +37,8 @@ mod ocr_models;
 mod outline;
 mod own_menu;
 mod palette;
+#[cfg(all(windows, feature = "portable"))]
+mod portable;
 mod print;
 mod reading;
 mod recovery;
@@ -163,6 +165,10 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn main() {
+    // The portable app's folders beside it, when it's asked to keep them there: before anything
+    // reads one.
+    #[cfg(all(windows, feature = "portable"))]
+    portable::dirs();
     // An agent app starting this as its MCP server (agents/local.rs): before anything of the
     // window's, so it costs a launch one look at the arguments.
     if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
@@ -198,6 +204,12 @@ fn main() {
     // the device is made.
     #[cfg(windows)]
     rune::set_gpu_memory_policy(rune::GpuMemoryPolicy::Manual { block_size: (4 << 20)..(4 << 20) });
+    // The portable app's DXC, unpacked on its first launch: before the device is made.
+    #[cfg(all(windows, feature = "portable"))]
+    {
+        portable::dxc();
+        launch::mark("dxc.ready");
+    }
     if std::env::var_os(brand::env_var("NO_PREWARM")).is_none() {
         rune::prewarm_gpu();
     }
