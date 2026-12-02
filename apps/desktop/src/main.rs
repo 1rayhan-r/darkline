@@ -215,6 +215,8 @@ fn main() {
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
+        // `--settle`: the capture waits for the pages' renders, OCR and scenes (`App::settled`).
+        .settle_ready(std::time::Duration::from_secs(30), App::settled)
         .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
         // Tab and Shift+Tab visit every control on macOS too, whatever its Keyboard navigation
         // setting (off by default, Tab there reaches only text fields and lists): the window is
