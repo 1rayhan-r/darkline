@@ -19,9 +19,6 @@ pseudo = ["reader-i18n/pseudo"]
 # Count allocations by what they're for (reader_core::memtag), printed with READER_TRACE. For
 # measuring only: every allocation carries a small header.
 alloc-stats = []
-# Windows: the portable app, one executable carrying DXC (src/portable.rs; build.rs packs
-# READER_DXC's, else the Windows SDK's). scripts/release-windows.sh builds it.
-portable = ["dep:zstd"]
 
 [dependencies]
 reader-core = { path = "../../crates/core", features = ["ocr", "system-fonts"] }
@@ -68,8 +65,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_Storage_Xps", "Win32_System_IO", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_Com", "Win32_System_Memory", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs"] }
 # The Windows 11 print dialog and its preview (print/windows/modern.rs): WinRT and COM, which
-# windows-sys doesn't have. wgpu already builds this version. WinTrust: the portable app checks
-# the DXC it unpacks is Microsoft's (src/portable.rs).
+# windows-sys doesn't have. wgpu already builds this version. WinTrust: the app checks the DXC it
+# unpacks is Microsoft's (src/portable.rs).
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Graphics_Printing", "Graphics_Printing_OptionDetails", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_Graphics_Printing", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_Packaging_Opc", "Win32_Storage_Xps_Printing", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_WinRT_Printing", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-core = "0.62"
 # Whether the app is the default PDF reader (src/default_app.rs) is in the registry; text
@@ -77,10 +74,10 @@ windows-core = "0.62"
 windows-registry = "0.6"
 sha2 = "0.11"
 windows-future = "0.3"
-# The portable app's DXC, as the setup carries its payload (apps/setup).
-zstd = { version = "0.13", default-features = false, optional = true }
+# The DXC the app carries (src/portable.rs), as the setup carries its payload (apps/setup).
+zstd = { version = "0.13", default-features = false }
 
-# The executable's icon and name (build.rs), as Hex embeds its own. The portable app's DXC,
+# The executable's icon and name (build.rs), as Hex embeds its own. The DXC the app carries,
 # compressed and its SHA-256 taken.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

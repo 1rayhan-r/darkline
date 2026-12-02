@@ -1,5 +1,5 @@
 # Checks a built Windows setup as a user's machine would see it: installs it silently into a folder
-# of its own (--dir), checks what it put there (the app, DXC signed by Microsoft, the CLI at this
+# of its own (--dir), checks what it put there (the app, which carries DXC, the CLI at this
 # version, the uninstaller, the Apps & features entry), uninstalls it with the entry's own quiet
 # command and checks it's gone. scripts/release-windows.sh runs it in CI (CI=true, a runner's
 # profile) or when READER_VERIFY_INSTALL=1 asks.
@@ -23,17 +23,17 @@ $app = Join-Path $dir ($Name.ToLowerInvariant() + '-desktop.exe')
 $p = Start-Process -FilePath $Setup -ArgumentList '--silent', '--dir', "`"$dir`"" -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "The setup exited with $($p.ExitCode)." }
 try {
-    foreach ($f in @($app, (Join-Path $dir 'dxcompiler.dll'), (Join-Path $dir "bin\$CliName.exe"), (Join-Path $dir 'uninstall.exe'))) {
+    foreach ($f in @($app, (Join-Path $dir "bin\$CliName.exe"), (Join-Path $dir 'uninstall.exe'))) {
         if (-not (Test-Path $f)) { throw "The setup put no $f." }
     }
-    $sig = Get-AuthenticodeSignature (Join-Path $dir 'dxcompiler.dll')
-    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "dxcompiler.dll isn't validly signed by Microsoft." }
+    # The app carries DXC and unpacks it on first launch (apps/desktop/src/portable.rs).
+    if (Test-Path (Join-Path $dir 'dxcompiler.dll')) { throw 'The setup put a dxcompiler.dll beside the app, which carries its own.' }
     $v = (& (Join-Path $dir "bin\$CliName.exe") --version | Out-String).Trim()
     if ($v -ne "$CliName $Version") { throw "The installed CLI says '$v', not '$CliName $Version'." }
     $entry = Get-ItemProperty $entryKey
     if ($entry.DisplayVersion -ne $Version) { throw "Apps & features says version $($entry.DisplayVersion), not $Version." }
     if (Test-Path (Join-Path $dir 'ocr-models')) { throw 'The models came without being asked for.' }
-    "installed: $v, the app, DXC (Microsoft), the uninstaller, the Apps & features entry"
+    "installed: $v, the app, the uninstaller, the Apps & features entry"
 } finally {
     $quiet = (Get-ItemProperty $entryKey -ErrorAction SilentlyContinue).QuietUninstallString
     if ($quiet) { Start-Process -FilePath cmd.exe -ArgumentList '/d', '/s', '/c', "`"$quiet`"" -Wait -WindowStyle Hidden | Out-Null }

@@ -32,7 +32,7 @@ const PREF: &str = "default-pdf-offer";
 pub enum Status {
     Default,
     Other,
-    /// This copy can't be chosen: on Windows the setup didn't register it (a zip), on Linux it has
+    /// This copy can't be chosen: on Windows it's the portable app, on Linux it has
     /// no desktop entry or there's no xdg-mime.
     Unavailable,
 }
@@ -315,7 +315,7 @@ mod system {
     pub fn status() -> Status {
         // The portable app is never registered (it writes nothing to the registry): another copy
         // that is would be the one Default apps offers.
-        if cfg!(feature = "portable") {
+        if crate::portable::on() {
             return Status::Unavailable;
         }
         if CURRENT_USER.open(r"Software\RegisteredApplications").and_then(|k| k.get_string(NAME)).is_err() {

@@ -1,4 +1,4 @@
-//! The portable app (feature `portable`, Windows): one executable, nothing installed.
+//! The Windows app is one executable: the setup installs it and it's the portable download.
 //!
 //! DXC (`dxcompiler.dll`, Microsoft's, which DX12 compiles the GPU's shaders with) travels inside
 //! it, compressed by build.rs. The first launch of a build unpacks it into the cache folder, in a
@@ -7,10 +7,10 @@
 //! Windows never searches for it. Later launches find it there at its length. A build with
 //! another DXC unpacks and checks that one in its own folder, and removes the old one.
 //!
-//! A file named `portable` (or `portable.txt`) beside the executable keeps the settings, caches
-//! and logs in `<Name> Data` beside it, for a USB stick. Without one they go where the installed
-//! app keeps them. The portable app writes nothing to the registry and associates no files
-//! (`default_app`).
+//! A file named `portable` (or `portable.txt`) beside the executable makes it the portable app
+//! ([`on`]): settings, caches and logs in `<Name> Data` beside it, for a USB stick, nothing
+//! written to the registry and no files associated (`default_app`). Without one it's the app the
+//! setup installed, or a copy that keeps its folders where that one does.
 
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -21,16 +21,30 @@ static DXC: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dxcompiler.dll.zst
 /// Beside the executable, these keep its folders beside it.
 const MARKERS: [&str; 2] = ["portable", "portable.txt"];
 
-/// The folders beside the executable when a marker is there: Rune's root (`RUNE_DIRS_ROOT`),
-/// which Rune, the logs and the caches all honour. First thing in `main`, before anything reads
-/// a folder; a root already set (a test's, a scratch run's) is kept.
+/// The executable's folder when a marker is there: the portable app.
+fn marked() -> Option<&'static Path> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+        MARKERS.iter().any(|m| dir.join(m).is_file()).then_some(dir)
+    })
+    .as_deref()
+}
+
+/// Whether this is the portable app (a marker beside the executable).
+pub fn on() -> bool {
+    marked().is_some()
+}
+
+/// The portable app's folders beside it: Rune's root (`RUNE_DIRS_ROOT`), which Rune, the logs and
+/// the caches all honour. First thing in `main`, before anything reads a folder; a root already
+/// set (a test's, a scratch run's) is kept.
 #[allow(unsafe_code)]
 pub fn dirs() {
     if std::env::var_os(rune::dirs::ROOT_ENV).is_some() {
         return;
     }
-    let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) else { return };
-    if MARKERS.iter().any(|m| dir.join(m).is_file()) {
+    if let Some(dir) = marked() {
         // SAFETY: the first thing `main` does, before it starts any thread that reads the
         // environment.
         unsafe { std::env::set_var(rune::dirs::ROOT_ENV, dir.join(format!("{} Data", crate::brand::NAME))) };
@@ -40,6 +54,10 @@ pub fn dirs() {
 /// DXC unpacked (or found unpacked) and named to Rune: before the GPU starts
 /// (`rune::prewarm_gpu`). Without it DX12 compiles with FXC, as a copy without DXC does.
 pub fn dxc() {
+    // A build without the SDK's DXC (build.rs) carries none.
+    if DXC_LEN == 0 {
+        return;
+    }
     let started = std::time::Instant::now();
     match unpacked() {
         Ok((dll, fresh)) => {
