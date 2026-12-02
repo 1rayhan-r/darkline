@@ -65,20 +65,12 @@ pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
-/// poll; a different one re-plans). Windows says it: the system's (the real one, the manifest
-/// making the app per-monitor aware), most often 1, 1.25 or 1.5, where 2 had the first document
-/// recorded and drawn twice, at 2 and then at the real scale. Elsewhere 2, as on most Macs.
+/// poll; a different one re-plans): the primary display's, as Rune reads it (Windows and macOS
+/// before the window; Linux once the display connection is open, so in `init` but not before
+/// `run`), else 2, as on most Macs. A wrong guess had the first document recorded and drawn
+/// twice, at 2 and then at the real scale (1, 1.25 or 1.5 on most Windows and Linux displays).
 pub fn scale_guess() -> f32 {
-    #[cfg(windows)]
-    {
-        // SAFETY: reads the system's DPI; takes nothing.
-        #[allow(unsafe_code)]
-        let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
-        if dpi > 0 {
-            return dpi as f32 / 96.0;
-        }
-    }
-    2.0
+    rune::primary_display_scale().unwrap_or(2.0)
 }
 
 /// The files the command line names. Rune's own flags and their values (`--window-script FILE`)
@@ -190,7 +182,9 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
         let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, arrange, viewport, scale);
         // CPU tiles for the first frame, with the GPU on too: it draws the pages once its
         // pipelines are in and their scenes recorded (src/gpu.rs).
-        renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
+        let jobs = crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs;
+        eprintln!("PROBE boot prerender: {} tiles at scale {scale}, scale_q {:?}", jobs.len(), jobs.iter().map(|j| j.key.scale_q).collect::<std::collections::BTreeSet<_>>());
+        renderer.want(jobs);
         crate::launch::mark("doc.prerender.queued");
     }
     let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
