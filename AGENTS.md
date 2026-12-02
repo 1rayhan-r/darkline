@@ -35,18 +35,18 @@
 - Affected tests: `cargo test` and clippy for the crates you touched; the iOS and Android `cargo check` (`-p reader-core -p reader-ops -p reader-ocr -p reader-export -p reader-ffi --target aarch64-apple-ios`, and `aarch64-linux-android`) when core or FFI changes; the browser build's clippy (below) when the desktop app or core changes; the app's build when Swift, Kotlin or shared strings change. An ABI bump is one above `main`'s, the iOS header and `Native.ABI` agreeing.
 - iOS: before merging, run `SmokeTests` on the gate's two simulators, both on the iOS 26.3.1 runtime: iPhone 17e (`385A79A5-3009-442B-A326-8925944F0019`) and iPad Pro 13-inch (M5) (`F352FEC6-711A-430C-BAC3-0652349297DF`). Name them by UDID, since the M5 also has an iPhone 17e and an iPad on iOS 27. From the checkout's root: `sh scripts/build-ios-xcframework.sh && sh apps/ios/generate.sh && xcodebuild test -project apps/ios/Reader.xcodeproj -scheme Reader -only-testing:ReaderUITests/SmokeTests -destination id=385A79A5-3009-442B-A326-8925944F0019 -destination id=F352FEC6-711A-430C-BAC3-0652349297DF`.
 - The full gate runs on `main` every ten merges or so (at most every 45 minutes): guardrails, `cargo clippy --workspace --all-targets --release -- -D warnings` and `cargo test --workspace --release` on Linux, macOS and Windows, the browser build's features on Linux (`cargo clippy -p reader-desktop --no-default-features --target wasm32-unknown-unknown -- -D warnings`), the iOS build, and `SmokeTests` alone (`-only-testing:ReaderUITests/SmokeTests`) on the iPhone 17e and the iPad. A failure is bisected over that window and its merge reverted or fixed forward. Each pass moves `origin/green` to the commit that passed (the one branch force-pushed, a pointer only); owner builds and betas come from it.
-- Warm builds: keep one long-lived `CARGO_TARGET_DIR` per agent and machine (`~/.cache/derringer-target/<agent>`) rather than a fresh `target/` per worktree,
+- Warm builds: keep one long-lived `CARGO_TARGET_DIR` per agent and machine (`~/.cache/darkline-target/<agent>`) rather than a fresh `target/` per worktree,
   and set `RUSTC_WRAPPER=sccache` (installed on every machine) so each crate compiles once per machine.
 - Rust builds and tests: `linux`, `mac-mini`, or `macbook-m4` through `scripts/m4-run.sh` (it yields to timing runs).
 
 ## Naming
 
-The product's name is **Derringer**, and it appears only in these places:
+The product's name is **Darkline**, and it appears only in these places:
 
 1. `apps/desktop/src/brand.rs`: `NAME` (window title, app menu, bundle and package names) and
    `BUNDLE_ID` (macOS bundle identifier, Linux app id, and the folder id for config, state and
    caches).
-2. `apps/cli/Cargo.toml`: `[[bin]] name = "derringer"`.
+2. `apps/cli/Cargo.toml`: `[[bin]] name = "darkline"`.
 3. `README.md`: the title, and the command in its examples.
 
 Everything else stays generic and technical: crates are `reader-*`, modules and types say what
