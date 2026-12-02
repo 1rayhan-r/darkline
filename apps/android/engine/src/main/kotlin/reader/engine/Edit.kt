@@ -279,9 +279,6 @@ class Edit private constructor(private var handle: Long) : Closeable {
         }
     }
 
-    /** What setting [run] to [text] would do; nothing changes. */
-    fun checkText(run: TextRun, text: String): TextSetting? = Native.editCheckText(handle, run.page, run.index, text)?.let(::setting)
-
     /** Sets [run] to [text], one undo step: status [UNSUPPORTED] (nothing changed) for a character no font has; how it was set. */
     fun setText(run: TextRun, text: String): Pair<Change, TextSetting?> {
         val s = Native.editSetText(handle, run.page, run.index, text)

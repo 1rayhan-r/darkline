@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 
 /// The interface's version: bumped when a call or a record changes, so an app can check the
 /// library it loaded is the one it was built against.
-pub const READER_ABI_VERSION: u32 = 31;
+pub const READER_ABI_VERSION: u32 = 32;
 
 /// Don't draw annotation appearances (form fields, stamps): a render flag.
 pub const READER_RENDER_NO_ANNOTATIONS: u32 = 1;
@@ -507,20 +507,6 @@ pub unsafe extern "C" fn reader_open_path(path: *const c_char, password: *const 
     })
 }
 
-/// Open a PDF from `len` bytes (copied), with a password as reader_open_path's.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_open_bytes(data: *const u8, len: usize, password: *const u8, password_len: usize, document: *mut *mut ReaderDocument) -> ReaderStatus {
-    call(|| {
-        if data.is_null() {
-            return Err(bad("no data"));
-        }
-        // SAFETY: `len` readable bytes at `data`, the caller's.
-        let bytes = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
-        let password = unsafe { password_arg(password, password_len) }?;
-        unsafe { opened(Document::from_bytes(bytes, password), password, Origin::Memory, document) }
-    })
-}
-
 /// Open the PDF an open file descriptor reads (Android's content:// documents, through
 /// `ParcelFileDescriptor`), with a password as reader_open_path's, as it opens a path:
 /// files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
@@ -613,16 +599,6 @@ pub unsafe extern "C" fn reader_document_repairs(document: *const ReaderDocument
             .collect();
         unsafe { edit::copy_out(&list, repairs, capacity) };
         list.len()
-    })
-}
-
-/// Page `page`'s size in points, as displayed (its rotation applied).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_page_size(document: *const ReaderDocument, page: u32, size: *mut ReaderSize) -> ReaderStatus {
-    call(|| {
-        let d = unsafe { doc(document) }?;
-        let s = d.page_size(page_of(d, page)?)?;
-        unsafe { out(size, ReaderSize { width: s.w, height: s.h }) }
     })
 }
 

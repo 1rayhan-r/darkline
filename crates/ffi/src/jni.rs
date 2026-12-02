@@ -145,8 +145,8 @@
 //!     external fun editAddSignatureText(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, text: String, font: ByteBuffer, style: FloatArray): Int   // font: direct
 //!     // data: direct; width 0: a PNG or JPEG file, else RGBA pixels
 //!     external fun editAddSignatureImage(edit: Long, page: Int, x0: Float, y0: Float, x1: Float, y1: Float, data: ByteBuffer, width: Int, height: Int): Int
-//!     // camera scanning: scan*, editInsertScan, editAddTextLayer, detector*, ocr* (Native.kt)
-//!     // content: editTextRuns, runs*, editCheckText, editSetText, editTextBlocks, textBlocks*,
+//!     // camera scanning: scan*, editInsertScan, detector*, ocr* (Native.kt)
+//!     // content: editTextRuns, runs*, editSetText, editTextBlocks, textBlocks*,
 //!     // paragraph*, editSetParagraph, editCloseUp, editPageImages, editImageAt,
 //!     // editMoveImage, editDeleteImage, editAddImage, editRotatePages, editSetPages, editExtractPages,
 //!     // editAddStamp, editInsertBlankPage, editInsertFile
@@ -1239,25 +1239,6 @@ unsafe fn quad(env: *mut JNIEnv, a: jfloatArray) -> Option<[f32; 8]> {
     unsafe { floats(env, a) }.try_into().ok()
 }
 
-/// Words as texts and their quads (8 floats each), for the calls (the C strings kept alongside).
-unsafe fn words(env: *mut JNIEnv, texts: jobjectArray, quads: jfloatArray) -> Option<(Vec<CString>, Vec<ReaderScanWord>)> {
-    unsafe {
-        let n = len(env, texts);
-        let q = floats(env, quads);
-        if q.len() != n * 8 {
-            return None;
-        }
-        let mut c = Vec::with_capacity(n);
-        for i in 0..n {
-            let s = (**env).GetObjectArrayElement.unwrap()(env, texts, i as jint);
-            c.push(c_string(&string(env, s).unwrap_or_default()));
-            (**env).DeleteLocalRef.unwrap()(env, s);
-        }
-        let w = c.iter().enumerate().map(|(i, s)| ReaderScanWord { text: s.as_ptr(), text_len: s.as_bytes().len(), quad: q[i * 8..i * 8 + 8].try_into().unwrap_or([0.0; 8]) }).collect();
-        Some((c, w))
-    }
-}
-
 extern "system" fn scan_open(env: *mut JNIEnv, _: jclass, dir: jstring) -> jlong {
     guard(0, || unsafe {
         let Some(d) = string(env, dir) else { return handle(ReaderStatus::InvalidArgument, ptr::null_mut::<u8>()) };
@@ -1398,13 +1379,6 @@ extern "system" fn scan_write_pdf(env: *mut JNIEnv, _: jclass, s: jlong, path: j
 
 extern "system" fn edit_insert_scan(_: *mut JNIEnv, _: jclass, e: jlong, s: jlong, at: jint) -> jint {
     guard(ReaderStatus::Internal as jint, || unsafe { status(reader_edit_insert_scan(ed(e), sc(s), at as u32, ptr::null_mut())) })
-}
-
-extern "system" fn edit_add_text_layer(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, texts: jobjectArray, quads: jfloatArray) -> jint {
-    guard(ReaderStatus::Internal as jint, || unsafe {
-        let Some((_keep, w)) = words(env, texts, quads) else { return status(ReaderStatus::InvalidArgument) };
-        status(reader_edit_add_text_layer(ed(e), page as u32, w.as_ptr(), w.len(), ptr::null_mut()))
-    })
 }
 
 extern "system" fn detector_new(_: *mut JNIEnv, _: jclass) -> jlong {
@@ -1619,20 +1593,6 @@ extern "system" fn runs_strings(env: *mut JNIEnv, _: jclass, r: jlong) -> jobjec
 
 extern "system" fn runs_free(_: *mut JNIEnv, _: jclass, r: jlong) {
     guard((), || unsafe { reader_runs_free(r as *mut ReaderRuns) })
-}
-
-extern "system" fn edit_check_text(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint, text: jstring) -> jobject {
-    guard(ptr::null_mut(), || unsafe {
-        let Some(t) = string(env, text) else {
-            status(ReaderStatus::InvalidArgument);
-            return ptr::null_mut();
-        };
-        let mut s = ReaderTextSetting::default();
-        if status(reader_edit_check_text(ed(e), page as u32, index as u32, c_string(&t).as_ptr(), &mut s)) != 0 {
-            return ptr::null_mut();
-        }
-        record(env, &s)
-    })
 }
 
 extern "system" fn edit_set_text(env: *mut JNIEnv, _: jclass, e: jlong, page: jint, index: jint, text: jstring) -> jobject {
@@ -2212,7 +2172,6 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"scanRecognize", c"(JILjava/lang/String;J)I", scan_recognize as *mut c_void),
             method(c"scanWritePdf", c"(JLjava/lang/String;IJ)I", scan_write_pdf as *mut c_void),
             method(c"editInsertScan", c"(JJI)I", edit_insert_scan as *mut c_void),
-            method(c"editAddTextLayer", c"(JI[Ljava/lang/String;[F)I", edit_add_text_layer as *mut c_void),
             method(c"detectorNew", c"()J", detector_new as *mut c_void),
             method(c"detectorFree", c"(J)V", detector_free as *mut c_void),
             method(c"detectorReset", c"(J)V", detector_reset as *mut c_void),
@@ -2227,7 +2186,6 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"runsItems", c"(J)Ljava/nio/ByteBuffer;", runs_items as *mut c_void),
             method(c"runsStrings", c"(J)Ljava/nio/ByteBuffer;", runs_strings as *mut c_void),
             method(c"runsFree", c"(J)V", runs_free as *mut c_void),
-            method(c"editCheckText", c"(JIILjava/lang/String;)[B", edit_check_text as *mut c_void),
             method(c"editSetText", c"(JIILjava/lang/String;)[B", edit_set_text as *mut c_void),
             method(c"editTextBlocks", c"(JI[F)J", edit_text_blocks as *mut c_void),
             method(c"textBlocksItems", c"(J)Ljava/nio/ByteBuffer;", text_blocks_items as *mut c_void),

@@ -1014,26 +1014,6 @@ pub unsafe extern "C" fn reader_edit_insert_scan(edit: *mut ReaderEdit, scan: *c
     })
 }
 
-/// Lay `count` recognised words over page `page` as invisible text (searchable, selectable),
-/// their boxes normalised to the page as shown; one undo step.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn reader_edit_add_text_layer(edit: *mut ReaderEdit, page: u32, words: *const ReaderScanWord, count: usize, state: *mut ReaderEditState) -> ReaderStatus {
-    call(|| {
-        let ws = unsafe { words_arg(words, count) }?;
-        if ws.is_empty() {
-            return Err(bad("no words"));
-        }
-        unsafe {
-            crate::edit::session(edit, state, |e| {
-                let p = e.page(page)?;
-                let size = e.page_size(p)?;
-                let words = ws.iter().map(|w| LayerWord { text: w.text.clone(), quad: std::array::from_fn(|i| [w.quad[i * 2] as f64 * size[0], w.quad[i * 2 + 1] as f64 * size[1]]) }).collect();
-                e.apply(vec![Op::AddTextLayer { page: p, words }])
-            })
-        }
-    })
-}
-
 /// Attach the live detector's recent buffered preview frames (up to 4) to page `page` so
 /// `reader_scan_process` can automatically run glare or low-light burst merging when needed.
 #[unsafe(no_mangle)]
