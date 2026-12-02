@@ -117,32 +117,11 @@ pub struct FindSummary {
     pub elapsed: Duration,
 }
 
-/// The index's state.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
-pub struct TextIndexStats {
-    pub pages: usize,
-    pub pages_indexed: usize,
-    /// Bytes held (text, case exceptions, per-page overhead).
-    pub bytes: usize,
-    /// Characters of search text held.
-    pub chars: usize,
-    pub budget: usize,
-    /// A page didn't fit: searches re-extract the pages that aren't indexed.
-    pub full: bool,
-    /// Background build threads running.
-    pub building: usize,
-}
-
 struct Memo {
     query: Query,
     generation: u64,
     searched: Box<[AtomicU64]>,
     hit: Box<[AtomicU64]>,
-}
-
-fn char_count(s: &str) -> usize {
-    s.bytes().filter(|b| (b & 0xC0) != 0x80).count()
 }
 
 fn bits(n: usize) -> Box<[AtomicU64]> {
@@ -164,9 +143,8 @@ pub(crate) struct TextIndex {
     /// Pages a search or the build is extracting or has extracted, so the build skips them.
     claimed: Box<[AtomicU64]>,
     bytes: AtomicUsize,
-    chars: AtomicUsize,
-    indexed: AtomicUsize,
     budget: AtomicUsize,
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     full: AtomicBool,
     /// Bumped whenever a page's text changes (OCR), which makes memos stale.
     generation: AtomicU64,
@@ -175,6 +153,7 @@ pub(crate) struct TextIndex {
     build_started: AtomicBool,
     #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     build_cancel: CancelToken,
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     building: Arc<AtomicUsize>,
 }
 
@@ -185,8 +164,6 @@ impl TextIndex {
             lens: (0..pages).map(|_| AtomicU32::new(0)).collect(),
             claimed: bits(pages),
             bytes: AtomicUsize::new(0),
-            chars: AtomicUsize::new(0),
-            indexed: AtomicUsize::new(0),
             budget: AtomicUsize::new(DEFAULT.load(Ordering::Relaxed)),
             full: AtomicBool::new(false),
             generation: AtomicU64::new(0),
@@ -197,16 +174,8 @@ impl TextIndex {
         }
     }
 
-    pub fn stats(&self) -> TextIndexStats {
-        TextIndexStats {
-            pages: self.pages.len(),
-            pages_indexed: self.indexed.load(Ordering::Relaxed),
-            bytes: self.bytes.load(Ordering::Relaxed),
-            chars: self.chars.load(Ordering::Relaxed),
-            budget: self.budget.load(Ordering::Relaxed),
-            full: self.full.load(Ordering::Relaxed),
-            building: self.building.load(Ordering::Relaxed),
-        }
+    pub fn budget(&self) -> usize {
+        self.budget.load(Ordering::Relaxed)
     }
 
     pub fn set_budget(&self, bytes: usize) {
@@ -245,8 +214,6 @@ impl TextIndex {
         }
         let mut slot = self.pages[page].lock().unwrap();
         self.lens[page].store(pt.text.len() as u32 + 1, Ordering::Relaxed);
-        self.chars.fetch_add(char_count(&pt.text), Ordering::Relaxed);
-        self.indexed.fetch_add(1, Ordering::Relaxed);
         if let Some(old) = slot.replace(pt) {
             self.forget(&old);
         }
@@ -255,8 +222,6 @@ impl TextIndex {
     /// Account for a page leaving the index.
     fn forget(&self, pt: &PageText) {
         self.bytes.fetch_sub(pt.bytes() + PAGE_OVERHEAD, Ordering::Relaxed);
-        self.chars.fetch_sub(char_count(&pt.text), Ordering::Relaxed);
-        self.indexed.fetch_sub(1, Ordering::Relaxed);
     }
 
     /// The page's text changed (OCR words arrived): forget it and every query memo.
@@ -527,69 +492,6 @@ impl TextIndex {
                 self.building.fetch_sub(1, Ordering::Relaxed);
             }
         }
-    }
-}
-
-const MAGIC: &[u8; 8] = b"RDTXIDX";
-
-impl TextIndex {
-    /// The index as bytes for `save`: magic, `key`, page count, then per page its text length
-    /// (`u32::MAX`: not indexed), case-exception length, flags, text and exceptions.
-    pub fn to_bytes(&self, key: u64) -> (Vec<u8>, usize) {
-        let mut out = Vec::with_capacity(self.bytes.load(Ordering::Relaxed) + 64);
-        out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&key.to_le_bytes());
-        out.extend_from_slice(&(self.pages.len() as u32).to_le_bytes());
-        let mut saved = 0;
-        for slot in self.pages.iter() {
-            match slot.lock().unwrap().clone().filter(|pt| !pt.ocr) {
-                Some(pt) => {
-                    out.extend_from_slice(&(pt.text.len() as u32).to_le_bytes());
-                    out.extend_from_slice(&(pt.case.len() as u32).to_le_bytes());
-                    out.push(pt.marks as u8);
-                    out.extend_from_slice(pt.text.as_bytes());
-                    out.extend_from_slice(&pt.case);
-                    saved += 1;
-                }
-                None => out.extend_from_slice(&u32::MAX.to_le_bytes()),
-            }
-        }
-        (out, saved)
-    }
-
-    /// Load pages from `to_bytes` output written for the same `key` (other data is ignored).
-    /// Pages already indexed stay; the budget applies. Returns the pages loaded.
-    pub fn load_bytes(&self, b: &[u8], key: u64) -> usize {
-        let n = self.pages.len();
-        if b.len() < 20 || &b[..8] != MAGIC || b[8..16] != key.to_le_bytes() || b[16..20] != (n as u32).to_le_bytes() {
-            return 0;
-        }
-        let u32_at = |i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes(s.try_into().unwrap()));
-        let epoch = self.generation.load(Ordering::Relaxed);
-        let (mut i, mut loaded) = (20, 0);
-        for page in 0..n {
-            let Some(tl) = u32_at(i) else { break };
-            i += 4;
-            if tl == u32::MAX {
-                continue;
-            }
-            let (Some(cl), Some(&marks)) = (u32_at(i), b.get(i + 4)) else { break };
-            i += 5;
-            let (tl, cl) = (tl as usize, cl as usize);
-            let (Some(text), Some(case)) = (b.get(i..i + tl), b.get(i + tl..i + tl + cl)) else { break };
-            i += tl + cl;
-            let Ok(text) = std::str::from_utf8(text) else { break };
-            if self.page(page).is_some() || self.generation.load(Ordering::Relaxed) != epoch {
-                continue;
-            }
-            set(&self.claimed, page);
-            self.insert(page, Arc::new(PageText { text: text.into(), case: case.into(), marks: marks != 0, ocr: false }));
-            loaded += 1;
-            if self.full.load(Ordering::Relaxed) {
-                break;
-            }
-        }
-        loaded
     }
 }
 

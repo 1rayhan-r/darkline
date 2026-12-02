@@ -221,8 +221,6 @@ pub(crate) struct PageText {
     pub case: Box<[u8]>,
     /// The text has combining marks (diacritic-insensitive search needs a filtered view).
     pub marks: bool,
-    /// Includes OCR words (not saved with the index: they belong to this session).
-    pub ocr: bool,
 }
 
 fn put_varint(out: &mut Vec<u8>, mut v: u32) {
@@ -269,7 +267,7 @@ impl PageText {
             marks |= !f.is_ascii() && is_combining_mark(f);
             text.push(f);
         });
-        PageText { text: text.into_boxed_str(), case: case.into_boxed_slice(), marks, ocr: tp.source != crate::text::TextSource::Pdf }
+        PageText { text: text.into_boxed_str(), case: case.into_boxed_slice(), marks }
     }
 
     /// Heap bytes held.

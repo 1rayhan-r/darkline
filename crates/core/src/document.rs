@@ -10,7 +10,7 @@ use crate::render::{Bitmap, CancelToken, RenderRequest};
 use crate::search::{Query, SearchHit, SearchOptions, TextMatch};
 use crate::selection::Selection;
 use crate::text::TextPage;
-use crate::text_index::{FindEvent, FindRequest, FindSummary, TextIndex, TextIndexStats};
+use crate::text_index::{FindEvent, FindRequest, FindSummary, TextIndex};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -667,42 +667,6 @@ impl Document {
         Ok(self.text_page(page)?.hits_for(matches))
     }
 
-    /// A key for this file's content (size and a hash of its first and last 64 KiB), for caches
-    /// that outlive the process. 0 when the engine doesn't hold the bytes.
-    pub fn content_key(&self) -> u64 {
-        use std::hash::Hasher;
-        let Some(b) = self.inner.backend.bytes() else { return 0 };
-        let mut h = rustc_hash::FxHasher::default();
-        h.write_usize(b.len());
-        h.write_usize(self.page_count());
-        h.write(&b[..b.len().min(64 << 10)]);
-        h.write(&b[b.len().saturating_sub(64 << 10)..]);
-        h.finish()
-    }
-
-    /// Write the text index to `path` (pages from the PDF's own text; OCR'd pages are left out)
-    /// so a later session can `load_text_index` instead of interpreting every page again.
-    /// Returns the pages written.
-    pub fn save_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
-        let path = path.as_ref();
-        let (bytes, saved) = self.inner.index.to_bytes(self.content_key());
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        Ok(saved)
-    }
-
-    /// Load a text index `save_text_index` wrote for this same file. A file written for other
-    /// content, or damaged, loads nothing (returns 0). Returns the pages loaded.
-    pub fn load_text_index(&self, path: impl AsRef<Path>) -> Result<usize> {
-        let path = path.as_ref();
-        let bytes = std::fs::read(path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
-        Ok(self.inner.index.load_bytes(&bytes, self.content_key()))
-    }
-
-    pub fn text_index_stats(&self) -> TextIndexStats {
-        self.inner.index.stats()
-    }
-
     /// The text index's byte budget for this document (default `text_index::DEFAULT_BUDGET`).
     pub fn set_text_index_budget(&self, bytes: usize) {
         self.inner.index.set_budget(bytes);
@@ -713,7 +677,7 @@ impl Document {
     /// indexed, and the index isn't built up again.
     pub fn trim_text(&self) {
         self.inner.text.lock().unwrap().pages.clear();
-        let budget = self.inner.index.stats().budget;
+        let budget = self.inner.index.budget();
         self.inner.index.set_budget(0);
         self.inner.index.set_budget(budget);
     }
