@@ -8,11 +8,13 @@
 //! grey JPEG page does (not straightened or cropped).
 
 mod analyse;
+mod burst;
 mod encode;
 mod illum;
 mod photo;
 mod raster;
 
+pub use burst::{Filled, GlareStats, fill_margin_mask, glare_stats, merge_glare, merge_lowlight};
 pub use encode::{Encoded, Encoding};
 pub use photo::{Photo, flatten};
 
