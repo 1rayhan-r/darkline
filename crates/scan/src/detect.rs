@@ -18,6 +18,7 @@
 //! if it's the same page again (`crate::same`, a hand's jolt being as large a change).
 
 use crate::same::{Build, Signature};
+use crate::track::{OneEuro, Tracker};
 
 /// The frame's working width.
 const WORK: usize = 320;
@@ -26,15 +27,20 @@ const WORK: usize = 320;
 const HOLD: f32 = 15.0 * FRAME;
 /// How long it must stay put to be steady: progress towards it fills over this while the page is
 /// still and sharp, and leaks away (`LEAK` a second) while it isn't, rather than starting again.
-const STEADY: f32 = 8.0 * FRAME;
-const LEAK: f32 = 0.5;
-/// Still: over the last `WINDOW` of frames that found the page, three quarters of them within
-/// `STILL` of the window's median quad, by their second nearest corner (two corners agreeing: a
-/// hand moving moves all four, while one side found in two places, a faint spine and a text
-/// block's margin by turns, moves two; one frame's jitter doesn't count either). A frame further
-/// than `JUMP` from it, or the page lost longer than `GONE`, starts again.
+const STEADY: f32 = 7.0 * FRAME;
+const LEAK: f32 = 0.6;
+/// Minimum cooldown after a capture before a turn burst may re-arm Auto (suppresses hand-jolt
+/// double takes right after capture; `same.rs` remains the content lock).
+const TAKEN_COOLDOWN: f32 = 0.6;
+/// Minimum normalised page area for Auto-capture (below this, ask the user to move closer).
+/// Previously 0.35, which blocked Auto on 58% of audited corpus pages and 99% of SmartDoc/MIDV.
+const SMALL_AREA: f32 = 0.06;
+/// Still: over the last `WINDOW` of frames that found the page, drop the worst 20% of outliers
+/// (a single Hough flip cannot veto a held page), then require the remaining frames within
+/// `STILL` of the median and their first-half vs second-half drift within `DRIFT`.
 const WINDOW: f64 = 0.5;
-const STILL: f32 = 0.02;
+const STILL: f32 = 0.018;
+const DRIFT: f32 = 0.012;
 const JUMP: f32 = 0.08;
 /// How far a page followed may move from one frame to the next for a piece of its signature to be
 /// sampled from the frame (the farthest corner: not with one side found elsewhere).
@@ -137,6 +143,13 @@ pub struct Detector {
     stir: std::collections::VecDeque<(f64, f32)>,
     /// A page was taken (`taken`) and the frame hasn't changed since: no auto-capture.
     taken: bool,
+    taken_for: f32,
+    /// Sparse pyramidal KLT tracker, One-Euro corner smoother, consecutive detector-vs-tracker
+    /// dissent counter, and rolling contrast-invariant focus history over `WINDOW`.
+    tracker: Tracker,
+    smoother: OneEuro,
+    dissent: u8,
+    focus_hist: std::collections::VecDeque<(f64, f32)>,
     /// The last page taken (its signature, from the steady frame Auto took), and the page steady
     /// now, about to be taken: a hand's jolt counts as a turn, so the same page steady again
     /// isn't taken twice.
@@ -159,10 +172,14 @@ impl Detector {
     /// Forget what it saw.
     pub fn reset(&mut self) {
         (self.last, self.at, self.lost, self.lost_for) = (None, None, 0, 0.0);
-        (self.progress, self.taken, self.median, self.steady) = (0.0, false, None, false);
+        (self.progress, self.taken, self.taken_for, self.median, self.steady) = (0.0, false, 0.0, None, false);
         self.window.clear();
         self.coarse.clear();
         self.stir.clear();
+        self.tracker.reset();
+        self.smoother.reset();
+        self.dissent = 0;
+        self.focus_hist.clear();
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
         (self.halves, self.spread) = (None, None);
         (self.signature, self.pending, self.build) = (None, None, None);
@@ -172,7 +189,7 @@ impl Detector {
     /// a book held still on one page isn't taken twice while a turned one is; nor then if it's the
     /// same page (taken when steady: a shutter pressed at another time leaves nothing to compare).
     pub fn taken(&mut self) {
-        (self.taken, self.progress, self.steady) = (true, 0.0, false);
+        (self.taken, self.taken_for, self.progress, self.steady) = (true, 0.0, 0.0, false);
         self.signature = self.pending.take();
         self.build = None;
         // Only what happens after: the frames that brought the page in aren't its turn.
@@ -230,59 +247,131 @@ impl Detector {
         while self.stir.front().is_some_and(|(t, _)| at - t > WINDOW) {
             self.stir.pop_front();
         }
-        if self.taken && self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN) {
-            // A page turned: steady is judged afresh from here. Progress and the window went on
-            // through the page taken and the turn itself (progress hidden, not stopped), so kept,
-            // the turn's own frame, a page moving, came out steady and was taken.
-            (self.taken, self.progress, self.steady, self.median) = (false, 0.0, false, None);
-            self.window.clear();
+        if self.taken {
+            self.taken_for += dt;
+            if self.taken_for < TAKEN_COOLDOWN {
+                self.stir.clear();
+            }
         }
-        // A page turning or the camera moving off, as a page taken is re-armed by (the last half
-        // second's changes adding up to `TURNED`, one of them `TURN` or more): what's followed
-        // next is another page, it may be. One frame's jolt isn't.
-        if self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN) {
+        let turned = self.stir.iter().map(|s| s.1).sum::<f32>() >= TURNED && self.stir.iter().any(|s| s.1 >= TURN);
+        if self.taken && self.taken_for >= TAKEN_COOLDOWN && turned {
+            // A page turned after cooldown: steady is judged afresh from here.
+            (self.taken, self.taken_for, self.progress, self.steady, self.median) = (false, 0.0, 0.0, false, None);
+            self.window.clear();
+            self.focus_hist.clear();
+        }
+        if turned {
             self.build = None;
+            self.tracker.set_quad(None);
+            self.dissent = 0;
         }
         let mean = self.blur.iter().map(|&v| v as u64).sum::<u64>() / self.blur.len() as u64;
         let dark = mean < 40;
+        // Predict previous quad onto this frame via sparse 2-level KLT before running find().
+        let tracked = if !dark && self.change < TURN { self.tracker.predict(&self.small, sw, sh) } else { None };
         let (paper, split) = otsu(&self.blur);
         let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper, (rotation / 90 % 2) as usize) };
-        let raw = found.ok();
-        self.spread = self.halves.take().filter(|_| raw.is_some()).map(|hs| hs.map(|q| upright(q, sw as f32, sh as f32, rotation)));
-        // Sharpness where the page is: blur from a moving hand or a focus hunt.
-        let sharp = raw.is_some_and(|q| sharpness(&self.small, sw, sh, &q) >= 40.0);
-        let raw = raw.map(|q| upright(q, sw as f32, sh as f32, rotation));
+        let raw_work = found.ok();
+        self.spread = self.halves.take().filter(|_| raw_work.is_some()).map(|hs| hs.map(|q| upright(q, sw as f32, sh as f32, rotation)));
+        let raw_up = raw_work.map(|q| upright(q, sw as f32, sh as f32, rotation));
+
+        // Fuse detector output with KLT prediction:
+        // - Single-frame Hough flip when KLT track is healthy (>2.5% jump): reject once, re-anchor on 2nd dissent.
+        // - Brief miss when KLT is healthy and quad stays in-frame: track actively instead of freezing stale last.
+        // - KLT pushing >=2 corners past the frame border on a miss: drop outline immediately (out-of-frame guard).
+        let (eff_work, eff_up, from_raw) = match (raw_work, raw_up, tracked) {
+            (Some(rw), Some(ru), Some(tr)) if tr.inliers >= 12 => {
+                let tu = upright(tr.quad, sw as f32, sh as f32, rotation);
+                if agreed(&ru, &tu) > 0.025 && self.dissent == 0 && in_bounds(&tr.quad, sw as f32, sh as f32) {
+                    self.dissent = 1;
+                    (Some(tr.quad), Some(tu), true)
+                } else {
+                    self.dissent = 0;
+                    (Some(rw), Some(ru), true)
+                }
+            }
+            (Some(rw), Some(ru), _) => {
+                self.dissent = 0;
+                (Some(rw), Some(ru), true)
+            }
+            (None, None, Some(tr)) if tr.inliers >= 12 && self.lost_for + dt <= HOLD + 1e-3 && self.change < TURN => {
+                self.dissent = 0;
+                if in_bounds(&tr.quad, sw as f32, sh as f32) {
+                    let tu = upright(tr.quad, sw as f32, sh as f32, rotation);
+                    (Some(tr.quad), Some(tu), false)
+                } else {
+                    // Page tracked past the frame edge: drop outline instead of holding a false out-of-frame box.
+                    (None, None, false)
+                }
+            }
+            _ => {
+                self.dissent = 0;
+                (None, None, false)
+            }
+        };
+
+        // Contrast-invariant focus + defocus check on the effective working quad.
+        let sharp = eff_work.is_some_and(|q| {
+            let (lap, blur_idx) = focus_metrics(&self.small, sw, sh, &q);
+            while self.focus_hist.front().is_some_and(|(t, _)| at - t > WINDOW) {
+                self.focus_hist.pop_front();
+            }
+            let rel_ok = if self.focus_hist.len() >= 3 {
+                let mut v: Vec<f32> = self.focus_hist.iter().map(|(_, s)| *s).collect();
+                v.sort_by(f32::total_cmp);
+                let med = v[v.len() / 2];
+                blur_idx >= 0.72 * med
+            } else {
+                true
+            };
+            self.focus_hist.push_back((at, blur_idx));
+            lap >= 40.0 && blur_idx >= 0.06 && rel_ok
+        });
+
+        let raw = eff_up;
+        let _ = pace;
         let quad = match (raw, self.last) {
-            // Smoothed while it stays near; a jump is shown as it is (the window decides whether
-            // it was a frame's jitter or the page moving).
-            (Some(q), Some(l)) if moved(&q, &l) < 0.05 * pace => Some(std::array::from_fn(|i| l[i] * 0.5 + q[i] * 0.5)),
             (Some(q), _) => Some(q),
-            // Held a moment when it's lost, unless the frame changed at once (a page turning, the
-            // camera moving off): then the outline goes with the page.
-            (None, Some(l)) if self.lost_for + dt <= HOLD + 1e-3 && self.change < TURN => {
+            // Held a moment when it's lost and KLT couldn't track, unless the frame changed at once.
+            (None, Some(l)) if self.lost_for + dt <= HOLD + 1e-3 && self.change < TURN && !pushed_out(&l) => {
                 self.lost += 1;
                 self.lost_for += dt;
-                // Progress leaks while it's missed (it doesn't start again for a frame or two), and
-                // a page missed a while starts again; steady is only ever a page found this frame.
                 self.progress = (self.progress - dt * LEAK).max(0.0);
                 if self.lost_for > GONE {
                     self.progress = 0.0;
                     self.window.clear();
-                    // Lost a while, it may come back another page: its signature afresh.
                     self.build = None;
                 }
                 self.steady = false;
+                self.tracker.set_quad(None);
+                self.tracker.commit(&self.small, sw, sh);
                 let tip = self.settle(Tip::Found, dt);
                 return Some(Seen { quad: Some(l), steady: false, small: false, dark, tip });
             }
             (None, _) => {
                 self.progress = 0.0;
                 self.window.clear();
+                self.focus_hist.clear();
                 self.build = None;
+                self.smoother.reset();
                 None
             }
         };
-        (self.lost, self.lost_for) = (0, 0.0);
+        if from_raw {
+            (self.lost, self.lost_for) = (0, 0.0);
+        } else if raw.is_some() {
+            self.lost += 1;
+            self.lost_for += dt;
+            if self.lost_for > GONE {
+                self.progress = 0.0;
+                self.window.clear();
+                self.build = None;
+            }
+        } else {
+            (self.lost, self.lost_for) = (0, 0.0);
+        }
+        self.tracker.set_quad(eff_work);
+        self.tracker.commit(&self.small, sw, sh);
         let mut consistent = false;
         // The page followed: its signature (built or being built) stays while it's the same page,
         // no turn and no jump from where it was last found (lost a moment, it comes back there), by
@@ -298,20 +387,26 @@ impl Detector {
                 *at = q;
             }
         }
-        // Steady: the page found this frame, still over the window and sharp, progress full, and
-        // not just taken. While it's still, the window's median quad is the one shown.
+        // Steady: the page found (or actively tracked for <= 0.15 s) this frame, still over the
+        // window and sharp, progress full, and not just taken.
         let mut steady = false;
         let mut quad = quad;
         if let Some(q) = raw {
             let (still, near) = self.still(at, q);
-            self.progress = if still && sharp { (self.progress + dt / STEADY).min(1.0) } else { (self.progress - dt * LEAK).max(0.0) };
-            let held = self.steady && near && self.progress >= 0.5;
-            steady = sharp && (self.progress >= 1.0 - 1e-3 && still || held) && !small_quad(&q) && !self.taken;
-            quad = self.median.or(quad);
+            let track_fresh = from_raw || self.lost_for <= 0.15;
+            self.progress = if still && sharp && track_fresh { (self.progress + dt / STEADY).min(1.0) } else { (self.progress - dt * LEAK).max(0.0) };
+            let held = self.steady && near && self.progress >= 0.5 && track_fresh;
+            steady = sharp && from_raw && (self.progress >= 1.0 - 1e-3 && still || held) && !small_quad(&q) && !self.taken;
+            // When still, show the lag-free window median directly; while moving, use the snappy
+            // One-Euro filter so small jitter is smoothed without lagging real hand motion.
+            quad = Some(match self.median {
+                Some(m) => self.smoother.snap(m),
+                None => self.smoother.filter(q, dt),
+            });
         }
         self.steady = steady;
         self.last = quad;
-        let small = quad.is_some_and(|q| area(&q) < 0.35);
+        let small = quad.is_some_and(|q| area(&q) < SMALL_AREA);
         let mut steady = steady && !small;
         // About to be taken: the page's signature, once while it stays steady. The same page as
         // the last taken (a jolt re-armed it) isn't taken again; unsure, it is.
@@ -389,13 +484,21 @@ impl Detector {
         }
         let w = self.window.make_contiguous();
         let m = median(w);
-        let mut d: Vec<f32> = w.iter().map(|(_, p)| agreed(p, &m)).collect();
-        d.sort_by(f32::total_cmp);
-        let half = w.len() / 2;
-        let (spread, drift) = (d[(d.len() * 3).div_ceil(4) - 1], if w.len() < 4 { 0.0 } else { agreed(&median(&w[..half]), &median(&w[half..])) });
-        let still = spread < STILL && drift < STILL / 2.0;
-        self.median = still.then_some(m);
-        (still, spread < 2.0 * STILL && drift < STILL)
+        // Trim the worst 20% of outlier frames (single-frame Hough flips) before computing spread
+        // and drift, keeping chronological order for the first-half vs second-half drift check.
+        let mut ranked: Vec<(usize, f32)> = w.iter().enumerate().map(|(i, (_, p))| (i, agreed(p, &m))).collect();
+        ranked.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let keep = ((w.len() * 4) / 5).max(2).min(w.len());
+        let spread = ranked[keep - 1].1;
+        let mut kept_idx: Vec<usize> = ranked[..keep].iter().map(|&(i, _)| i).collect();
+        kept_idx.sort_unstable();
+        let kept: Vec<(f64, [f32; 8])> = kept_idx.iter().map(|&i| w[i]).collect();
+        let m_clean = median(&kept);
+        let half = kept.len() / 2;
+        let drift = if kept.len() < 4 { 0.0 } else { agreed(&median(&kept[..half]), &median(&kept[half..])) };
+        let still = spread < STILL && drift < DRIFT;
+        self.median = still.then_some(m_clean);
+        (still, spread < 2.0 * STILL && drift < 2.0 * DRIFT)
     }
 
     /// How much the frame changed from the last (the mean absolute difference of its light as 60
@@ -1426,9 +1529,28 @@ fn area(q: &[f32; 8]) -> f32 {
     area_px(&std::array::from_fn(|i| [q[i * 2], q[i * 2 + 1]]))
 }
 
-/// Whether a quad is small in the frame (under 35% of it): move closer.
+/// Whether a quad is small in the frame (under `SMALL_AREA`): move closer.
 fn small_quad(q: &[f32; 8]) -> bool {
-    area(q) < 0.35
+    area(q) < SMALL_AREA
+}
+
+/// True if fewer than two corners of working-frame quad `q` have drifted onto or past the border.
+fn in_bounds(q: &[f32; 8], w: f32, h: f32) -> bool {
+    let margin = 2.0;
+    let out = (0..4).filter(|&i| {
+        let (x, y) = (q[i * 2], q[i * 2 + 1]);
+        x <= margin || y <= margin || x >= w - margin || y >= h - margin
+    }).count();
+    out < 2
+}
+
+/// True if a normalised upright quad has >=2 corners sitting right on the frame border.
+fn pushed_out(q: &[f32; 8]) -> bool {
+    let out = (0..4).filter(|&i| {
+        let (x, y) = (q[i * 2], q[i * 2 + 1]);
+        x <= 0.005 || y <= 0.005 || x >= 0.995 || y >= 0.995
+    }).count();
+    out >= 2
 }
 
 /// How far a quad moved by its second nearest corner, normalised: two corners agreeing (one side
@@ -1466,8 +1588,9 @@ fn detail(v: &[u8], w: usize, h: usize) -> f32 {
     laplacian(v, w, (w / 5).max(1), w * 4 / 5, (h / 5).max(1), h * 4 / 5)
 }
 
-/// The variance of a Laplacian over the quad's inner box: low when the frame is blurred.
-fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
+/// Laplacian variance (defocus) and contrast-invariant `blur_index = lap_var / mean(gx^2 + gy^2)`
+/// (motion blur) over the quad's inner box in one pass.
+fn focus_metrics(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> (f32, f32) {
     let xs = [q[0], q[2], q[4], q[6]];
     let ys = [q[1], q[3], q[5], q[7]];
     let (x0, x1) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
@@ -1475,7 +1598,30 @@ fn sharpness(v: &[u8], w: usize, h: usize, q: &[f32; 8]) -> f32 {
     let (mx, my) = ((x1 - x0) * 0.15, (y1 - y0) * 0.15);
     let (ax, bx) = (((x0 + mx) as usize).max(1), ((x1 - mx) as usize).min(w - 1));
     let (ay, by) = (((y0 + my) as usize).max(1), ((y1 - my) as usize).min(h - 1));
-    laplacian(v, w, ax, bx, ay, by)
+    let (mut s, mut s2, mut g2, mut n) = (0f64, 0f64, 0f64, 0f64);
+    for y in (ay..by).step_by(2) {
+        for x in (ax..bx).step_by(2) {
+            let (c, l, r, u, d) = (
+                v[y * w + x] as i32,
+                v[y * w + x - 1] as i32,
+                v[y * w + x + 1] as i32,
+                v[(y - 1) * w + x] as i32,
+                v[(y + 1) * w + x] as i32,
+            );
+            let lap = 4 * c - l - r - u - d;
+            let (dx, dy) = (r - l, d - u);
+            s += lap as f64;
+            s2 += (lap * lap) as f64;
+            g2 += (dx * dx + dy * dy) as f64;
+            n += 1.0;
+        }
+    }
+    if n == 0.0 {
+        return (0.0, 0.0);
+    }
+    let lap_var = (s2 / n - (s / n).powi(2)).max(0.0);
+    let mean_g2 = (g2 / n).max(1.0);
+    (lap_var as f32, (lap_var / mean_g2) as f32)
 }
 
 /// The variance of a Laplacian over `ax..bx` × `ay..by` (every other pixel; in from the frame's edge).
