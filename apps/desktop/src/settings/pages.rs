@@ -9,7 +9,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Switch};
 use rune_theme_opencode::icons as ic;
 
 pub(super) const GENERAL: Page = Page { id: "general", title: t::general, icon: &ic::SLIDERS, shown: |_| true, view: general };
-pub(super) const TEXT_RECOGNITION: Page = Page { id: "text-recognition", title: t::ocr_models, icon: &ic::OUTLINE_TEXT, shown: |_| cfg!(windows), view: text_recognition };
+pub(super) const TEXT_RECOGNITION: Page = Page { id: "text-recognition", title: t::ocr_models, icon: &ic::OUTLINE_TEXT, shown: |_| cfg!(all(windows, feature = "ocr-native")), view: text_recognition };
 pub(super) const TROUBLESHOOTING: Page = Page { id: "troubleshooting", title: t::troubleshooting, icon: &ic::HELP, shown: |_| true, view: troubleshooting };
 pub(super) const ABOUT: Page = Page { id: "about", title: t::about_back, icon: &ic::INFO, shown: |_| true, view: about };
 
@@ -44,6 +44,7 @@ fn copied(sel: &rune::TextSelection) -> Option<String> {
 
 /// The default PDF reader: whether it's this app, else the button that makes it so (and what
 /// came of it). Not shown where this copy can't be chosen.
+#[cfg(feature = "fs")]
 fn default_app(k: &Kit) -> Option<El> {
     use crate::default_app::{Note, Status, state};
     let (status, busy, note) = state();
@@ -94,6 +95,7 @@ fn general(s: &App, k: &Kit) -> El {
         .build(k)
         .key("language");
     let mut rows = vec![setting(k, "language", t::language(), Some(t::language_about()), Some(language)), crate::theme_color::setting(k)];
+    #[cfg(feature = "fs")]
     rows.extend(default_app(k));
     rows.push(settings_file(s, k));
     col().w_full().gap(24.0).child(section(k, "general", None, rows)).child(crate::edit::stamping::settings(s, k))
@@ -103,15 +105,18 @@ fn general(s: &App, k: &Kit) -> El {
 /// ignored (an entry kept as it is, or the whole file while it doesn't read).
 fn settings_file(s: &App, k: &Kit) -> El {
     let button = |label: &str, key: &str, f: fn(&mut App, &mut Tx)| Button::new(label.to_string()).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press_tx(f).build(k).key(key);
-    let buttons = rune::row()
-        .gap(8.0)
-        .child(button(reveal_words(), "settings-file-show", |_, tx| {
+    let mut buttons = rune::row().gap(8.0);
+    // Show in folder where there's a folder (the browser gives the app none).
+    if crate::config::path().is_some() {
+        buttons = buttons.child(button(reveal_words(), "settings-file-show", |_, tx| {
             if let Some(f) = crate::config::ensure()
                 && let Err(e) = tx.reveal_path(&f)
             {
                 tracing::warn!("can't show {}: {e:?}", f.display());
             }
-        }))
+        }));
+    }
+    let buttons = buttons
         .child(button(t::settings_file_import(), "settings-file-import", import))
         .child(button(t::settings_file_export(), "settings-file-export", export));
     let mut about = rune::col().w_full().gap(4.0).child(text(t::settings_file_about()).font(k.ty.small).color(k.c.text_muted).wrap().w_full());
@@ -127,11 +132,12 @@ fn settings_file(s: &App, k: &Kit) -> El {
 
 fn import(_: &mut App, tx: &mut Tx) {
     let options = rune::FileDialogOptions { title: t::settings_file_import_title().into(), ..Default::default() }.filter("TOML", &["toml"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        let Ok(Some(paths)) = result else { return };
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
         let Some(from) = paths.first() else { return };
         let before = crate::app::agents_prefs();
-        s.settings.file_note = match crate::config::import(from) {
+        let text = crate::files::read_text(from);
+        crate::files::release(from);
+        s.settings.file_note = match text.map_err(|e| e.to_string()).and_then(|text| crate::config::import(&text)) {
             Ok(()) => {
                 crate::app::apply_config(s, before);
                 None
@@ -143,9 +149,8 @@ fn import(_: &mut App, tx: &mut Tx) {
 
 fn export(_: &mut App, tx: &mut Tx) {
     let options = rune::FileDialogOptions { title: t::settings_file_export_title().into(), file_name: Some(crate::config::FILE.into()), ..Default::default() }.filter("TOML", &["toml"]);
-    tx.save_file(options, |s: &mut App, result, _tx| {
-        let Ok(Some(to)) = result else { return };
-        s.settings.file_note = crate::config::export(&to).err().map(t::settings_file_export_failed);
+    crate::files::ask_save(tx, options, |s: &mut App, to, _tx| {
+        s.settings.file_note = crate::files::write(&to, crate::config::export().as_bytes()).err().map(t::settings_file_export_failed);
     });
 }
 

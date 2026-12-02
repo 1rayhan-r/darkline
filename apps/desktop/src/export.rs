@@ -277,7 +277,8 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
     }
     // Scanned pages among those analysed: offer to recognise them.
     let scanned = s.tab().and_then(|t| t.doc.as_ref()).is_some_and(|d| pages(s).unwrap_or_default().iter().any(|&p| d.cached_analysis(p).is_some_and(|a| a.kind == PageKind::ImageOnly)));
-    if scanned {
+    // Recognised first: where the build recognises text.
+    if scanned && cfg!(feature = "ocr-native") {
         body = body.child(Checkbox::new(st.ocr).label(t::export_ocr()).on_toggle(|s: &mut App| s.export.ocr = !s.export.ocr).build(k).key("export-ocr"));
     }
     if busy {

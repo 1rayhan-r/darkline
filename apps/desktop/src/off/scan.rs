@@ -8,9 +8,6 @@ use std::path::{Path, PathBuf};
 
 pub use crate::tools::SCANNER;
 
-#[derive(Default)]
-pub struct Scan;
-
 pub fn new_document(_s: &mut App, _tx: &mut Tx) {}
 pub fn insert(_s: &mut App, _tx: &mut Tx) {}
 pub fn insert_at(_s: &mut App, _at: usize, _tx: &mut Tx) {}

@@ -217,6 +217,11 @@ impl PageRenderer {
         *self.shared.spawn.lock().unwrap() = Some(Arc::new(f));
     }
 
+    /// With the `threads` feature (turned on by another crate that wants it) tiles are drawn on
+    /// the renderer's own threads: nothing to set.
+    #[cfg(feature = "threads")]
+    pub fn set_spawner(&self, _f: impl Fn(Box<dyn FnOnce() + Send>) + Send + Sync + 'static) {}
+
     /// Called from a worker thread whenever a tile lands (wake the UI here).
     pub fn set_notify(&self, f: impl Fn() + Send + Sync + 'static) {
         *self.shared.notify.lock().unwrap() = Some(Arc::new(f));

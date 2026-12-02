@@ -134,8 +134,12 @@ fn dir(s: &App) -> Option<PathBuf> {
 
 fn lib(s: &mut App) -> Option<&mut Library> {
     if s.edit.sp.lib.is_none() {
-        let d = dir(s)?;
-        let l = Library::open(&d);
+        // Without `fs` (the browser, which gives the app no folder) the library lasts the page.
+        let l = match dir(s) {
+            Some(d) => Library::open(&d),
+            None if !cfg!(feature = "fs") => Library::in_memory(),
+            None => return None,
+        };
         s.edit.sp.name = TextEdit::new(&l.name);
         s.edit.sp.lib = Some(l);
     }
@@ -758,11 +762,12 @@ fn set_new_opacity(s: &mut App, v: f32) {
 
 fn choose_file(_s: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions { title: t::stamps_choose_title().into(), ..Default::default() }.filter(t::images_filter(), &["png", "jpg", "jpeg", "pdf"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        let Ok(Some(paths)) = result else { return };
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
         let Some(path) = paths.first() else { return };
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        match std::fs::read(path) {
+        let bytes = crate::files::read(path);
+        crate::files::release(path);
+        match bytes {
             Ok(b) => use_image(s, b, name),
             Err(e) => set_error(s, t::stamps_cant_use(name, e)),
         }
@@ -967,11 +972,10 @@ fn set_name(s: &mut App) {
 
 fn export(_: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions { title: t::stamps_export_title().into(), file_name: Some(format!("{}.json", t::stamps_file())), ..Default::default() }.filter(t::stamps_file_filter(), &["json"]);
-    tx.save_file(options, |s: &mut App, result, _tx| {
-        let Ok(Some(to)) = result else { return };
-        let done = lib(s).map(|l| l.export(&to));
+    crate::files::ask_save(tx, options, |s: &mut App, to, _tx| {
+        let done = lib(s).map(|l| l.export_bytes().map_err(|e| e.to_string()).and_then(|b| crate::files::write(&to, &b).map_err(|e| format!("couldn't write the stamps: {e}"))));
         s.edit.sp.file_note = Some(match done {
-            Some(Ok(())) => t::stamps_exported(to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            Some(Ok(())) => t::stamps_exported(crate::files::file_name(&to)),
             Some(Err(e)) => t::stamps_cant_file(e),
             None => t::sign_no_folder().into(),
         });
@@ -980,10 +984,11 @@ fn export(_: &mut App, tx: &mut Tx) {
 
 fn import(_: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions { title: t::stamps_import_title().into(), ..Default::default() }.filter(t::stamps_file_filter(), &["json"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        let Ok(Some(paths)) = result else { return };
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
         let Some(from) = paths.first() else { return };
-        let done = lib(s).map(|l| l.import(from));
+        let read = crate::files::read(from).map_err(|e| format!("couldn't read the stamps: {e}"));
+        crate::files::release(from);
+        let done = lib(s).map(|l| read.and_then(|b| l.import_bytes(&b).map_err(|e| e.to_string())));
         s.edit.sp.file_note = Some(match done {
             Some(Ok(n)) => t::stamps_imported(n as u64),
             Some(Err(e)) => t::stamps_cant_file(e),

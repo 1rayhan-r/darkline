@@ -30,10 +30,12 @@ fn with<R>(f: impl FnOnce(&mut Held) -> R) -> R {
 }
 
 type Then = Box<dyn FnOnce(&mut App, Vec<PathBuf>, &mut Tx)>;
+/// Files read (names and bytes), and who asked for them.
+type Arrived = (Vec<(String, Vec<u8>)>, Then);
 
 thread_local! {
     /// Files read, waiting for `poll` to hand them to whoever asked (the UI thread's own).
-    static ARRIVED: RefCell<Vec<(Vec<(String, Vec<u8>)>, Then)>> = const { RefCell::new(Vec::new()) };
+    static ARRIVED: RefCell<Vec<Arrived>> = const { RefCell::new(Vec::new()) };
 }
 
 fn not_held(path: &Path) -> Error {
@@ -44,11 +46,30 @@ fn get(path: &Path) -> Result<Arc<Vec<u8>>> {
     with(|h| h.files.get(path).cloned()).ok_or_else(|| not_held(path))
 }
 
-/// Keep `bytes` as a file named `name`; the path that stands for it.
+fn not_found(path: &Path) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::NotFound, format!("{}: not open in this page", path.display()))
+}
+
+pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    with(|h| h.files.get(path).map(|b| b.as_ref().clone())).ok_or_else(|| not_found(path))
+}
+
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    String::from_utf8(read(path)?).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+pub fn len(path: &Path) -> Option<u64> {
+    with(|h| h.files.get(path).map(|b| b.len() as u64))
+}
+
+/// Keep `bytes` as a file named `name`; the path that stands for it. A name already held (another
+/// file of that name open) gets a folder of its own, `/2/NAME`, so neither replaces the other.
 pub fn hold(name: &str, bytes: Vec<u8>) -> PathBuf {
-    let path = PathBuf::from(format!("/{name}"));
-    with(|h| h.files.insert(path.clone(), Arc::new(bytes)));
-    path
+    with(|h| {
+        let path = (1..).map(|n| if n == 1 { PathBuf::from(format!("/{name}")) } else { PathBuf::from(format!("/{n}/{name}")) }).find(|p| !h.files.contains_key(p)).expect("a free name");
+        h.files.insert(path.clone(), Arc::new(bytes));
+        path
+    })
 }
 
 pub fn bytes(path: &Path) -> Result<Bytes> {
@@ -67,6 +88,8 @@ pub fn save_doc(doc: &EditDoc, path: &Path, _in_place: bool, o: &SaveOptions) ->
     let report = doc.save_to(&mut out, o)?;
     Document::from_bytes(out.clone(), o.encrypt.as_ref().map(|e| e.user_password.as_str()))?;
     deliver(path, &out);
+    // Its size, as a save to disk reports the file's.
+    let report = SaveReport { bytes: out.len() as u64, ..report };
     with(|h| h.files.insert(path.to_path_buf(), Arc::new(out)));
     Ok(report)
 }
@@ -76,26 +99,55 @@ pub fn temp_beside(path: &Path, tag: &str) -> PathBuf {
     PathBuf::from(format!("{}.{tag}", path.display()))
 }
 
+/// A checked save (`temp_beside`) put in place: kept as `to` and handed out as a save of it.
 pub fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    with(|h| match h.files.remove(from) {
-        Some(b) => {
-            h.files.insert(to.to_path_buf(), b);
-            Ok(())
-        }
-        None => Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("{}", from.display()))),
-    })
+    let b = with(|h| h.files.remove(from)).ok_or_else(|| not_found(from))?;
+    deliver(to, &b);
+    with(|h| h.files.insert(to.to_path_buf(), b));
+    Ok(())
+}
+
+/// The file at `from` written to `target` and kept under the path that stands for it.
+pub fn put(from: &Path, target: &Target) -> std::io::Result<PathBuf> {
+    let b = with(|h| h.files.remove(from)).ok_or_else(|| not_found(from))?;
+    let path = path_of(target);
+    write_async(target.clone(), b.as_ref().clone());
+    with(|h| h.files.insert(path.clone(), b));
+    Ok(path)
+}
+
+/// `reader_ops::edit::repair::write` in memory: the copy written whole, read back and checked to
+/// hold every page the repaired reading shows, then put in place.
+pub fn write_repaired(doc: &EditDoc, path: &Path, in_place: bool) -> Result<SaveReport> {
+    let tmp = temp_beside(path, "repair");
+    let o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
+    let res = (|| {
+        let report = save_doc(doc, &tmp, false, &o)?;
+        let copy = reader_ops::edit::open(Arc::new(bytes(&tmp)?), None, Some(&tmp))?;
+        reader_ops::edit::repair::verify(doc, &copy).map_err(|why| Error::new(ErrorKind::Unsupported, format!("not repaired: the copy {why}")))?;
+        replace(&tmp, path).map_err(|e| Error::new(ErrorKind::Io, format!("{}: {e}", path.display())))?;
+        Ok(report)
+    })();
+    if res.is_err() {
+        remove(&tmp);
+    }
+    res
 }
 
 pub fn remove(path: &Path) {
     with(|h| h.files.remove(path));
 }
 
+/// A file picked only to be read (an image, an imported file, pages inserted) let go of once read.
+pub fn release(path: &Path) {
+    remove(path);
+}
+
 /// Hands `bytes` out through the place saves of `path` go (`has_place`; Save asks for one
-/// first when there's none).
+/// first when there's none). A checked save's file beside it (`temp_beside`) has none.
 fn deliver(path: &Path, bytes: &[u8]) {
-    match with(|h| h.targets.get(path).cloned()) {
-        Some(t) => write_async(t, bytes.to_vec()),
-        None => tracing::warn!("{}: saved in the page, with nowhere to write it", path.display()),
+    if let Some(t) = with(|h| h.targets.get(path).cloned()) {
+        write_async(t, bytes.to_vec());
     }
 }
 
@@ -132,6 +184,10 @@ pub fn name(target: &Target) -> String {
     target.name().to_string()
 }
 
+pub fn file_name(target: &Target) -> String {
+    target.name().to_string()
+}
+
 /// The path that stands for the file `target` names; its saves go to `target` from now on.
 pub fn path_of(target: &Target) -> PathBuf {
     let path = PathBuf::from(format!("/{}", target.name()));
@@ -148,12 +204,12 @@ pub fn ask_save(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut 
     });
 }
 
-/// The browser's file picker; `then` with the files once they're read.
+/// The browser's file picker; `then` with the files once they're read (none when it was
+/// cancelled).
 pub fn ask_open(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Vec<PathBuf>, &mut Tx) + 'static) {
-    tx.pick_files(options, move |_s: &mut App, result, _tx| {
-        if let Ok(Some(handles)) = result {
-            read_all(handles, Box::new(then));
-        }
+    tx.pick_files(options, move |s: &mut App, result, tx| match result {
+        Ok(Some(handles)) if !handles.is_empty() => read_all(handles, Box::new(then)),
+        _ => then(s, Vec::new(), tx),
     });
 }
 

@@ -318,6 +318,7 @@ pub fn restore(s: &mut App, i: usize, doc: EditDoc, keys: Vec<u64>, ckeys: Vec<u
 impl Editor {
     /// Operations from history index `from` to now are one step for undo and redo (a scan run's
     /// pages as they came); called again as the run grows.
+    #[cfg(feature = "scanner")]
     pub fn join(&mut self, from: usize) {
         let end = self.doc.history().len();
         self.groups.retain(|g| g.end <= from);
@@ -336,6 +337,7 @@ impl Editor {
 
 /// Apply an operation to tab `i`'s editor without showing it yet (a scanned page waits for its
 /// journal, `scan`). The tab's editor must be open.
+#[cfg(any(feature = "scanner", feature = "agents"))]
 pub(crate) fn apply_to(s: &mut App, i: usize, op: Op) -> Result<reader_ops::edit::OpResult, String> {
     let Some(ed) = s.tabs.get_mut(i).and_then(|t| t.edit.editor.as_mut()) else { return Err("no editor".into()) };
     let before = ed.doc.history().len();
@@ -645,11 +647,12 @@ pub fn insert_dialog(s: &mut App, tx: &mut Tx) {
 pub fn insert_dialog_at(s: &mut App, at: usize, tx: &mut Tx) {
     s.edit.inserting = Some(at);
     let options = FileDialogOptions { title: t::insert_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.open_files(options, move |s: &mut App, result, _tx| {
+    crate::files::ask_open(tx, options, move |s: &mut App, paths, _tx| {
         s.edit.inserting = None;
-        if let Ok(Some(paths)) = result {
+        if !paths.is_empty() {
             insert_files(s, &paths, at);
         }
+        paths.iter().for_each(|p| crate::files::release(p));
     });
 }
 
@@ -659,11 +662,7 @@ pub fn extract_dialog(s: &mut App, tx: &mut Tx) {
     let stem = tab.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let options = FileDialogOptions { title: t::extract_dialog_title().into(), file_name: Some(t::extract_file_name(stem)), ..Default::default() }.filter("PDF", &["pdf"]);
     let pages = targets(s);
-    tx.save_file(options, move |s: &mut App, result, _tx| {
-        if let Ok(Some(path)) = result {
-            extract(s, &pages, &path);
-        }
-    });
+    crate::files::ask_save(tx, options, move |s: &mut App, target, _tx| extract(s, &pages, &crate::files::path_of(&target)));
 }
 
 pub fn extract(s: &mut App, pages: &[usize], path: &Path) {

@@ -75,11 +75,9 @@ pub fn save_copy_dialog(s: &mut App, tx: &mut Tx) {
     let id = tab.id;
     let stem = tab.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| tab.title.clone());
     let options = rune::FileDialogOptions { title: t::save_repaired_copy_title().into(), file_name: Some(t::repaired_copy_name(&stem)), directory: tab.path.parent().map(Path::to_path_buf), ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.save_file(options, move |s: &mut App, result, _tx| {
-        if let Ok(Some(path)) = result
-            && let Some(i) = s.tabs.iter().position(|t| t.id == id)
-        {
-            save_copy(s, i, path);
+    crate::files::ask_save(tx, options, move |s: &mut App, target, _tx| {
+        if let Some(i) = s.tabs.iter().position(|t| t.id == id) {
+            save_copy(s, i, crate::files::path_of(&target));
         }
     });
 }
@@ -98,7 +96,7 @@ pub fn save_copy(s: &mut App, i: usize, path: PathBuf) -> bool {
     let ok = crate::edit::editor(s).is_some();
     s.active = active;
     let res = match s.tabs[i].edit.editor.as_ref().filter(|_| ok) {
-        Some(ed) => reader_ops::edit::repair::write(&ed.doc, &path, in_place).map_err(|e| t::cant_save(path.display(), e)),
+        Some(ed) => crate::files::write_repaired(&ed.doc, &path, in_place).map_err(|e| t::cant_save(path.display(), e)),
         None => Err(s.edit.error.clone().unwrap_or_default()),
     };
     match res {

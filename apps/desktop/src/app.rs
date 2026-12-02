@@ -138,17 +138,22 @@ pub struct App {
     pub edit: crate::edit::Edit,
     pub settings: crate::settings::Settings,
     /// The offer to be the default PDF reader: its pacing.
+    #[cfg(feature = "fs")]
     pub default_app: crate::default_app::Offer,
     /// Agents working in the window (src/agents).
     pub agents: crate::agents::Agents,
     /// The sounds' switches and when the next one is due (src/sounds.rs).
+    #[cfg(feature = "agents")]
     pub sounds: crate::sounds::Sounds,
     /// The offers' one queue.
+    #[cfg(feature = "fs")]
     pub offers: crate::offers::Offers,
     pub about: crate::about::About,
+    #[cfg(feature = "scanner")]
     pub scan: crate::scan::Scan,
     /// Journals of unsaved edits, and those a session that didn't end left (`recovery.rs`).
     pub recovery: crate::recovery::Recovery,
+    #[cfg(feature = "printing")]
     pub print: crate::print::Printing,
     /// The toolbar's Page Layout popover is open.
     pub layout_open: bool,
@@ -267,7 +272,9 @@ pub fn init() -> App {
         prefetched: HashSet::new(),
         copy_rx: None,
         agents: Default::default(),
+        #[cfg(feature = "agents")]
         sounds: Default::default(),
+        #[cfg(feature = "fs")]
         offers: Default::default(),
         export: crate::export::State::default(),
         sidebar: false,
@@ -293,10 +300,13 @@ pub fn init() -> App {
         reveal_tab: true,
         edit: Default::default(),
         settings: Default::default(),
+        #[cfg(feature = "fs")]
         default_app: Default::default(),
         about: Default::default(),
+        #[cfg(feature = "scanner")]
         scan: Default::default(),
         recovery: Default::default(),
+        #[cfg(feature = "printing")]
         print: Default::default(),
         layout_open: false,
         style: None,

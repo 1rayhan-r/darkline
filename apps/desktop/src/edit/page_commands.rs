@@ -94,6 +94,10 @@ impl PageCommand {
     }
 
     pub fn applies(&self, s: &App) -> bool {
+        // One the build left out (a scanner's, without one): the command registry says.
+        if !crate::commands::built(self.id) {
+            return false;
+        }
         let total = s.tab().map_or(0, |t| t.view.layout.len());
         (self.applies)(count(s), total)
     }

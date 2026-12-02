@@ -39,6 +39,7 @@ enum Job {
     Scan { dir: PathBuf, waker: Option<Waker>, back: Sender<Vec<Found>> },
     Flush(SyncSender<()>),
     /// Everything before it is written: say so, and wake the window.
+    #[cfg(feature = "scanner")]
     Ack(Sender<()>, Option<Waker>),
 }
 
@@ -121,6 +122,7 @@ fn worker(rx: Receiver<Job>) {
             Job::Flush(done) => {
                 let _ = done.send(());
             }
+            #[cfg(feature = "scanner")]
             Job::Ack(done, waker) => {
                 let _ = done.send(());
                 if let Some(w) = waker {
@@ -477,6 +479,7 @@ pub fn discard(s: &mut App, i: usize) {
 /// Journal tab `i`'s edits now rather than after a quiet second, and say when it's on disk: a
 /// scanned page shows only once it's there (scan.rs). `None` when there is no journal to wait
 /// for (tooling runs keep none; an encrypted document's edits aren't journaled).
+#[cfg(feature = "scanner")]
 pub fn write_now(s: &mut App, i: usize) -> Option<Receiver<()>> {
     let dir = dir(s)?;
     let tab = s.tabs.get(i)?;

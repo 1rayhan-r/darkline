@@ -14,6 +14,9 @@
 //! Reports are serialisable as they are: page numbers in reports are 1-based and coordinates
 //! are page space (points, origin top-left of the displayed page, y down), rounded to 0.01.
 
+// A file is closed before it's renamed (drop(f)); in the browser build std's File has no Drop.
+#![cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
+
 pub mod edit;
 pub mod inspect;
 pub mod pdf;

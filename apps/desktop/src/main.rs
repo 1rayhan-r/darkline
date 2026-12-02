@@ -47,6 +47,8 @@ mod layout;
 mod logs;
 mod menu;
 mod nav;
+// The offers' queue: the default PDF reader's, then Connect OpenCode's.
+#[cfg(feature = "fs")]
 mod offers;
 mod open_url;
 #[cfg(feature = "ocr-native")]
@@ -72,6 +74,8 @@ mod repair;
 mod rest;
 mod session;
 mod settings;
+// The agents' sounds (taking and giving back control).
+#[cfg(feature = "agents")]
 mod sounds;
 mod split;
 mod tab;

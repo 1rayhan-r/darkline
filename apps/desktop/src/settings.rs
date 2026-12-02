@@ -35,7 +35,8 @@ pub struct Page {
 
 /// The rail's pages, group by group (an empty group leaves no gap).
 static GROUPS: &[&[Page]] = &[
-    &[pages::GENERAL, crate::sounds::SETTINGS, keys::PAGE],
+    &[pages::GENERAL, #[cfg(feature = "agents")] crate::sounds::SETTINGS, keys::PAGE],
+    #[cfg(feature = "agents")]
     &[crate::agents::SETTINGS],
     &[pages::TEXT_RECOGNITION, pages::TROUBLESHOOTING],
     &[pages::ABOUT],
@@ -108,8 +109,12 @@ pub fn open(s: &mut App, tx: &mut Tx) {
     s.settings.open = true;
     crate::edit::stamping::settings_opened(s);
     crate::default_app::refresh();
-    crate::agents::opencode::refresh();
-    s.sounds.load();
+    // OpenCode and the sounds, for the agents' pages.
+    #[cfg(feature = "agents")]
+    {
+        crate::agents::opencode::refresh();
+        s.sounds.load();
+    }
     focus_page(s, tx);
 }
 
@@ -172,6 +177,7 @@ pub fn step_shortcut(s: &mut App, tx: &mut Tx, forward: bool) {
 fn go(s: &mut App, id: &'static str, tx: &mut Tx) {
     s.settings.page = Some(id);
     // Agents shows OpenCode as it is now (it may have been updated or restarted meanwhile).
+    #[cfg(feature = "agents")]
     if id == crate::agents::SETTINGS.id {
         crate::agents::opencode::refresh();
     }

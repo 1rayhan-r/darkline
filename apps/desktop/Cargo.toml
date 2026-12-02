@@ -37,8 +37,8 @@ printing = []
 # Scanners on the network and the machine: eSCL, SANE, ImageCaptureCore (src/scan).
 scanner = ["dep:reader-scan"]
 # Agents in the window: the MCP socket, the CLI's bridge, the WebSocket to OpenCode (src/agents).
-# Their scan tool drives the scanner.
-agents = ["dep:reader-mcp", "scanner"]
+# Their scan tool drives the scanner; they open files by their paths.
+agents = ["dep:reader-mcp", "scanner", "fs"]
 
 [dependencies]
 reader-core = { path = "../../crates/core", default-features = false }

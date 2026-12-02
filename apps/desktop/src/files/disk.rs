@@ -10,6 +10,20 @@ use std::path::{Path, PathBuf};
 /// Where a save goes.
 pub type Target = PathBuf;
 
+/// The file at `path`, whole.
+pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    std::fs::read(path)
+}
+
+pub fn read_text(path: &Path) -> std::io::Result<String> {
+    std::fs::read_to_string(path)
+}
+
+/// The file's size, where it can be told.
+pub fn len(path: &Path) -> Option<u64> {
+    std::fs::metadata(path).ok().map(|m| m.len())
+}
+
 pub fn bytes(path: &Path) -> Result<Bytes> {
     Bytes::open(path)
 }
@@ -35,6 +49,9 @@ pub fn remove(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
+/// A file picked only to be read, once read: the person's file, left as it is.
+pub fn release(_path: &Path) {}
+
 /// `bytes` as the file at `target`: a new file beside it (never through anything planted
 /// there), renamed over it.
 pub fn write(target: &Target, bytes: &[u8]) -> std::result::Result<(), String> {
@@ -51,9 +68,37 @@ pub fn write(target: &Target, bytes: &[u8]) -> std::result::Result<(), String> {
         })
 }
 
+/// The file at `from` (one of `temp_beside`'s) moved to `target`: renamed; on another volume,
+/// copied beside it first and renamed from there, so `target` is never half written. The path
+/// that stands for it.
+pub fn put(from: &Path, target: &Target) -> std::io::Result<PathBuf> {
+    reader_ops::pdf::durable::replace(from, target).or_else(|_| {
+        let (near, mut f) = reader_ops::pdf::durable::create_beside(target, "copy")?;
+        let r = std::fs::File::open(from).and_then(|mut from| std::io::copy(&mut from, &mut f)).and_then(|_| f.sync_all()).and_then(|_| {
+            drop(f);
+            reader_ops::pdf::durable::replace(&near, target)
+        });
+        if r.is_err() {
+            let _ = std::fs::remove_file(&near);
+        }
+        r
+    })?;
+    Ok(target.clone())
+}
+
+/// A repaired document's copy (`reader_ops::edit::repair::write`).
+pub fn write_repaired(doc: &EditDoc, path: &Path, in_place: bool) -> Result<SaveReport> {
+    reader_ops::edit::repair::write(doc, path, in_place)
+}
+
 /// How the target is named in messages.
 pub fn name(target: &Target) -> String {
     target.display().to_string()
+}
+
+/// The target's file name alone.
+pub fn file_name(target: &Target) -> String {
+    target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// A file on disk is always somewhere saves can go.
@@ -75,13 +120,9 @@ pub fn ask_save(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut 
     });
 }
 
-/// The system's Open dialog; `then` with the files chosen.
+/// The system's Open dialog; `then` with the files chosen (none when it was cancelled).
 pub fn ask_open(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Vec<PathBuf>, &mut Tx) + 'static) {
-    tx.open_files(options, move |s: &mut App, result, tx| {
-        if let Ok(Some(paths)) = result {
-            then(s, paths, tx);
-        }
-    });
+    tx.open_files(options, move |s: &mut App, result, tx| then(s, result.ok().flatten().unwrap_or_default(), tx));
 }
 
 /// Files dropped on the window come by path (`on_drop_files`, in main.rs).

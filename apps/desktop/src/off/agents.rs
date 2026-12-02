@@ -10,9 +10,6 @@ use std::collections::HashMap;
 pub const PREF_OPENCODE: &str = "agents.opencode";
 pub const PREF_LOCAL: &str = "agents.local";
 
-/// No page in Settings.
-pub const SETTINGS: crate::settings::Page = crate::settings::Page { id: "agents", title: reader_i18n::t::agents_section, icon: &rune_theme_opencode::icons::MCP, shown: |_| false, view: |_, _| rune::col() };
-
 pub struct Session;
 
 impl Session {
@@ -53,19 +50,6 @@ pub fn stop(_s: &mut App) {}
 pub fn resume(_s: &mut App) {}
 pub fn undo_title_now() -> Option<String> {
     None
-}
-
-pub mod opencode {
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Status {
-        Unknown,
-        Off,
-    }
-    /// Off: nothing to connect to, so nothing to offer.
-    pub fn status() -> Status {
-        Status::Off
-    }
-    pub fn refresh() {}
 }
 
 pub mod view {

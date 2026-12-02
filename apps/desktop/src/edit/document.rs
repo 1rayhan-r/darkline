@@ -34,7 +34,7 @@ pub struct Compressed {
 /// Removed when dropped: cancelled, replaced, or the app quitting with the dialog open.
 impl Drop for Compressed {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.temp);
+        crate::files::remove(&self.temp);
     }
 }
 
@@ -73,6 +73,7 @@ pub fn password(path: &Path) -> Option<String> {
 }
 
 /// A password the person gave an agent's request for `path`: remembered as if typed to open it.
+#[cfg(feature = "agents")]
 pub(crate) fn remember_password(path: &Path, pw: String) {
     set_password(path, Some(pw));
 }
@@ -219,12 +220,12 @@ fn compress(mut doc: EditDoc, path: &Path, pw: Option<&str>, level: usize, job: 
     let mut o = edit::compress::options();
     keep_encrypted(&doc, path, &mut o).map_err(|e| e.to_string())?;
     // A random name beside the file (the save renames over it): nothing can be planted there ahead.
-    let temp = reader_ops::pdf::durable::temp_beside(path, &format!("compress{job}"));
-    let report = doc.save(&temp, false, &o).map_err(|e| e.to_string())?;
-    match Document::open_with_password(&temp, pw) {
+    let temp = crate::files::temp_beside(path, &format!("compress{job}"));
+    let report = crate::files::save_doc(&doc, &temp, false, &o).map_err(|e| e.to_string())?;
+    match crate::files::open_document(&temp, pw) {
         Ok(d) if d.page_count() == doc.page_count() => Ok(Compressed { temp, size: report.bytes, images }),
         r => {
-            let _ = std::fs::remove_file(&temp);
+            crate::files::remove(&temp);
             Err(match r {
                 Ok(d) => t::result_page_count(d.page_count() as u64, doc.page_count()),
                 Err(e) => t::result_doesnt_open(e),
@@ -250,29 +251,20 @@ pub fn poll(s: &mut App) -> bool {
 
 /// Put the reduced copy at `dest`. The tab stays on its file, unless the save sheet's Replace
 /// made `dest` that file.
-fn finish_compress(s: &mut App, dest: PathBuf) {
+fn finish_compress(s: &mut App, target: crate::files::Target) {
     let i = s.active;
     let Some(path) = s.tab().map(|t| t.path.clone()) else { return };
     let Some(Ok(c)) = s.edit.dc.result.take() else { return };
-    // Renamed into place; on another volume, copied beside the destination first and renamed
-    // from there, so `dest` is never half written.
-    let moved = reader_ops::pdf::durable::replace(&c.temp, &dest).or_else(|_| {
-        let (near, mut f) = reader_ops::pdf::durable::create_beside(&dest, "copy")?;
-        let r = std::fs::File::open(&c.temp).and_then(|mut from| std::io::copy(&mut from, &mut f)).and_then(|_| f.sync_all()).and_then(|_| {
-            drop(f);
-            reader_ops::pdf::durable::replace(&near, &dest)
-        });
-        if r.is_err() {
-            let _ = std::fs::remove_file(&near);
-        }
-        r
-    });
+    let moved = crate::files::put(&c.temp, &target);
     let (size, images) = (c.size, c.images);
     drop(c);
-    if let Err(e) = moved {
-        s.edit.error = Some(t::cant_write(dest.display(), e));
-        return;
-    }
+    let dest = match moved {
+        Ok(dest) => dest,
+        Err(e) => {
+            s.edit.error = Some(t::cant_write(crate::files::name(&target), e));
+            return;
+        }
+    };
     if s.trace {
         eprintln!("trace: {:>7.1} ms reduced copy {} written, {} bytes ({} images)", crate::app::process_ms(), dest.display(), size, images);
     }
@@ -291,11 +283,7 @@ fn finish_compress(s: &mut App, dest: PathBuf) {
 fn save_copy(s: &mut App, tx: &mut Tx) {
     let stem = s.tab().and_then(|t| t.path.file_stem().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
     let options = FileDialogOptions { title: t::reduce_save_title().into(), file_name: Some(t::reduce_file_name(stem)), ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.save_file(options, |s: &mut App, result, _tx| {
-        if let Ok(Some(path)) = result {
-            finish_compress(s, path);
-        }
-    });
+    crate::files::ask_save(tx, options, |s: &mut App, target, _tx| finish_compress(s, target));
 }
 
 pub fn size_text(n: u64) -> String {
@@ -308,7 +296,7 @@ pub fn size_text(n: u64) -> String {
 
 fn compress_dialog(s: &App, k: &Kit, d: Dialog) -> Dialog {
     let st = &s.edit.dc;
-    let before = s.tab().and_then(|t| std::fs::metadata(&t.path).ok()).map_or(0, |m| m.len());
+    let before = s.tab().and_then(|t| crate::files::len(&t.path)).unwrap_or(0);
     let what = [t::reduce_lossless_about(), t::reduce_balanced_about(), t::reduce_smallest_about()][st.level];
     let pick = SegmentedControl::new(&levels(), Some(st.level)).width(Some(392.0)).label(t::reduce_compression()).on_pick(|s: &mut App, i, _tx: &mut Tx| {
         if s.edit.dc.level != i {

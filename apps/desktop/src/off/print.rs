@@ -4,9 +4,6 @@
 use crate::app::App;
 use rune::Tx;
 
-#[derive(Default)]
-pub struct Printing;
-
 /// No dialogs to parent.
 pub fn attach(app: rune::App<App>) -> rune::App<App> {
     app
