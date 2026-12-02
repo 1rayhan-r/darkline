@@ -1,7 +1,6 @@
 #!/bin/sh
 # Download the test corpus into corpus/ (gitignored): freely published PDFs, each with its source
-# and the sha256 of the copy the tests were tuned on. corpus/bench/ and corpus/heavy/ come from the
-# engine-bench worktree. Safe to re-run.
+# and the sha256 of the copy the tests were tuned on. Safe to re-run.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p corpus

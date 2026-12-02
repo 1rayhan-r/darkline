@@ -1,6 +1,6 @@
-//! The CLI and its MCP server against untrusted documents and untrusted callers (the security
-//! audit, pdf-reader-research/security/audit.md: H-7, M-8, M-9, L-3, L-4). Each test failed on
-//! main before its fix; they stay as regression guards.
+//! The CLI and its MCP server against untrusted documents and untrusted callers (H-7, M-8, M-9,
+//! L-3, L-4: confined MCP paths, bounded output, inert document actions, no password leaks). Each
+//! test failed before its fix; they stay as regression guards.
 
 use crate::common::*;
 use serde_json::{Value, json};
