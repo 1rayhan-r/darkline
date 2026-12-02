@@ -169,7 +169,7 @@ jobs:
           name: build-macos
           path: ${{ runner.temp }}/dist
 
-  # The app and CLI in a zip, the per-user setup with them inside (apps/setup) and the portable app,
+  # The per-user setup with the app and CLI inside (apps/setup), the portable app and the CLI alone,
   # unsigned; the setup is installed and uninstalled on the runner (scripts/verify-windows-release.ps1)
   # where it runs.
   build-windows-x64:

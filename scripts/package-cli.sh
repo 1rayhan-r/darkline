@@ -2,8 +2,8 @@
 # Packs one platform's release tarball, <cli>-<version>-<platform>.tar.gz, from a Cargo output
 # directory, as Deadbolt's scripts/package-cli.sh: the CLI at the root; on glibc Linux the desktop
 # app (<lower>-desktop), its desktop entry (<BUNDLE_ID>.desktop) and hicolor icons (icons/) beside
-# it, which install.sh installs. On macOS the app ships as <Name>.app (the DMG and zip), on Windows in the zip
-# and the installer (scripts/release-windows.sh).
+# it, which install.sh installs. On macOS the app ships as <Name>.app (the DMG and zip), on Windows in the
+# setup and as the portable app, beside the CLI alone (scripts/release-windows.sh).
 #
 #   scripts/package-cli.sh <version> <platform> <cargo output dir> <out>
 #
