@@ -20,8 +20,8 @@ struct HomeView: View {
     /// Home's search: filters every tab by name as it's typed, in memory.
     @State private var query = ""
     @FocusState private var searching: Bool
-    /// The last removal from the list, while its Undo shows.
-    @State private var removal: Library.Removal?
+    /// What the pill can take back while it shows: a removal from the recents, or a scan deleted.
+    @State private var pending: Pending?
     /// Rename…: the sheet's recent; the name chosen (renamed once the sheet's gone); one it couldn't take.
     @State private var renaming: Renaming?
     @State private var renamed: Renaming?
@@ -41,8 +41,8 @@ struct HomeView: View {
     /// How many the tab shown lists for the search.
     private var matches: Int {
         switch tab {
-        case 1: pdfs.items.count { $0.name.localizedStandardContains(needle) }
-        case 2: pdfs.items.count { $0.isScan && $0.name.localizedStandardContains(needle) }
+        case 1: pdfs.shown.count { $0.name.localizedStandardContains(needle) }
+        case 2: pdfs.shown.count { $0.isScan && $0.name.localizedStandardContains(needle) }
         default: recents.count
         }
     }
@@ -55,7 +55,7 @@ struct HomeView: View {
                     importing = true
                 }
             } else if tab == 2 {
-                ScansView(pdfs: pdfs, window: window, query: needle)
+                ScansView(pdfs: pdfs, window: window, query: needle, delete: delete)
             } else if empty, needle.isEmpty {
                 FirstRun(wide: sizeClass == .regular, open: { pickingFolder = false; importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
             } else {
@@ -64,16 +64,12 @@ struct HomeView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if let r = removal {
-                    UndoPill {
-                        library.restore(r)
-                        removal = nil
-                    } gone: {
-                        library.forget(r)
+                if let p = pending {
+                    UndoPill(text: p.text) { undo(p) } gone: {
                         // Leaving may fade (DESIGN.md).
-                        if removal?.id == r.id { withAnimation(.easeOut(duration: 0.2)) { removal = nil } }
+                        if pending?.id == p.id { withAnimation(.easeOut(duration: 0.2)) { settle() } }
                     }
-                    .id(r.id)
+                    .id(p.id)
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
                 if let name = window.opening {
@@ -223,8 +219,43 @@ struct HomeView: View {
 
     /// Out of the list, Undo in a pill for a moment (the file stays where it is).
     private func remove(_ ids: [Library.Entry.ID]) {
-        if let r = removal { library.forget(r) }
-        removal = library.remove(ids)
+        settle()
+        pending = Pending(what: .removed(library.remove(ids)))
+    }
+
+    /// A scan deleted (Scans' swipe or menu): gone from every tab, its recent too, Undo in the pill;
+    /// its file is deleted only when the pill goes (killed meanwhile, the app deletes nothing).
+    private func delete(_ i: PdfIndex.Item) {
+        guard let url = pdfs.url(of: i) else { return }
+        settle()
+        let path = url.standardizedFileURL.path
+        let recent = library.entries.filter { $0.name == i.name && library.url(of: $0)?.standardizedFileURL.path == path }.map { $0.id }
+        pdfs.hide(i)
+        pending = Pending(what: .deleted(i, url, recent.isEmpty ? nil : library.remove(recent)))
+    }
+
+    /// Undo: the removal or the deletion taken back, each in its place.
+    private func undo(_ p: Pending) {
+        switch p.what {
+        case let .removed(r): library.restore(r)
+        case let .deleted(i, _, r):
+            pdfs.unhide(i)
+            if let r { library.restore(r) }
+        }
+        pending = nil
+    }
+
+    /// The pill's change made for good (its time up, or another taking its place): a removal's
+    /// thumbnails let go of, a deleted scan's file deleted.
+    private func settle() {
+        guard let p = pending else { return }
+        pending = nil
+        switch p.what {
+        case let .removed(r): library.forget(r)
+        case let .deleted(i, url, r):
+            pdfs.delete(i, at: url)
+            if let r { library.forget(r) }
+        }
     }
 
     private func rename(_ e: Library.Entry) {
@@ -504,6 +535,22 @@ private struct Renaming: Identifiable {
     var to = ""
 }
 
+/// What Home's pill can take back: a removal from the recents, or a scan deleted (where its file is,
+/// and its recent if it had one).
+private struct Pending: Identifiable {
+    enum What {
+        case removed(Library.Removal)
+        case deleted(PdfIndex.Item, URL, Library.Removal?)
+    }
+
+    let id = UUID()
+    let what: What
+
+    var text: String {
+        if case .removed = what { Strings.removedRecent } else { Strings.scanDeleted }
+    }
+}
+
 /// A recent document's file shared: whether its access was started for it.
 private struct Shared: Identifiable {
     let url: URL
@@ -511,10 +558,12 @@ private struct Shared: Identifiable {
     var id: URL { url }
 }
 
-/// "Removed from recents" with Undo, for five seconds: a thin bar along its foot drains over them,
-/// stopping while a finger or VoiceOver is on the pill (under Reduce Motion, no bar: only the time).
-/// It appears whole and is said to VoiceOver; `gone` when its time is up.
+/// What was just done ("Removed from recents", "Scan deleted") with Undo, for five seconds: a thin
+/// bar along its foot drains over them, stopping while a finger or VoiceOver is on the pill (under
+/// Reduce Motion, no bar: only the time). It appears whole and is said to VoiceOver; `gone` when its
+/// time is up.
 private struct UndoPill: View {
+    let text: String
     let undo: () -> Void
     let gone: () -> Void
     private static let life: TimeInterval = 5
@@ -529,7 +578,7 @@ private struct UndoPill: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(Strings.removedRecent)
+            Text(text)
                 .lineLimit(2)
                 .accessibilityFocused($onText)
             Divider().frame(height: 20)
@@ -548,7 +597,7 @@ private struct UndoPill: View {
         .surface(in: .capsule)
         .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in held = true }.onEnded { _ in held = false })
         .padding(.horizontal, 16)
-        .onAppear { AccessibilityNotification.Announcement(Strings.removedRecent).post() }
+        .onAppear { AccessibilityNotification.Announcement(text).post() }
         .onChange(of: paused) { _, now in
             if now { left = max(left - Date.now.timeIntervalSince(since), 0) } else { since = .now }
         }

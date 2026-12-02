@@ -75,6 +75,7 @@ struct AllPDFsView: View {
         }
         .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
         .onChange(of: pdfs.items) { order() }
+        .onChange(of: pdfs.hidden) { order() }
         .onChange(of: sort) { order() }
         .onChange(of: ascending) { order() }
     }
@@ -110,22 +111,25 @@ struct AllPDFsView: View {
         }
         }
         let asc = ascending
-        sorted = pdfs.items.sorted { asc ? up($0, $1) : up($1, $0) }
+        sorted = pdfs.shown.sorted { asc ? up($0, $1) : up($1, $0) }
     }
 }
 
 /// Home's Scans: the PDFs in the app's Scans folder (scans made with no document open), newest first,
 /// as All PDFs lists them (PdfIndex, read again as the tab appears or the app comes back), found by
-/// Home's search. With none, what goes here (Scan a document in the bar).
+/// Home's search. With none, what goes here (Scan a document in the bar). A swipe or the menu deletes
+/// one, with Undo.
 struct ScansView: View {
     let pdfs: PdfIndex
     let window: WindowModel
     /// Home's search, trimmed.
     let query: String
+    /// Delete, with Undo in Home's pill.
+    let delete: (PdfIndex.Item) -> Void
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        let scans = pdfs.items.filter(\.isScan)
+        let scans = pdfs.shown.filter { $0.isScan }
         let shown = (query.isEmpty ? scans : scans.filter { $0.name.localizedStandardContains(query) }).sorted { $0.modified > $1.modified }
         List {
             // With none, what goes here (Scan a document is in the bar beside it).
@@ -140,6 +144,13 @@ struct ScansView: View {
             }
             ForEach(shown) { i in
                 Button { if let url = pdfs.url(of: i) { window.open(url: url) } } label: { PdfRow(item: i, folder: pdfs.folderName(i)) }
+                    .contextMenu {
+                        Button(Strings.delete, systemImage: "trash", role: .destructive) { delete(i) }
+                    }
+                    // A swipe shows Delete; only a tap on it deletes (no full swipe).
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(Strings.delete, role: .destructive) { delete(i) }
+                    }
             }
         }
         .listStyle(.plain)
