@@ -11,11 +11,11 @@ name = "reader-desktop"
 path = "src/main.rs"
 
 [features]
-# Everything a desktop has. The browser build (scripts/web-build.sh) turns off what a browser
+# Everything a desktop has. The browser build (scripts/web.sh) turns off what a browser
 # can't do: `--no-default-features`.
 default = ["gpu", "threads", "fs", "system-fonts", "ocr-native", "printing", "scanner", "agents"]
 # The optional GPU page renderer, switched on at run time (`READER_GPU=1`, see src/gpu.rs).
-gpu = ["dep:reader-render-gpu"]
+gpu = ["dep:reader-render-gpu", "dep:blake3"]
 # A pseudo-language beside the real ones (accented, longer), to find words that are cut short.
 pseudo = ["reader-i18n/pseudo"]
 # Count allocations by what they're for (reader_core::memtag), printed with READER_TRACE. For
@@ -38,7 +38,7 @@ printing = []
 scanner = ["dep:reader-scan"]
 # Agents in the window: the MCP socket, the CLI's bridge, the WebSocket to OpenCode (src/agents).
 # Their scan tool drives the scanner; they open files by their paths.
-agents = ["dep:reader-mcp", "scanner", "fs"]
+agents = ["dep:reader-mcp", "dep:base64", "scanner", "fs"]
 
 [dependencies]
 reader-core = { path = "../../crates/core", default-features = false }
@@ -68,13 +68,14 @@ serde_json = "1"
 # The settings file (src/config.rs): edits keep the person's comments and entries this version
 # doesn't know.
 toml_edit = "0.25"
-# Agents' page images (src/agents/live.rs), and the base64 they go in.
+# Reading mode's figures (src/reading/images.rs) and agents' page images (src/agents/live.rs).
 png = "0.18"
-base64 = "0.22"
+# Agents' images and OpenCode auth (src/agents/).
+base64 = { version = "0.22", optional = true }
 # Passwords wiped from memory when dropped (edit/document.rs).
 zeroize = "1"
 # The GPU pipeline cache's checksum (gpu.rs; the same crate reader-core's OCR cache uses).
-blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
+blake3 = { version = "1", default-features = false, features = ["std", "pure"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
