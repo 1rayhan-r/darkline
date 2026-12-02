@@ -92,9 +92,11 @@ struct Inner {
 
 /// A document handle that doesn't keep it open (background work holds this).
 #[derive(Clone)]
+#[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
 pub(crate) struct WeakDocument(std::sync::Weak<Inner>);
 
 impl WeakDocument {
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     pub fn upgrade(&self) -> Option<Document> {
         self.0.upgrade().map(|inner| Document { inner })
     }
@@ -465,10 +467,12 @@ impl Document {
         Ok(Arc::new(TextPage::from_glyphs(page, self.page_size(page)?, &content.glyphs)))
     }
 
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     pub(crate) fn text_index(&self) -> &TextIndex {
         &self.inner.index
     }
 
+    #[cfg_attr(not(feature = "threads"), allow(dead_code, reason = "the background index build is threads only"))]
     pub(crate) fn downgrade(&self) -> WeakDocument {
         WeakDocument(Arc::downgrade(&self.inner))
     }
@@ -601,7 +605,7 @@ impl Document {
     }
 
     fn recognize_now(&self, page: usize, r: &dyn Recognizer, params: OcrParams, cancel: &CancelToken) -> Result<OcrPage> {
-        let t0 = std::time::Instant::now();
+        let t0 = crate::par::Instant::now();
         let size = self.page_size(page)?;
         let regions = if params.force {
             vec![OcrRegion { rect: Rect::new(0.0, 0.0, size.w, size.h), whole_page: true }]

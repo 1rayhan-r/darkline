@@ -290,7 +290,7 @@ fn spawn(s: &App, from: GenerateFrom) -> Option<Job> {
     let (doc, id) = (tab.doc.clone()?, tab.id);
     let (tx, rx) = channel();
     let waker = s.waker.clone();
-    std::thread::spawn(move || {
+    let _ = crate::background::spawn("bookmarks", move || {
         let r = doc.generate_outline(from, &reader_core::CancelToken::new()).map_err(|e| e.to_string());
         let _ = tx.send(r);
         if let Some(w) = waker {

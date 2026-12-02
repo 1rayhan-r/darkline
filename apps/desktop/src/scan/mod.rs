@@ -18,23 +18,19 @@ use reader_ops::Bytes;
 use reader_ops::edit::{self, LayerWord, Op, Pick, SaveOptions, ScanPage};
 use reader_scan::process::{ColourChoice, Options};
 use reader_scan::{Capabilities, ColourMode, DeviceId, DeviceInfo, ErrorKind, Feeder, Scanners, Settings, Side, Size, Source, State as Power};
-use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover, SegmentedControl, Select, Switch, TextInput};
 use rune_theme_opencode::icons as ic;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 use work::{Cmd, Msg, Reader, Worker};
 
-/// A scanner, lid open (the theme has none).
-pub static SCANNER: Icon = Icon {
-    name: "scanner",
-    view: 16.0,
-    body: r#"<rect x="1.5" y="8.5" width="13" height="5" rx="1.2" fill="none" stroke="currentColor"/><path d="M2.5 8.5L12.5 3.5" fill="none" stroke="currentColor" stroke-linecap="round"/><path d="M4 11H8" fill="none" stroke="currentColor" stroke-linecap="round"/>"#,
-};
+pub use crate::tools::SCANNER;
 
 /// How often the row asks an idle scanner how it is (paper in, paper out).
 const STATUS_EVERY: Duration = Duration::from_millis(2500);
@@ -873,51 +869,6 @@ pub fn rescan(s: &mut App, tx: &mut Tx) {
     s.scan.rescan = Some((id, first));
     s.scan.rescan_next = queue;
     s.scan.rescan_also.clear();
-}
-
-/// Interleave (fronts, then backs: the first half then the second), or Deinterleave, the
-/// selected pages in their places; one step.
-pub fn interleave(s: &mut App, how: Order) {
-    let Some(tab) = s.tab() else { return };
-    let sel: Vec<usize> = tab.edit.selected.iter().copied().collect();
-    if sel.len() < 2 || crate::edit::editor(s).is_none() {
-        return;
-    }
-    let Some(ed) = s.tab().and_then(|t| t.edit.editor.as_ref()) else { return };
-    let mut picks = ed.doc.picks();
-    let chosen: Vec<Pick> = sel.iter().filter_map(|&p| picks.get(p).cloned()).collect();
-    let order: Vec<usize> = arrange(chosen.len(), how);
-    for (slot, &from) in sel.iter().zip(&order) {
-        picks[*slot] = chosen[from];
-    }
-    let select: BTreeSet<usize> = sel.iter().copied().collect();
-    crate::edit::set_pages(s, picks, select);
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Order {
-    Interleave,
-    BacksReversed,
-    Deinterleave,
-}
-
-/// Where each of `n` pages comes from, in the new order.
-fn arrange(n: usize, how: Order) -> Vec<usize> {
-    let h = n.div_ceil(2);
-    match how {
-        Order::Interleave | Order::BacksReversed => {
-            let mut out = Vec::with_capacity(n);
-            for k in 0..h {
-                out.push(k);
-                let b = if how == Order::BacksReversed { n.checked_sub(k + 1).filter(|b| *b >= h) } else { Some(h + k).filter(|b| *b < n) };
-                if let Some(b) = b {
-                    out.push(b);
-                }
-            }
-            out
-        }
-        Order::Deinterleave => (0..n).step_by(2).chain((1..n).step_by(2)).collect(),
-    }
 }
 
 // ---- Saving ----

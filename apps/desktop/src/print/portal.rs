@@ -137,7 +137,7 @@ fn run(job: Job, parent: &str) -> Result<(), Fail> {
     let writing = std::thread::Builder::new()
         .name("print-pipe".into())
         .spawn(move || {
-            let t = std::time::Instant::now();
+            let t = rune::time::now();
             let mut w = std::io::BufWriter::with_capacity(1 << 20, writer);
             let r = reader_ops::print::print_to(&doc, &options, &mut w).map_err(|e| reader_log::chain(&e));
             let r = r.and_then(|r| std::io::Write::flush(&mut w).map(|_| r).map_err(|e| reader_log::chain(&e)));

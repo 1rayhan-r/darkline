@@ -703,7 +703,7 @@ pub fn generate(doc: &crate::Document, cancel: &crate::CancelToken) -> crate::Re
     // Every page's lines, on all cores.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: Vec<HeadingLines> = std::thread::scope(|sc| {
+    let results: Vec<HeadingLines> = crate::par::scope(|sc| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 sc.spawn(|| {

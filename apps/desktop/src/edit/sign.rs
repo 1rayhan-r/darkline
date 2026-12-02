@@ -136,7 +136,7 @@ fn load(dir: &Path) -> Vec<(String, Signature)> {
 fn library(s: &mut App) -> &mut Vec<Saved> {
     if s.edit.sg.library.is_none() {
         let scale = s.scale.max(1.0);
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         let list: Vec<Saved> = dir(s).map(|d| load(&d)).unwrap_or_default().into_iter().map(|(id, sig)| Saved { thumb: thumb(&sig, 36.0, scale), id, sig }).collect();
         if s.trace {
             eprintln!("trace: {} saved signatures read in {:.1} ms", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
@@ -166,7 +166,7 @@ fn save(s: &mut App) {
         set_error(s, t::sign_no_folder().into());
         return;
     };
-    let id = format!("{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
+    let id = format!("{:016x}", rune::time::system_now().duration_since(rune::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64));
     let written = (|| -> std::io::Result<()> {
         std::fs::create_dir_all(&dir)?;
         #[cfg(unix)]

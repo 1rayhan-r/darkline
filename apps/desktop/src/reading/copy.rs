@@ -152,7 +152,7 @@ pub fn copy_markdown(s: &mut App, sel: &TextSelection, tx: &mut Tx) {
         let (Some(doc), pass) = (doc, r.pass.clone()) else { return };
         let (send, rx) = channel();
         s.copy_rx = Some(rx);
-        let _ = std::thread::Builder::new().name("reading-copy-markdown".into()).spawn(move || {
+        let _ = crate::background::spawn("reading-copy-markdown", move || {
             let cancel = CancelToken::new();
             let mut c = reader_export::Copy::markdown();
             let built = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| reader_export::copy_pages(&doc, 0..doc.page_count(), &p, &cancel, &mut c));
@@ -220,7 +220,7 @@ pub(super) fn poll(s: &mut App, tx: &mut Tx) {
     let Some(doc) = doc else { return };
     let (pass, cancel, (send, rx)) = (r.pass.clone(), CancelToken::new(), channel());
     r.all.building = Some((rx, cancel.clone()));
-    let _ = std::thread::Builder::new().name("reading-copy".into()).spawn(move || {
+    let _ = crate::background::spawn("reading-copy", move || {
         let text = pass.map_or_else(|| Pass::sample(&doc, &cancel).map(Arc::new), Ok).and_then(|p| {
             let mut c = reader_export::Copy::default();
             reader_export::copy_pages(&doc, 0..doc.page_count(), &p, &cancel, &mut c).map(|()| c.finish_with_html())

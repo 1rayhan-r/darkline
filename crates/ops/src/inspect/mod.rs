@@ -340,7 +340,7 @@ pub(crate) fn par_pages<R: Send>(n: usize, f: impl Fn(usize) -> R + Sync) -> Vec
         return (0..n).map(f).collect();
     }
     let chunk = n.div_ceil(threads);
-    std::thread::scope(|s| {
+    reader_core::par::scope(|s| {
         let handles: Vec<_> = (0..threads).map(|t| {
             let f = &f;
             s.spawn(move || (t * chunk..((t + 1) * chunk).min(n)).map(f).collect::<Vec<R>>())

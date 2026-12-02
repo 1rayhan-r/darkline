@@ -720,7 +720,7 @@ pub fn toggle(s: &App, k: &Kit, labels: bool) -> El {
         .preserve_focus_on_press(true)
         .on_hover_change(|s: &mut App, inside: bool, tx: &mut Tx| {
             if let Some(t) = s.tab_mut() {
-                t.reading.ahead = inside.then(std::time::Instant::now);
+                t.reading.ahead = inside.then(rune::time::Instant::now);
             }
             if inside {
                 tx.wake_after(super::AHEAD);

@@ -23,7 +23,8 @@ use reader_export::{Block, Flow, FlowBlock, Pass};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// Pages a window flows at once: a few screens of text, read in tens of milliseconds.
 pub const WINDOW: usize = 6;
@@ -409,7 +410,7 @@ fn request(r: &mut Reading, doc: &Document, w: usize) {
     let cached = r.flowed.get(&w).cloned();
     let need_contents = !r.contents_asked && !r.outline;
     r.contents_asked |= need_contents;
-    let _ = std::thread::Builder::new().name("reading".into()).spawn(move || {
+    let _ = crate::background::spawn("reading", move || {
         let wake = crate::ocr::wake;
         let flow = match cached {
             Some(f) => Ok(f),

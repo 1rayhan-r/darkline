@@ -115,14 +115,10 @@ fn choose(s: &mut App, tx: &mut Tx) {
         Kind::Excel => t::export_as_excel(),
     };
     let options = FileDialogOptions { title: title.into(), file_name: Some(format!("{stem}.{ext}")), directory, ..Default::default() }.filter(filter, &[ext]);
-    tx.save_file(options, |s: &mut App, result, _tx| {
-        if let Ok(Some(path)) = result {
-            start(s, path);
-        }
-    });
+    crate::files::ask_save(tx, options, |s: &mut App, target, _tx| start(s, target));
 }
 
-fn start(s: &mut App, path: PathBuf) {
+fn start(s: &mut App, path: crate::files::Target) {
     let Some(kind) = s.export.open else { return };
     let Ok(pages) = pages(s) else { return };
     let Some(tab) = s.tab() else { return };
@@ -148,13 +144,11 @@ fn start(s: &mut App, path: PathBuf) {
     let (tx, rx) = channel();
     let stop = cancel.clone();
     let trace = s.trace;
-    std::thread::Builder::new()
-        .name("export".into())
-        .spawn(move || {
-            let t0 = std::time::Instant::now();
+    crate::background::spawn("export", move || {
+            let t0 = rune::time::now();
             let r = run(&job, &stop);
             if trace {
-                eprintln!("trace: exported {} pages to {} in {:.1} ms: {:?}", job.pages.len(), job.path.display(), t0.elapsed().as_secs_f64() * 1000.0, r.as_ref().err());
+                eprintln!("trace: exported {} pages to {} in {:.1} ms: {:?}", job.pages.len(), crate::files::name(&job.path), t0.elapsed().as_secs_f64() * 1000.0, r.as_ref().err());
             }
             let _ = tx.send(r);
             crate::boot::wake();
@@ -174,7 +168,7 @@ struct Job {
     opts: reader_export::Options,
     images: bool,
     ocr: Option<crate::ocr::Recognizer>,
-    path: PathBuf,
+    path: crate::files::Target,
 }
 
 /// Scanned pages recognised first (through the OCR cache), then the export, written whole
@@ -192,26 +186,30 @@ fn run(job: &Job, cancel: &CancelToken) -> Result<(), String> {
             }
         }
     }
-    let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // Markdown's images go in files beside it, so only to a file on disk.
+    #[cfg(feature = "fs")]
     let insp = if images {
         let bytes = reader_ops::Bytes::open(source).map_err(|e| e.to_string())?;
         Some(reader_ops::inspect::Inspector::open(std::sync::Arc::new(bytes), crate::edit::document::password(source).as_deref()).map_err(|e| e.to_string())?)
     } else {
         None
     };
-    let href = format!("{name}_images");
-    let files = insp.as_ref().map(|i| reader_export::files::ImageFiles::new(i, path.with_file_name(&href), &href));
+    #[cfg(feature = "fs")]
+    let files = insp.as_ref().map(|i| {
+        let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let href = format!("{name}_images");
+        reader_export::files::ImageFiles::new(i, path.with_file_name(&href), &href)
+    });
+    #[cfg(feature = "fs")]
+    let images = files.as_ref().map(|f| f as &dyn reader_export::ImageWriter);
+    #[cfg(not(feature = "fs"))]
+    let images: Option<&dyn reader_export::ImageWriter> = {
+        let _ = (images, source);
+        None
+    };
     let mut out = Vec::new();
-    reader_export::export(doc, pages, opts, files.as_ref().map(|f| f as &dyn reader_export::ImageWriter), cancel, &mut out).map_err(|e| e.message)?;
-    // A new file beside the target (never through anything planted there), renamed over it.
-    let (temp, mut f) = reader_ops::pdf::durable::create_beside(path, "export").map_err(|e| e.to_string())?;
-    std::io::Write::write_all(&mut f, &out).and_then(|_| f.sync_all()).and_then(|_| {
-        drop(f);
-        reader_ops::pdf::durable::replace(&temp, path)
-    }).map_err(|e| {
-        let _ = std::fs::remove_file(&temp);
-        e.to_string()
-    })
+    reader_export::export(doc, pages, opts, images, cancel, &mut out).map_err(|e| e.message)?;
+    crate::files::write(path, &out)
 }
 
 /// The worker finished: close the sheet, or say why not. True when the view changed.

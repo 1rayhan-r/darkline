@@ -40,7 +40,7 @@ use reader_ops::print::{PrintOptions, PrintPermission, Scale, Sheet, place};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::time::Instant;
+use rune::time::Instant;
 
 /// PrintCore, the print system under AppKit (ApplicationServices, part of macOS): handing a
 /// file to the spooler, which AppKit has no call for.

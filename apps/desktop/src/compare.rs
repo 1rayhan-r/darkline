@@ -15,7 +15,8 @@ use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// The change map: its width and its lanes' (old, then new), in points.
 pub const MAP_W: f32 = 20.0;
@@ -343,7 +344,7 @@ fn start_if_ready(s: &mut App) {
     let (cancel, (tx, rx)) = (CancelToken::new(), channel());
     let (c2, waker, trace) = (cancel.clone(), s.waker.clone(), s.trace);
     let docs = (da.id(), db.id());
-    let _ = std::thread::Builder::new().name("compare".into()).spawn(move || {
+    let _ = crate::background::spawn("compare", move || {
         let wake = || {
             if let Some(w) = &waker {
                 w();

@@ -23,7 +23,8 @@ use rune_theme_opencode::icons as ic;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 // ---- Tiles ----
 
@@ -204,7 +205,7 @@ fn draw(s: &mut App) {
     o.want += 1;
     let (want, fig) = (o.want, o.fig.clone());
     let wake = crate::ocr::wake;
-    let _ = std::thread::Builder::new().name("image-view".into()).spawn(move || {
+    let _ = crate::background::spawn("image-view", move || {
         let r = fig.rect;
         let fit = ((view[0] - 96.0) / r.width().max(1.0)).min((view[1] - 160.0) / r.height().max(1.0)).max(0.1);
         let (rgba_, w, h, natural) = match image_of(&file, &fig) {
@@ -232,7 +233,7 @@ fn ask_all(s: &mut App) {
     let pass = tab.reading.pass.clone();
     let tx = channel_of(&mut s.viewer);
     let wake = crate::ocr::wake;
-    let _ = std::thread::Builder::new().name("figures".into()).spawn(move || {
+    let _ = crate::background::spawn("figures", move || {
         let cancel = CancelToken::new();
         let Some(pass) = pass.or_else(|| Pass::sample(&doc, &cancel).ok().map(Arc::new)) else { return };
         if let Ok(all) = reader_export::figures(&doc, &pass, &cancel) {
@@ -387,7 +388,7 @@ pub fn save(s: &mut App, tx: &mut Tx) {
     tx.save_file(options, move |_: &mut App, result, _tx| {
         tracing::debug!("image: save to {result:?}");
         let Ok(Some(path)) = result else { return };
-        let _ = std::thread::Builder::new().name("save-image".into()).spawn(move || {
+        let _ = crate::background::spawn("save-image", move || {
             let bytes = match single {
                 Some(PixelData::Encoded { bytes, .. }) => Some(bytes),
                 Some(PixelData::Raw { width, height, channels, data }) => png(width, height, &rgba(channels, &data)),

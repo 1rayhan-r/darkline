@@ -10,7 +10,7 @@ use reader_core::{CancelToken, Document, RenderRequest};
 use reader_ops::edit::{Anchor, EditDoc, Numbering, Op, StampFont, StampSpec, number_labels, stamp_labels};
 use rune::{Color, El, Pixels, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, Field, Kit, SegmentedControl, Select, SelectAppearance, Slider, TextInput};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -36,7 +36,7 @@ pub struct State {
     pub prefix: TextEdit,
     pub digits: TextEdit,
     job: u64,
-    jobs: Option<Sender<Job>>,
+    jobs: Option<crate::background::Lane<Job>>,
     rx: Option<Receiver<(u64, Rendered)>>,
     pub preview: Option<(Pixels, f32, f32)>,
     pub error: Option<String>,
@@ -157,25 +157,18 @@ fn close(s: &mut App) {
 }
 
 /// The preview worker: renders the newest job, dropping the ones it hasn't started.
-fn worker() -> (Sender<Job>, Receiver<(u64, Rendered)>) {
-    let (jobs, inbox) = channel::<Job>();
+fn worker() -> (crate::background::Lane<Job>, Receiver<(u64, Rendered)>) {
     let (out, rx) = channel();
-    std::thread::Builder::new()
-        .name("stamp-preview".into())
-        .spawn(move || {
-            reader_core::memtag::set(reader_core::memtag::Tag::Edit);
-            while let Ok(mut job) = inbox.recv() {
-                while let Ok(newer) = inbox.try_recv() {
-                    job = newer;
-                }
-                let id = job.job;
-                if out.send((id, render(job))).is_err() {
-                    break;
-                }
-                crate::boot::wake();
-            }
-        })
-        .expect("spawn preview");
+    let jobs = crate::background::Lane::latest("stamp-preview", move |job: Job| {
+        reader_core::memtag::set(reader_core::memtag::Tag::Edit);
+        let id = job.job;
+        if out.send((id, render(job))).is_err() {
+            return false;
+        }
+        crate::boot::wake();
+        true
+    })
+    .expect("spawn preview");
     (jobs, rx)
 }
 
@@ -264,7 +257,7 @@ fn refresh(s: &mut App) {
     st.job += 1;
     st.error = None;
     if let Some(jobs) = &st.jobs {
-        let _ = jobs.send(Job { job: st.job, doc, base, page, items, spec, scale: fit * scale.max(1.0) });
+        jobs.send(Job { job: st.job, doc, base, page, items, spec, scale: fit * scale.max(1.0) });
     }
 }
 

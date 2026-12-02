@@ -165,7 +165,7 @@ impl Journal {
                 }
             })
             .collect();
-        let written = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let written = reader_core::par::SystemTime::now().duration_since(reader_core::par::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         Ok(Journal { file, sources, ops: doc.history().to_vec(), written, pid: std::process::id() })
     }
 

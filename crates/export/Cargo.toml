@@ -12,7 +12,9 @@ test = false
 doctest = false
 
 [features]
-default = []
+default = ["threads"]
+# Pages read on all cores (reader-core's threads).
+threads = ["reader-core/threads", "reader-ops?/threads"]
 # Figures' images saved as files beside the output (`files::ImageFiles`), through reader-ops.
 files = ["dep:reader-ops", "dep:png"]
 # The report's JSON schema (the CLI's `reader.export/1`).
@@ -26,8 +28,8 @@ docx = ["dep:zip", "dep:png"]
 xlsx = ["dep:rust_xlsxwriter"]
 
 [dependencies]
-reader-core = { path = "../core" }
-reader-ops = { path = "../ops", optional = true }
+reader-core = { path = "../core", default-features = false }
+reader-ops = { path = "../ops", default-features = false, optional = true }
 png = { version = "0.18", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 schemars = { version = "1", optional = true }

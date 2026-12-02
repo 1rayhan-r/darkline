@@ -1,0 +1,94 @@
+//! Files on disk, by their paths (the `fs` feature).
+
+use crate::app::App;
+use reader_core::{Document, Result};
+use reader_ops::Bytes;
+use reader_ops::edit::{EditDoc, SaveOptions, SaveReport};
+use rune::{El, FileDialogOptions, Tx};
+use std::path::{Path, PathBuf};
+
+/// Where a save goes.
+pub type Target = PathBuf;
+
+pub fn bytes(path: &Path) -> Result<Bytes> {
+    Bytes::open(path)
+}
+
+pub fn open_document(path: &Path, password: Option<&str>) -> Result<Document> {
+    Document::open_with_password(path, password)
+}
+
+/// `EditDoc::save`: written beside `path`, read back, renamed over it.
+pub fn save_doc(doc: &EditDoc, path: &Path, in_place: bool, o: &SaveOptions) -> Result<SaveReport> {
+    doc.save(path, in_place, o)
+}
+
+pub fn temp_beside(path: &Path, tag: &str) -> PathBuf {
+    reader_ops::pdf::durable::temp_beside(path, tag)
+}
+
+pub fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    reader_ops::pdf::durable::replace(from, to)
+}
+
+pub fn remove(path: &Path) {
+    let _ = std::fs::remove_file(path);
+}
+
+/// `bytes` as the file at `target`: a new file beside it (never through anything planted
+/// there), renamed over it.
+pub fn write(target: &Target, bytes: &[u8]) -> std::result::Result<(), String> {
+    let (temp, mut f) = reader_ops::pdf::durable::create_beside(target, "export").map_err(|e| e.to_string())?;
+    std::io::Write::write_all(&mut f, bytes)
+        .and_then(|_| f.sync_all())
+        .and_then(|_| {
+            drop(f);
+            reader_ops::pdf::durable::replace(&temp, target)
+        })
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&temp);
+            e.to_string()
+        })
+}
+
+/// How the target is named in messages.
+pub fn name(target: &Target) -> String {
+    target.display().to_string()
+}
+
+/// A file on disk is always somewhere saves can go.
+pub fn has_place(_path: &Path) -> bool {
+    true
+}
+
+/// The target's file, standing for the document saved there.
+pub fn path_of(target: &Target) -> PathBuf {
+    target.clone()
+}
+
+/// The system's Save dialog; `then` when a place was chosen.
+pub fn ask_save(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Target, &mut Tx) + 'static) {
+    tx.save_file(options, move |s: &mut App, result, tx| {
+        if let Ok(Some(path)) = result {
+            then(s, path, tx);
+        }
+    });
+}
+
+/// The system's Open dialog; `then` with the files chosen.
+pub fn ask_open(tx: &mut Tx, options: FileDialogOptions, then: impl FnOnce(&mut App, Vec<PathBuf>, &mut Tx) + 'static) {
+    tx.open_files(options, move |s: &mut App, result, tx| {
+        if let Ok(Some(paths)) = result {
+            then(s, paths, tx);
+        }
+    });
+}
+
+/// Files dropped on the window come by path (`on_drop_files`, in main.rs).
+pub fn drop_target(root: El) -> El {
+    root
+}
+
+pub fn poll(_s: &mut App, _tx: &mut Tx) -> bool {
+    false
+}

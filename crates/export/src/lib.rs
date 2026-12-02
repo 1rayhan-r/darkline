@@ -42,7 +42,7 @@ pub use text::{Vocabulary, lines_text};
 
 use reader_core::{CancelToken, Document, Error, Rect, Result, Selection};
 use std::collections::HashMap;
-use std::time::Instant;
+use reader_core::par::Instant;
 
 /// What to write.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -186,7 +186,7 @@ pub struct Report {
 fn read_pages(doc: &Document, pages: &[usize], ranges: Option<&[Option<std::ops::Range<usize>>]>, how: &page::Read<'_>, threads: usize, cancel: &CancelToken) -> Result<(Vec<page::PageDraft>, Vec<usize>)> {
     let threads = if threads == 0 { std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16) } else { threads }.min(pages.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results: Vec<(usize, Result<page::PageDraft>)> = std::thread::scope(|sc| {
+    let results: Vec<(usize, Result<page::PageDraft>)> = reader_core::par::scope(|sc| {
         let workers: Vec<_> = (0..threads)
             .map(|_| {
                 sc.spawn(|| {

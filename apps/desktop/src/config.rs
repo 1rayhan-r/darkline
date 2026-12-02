@@ -85,7 +85,7 @@ fn parse(text: &str) -> Result<DocumentMut, String> {
 }
 
 fn read() -> Config {
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let Some(path) = path() else { return Config { doc: DocumentMut::new(), broken: None, modified: None } };
     let (doc, broken) = match std::fs::read_to_string(&path) {
         Ok(text) => match parse(&text) {

@@ -97,7 +97,7 @@ pub fn start() {
     std::thread::Builder::new()
         .name("ocr-models".into())
         .spawn(|| {
-            let t = std::time::Instant::now();
+            let t = rune::time::now();
             let r = fetch();
             match &r {
                 Ok(dir) => tracing::info!("text recognition's models fetched into {} in {:.1} s", dir.display(), t.elapsed().as_secs_f32()),

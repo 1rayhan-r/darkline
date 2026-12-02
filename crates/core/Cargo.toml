@@ -12,7 +12,12 @@ test = false
 doctest = false
 
 [features]
-default = []
+default = ["threads"]
+# Work on threads: tiles drawn by a pool of workers, the text index built in the background, pages
+# read in parallel, rasteriser threads within one render. Without it (the browser build, which has
+# no threads) the same work runs on the calling thread, and PageRenderer hands each tile to the
+# spawner it's given (src/par.rs, src/tiles.rs).
+threads = ["vello_cpu/multithreading"]
 # Serialize the public data types (the CLI's JSON output uses this).
 serde = ["dep:serde"]
 # OcrEngine: text recognition through reader-ocr (Apple Vision, PP-OCR).
@@ -28,7 +33,7 @@ system-fonts = ["dep:fontique"]
 # The PDF engine: hayro's interpreter, and its renderer vendored in src/hayro/render
 # (drawing through our own canvas, so a page is recorded once and replayed per tile). Same versions hayro 0.9.0 uses.
 hayro-interpret = "0.9"
-vello_cpu = { version = "0.3", default-features = false, features = ["std", "png", "u8_pipeline", "multithreading"] }
+vello_cpu = { version = "0.3", default-features = false, features = ["std", "png", "u8_pipeline"] }
 kurbo = "0.13"
 ab_glyph_rasterizer = { version = "0.1.10", default-features = false, features = ["std"] }
 bytemuck = { version = "1", features = ["derive"] }
@@ -61,3 +66,9 @@ libc = "0.2"
 jpeg-encoder = "0.6"
 # The OCR cache's guard encrypts a document with our own writer (tests/it/ocr_cache.rs).
 reader-ops = { path = "../ops" }
+
+# The browser (wasm32-unknown-unknown): random bytes from crypto.getRandomValues, and a clock,
+# which std lacks there (src/par.rs).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+web-time = "1"

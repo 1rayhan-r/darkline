@@ -198,9 +198,7 @@ fn start_compress(s: &mut App) {
     let job = st.job;
     let (tx, rx) = channel();
     st.rx = Some(rx);
-    std::thread::Builder::new()
-        .name("compress".into())
-        .spawn(move || {
+    crate::background::spawn("compress", move || {
             reader_core::memtag::set(reader_core::memtag::Tag::Edit);
             let r = compress(doc, &path, pw.as_deref(), level, job);
             let _ = tx.send((job, r));
@@ -348,7 +346,7 @@ fn write_protected(s: &mut App, pw: Option<String>) {
     super::forms::commit(s);
     let Some(ed) = super::editor(s) else { return };
     let o = SaveOptions { mode: SaveMode::Rewrite, encrypt: pw.as_deref().map(encryption), ..Default::default() };
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let r = ed.doc.save(&path, true, &o).map_err(|e| e.to_string()).and_then(|_| Document::open_with_password(&path, pw.as_deref()).map_err(t::result_doesnt_open));
     match r {
         Ok(_) => {

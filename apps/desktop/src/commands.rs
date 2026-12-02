@@ -346,11 +346,9 @@ pub fn tool(id: &str) -> Option<&'static Command> {
 
 pub fn open_dialog(tx: &mut Tx) {
     let options = FileDialogOptions { title: t::open_dialog_title().into(), ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.open_files(options, |s: &mut App, result, _tx| {
-        if let Ok(Some(paths)) = result {
-            for p in paths {
-                s.open_path(p);
-            }
+    crate::files::ask_open(tx, options, |s: &mut App, paths, _tx| {
+        for p in paths {
+            s.open_path(p);
         }
     });
 }
@@ -665,9 +663,9 @@ fn table() -> Vec<Command> {
         key(Document, msg::PREVIOUS_PAGE, per("alt+up", "ctrl+pageup", "ctrl+pageup"), |s, _| by_page(s, false)),
         key(Document, msg::NEXT_PAGE, per("alt+down", "ctrl+pagedown", "ctrl+pagedown"), |s, _| by_page(s, true)),
         // The selection's page commands in no menu bar menu (the pages' menus have them).
-        key(PagesSelected, msg::PAGES_INTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Interleave)).when(two_selected).listed().id_("interleave"),
-        key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
-        key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::scan::interleave(s, crate::scan::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
+        key(PagesSelected, msg::PAGES_INTERLEAVE, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Interleave)).when(two_selected).listed().id_("interleave"),
+        key(PagesSelected, msg::PAGES_INTERLEAVE_REVERSED, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::BacksReversed)).when(two_selected).listed().id_("interleave-reversed"),
+        key(PagesSelected, msg::PAGES_DEINTERLEAVE, Keys::NONE, |s, _| crate::edit::interleave::interleave(s, crate::edit::interleave::Order::Deinterleave)).when(two_selected).listed().id_("deinterleave"),
         key(PagesSelected, msg::RESCAN_SELECTED_PAGES, Keys::NONE, crate::scan::rescan).when(has_document).listed().id_("rescan-pages"),
         // The selection's menu from the keyboard, under its last line: the system's menu keys on
         // Windows and Linux (macOS has none for a window's content; the palette has it).

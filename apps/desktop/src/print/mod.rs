@@ -27,7 +27,8 @@ use rune::{FileDialogOptions, Tx};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// How long a print error stays in the pill.
 const ERROR_FOR: Duration = Duration::from_secs(6);
@@ -226,8 +227,13 @@ thread_local! {
     static WINDOW: RefCell<Option<rune::WindowHandle>> = const { RefCell::new(None) };
 }
 
+/// Keep the window's handle for the dialogs as it opens.
+pub fn attach(app: rune::App<App>) -> rune::App<App> {
+    app.on_window(on_window)
+}
+
 /// `App::on_window`: keep the window's handle for the dialogs.
-pub fn on_window(w: &rune::WindowHandle) {
+fn on_window(w: &rune::WindowHandle) {
     WINDOW.with(|c| *c.borrow_mut() = Some(w.clone()));
 }
 

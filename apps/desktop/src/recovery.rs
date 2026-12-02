@@ -15,7 +15,8 @@ use rune_kit::{Button, ButtonVariant, Dialog, Kit};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// A journal is written this long after the last edit, and a stream of edits waits no longer
 /// than `MOST`.
@@ -195,6 +196,12 @@ pub(crate) fn alive(pid: u32) -> bool {
         CloseHandle(process);
         running
     }
+}
+
+/// No processes to ask about (the browser): counts as running, so its files stay.
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn alive(_pid: u32) -> bool {
+    true
 }
 
 fn mtime(path: &Path) -> i128 {
@@ -577,7 +584,7 @@ pub fn dialog(s: &App, k: &Kit, layer: &mut Vec<El>) {
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    rune::time::system_now().duration_since(rune::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// `14:32`, local time, from seconds since 1970.

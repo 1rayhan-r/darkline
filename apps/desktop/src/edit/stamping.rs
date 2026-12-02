@@ -21,7 +21,8 @@ use rune::{Cursor, Drag, El, FileDialogOptions, Icon, Key, KeyEvent, LineCap, Ph
 use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, Placement, Popover, SegmentedControl, Slider, TextArea, TextInput};
 use rune_theme_opencode::icons as ic;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 
 /// A stamp's impression, tilted: the Stamp tool (Edit ▸ Stamp…'s rubber stamp writes text into
 /// the page).

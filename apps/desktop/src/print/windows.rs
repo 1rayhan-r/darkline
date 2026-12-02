@@ -217,7 +217,7 @@ fn draw(job: &Job, target: &Target) -> Result<(), String> {
             let e = unsafe { GetLastError() };
             return if e == ERROR_CANCELLED { Ok(()) } else { Err(format!("the printer refused the job ({e})")) };
         }
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         let mut spent = [0.0f64; 3];
         let device = Device { dc, dpi, paper: (phys_w, phys_h), offset: (off_x, off_y), grey: target.grey };
         let r = (0..sheets.page_count()).try_for_each(|i| sheet_page(&sheets, i, &device, &mut spent));
@@ -266,13 +266,13 @@ fn sheet_page(sheets: &Document, i: usize, device: &Device, spent: &mut [f64; 3]
     let mut y = 0;
     while y < h {
         let bh = rows.min(h - y);
-        let t = std::time::Instant::now();
+        let t = rune::time::now();
         let mut req = RenderRequest::page(i, scale).region(PixelRect::new(0, y, w, bh));
         req.threads = threads();
         let bmp = sheets.render(&req, &cancel).map_err(|e| reader_log::chain(&e))?;
         let (bits, info) = dib(&bmp.data, bmp.width, bmp.height, grey);
         spent[0] += t.elapsed().as_secs_f64() * 1000.0;
-        let t = std::time::Instant::now();
+        let t = rune::time::now();
         // The sheet covers the whole paper; the device context starts at the printable area.
         let dy0 = (y as i64 * phys.1 as i64 / h as i64) as i32;
         let dy1 = ((y + bh) as i64 * phys.1 as i64 / h as i64) as i32;
@@ -288,7 +288,7 @@ fn sheet_page(sheets: &Document, i: usize, device: &Device, spent: &mut [f64; 3]
     }
     // The driver does its work here (Microsoft Print to PDF: GDI to XPS to PDF, about 1.4 s a
     // letter page at 600 dpi on an i5-10210U, against 0.3 s of ours).
-    let t = std::time::Instant::now();
+    let t = rune::time::now();
     // SAFETY: the page StartPage began.
     let ended = unsafe { EndPage(dc) };
     spent[2] += t.elapsed().as_secs_f64() * 1000.0;

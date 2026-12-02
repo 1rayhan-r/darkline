@@ -138,7 +138,7 @@ pub fn show(job: Job, owner: isize) -> Shown {
         Ok(t) => t,
         Err(e) => return Shown::Unavailable(Box::new(shared.state.lock().unwrap().job.take().unwrap()), e.message()),
     };
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     // SAFETY: as GetForWindow.
     let op = unsafe { interop.ShowPrintUIForWindowAsync::<IAsyncOperation<bool>>(hwnd) };
     let shown = op.map_err(|e| e.message()).and_then(|op| {
@@ -326,7 +326,7 @@ impl IPrintPreviewPageCollection_Impl for Collection_Impl {
     }
 
     fn MakePage(&self, page: u32, width: f32, height: f32) -> windows::core::Result<()> {
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         let mut st = self.0.state.lock().unwrap();
         let (plan, job) = (st.plan.as_ref().ok_or_else(|| fail("not paginated"))?, st.job()?);
         // The sheet of the page the view is on (else the first, as the pages chosen may leave it out).
@@ -422,7 +422,7 @@ fn print(job: &Job, plan: &Plan, target: &IPrintDocumentPackageTarget) -> Result
     let sheets = Document::open(handoff.path()).map_err(|e| reader_log::chain(&e));
     let e = |e: windows::core::Error| e.message();
     let r = sheets.and_then(|sheets| {
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         let mut spent = [0.0f64; 3];
         let scale = plan.dpi / 72.0;
         let dip = 96.0 / plan.dpi;
@@ -445,12 +445,12 @@ fn print(job: &Job, plan: &Plan, target: &IPrintDocumentPackageTarget) -> Result
                 let (mut y, mut band) = (0, 0);
                 while y < h {
                     let bh = rows.min(h - y);
-                    let t = std::time::Instant::now();
+                    let t = rune::time::now();
                     let mut req = RenderRequest::page(i, scale).region(PixelRect::new(0, y, w, bh));
                     req.threads = threads();
                     let bmp = sheets.render(&req, &cancel).map_err(|e| reader_log::chain(&e))?;
                     spent[0] += t.elapsed().as_secs_f64() * 1000.0;
-                    let t = std::time::Instant::now();
+                    let t = rune::time::now();
                     let png = png(&wic, &bmp.data, bmp.width, bmp.height, plan.grey).map_err(e)?;
                     spent[1] += t.elapsed().as_secs_f64() * 1000.0;
                     band += 1;
@@ -473,7 +473,7 @@ fn print(job: &Job, plan: &Plan, target: &IPrintDocumentPackageTarget) -> Result
                     visuals.Append(&path).map_err(e)?;
                     y += bh;
                 }
-                let t = std::time::Instant::now();
+                let t = rune::time::now();
                 writer.AddPage(&page, &paper, None, None, None, None).map_err(e)?;
                 spent[2] += t.elapsed().as_secs_f64() * 1000.0;
             }

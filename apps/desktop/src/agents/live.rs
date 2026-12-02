@@ -23,7 +23,8 @@ use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use rune::time::Instant;
+use std::time::Duration;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
 /// The tools, for one transport's caller.
@@ -625,7 +626,7 @@ pub(crate) fn run(s: &mut App, r: Request) {
         let keep = same.and_then(|w| w.message.clone());
         let figure = figure.or(same.map(|w| w.figure)).unwrap_or_default();
         let landed = same.and_then(|w| w.landed);
-        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: std::time::Instant::now(), figure, ended: None, landed });
+        s.agents.working = Some(super::Working { session: session.clone(), tab, message: message.or(keep), at: rune::time::now(), figure, ended: None, landed });
         // What an earlier pill left pointed at goes by this one's times now.
         s.agents.unpoint = None;
         if let Some(o) = s.agents.owners.get_mut(&tab).filter(|o| o.session == session) {
@@ -850,7 +851,7 @@ pub fn decline_password(s: &mut App) {
 
 /// A save that waits for scanned pages' text: answered once the document is saved.
 fn saved_after_scan(session: &Session, doc: u64) -> Result<McpReply, String> {
-    let since = std::time::Instant::now();
+    let since = rune::time::now();
     while since.elapsed() < std::time::Duration::from_secs(180) {
         std::thread::sleep(std::time::Duration::from_millis(300));
         let Answer::Json(st) = ask(session, Action::Status)? else { continue };
@@ -880,7 +881,7 @@ fn scan(session: &Session, progress: Option<&Progress>, a: &Map<String, Value>) 
     };
     let mut st = state(Action::ScanOpen { doc, before: page_arg(a, "before"), rev })?;
     // The scanners as they're found, until the row has looked long enough to say there are none.
-    let wait = std::time::Instant::now();
+    let wait = rune::time::now();
     while st["devices"].as_array().is_none_or(|d| d.is_empty()) && st["looked"] != true && wait.elapsed() < std::time::Duration::from_secs(8) {
         std::thread::sleep(std::time::Duration::from_millis(250));
         st = state(Action::ScanState)?;
@@ -903,7 +904,7 @@ fn scan(session: &Session, progress: Option<&Progress>, a: &Map<String, Value>) 
     };
     state(Action::ScanStart(job))?;
     // Until the run ends, a page at a time as the person watches.
-    let since = std::time::Instant::now();
+    let since = rune::time::now();
     if let Some(p) = progress {
         p.say(0.0, 0.0, &format!("Scanning in {}: 0 pages so far", crate::brand::NAME));
     }

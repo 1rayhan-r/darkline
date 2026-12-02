@@ -8,6 +8,7 @@ pub mod crop;
 pub mod document;
 pub mod forms;
 pub mod image_pages;
+pub mod interleave;
 pub mod markup;
 pub mod notes;
 pub mod page_commands;
@@ -267,7 +268,7 @@ pub fn insert_blank_at(s: &mut App, at: usize) {
 }
 
 fn open_bytes(path: &Path) -> reader_core::Result<Arc<Bytes>> {
-    Bytes::open(path).map(Arc::new)
+    crate::files::bytes(path).map(Arc::new)
 }
 
 /// The active tab's editor, opened on its first edit.
@@ -280,7 +281,7 @@ pub(crate) fn editor_at(s: &mut App, i: usize) -> Option<&mut Editor> {
     let tab = s.tabs.get_mut(i)?;
     if tab.edit.editor.is_none() {
         let base = tab.doc.clone()?;
-        let t0 = std::time::Instant::now();
+        let t0 = rune::time::now();
         // The file the tab shows, as read for it: not read again.
         let password = document::password(&tab.path);
         let doc = match base.engine_file() {
@@ -421,7 +422,7 @@ pub(crate) fn show(s: &mut App, i: usize) {
     let (viewport, scale) = (s.viewport, s.scale);
     let Some(tab) = s.tabs.get_mut(i) else { return };
     let Some(ed) = tab.edit.editor.as_mut() else { return };
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     let doc = if ed.doc.history().is_empty() && ed.doc.source_count() == 1 {
         Ok(ed.base.clone())
     } else {
@@ -695,15 +696,15 @@ fn redactions(doc: &EditDoc) -> Vec<(usize, Vec<[f64; 4]>)> {
 /// extracted again (nothing may be left under a redaction) before it replaces the target.
 fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, Vec<[f64; 4]>)]) -> Result<reader_ops::edit::SaveReport, String> {
     // A random name beside the target (the save renames over it): nothing can be planted there ahead.
-    let tmp = reader_ops::pdf::durable::temp_beside(path, "redacted");
+    let tmp = crate::files::temp_beside(path, "redacted");
     let mut o = SaveOptions { mode: reader_ops::edit::SaveMode::Rewrite, new_file: !in_place, ..Default::default() };
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o).map_err(|e| t::cant_save(path.display(), e))?;
     let res = (|| {
-        let report = doc.save(&tmp, false, &o).map_err(|e| t::cant_save(path.display(), e))?;
+        let report = crate::files::save_doc(doc, &tmp, false, &o).map_err(|e| t::cant_save(path.display(), e))?;
         if report.mode != "rewrite" {
             return Err(t::not_saved_appended(path.display()));
         }
-        let check = Document::open_with_password(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(t::not_saved_doesnt_open)?;
+        let check = crate::files::open_document(&tmp, o.encrypt.as_ref().map(|e| e.user_password.as_str())).map_err(t::not_saved_doesnt_open)?;
         if check.page_count() != doc.page_count() {
             return Err(t::not_saved_page_count(check.page_count() as u64, doc.page_count()));
         }
@@ -713,11 +714,11 @@ fn write_redacted(doc: &EditDoc, path: &Path, in_place: bool, areas: &[(usize, V
             Err(e) => return Err(t::not_saved_unchecked(e)),
         }
         drop(check);
-        reader_ops::pdf::durable::replace(&tmp, path).map_err(|e| t::cant_save(path.display(), e))?;
+        crate::files::replace(&tmp, path).map_err(|e| t::cant_save(path.display(), e))?;
         Ok(report)
     })();
     if res.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        crate::files::remove(&tmp);
     }
     res
 }
@@ -734,7 +735,7 @@ fn write(doc: &EditDoc, path: &Path, in_place: bool, repaired: bool) -> Result<r
     document::keep_encrypted(doc, doc.source(0).path.as_deref().unwrap_or(path), &mut o).map_err(|e| t::cant_save(path.display(), e))?;
     // `EditDoc::save` reads the new file back (it parses, with every page) before it replaces
     // the old one, so a bad write never reaches the file.
-    doc.save(path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
+    crate::files::save_doc(doc, path, in_place, &o).map_err(|e| t::cant_save(path.display(), e))
 }
 
 /// What's being typed into a form field, a text edit, a text box or a note, taken into the
@@ -782,7 +783,7 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
     let tab = &mut s.tabs[i];
     let ed = tab.edit.editor.as_ref().expect("editor");
     let (id, texts) = (tab.id, ed.doc.history().iter().any(|o| matches!(o, Op::EditText { .. } | Op::EditBlock { .. } | Op::CloseUp { .. })));
-    let t0 = std::time::Instant::now();
+    let t0 = rune::time::now();
     match write(&ed.doc, &path, in_place, tab.damaged.is_some()) {
         Ok(r) => {
             if s.trace {
@@ -810,7 +811,8 @@ pub fn save(s: &mut App, i: usize, to: Option<PathBuf>) -> bool {
 
 /// ⌘S: save the active tab where it is, or ask where for an untitled one.
 pub fn save_command(s: &mut App, tx: &mut Tx) {
-    if s.tab().is_some_and(|t| t.edit.untitled) {
+    // In the browser a file opened has nowhere to be written back: Save asks where (files.rs).
+    if s.tab().is_some_and(|t| t.edit.untitled || !crate::files::has_place(&t.path)) {
         save_as_dialog(s, tx);
     } else {
         let i = s.active;
@@ -820,7 +822,7 @@ pub fn save_command(s: &mut App, tx: &mut Tx) {
 
 /// Show the file just saved: same pages, so everything rendered stays; the history starts again.
 pub(crate) fn reopen(s: &mut App, i: usize, path: PathBuf) {
-    let Ok(doc) = Document::open_with_password(&path, document::password(&path).as_deref()) else { return };
+    let Ok(doc) = crate::files::open_document(&path, document::password(&path).as_deref()) else { return };
     s.edit.mk.picked = None;
     let tab = &mut s.tabs[i];
     tab.edit.revs = tab.edit.rev() + 1;
@@ -868,11 +870,9 @@ pub fn save_as_dialog(s: &mut App, tx: &mut Tx) {
     // An untitled document's file is under the cache: the dialog starts where it likes.
     let (name, directory) = if tab.edit.untitled { (Some(format!("{}.pdf", tab.title)), None) } else { (name, tab.path.parent().map(Path::to_path_buf)) };
     let options = FileDialogOptions { title: t::save_as_title().into(), file_name: name, directory, ..Default::default() }.filter("PDF", &["pdf"]);
-    tx.save_file(options, move |s: &mut App, result, _tx| {
-        if let Ok(Some(path)) = result
-            && let Some(i) = s.tabs.iter().position(|t| t.id == id)
-        {
-            save(s, i, Some(path));
+    crate::files::ask_save(tx, options, move |s: &mut App, target, _tx| {
+        if let Some(i) = s.tabs.iter().position(|t| t.id == id) {
+            save(s, i, Some(crate::files::path_of(&target)));
         }
     });
 }
@@ -950,15 +950,13 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     let Some(closing) = s.edit.closing.take() else { return };
     let Some(keep) = save_first else { return };
     let Some(i) = asked(s, closing) else { return };
-    if keep && s.tabs[i].edit.untitled {
+    if keep && (s.tabs[i].edit.untitled || !crate::files::has_place(&s.tabs[i].path)) {
         // Where to, first; the closing goes on once it's saved (cancelling keeps the tab).
         let id = s.tabs[i].id;
         let options = FileDialogOptions { title: t::save_as_title().into(), file_name: Some(format!("{}.pdf", s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
-        tx.save_file(options, move |s: &mut App, result, tx| {
-            if let Ok(Some(path)) = result
-                && let Some(i) = s.tabs.iter().position(|t| t.id == id)
-            {
-                if save(s, i, Some(path)) {
+        crate::files::ask_save(tx, options, move |s: &mut App, target, tx| {
+            if let Some(i) = s.tabs.iter().position(|t| t.id == id) {
+                if save(s, i, Some(crate::files::path_of(&target))) {
                     s.edit.closing = Some(closing);
                     settle(s, Some(false), tx);
                 } else {

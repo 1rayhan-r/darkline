@@ -38,6 +38,10 @@ pub fn release() {
 
 /// Block a worker until the first page is on screen (at most two seconds).
 pub fn wait_page_shown() {
+    // Without threads the open runs between frames on the UI's own thread: nothing to wait for.
+    if cfg!(not(feature = "threads")) {
+        return;
+    }
     let s = SHOWN.0.lock().unwrap();
     let _ = SHOWN.1.wait_timeout_while(s, Duration::from_secs(2), |shown| !*shown);
 }

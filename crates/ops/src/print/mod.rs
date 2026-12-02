@@ -113,7 +113,7 @@ pub struct PrintTimings {
     pub total_ms: f64,
 }
 
-fn ms(t: std::time::Instant) -> f64 {
+fn ms(t: reader_core::par::Instant) -> f64 {
     (t.elapsed().as_secs_f64() * 1e5).round() / 100.0
 }
 
@@ -239,7 +239,7 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
     {
         return Err(invalid("the image resolution must be between 10 and 2400 dpi"));
     }
-    let t0 = std::time::Instant::now();
+    let t0 = reader_core::par::Instant::now();
     let mut d = doc.clone();
     let mut report = PrintReport { pages: o.pages.len(), ..Default::default() };
     match forms::ensure_appearances(&mut d) {
@@ -247,7 +247,7 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
         Err(e) => report.warnings.push(format!("form fields without an appearance print blank: {}", e.message)),
     }
     report.timings.fields_ms = ms(t0);
-    let t = std::time::Instant::now();
+    let t = reader_core::par::Instant::now();
     let layers = Layers::read(&d);
     let refs = d.pages();
     let turns: Vec<i32> = match &d.st.pages {
@@ -274,7 +274,7 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
     let root = d.add(Obj::Dict(cat));
     d.st.root = Some(root);
     report.timings.pages_ms = ms(t);
-    let t = std::time::Instant::now();
+    let t = reader_core::par::Instant::now();
 
     let dpi = match (perm, o.as_image) {
         (PrintPermission::LowQuality, a) => Some(a.unwrap_or(LOW_QUALITY_DPI).min(LOW_QUALITY_DPI)),
@@ -303,7 +303,7 @@ fn write_job(doc: &EditDoc, o: &PrintOptions, out: Out) -> Result<PrintReport> {
         let (vector, f) = crate::pdf::durable::create_beside(out, "vector").map_err(io)?;
         let r = d.save_to(f, &save).and_then(|_| {
             report.timings.write_ms = ms(t);
-            let t = std::time::Instant::now();
+            let t = reader_core::par::Instant::now();
             let which: Vec<usize> = if dpi.is_some() { (0..o.pages.len()).collect() } else { hidden_layers.clone() };
             report.image_dpi = Some(dpi.unwrap_or(IMAGE_DPI));
             report.image_pages = which.len();

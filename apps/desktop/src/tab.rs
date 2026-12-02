@@ -6,8 +6,9 @@ use reader_core::{CancelToken, Document, FindProgress, PageMatches, Point, Rect,
 use rune::{GesturePhase, Live, Spring, WheelEvent};
 use std::path::PathBuf;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::mpsc::{Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::Receiver;
+use rune::time::Instant;
+use std::time::Duration;
 
 /// The spring a pull past the ends returns on (the view's offset binding).
 pub const RETURN: Spring = Spring::new(0.4, 0.0);
@@ -126,7 +127,7 @@ pub struct Search {
     asked: HashSet<usize>,
     pub cancel: Option<CancelToken>,
     pub rx: Option<Receiver<SearchMsg>>,
-    pub resolve: Option<Sender<usize>>,
+    pub resolve: Option<crate::background::Lane<usize>>,
     pub done: bool,
 }
 
@@ -166,9 +167,9 @@ impl Search {
     pub fn want(&mut self, page: usize) {
         if self.pages.contains_key(&page)
             && self.asked.insert(page)
-            && let Some(tx) = &self.resolve
+            && let Some(lane) = &self.resolve
         {
-            let _ = tx.send(page);
+            lane.send(page);
         }
     }
 
