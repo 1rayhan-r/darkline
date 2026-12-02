@@ -45,6 +45,9 @@ class Scan private constructor(private var handle: Long) : Closeable {
     /** Keeps [jpeg] (the camera's, as it is) as a new page, or in place of page [replace]: its index, or -1. */
     fun add(jpeg: ByteArray, corners: FloatArray?, exif: Int, replace: Int = -1): Int = Native.scanAdd(handle, jpeg, corners, exif, replace)
 
+    /** Attaches the detector's recent preview burst frames to page [i] for glare / low-light restoration. */
+    fun attachBurst(i: Int, detector: Detector): Boolean = detector.nativeHandle != 0L && Native.scanAttachBurst(handle, i, detector.nativeHandle) == 0
+
     fun set(i: Int, corners: FloatArray?, mode: Int, turn: Int): Boolean = Native.scanSet(handle, i, corners, mode, turn) == 0
 
     fun move(from: Int, to: Int): Boolean = Native.scanMove(handle, from, to) == 0
@@ -118,12 +121,21 @@ class Look(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val d
 /** The live page detector for one camera (reader_detector_*): its smoothing spans frames, so one thread. */
 class Detector : Closeable {
     private var handle = Native.detectorNew()
+    internal val nativeHandle: Long get() = handle
     private val quad = FloatArray(8)
 
     /** [luma]: CameraX's plane 0 (direct); [rotation]: degrees the frame is turned from upright. Null when the detector can't run. */
     fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Look? {
         if (handle == 0L) return null
         val f = Native.detectorLook(handle, luma, width, height, rowStride, rotation, quad)
+        if (f < 0) return null
+        return Look(if (f and FOUND != 0) quad.copyOf() else null, f and STEADY != 0, f and SMALL != 0, f and DARK != 0, (f shr 8) and 0xFF, ((f shr 16) and 0xFF) / 255f)
+    }
+
+    /** Full YUV 4:2:0 look (CameraX planes 0, 1, 2): enables colour silhouette detection and buffers preview burst frames. */
+    fun lookYuv(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int): Look? {
+        if (handle == 0L) return null
+        val f = Native.detectorLookYuv(handle, luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation, quad)
         if (f < 0) return null
         return Look(if (f and FOUND != 0) quad.copyOf() else null, f and STEADY != 0, f and SMALL != 0, f and DARK != 0, (f shr 8) and 0xFF, ((f shr 16) and 0xFF) / 255f)
     }

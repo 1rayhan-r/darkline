@@ -84,6 +84,33 @@ pub fn flatten(p: &Photo) -> Result<Page> {
     })
 }
 
+/// Warp an upright RGB8 preview buffer (`sw` × `sh`) along normalised `corners` directly into an
+/// output `Page` of exact size `out_w` × `out_h` (matching a primary flattened page for burst merge).
+pub fn flatten_rgb_to(rgb: &[u8], sw: u32, sh: u32, corners: Option<[f32; 8]>, out_w: u32, out_h: u32, dpi: f32) -> Result<Page> {
+    if sw == 0 || sh == 0 || out_w == 0 || out_h == 0 || rgb.len() < (sw as usize * sh as usize * 3) {
+        return Err(bad("preview frame size"));
+    }
+    let c = corners.unwrap_or([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]);
+    if c.iter().any(|v| !v.is_finite() || !(-0.1..=1.1).contains(v)) {
+        return Err(bad("preview corners outside frame"));
+    }
+    let pts: [[f32; 2]; 4] = std::array::from_fn(|i| [c[i * 2] * sw as f32, c[i * 2 + 1] * sh as f32]);
+    if !convex(&pts) {
+        return Err(bad("preview corners not convex"));
+    }
+    let (wf, hf) = (out_w as f32, out_h as f32);
+    let hm = homography([[0.0, 0.0], [wf, 0.0], [wf, hf], [0.0, hf]], pts).ok_or_else(|| bad("preview homography"))?;
+    let src = Raster { w: sw, h: sh, ch: 3, data: rgb[..sw as usize * sh as usize * 3].to_vec() };
+    let warped = src.warp(out_w, out_h, &hm);
+    Ok(Page {
+        page: 0,
+        side: Side::Front,
+        dpi: [dpi; 2],
+        blank: None,
+        image: Image { format: Format::Raw(Pixels::Rgb8), width: warped.w, height: warped.h, data: warped.data },
+    })
+}
+
 fn cross(o: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 }

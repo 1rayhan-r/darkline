@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 29
+#define READER_ABI_VERSION 30
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -463,7 +463,8 @@ typedef struct ReaderBytes ReaderBytes;
 typedef struct ReaderCancel ReaderCancel;
 
 /**
- * Android's live page detector: one per camera, its smoothing across frames.
+ * Live page detector: one per camera, its smoothing across frames and a 4-frame preview ring
+ * buffer for automatic post-capture glare and low-light burst merging.
  */
 typedef struct ReaderDetector ReaderDetector;
 
@@ -2753,6 +2754,14 @@ enum ReaderStatus reader_edit_add_text_layer(struct ReaderEdit *edit,
                                              struct ReaderEditState *state);
 
 /**
+ * Attach the live detector's recent buffered preview frames (up to 4) to page `page` so
+ * `reader_scan_process` can automatically run glare or low-light burst merging when needed.
+ */
+enum ReaderStatus reader_scan_attach_burst(struct ReaderScan *scan,
+                                           uint32_t page,
+                                           const struct ReaderDetector *detector);
+
+/**
  * A page detector for one camera (free it with reader_detector_free).
  */
 enum ReaderStatus reader_detector_new(struct ReaderDetector **detector);
@@ -2785,6 +2794,27 @@ enum ReaderStatus reader_detector_look(struct ReaderDetector *detector,
                                        uint32_t row_stride,
                                        uint32_t rotation,
                                        struct ReaderSeen *seen);
+
+/**
+ * Look for a page in a camera's YUV 4:2:0 frame (luma + half-resolution Cb and Cr planes,
+ * `uv_px` = 1 for planar I420 or 2 for semi-planar NV12/NV21): uses colour-agnostic coarse
+ * silhouette detection on misses and keeps a tiny 4-frame preview ring buffer for automatic
+ * post-capture glare and low-light burst merging.
+ */
+enum ReaderStatus reader_detector_look_yuv(struct ReaderDetector *detector,
+                                           const uint8_t *luma,
+                                           size_t luma_len,
+                                           uint32_t width,
+                                           uint32_t height,
+                                           uint32_t luma_stride,
+                                           const uint8_t *cb,
+                                           size_t cb_len,
+                                           const uint8_t *cr,
+                                           size_t cr_len,
+                                           uint32_t uv_stride,
+                                           uint32_t uv_px,
+                                           uint32_t rotation,
+                                           struct ReaderSeen *seen);
 
 /**
  * How many model files PP-OCR needs (reader_ocr_model).

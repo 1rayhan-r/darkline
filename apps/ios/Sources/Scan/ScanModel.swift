@@ -360,7 +360,7 @@ final class ScanModel: Identifiable {
 
     private func keep(_ data: Data, _ q: Quad, auto: Bool) {
         let replacing = retaking
-        draft.add(data, quad: q, exif: ScanDraft.exif(data), replacing: replacing) { [weak self] page in
+        draft.add(data, quad: q, exif: ScanDraft.exif(data), replacing: replacing, attachBurst: source?.burstAttacher) { [weak self] page in
             guard let self else { return }
             self.capturing = false
             guard let page else { return self.failed() }

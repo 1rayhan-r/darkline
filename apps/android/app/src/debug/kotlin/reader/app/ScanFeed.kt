@@ -35,7 +35,7 @@ internal object ScanFeed {
         private val main = Handler(Looper.getMainLooper())
         private val loop = Executors.newSingleThreadScheduledExecutor { Thread(it, "scan-feed") }
         private var shown = -1
-        private var luma: ByteBuffer? = null
+        private var yuv: Triple<ByteBuffer, ByteBuffer, ByteBuffer>? = null
         private var looks = 0
         private var nanos = 0L
 
@@ -56,12 +56,12 @@ internal object ScanFeed {
                 shown = i
                 val bmp = BitmapFactory.decodeFile(photos[i].path, BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return
                 main.post { image.setImageBitmap(bmp) }
-                luma = luma(bmp)
+                yuv = yuv420(bmp)
             }
-            val y = luma ?: return
+            val (y, cb, cr) = yuv ?: return
             if (!looking) return
             val t = System.nanoTime()
-            val seen = detector.look(y, W, H, W, 0)
+            val seen = detector.lookYuv(y, W, H, W, cb, cr, W / 2, 1, 0)
             nanos += System.nanoTime() - t
             if (++looks % 30 == 0) {
                 Log.i(TAG, "detector: %.2f ms a frame over 30".format(nanos / 30 / 1e6))
@@ -78,20 +78,38 @@ internal object ScanFeed {
             }
         }
 
+        override fun attachBurst(scan: reader.engine.Scan, page: Int) = detector.attachBurst(scan, page)
+
         override fun close() {
             loop.execute { detector.close() }
             loop.shutdown()
         }
 
-        /** The photo as the camera's analysis frame: 640 x 480 (or 480 x 640 upright), grey, its rows packed. */
-        private fun luma(bmp: Bitmap): ByteBuffer {
+        /** The photo as the camera's analysis frame: 480 x 640 upright YUV 4:2:0 (planar I420). */
+        private fun yuv420(bmp: Bitmap): Triple<ByteBuffer, ByteBuffer, ByteBuffer> {
             val s = bmp.scale(W, H)
             val px = IntArray(W * H)
             s.getPixels(px, 0, W, 0, 0, W, H)
-            val b = ByteBuffer.allocateDirect(W * H)
-            for (p in px) b.put((0.299f * (p shr 16 and 0xFF) + 0.587f * (p shr 8 and 0xFF) + 0.114f * (p and 0xFF)).roundToInt().toByte())
-            b.rewind()
-            return b
+            val y = ByteBuffer.allocateDirect(W * H)
+            val cb = ByteBuffer.allocateDirect((W / 2) * (H / 2))
+            val cr = ByteBuffer.allocateDirect((W / 2) * (H / 2))
+            for (row in 0 until H) {
+                for (col in 0 until W) {
+                    val p = px[row * W + col]
+                    val r = (p shr 16) and 0xFF
+                    val g = (p shr 8) and 0xFF
+                    val b = p and 0xFF
+                    y.put(((77 * r + 150 * g + 29 * b) shr 8).coerceIn(0, 255).toByte())
+                    if ((row and 1) == 0 && (col and 1) == 0) {
+                        cb.put((128 + ((-43 * r - 85 * g + 128 * b) shr 8)).coerceIn(0, 255).toByte())
+                        cr.put((128 + ((128 * r - 107 * g - 21 * b) shr 8)).coerceIn(0, 255).toByte())
+                    }
+                }
+            }
+            y.rewind()
+            cb.rewind()
+            cr.rewind()
+            return Triple(y, cb, cr)
         }
     }
 

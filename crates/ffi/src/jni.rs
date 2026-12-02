@@ -1448,6 +1448,68 @@ extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jo
     })
 }
 
+#[allow(clippy::too_many_arguments)]
+extern "system" fn detector_look_yuv(
+    env: *mut JNIEnv,
+    _: jclass,
+    d: jlong,
+    luma: jobject,
+    w: jint,
+    h: jint,
+    stride: jint,
+    cb: jobject,
+    cr: jobject,
+    uv_stride: jint,
+    uv_px: jint,
+    rotation: jint,
+    q: jfloatArray,
+) -> jint {
+    guard(-1, || unsafe {
+        let Some((yp, yn)) = direct(env, luma) else {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        };
+        if w < 0 || h < 0 || stride < 0 || uv_stride < 0 || uv_px < 0 || q.is_null() || len(env, q) < 8 {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let (cbp, cbn) = direct(env, cb).unwrap_or((ptr::null_mut(), 0));
+        let (crp, crn) = direct(env, cr).unwrap_or((ptr::null_mut(), 0));
+        let mut seen = ReaderSeen::default();
+        if status(reader_detector_look_yuv(
+            d as *mut ReaderDetector,
+            yp,
+            yn,
+            w as u32,
+            h as u32,
+            stride as u32,
+            cbp,
+            cbn,
+            crp,
+            crn,
+            uv_stride as u32,
+            uv_px as u32,
+            rotation.rem_euclid(360) as u32,
+            &mut seen,
+        )) != 0
+        {
+            return -1;
+        }
+        (**env).SetFloatArrayRegion.unwrap()(env, q, 0, 8, seen.quad.as_ptr());
+        let progress = (seen.progress.clamp(0.0, 1.0) * 255.0).round() as u32;
+        (seen.found | seen.steady << 1 | seen.small << 2 | seen.dark << 3 | seen.tip << 8 | progress << 16) as jint
+    })
+}
+
+extern "system" fn scan_attach_burst(_: *mut JNIEnv, _: jclass, s: jlong, page: jint, d: jlong) -> jint {
+    guard(-1, || unsafe {
+        if page < 0 {
+            return status(ReaderStatus::InvalidArgument);
+        }
+        status(reader_scan_attach_burst(s as *mut ReaderScan, page as u32, d as *const ReaderDetector))
+    })
+}
+
 extern "system" fn ocr_model_count(_: *mut JNIEnv, _: jclass) -> jint {
     guard(0, || reader_ocr_model_count() as jint)
 }
@@ -2095,6 +2157,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"scanPageCount", c"(J)I", scan_page_count as *mut c_void),
             method(c"scanPage", c"(JI)[B", scan_page as *mut c_void),
             method(c"scanAdd", c"(J[B[FII)I", scan_add as *mut c_void),
+            method(c"scanAttachBurst", c"(JIJ)I", scan_attach_burst as *mut c_void),
             method(c"scanSet", c"(JI[FII)I", scan_set as *mut c_void),
             method(c"scanMove", c"(JII)I", scan_move as *mut c_void),
             method(c"scanDelete", c"(JI)I", scan_delete as *mut c_void),
@@ -2112,6 +2175,7 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"detectorReset", c"(J)V", detector_reset as *mut c_void),
             method(c"detectorTaken", c"(J)V", detector_taken as *mut c_void),
             method(c"detectorLook", c"(JLjava/nio/ByteBuffer;IIII[F)I", detector_look as *mut c_void),
+            method(c"detectorLookYuv", c"(JLjava/nio/ByteBuffer;IIILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;III[F)I", detector_look_yuv as *mut c_void),
             method(c"ocrModelCount", c"()I", ocr_model_count as *mut c_void),
             method(c"ocrModel", c"(I)[Ljava/lang/String;", ocr_model as *mut c_void),
             method(c"ocrCheckModel", c"(ILjava/lang/String;)I", ocr_check_model as *mut c_void),

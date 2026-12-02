@@ -194,7 +194,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A still taken: into the draft (synced), then shown ([kept]), then made and read. */
-    fun keep(jpeg: ByteArray, rotation: Int, corners: FloatArray?, kept: () -> Unit = {}, failed: () -> Unit) {
+    fun keep(jpeg: ByteArray, rotation: Int, corners: FloatArray?, attachBurst: (Scan, Int) -> Unit = { _, _ -> }, kept: () -> Unit = {}, failed: () -> Unit) {
         val replace = retaking
         retaking = null
         viewModelScope.launch(disk) {
@@ -204,6 +204,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
                 s
             }
             val i = s?.add(jpeg, corners, rotation, replace ?: -1) ?: -1
+            if (i >= 0 && s != null) attachBurst(s, i)
             if (i < 0) {
                 Log.w(TAG, "a page wasn't kept: " + Native.lastError())
                 withContext(Dispatchers.Main) {

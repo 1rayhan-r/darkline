@@ -22,6 +22,7 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import reader.engine.Detector
+import reader.engine.Scan
 
 /**
  * What the page detector saw in a frame: the page's [quad] (TL, TR, BR, BL, x then y, normalised
@@ -38,9 +39,15 @@ class Seen(val quad: FloatArray?, val steady: Boolean, val small: Boolean, val d
     override fun hashCode() = (((quad.contentHashCode() * 31 + steady.hashCode()) * 31 + small.hashCode()) * 31 + dark.hashCode() * 7 + tip) * 31 + progress.hashCode()
 }
 
-/** Looks for a page in a frame's luma plane ([rotation]: degrees the frame is turned from upright), on the analysis thread. */
+/** Looks for a page in a frame's luma or YUV 4:2:0 planes ([rotation]: degrees the frame is turned from upright), on the analysis thread. */
 interface PageDetector : Closeable {
     fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen
+
+    fun lookYuv(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int): Seen =
+        look(luma, width, height, rowStride, rotation)
+
+    /** Attach recent preview burst frames to [scan]'s [page] for glare / low-light restoration. */
+    fun attachBurst(scan: Scan, page: Int) {}
 
     /** A page was just taken: it isn't steady again until a page turns or the camera moves. */
     fun taken() {}
@@ -77,6 +84,14 @@ class CoreDetector : PageDetector {
     override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen =
         d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
 
+    override fun lookYuv(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int): Seen =
+        d.lookYuv(luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) }
+            ?: LightMeter.look(luma, width, height, rowStride, rotation)
+
+    override fun attachBurst(scan: Scan, page: Int) {
+        scan.attachBurst(page, d)
+    }
+
     override fun taken() = d.taken()
 
     override fun close() = d.close()
@@ -96,6 +111,9 @@ interface ScanSource {
 
     /** Starts it; [failed] when it can't. */
     fun start(failed: () -> Unit)
+
+    /** Attach buffered preview burst frames to [scan]'s [page] for glare / low-light restoration. */
+    fun attachBurst(scan: Scan, page: Int) {}
 
     /** A still: its JPEG bytes and the degrees it's turned from upright, on the main thread. */
     fun take(done: (ByteArray, Int) -> Unit, failed: () -> Unit)
@@ -173,7 +191,13 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
             if (searching && at - lookedAt < SEARCH_NS) return
             lookedAt = at
             val y = it.planes[0]
-            val seen = detector().look(y.buffer, it.width, it.height, y.rowStride, it.imageInfo.rotationDegrees)
+            val seen = if (it.planes.size >= 3) {
+                val u = it.planes[1]
+                val v = it.planes[2]
+                detector().lookYuv(y.buffer, it.width, it.height, y.rowStride, u.buffer, v.buffer, u.rowStride, u.pixelStride, it.imageInfo.rotationDegrees)
+            } else {
+                detector().look(y.buffer, it.width, it.height, y.rowStride, it.imageInfo.rotationDegrees)
+            }
             searching = seen.quad == null
             onSeen(seen)
         }
@@ -198,6 +222,8 @@ class ScanCamera(context: Context, private val owner: LifecycleOwner, private va
             override fun onError(e: ImageCaptureException) = failed()
         })
     }
+
+    override fun attachBurst(scan: Scan, page: Int) = detector().attachBurst(scan, page)
 
     /** Stops looking; the detector is let go on its own thread, after the last frame it looked at. */
     override fun close() {
