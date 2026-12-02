@@ -470,6 +470,12 @@ mod imp {
             }
         }
 
+        /// Nothing queued or building.
+        pub fn idle(&self) -> bool {
+            let st = self.shared.0.lock().unwrap();
+            st.queue.is_empty() && st.building.is_empty() && !self.landed.load(Ordering::Acquire)
+        }
+
         /// Block until nothing is queued or building (headless snapshots), at most `timeout`.
         pub fn wait_idle(&self, timeout: std::time::Duration) {
             let t = std::time::Instant::now();
@@ -1255,6 +1261,9 @@ mod imp {
             None
         }
         pub fn wait_idle(&self, _timeout: std::time::Duration) {}
+        pub fn idle(&self) -> bool {
+            true
+        }
         pub fn on_gpu(&self) -> bool {
             false
         }

@@ -64,6 +64,8 @@ pub struct App {
     pub title: String,
     /// Headless frame benchmarks: don't wait for renders (`READER_BENCH`).
     pub bench: bool,
+    /// A headless `--settle` run: Rune waits for the renders (`settled`), so nothing blocks for them.
+    pub settle: bool,
     pub polled: bool,
     /// The (document, scale) whose on-screen tiles were last all shown, and the (document,
     /// scale) the view waits on with when it started: traced as "view sharp".
@@ -276,6 +278,7 @@ pub fn init() -> App {
         ocr: Default::default(),
         title: brand::NAME.to_string(),
         bench: std::env::var_os(brand::env_var("BENCH")).is_some(),
+        settle: headless && std::env::args().any(|a| a == "--settle"),
         polled: false,
         sharp: None,
         sharp_since: None,
@@ -606,12 +609,12 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         tiles::sync(s);
         changed = true;
     }
-    if s.headless && !s.bench && s.renderer.busy() {
+    if s.snapshot_blocks() && s.renderer.busy() {
         s.renderer.wait_idle(Duration::from_secs(10));
         changed |= tiles::sync(s);
     }
     // A snapshot shows recognised text (for checking selection on scans).
-    if s.headless && !s.bench && s.ocr.busy() {
+    if s.snapshot_blocks() && s.ocr.busy() {
         let t0 = Instant::now();
         while s.ocr.busy() && t0.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(5));
@@ -637,6 +640,21 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 impl App {
+    /// A headless snapshot without `--settle` (nor `READER_BENCH`) waits for its renders on the UI
+    /// thread, so the one frame it captures shows finished pages.
+    pub fn snapshot_blocks(&self) -> bool {
+        self.headless && !self.bench && !self.settle
+    }
+
+    /// For `--settle` (`App::settle_ready`): nothing rendering, recognising or recording, and what
+    /// landed shown.
+    pub fn settled(&self) -> bool {
+        !self.renderer.busy()
+            && !self.ocr.busy()
+            && self.gpu.as_ref().is_none_or(|g| g.idle())
+            && !self.landed.load(Ordering::Acquire)
+    }
+
     pub fn tab(&self) -> Option<&Tab> {
         self.tabs.get(self.active)
     }

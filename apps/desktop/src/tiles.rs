@@ -293,6 +293,7 @@ pub fn sync(s: &mut App) -> bool {
         crate::edit::pages::jobs(s, &doc, &mut thumbs);
     }
     let other = other(s, scale);
+    let blocks = s.snapshot_blocks();
     let Some(tab) = s.tabs.get_mut(s.active) else { return false };
     let Some(doc) = tab.doc.clone() else { return false };
     if vw <= 0.0 || tab.view.layout.len() == 0 {
@@ -341,7 +342,7 @@ pub fn sync(s: &mut App) -> bool {
                     g.want_more(&o.doc, o.scenes.iter().copied(), o.rs);
                 }
             }
-            if s.headless && !s.bench {
+            if blocks {
                 // A snapshot plans once: know which pages the GPU can't draw (no display list)
                 // before planning, so they get CPU tiles.
                 g.wait_idle(std::time::Duration::from_secs(20));
@@ -380,7 +381,7 @@ pub fn sync(s: &mut App) -> bool {
     // What the view holds, taken from the renderer's cache, isn't rendered again.
     jobs.retain(|j| !s.tiles.get(&j.key).is_some_and(|sh| sh.lent.is_some()));
     s.renderer.want(jobs);
-    if s.headless && !s.bench {
+    if blocks {
         // A snapshot shows finished pages: wait for this view's work.
         s.renderer.wait_idle(std::time::Duration::from_secs(20));
     }
