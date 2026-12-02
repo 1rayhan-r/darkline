@@ -9,6 +9,7 @@
 
 mod analyse;
 mod encode;
+mod illum;
 mod photo;
 mod raster;
 
@@ -127,6 +128,9 @@ pub fn process(page: &Page, o: &Options) -> Result<Processed> {
     if jpeg_fits && !changed && dpi <= target + 1.0 {
         return Ok(Processed { image: unchanged(page, &r, dpi), class, blank, skew, cropped, rotate });
     }
+    // Paper-Supported Field illumination & shadow flattening for Colour/Grey pages (flattened
+    // photos arrive as Format::Raw, never unchanged scanner JPEGs; safe no-op on blank/full-bleed).
+    let flatten_light = !blank && matches!(page.image.format, Format::Raw(_));
     let mut class = class;
     let image = match class {
         ColourMode::BlackAndWhite => {
@@ -139,14 +143,29 @@ pub fn process(page: &Page, o: &Options) -> Result<Processed> {
             // page) loses what's there in black and white: kept as compact grey instead.
             if encode::dark_share(&n.data, r.w, r.h, dpi) > DARK_SHARE {
                 class = ColourMode::Grey;
-                grey_jpeg(&grey, r.w, r.h, dpi, paper, COMPACT_GREY_DPI, 50)?
+                if flatten_light {
+                    illum::flatten_illumination(&mut r);
+                    grey = r.grey();
+                }
+                let p = if flatten_light { raster::paper_level(&grey) } else { paper };
+                grey_jpeg(&grey, r.w, r.h, dpi, p, COMPACT_GREY_DPI, 50)?
             } else {
                 let ink = encode::threshold(&n.data, r.w, r.h, dpi);
                 encode::bilevel(&ink, r.w, r.h, dpi)?
             }
         }
-        ColourMode::Grey => grey_jpeg(&grey, r.w, r.h, dpi, paper, GREY_DPI, 65)?,
+        ColourMode::Grey => {
+            if flatten_light {
+                illum::flatten_illumination(&mut r);
+                grey = r.grey();
+            }
+            let p = if flatten_light { raster::paper_level(&grey) } else { paper };
+            grey_jpeg(&grey, r.w, r.h, dpi, p, GREY_DPI, 65)?
+        }
         ColourMode::Colour => {
+            if flatten_light {
+                illum::flatten_illumination(&mut r);
+            }
             let (s, d) = if dpi > COLOUR_DPI + 1.0 {
                 let k = COLOUR_DPI / dpi;
                 (r.shrink(((r.w as f32 * k).round() as u32).max(1), ((r.h as f32 * k).round() as u32).max(1)), COLOUR_DPI)
