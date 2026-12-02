@@ -18,6 +18,8 @@ final class PdfIndex {
         var modified: Date
         var size: Int64
         var id: String { (folder?.uuidString ?? "") + "/" + path }
+        /// One of the scans: in the app's Scans folder (WindowModel.scansFolder).
+        var isScan: Bool { folder == nil && path.hasPrefix("Scans/") }
     }
 
     /// A folder picked: a security-scoped bookmark, and its name as Files gives it.
