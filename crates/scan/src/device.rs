@@ -87,6 +87,17 @@ pub struct DeviceInfo {
     pub address: Option<String>,
 }
 
+impl DeviceInfo {
+    /// Whether `other` is this scanner seen another way (through another backend): the same
+    /// UUID, or for network scanners the same IP address (a WSD scanner Windows added, whose
+    /// endpoint UUID isn't its eSCL one).
+    pub fn same_device(&self, other: &DeviceInfo) -> bool {
+        let uuid = self.uuid.is_some() && self.uuid.as_deref().map(crate::normal_uuid) == other.uuid.as_deref().map(crate::normal_uuid);
+        let ip = |d: &DeviceInfo| (d.connection == Connection::Network).then(|| d.address.as_deref()?.parse::<std::net::IpAddr>().ok()).flatten();
+        uuid || ip(self).is_some_and(|a| ip(other) == Some(a))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum Connection {

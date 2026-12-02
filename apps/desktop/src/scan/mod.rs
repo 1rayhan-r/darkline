@@ -1072,6 +1072,14 @@ pub fn poll(s: &mut App, _tx: &mut Tx) -> bool {
 fn message(s: &mut App, m: Msg) {
     match m {
         Msg::Found(d) => {
+            // The same scanner through a preferred backend (eSCL after WIA) takes the other's
+            // place, and the choice of it while nothing scans.
+            if let Some(i) = s.scan.devices.iter().position(|x| x.id != d.id && x.same_device(&d)) {
+                let old = std::mem::replace(&mut s.scan.devices[i], d.clone());
+                if s.scan.run.is_none() && s.scan.device.as_ref().is_some_and(|x| x.id == old.id) {
+                    pick(s, d.clone());
+                }
+            }
             if !s.scan.devices.iter().any(|x| x.id == d.id) {
                 s.scan.devices.push(d.clone());
             }

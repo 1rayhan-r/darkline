@@ -29,6 +29,8 @@ mod track;
 pub mod process;
 #[cfg(target_os = "linux")]
 pub mod sane;
+#[cfg(windows)]
+pub mod wia;
 
 pub use cancel::Cancel;
 pub use device::*;
@@ -46,10 +48,8 @@ pub struct Scanners {
 impl Scanners {
     /// This platform's backends. ImageCaptureCore leads on macOS (it reaches AirScan scanners on
     /// the network and over USB, and makers' ICA drivers), with eSCL after it for when ICA can't
-    /// be used. eSCL comes first everywhere else; SANE follows on Linux for scanners only their
-    /// maker's driver reaches.
-    ///
-    /// Slots: WIA follows eSCL on Windows.
+    /// be used. eSCL comes first everywhere else; SANE follows on Linux and WIA on Windows, for
+    /// scanners only their maker's driver (or Windows' WSD driver) reaches.
     // Pushed one by one: which backends there are, and in which order, depends on the platform.
     #[allow(clippy::vec_init_then_push)]
     pub fn platform() -> Self {
@@ -59,6 +59,8 @@ impl Scanners {
         backends.push(Arc::new(escl::Backend::new()));
         #[cfg(target_os = "linux")]
         backends.push(Arc::new(sane::Backend::new()));
+        #[cfg(windows)]
+        backends.push(Arc::new(wia::Backend::new()));
         Self { backends }
     }
 
@@ -73,9 +75,9 @@ impl Scanners {
 
     /// Look for scanners for up to `timeout` (or until `cancel`), every backend at once, calling
     /// `found` for each scanner as it turns up (on this thread). A scanner several backends see
-    /// (its eSCL `uuid` the same) is listed once, as the most preferred backend's: reported by
-    /// the first to find it, and reported again (the same `uuid`, replacing it) if a backend
-    /// preferred over that one finds it later. A backend that fails (no network, its library
+    /// ([`DeviceInfo::same_device`]) is listed once, as the most preferred backend's: reported by
+    /// the first to find it, and reported again (replacing it) if a backend preferred over that
+    /// one finds it later. A backend that fails (no network, its library
     /// missing, ImageCaptureCore without a main run loop) finds nothing; the others go on.
     ///
     /// For discovery that keeps running while a scanner list is open, give a long timeout and
@@ -95,7 +97,7 @@ impl Scanners {
             drop(tx);
             let rank = |id: &DeviceId| self.backends.iter().position(|b| b.name() == id.backend()).unwrap_or(usize::MAX);
             for d in rx {
-                let dup = seen.iter().position(|s| s.id == d.id || (d.uuid.is_some() && s.uuid.as_deref().map(normal_uuid) == d.uuid.as_deref().map(normal_uuid)));
+                let dup = seen.iter().position(|s| s.id == d.id || s.same_device(&d));
                 match dup {
                     None => {
                         found(&d);
