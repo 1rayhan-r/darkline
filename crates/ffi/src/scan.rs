@@ -380,18 +380,30 @@ impl ReaderScan {
         stop()?;
         let mut flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: 0 }).map_err(scan_err)?;
         drop(jpeg);
-        // Automatic glare / low-light burst restoration when buffered preview frames exist and
-        // glare_stats or mean luminance triggers (0 ms overhead on normal well-lit pages).
+        // Automatic glare / low-light burst restoration when buffered frames exist (0 ms overhead
+        // on normal well-lit pages):
+        // - Low-light merge requires burst frames matching the capture's resolution (>= 75% w & h)
+        //   so 640p previews NEVER blur full-resolution text.
+        // - Clipped-only glare merge keeps the primary page at full resolution, leaves non-clipped
+        //   pixels bit-for-bit untouched, and patches only truly saturated glare (R,G,B >= 252)
+        //   directly from native-resolution warped previews (< 4 MB RAM even at 12 MP).
         if burst.len() >= 2 && matches!(flat.image.format, reader_scan::Format::Raw(reader_scan::Pixels::Rgb8)) {
             let (fw, fh) = (flat.image.width as usize, flat.image.height as usize);
             let gs = glare_stats(&flat.image.data, fw, fh);
-            let mean_luma = sample_mean_luma(&flat.image.data);
-            let need_glare = gs.share >= 0.015;
-            let need_low = !need_glare && mean_luma < 75.0;
+            let need_glare = (0.01..=0.35).contains(&gs.share);
+            let full_res_burst = burst.iter().all(|bf| bf.w * 4 >= flat.image.width * 3 && bf.h * 4 >= flat.image.height * 3);
+            let need_low = !need_glare && full_res_burst && sample_mean_luma(&flat.image.data) < 75.0;
             if need_glare || need_low {
                 let mut aux: Vec<reader_scan::Page> = Vec::with_capacity(burst.len());
                 for bf in &burst {
-                    if let Ok(p) = flatten_rgb_to(&bf.rgb, bf.w, bf.h, corners, flat.image.width, flat.image.height, flat.dpi[0]) {
+                    let (ow, oh) = if need_low {
+                        (flat.image.width, flat.image.height)
+                    } else {
+                        // Keep preview at its native long side with the exact aspect ratio of flat.
+                        let scale = (bf.w.max(bf.h) as f32 / flat.image.width.max(flat.image.height) as f32).min(1.0);
+                        (((flat.image.width as f32 * scale).round() as u32).max(64), ((flat.image.height as f32 * scale).round() as u32).max(64))
+                    };
+                    if let Ok(p) = flatten_rgb_to(&bf.rgb, bf.w, bf.h, corners, ow, oh, flat.dpi[0]) {
                         aux.push(p);
                     }
                 }
