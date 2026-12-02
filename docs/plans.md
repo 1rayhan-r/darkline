@@ -198,7 +198,7 @@ their entries.
 #### OCR and search for scanned PDFs on iOS and Android
 - **Deferred 2026-11-30 by the owner** (only the three in Next are next). Back when: the owner schedules it.
 - **Goal:** a scanned PDF opened on a phone selects, copies and searches like a born-digital one, on the device, with nothing to buy.
-- **Have:** the desktop's path in the core (`ocr::plan` picks the pages; `Document::recognize_cached` and `OcrCache`; `TextPage::with_ocr` merges the words); reader-ocr with Vision (iOS too) and PP-OCR. The C interface recognises scan sessions' pages only, and `reader_edit_add_text_layer` writes words into a file.
+- **Have:** the desktop's path in the core (`ocr::plan` picks the pages; `Document::recognize_cached` and `OcrCache`; `TextPage::with_ocr` merges the words); reader-ocr with Vision (iOS too) and PP-OCR. The C interface recognises scan sessions' pages only (writing words into a file will come back with this work).
 - **Approach:** the desktop's: the page shown and the next recognised when the plan says they're scans, cached per file; a search on a scanned document recognises the rest with progress; Make searchable writes the text layer. One engine path in the library: Vision on iOS (instead of the app's own call), PP-OCR on Android.
 - **C interface:** a call that recognises a page into the cache; the text and search calls merge cached words.
 - **Owner decision:** Android's PP-OCR models (31 MB measured: PP-OCRv6 small, detection 9.9 MB and recognition 21.2 MB) fetched on first use as now, or bundled (the competitor research's preference); fetching is one network call, asked once.

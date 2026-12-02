@@ -31,8 +31,13 @@ fn pdf(objs: &[String]) -> Vec<u8> {
 }
 
 fn open(bytes: &[u8]) -> (ReaderStatus, *mut ReaderDocument) {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!("reader-ffi-test-{}-{}.pdf", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    std::fs::write(&path, bytes).expect("write fixture");
+    let c = std::ffi::CString::new(path.to_str().expect("utf8 path")).expect("c path");
     let mut d = ptr::null_mut();
-    let s = unsafe { reader_open_bytes(bytes.as_ptr(), bytes.len(), ptr::null(), 0, &mut d) };
+    let s = unsafe { reader_open_path(c.as_ptr(), ptr::null(), 0, &mut d) };
+    let _ = std::fs::remove_file(&path);
     (s, d)
 }
 
@@ -44,7 +49,6 @@ fn hostile_input_fails_with_a_status_and_never_panics() {
         let (s, d) = open(b"%PDF-1.7\n\x00\xff garbage");
         assert!(s == ReaderStatus::InvalidPdf && d.is_null(), "{s:?}");
         assert!(!std::ffi::CStr::from_ptr(reader_last_error()).to_bytes().is_empty());
-        assert_eq!(reader_open_bytes(ptr::null(), 10, ptr::null(), 0, &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
         assert_eq!(reader_open_path(ptr::null(), ptr::null(), 0, &mut ptr::null_mut()), ReaderStatus::InvalidArgument);
         // A page tree that points back at itself, and a page drawing 100,000 nested saves.
         let deep = "q ".repeat(100_000);
@@ -57,10 +61,12 @@ fn hostile_input_fails_with_a_status_and_never_panics() {
         let (s, d) = open(&looped);
         not_internal(s);
         if s == ReaderStatus::Ok {
+            let n = reader_page_count(d);
+            let mut sizes = vec![ReaderSize::default(); n as usize];
+            let mut exact = 0;
+            not_internal(reader_page_sizes(d, READER_PAGE_SIZES_EXACT, ptr::null(), 0, sizes.as_mut_ptr(), sizes.len(), &mut exact));
             let mut px = vec![0u8; 64 * 64 * 4];
-            for p in 0..reader_page_count(d) + 1 {
-                let mut size = ReaderSize::default();
-                not_internal(reader_page_size(d, p, &mut size));
+            for p in 0..n + 1 {
                 not_internal(reader_render(d, p, 1.0, 0, 0, 64, 64, px.as_mut_ptr(), 256, px.len(), ptr::null(), 0, ptr::null_mut()));
                 let mut t = ptr::null_mut();
                 not_internal(reader_text_open(d, p, &mut t));

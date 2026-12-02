@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 31
+#define READER_ABI_VERSION 32
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -1212,15 +1212,6 @@ enum ReaderStatus reader_open_path(const char *path,
                                    struct ReaderDocument **document);
 
 /**
- * Open a PDF from `len` bytes (copied), with a password as reader_open_path's.
- */
-enum ReaderStatus reader_open_bytes(const uint8_t *data,
-                                    size_t len,
-                                    const uint8_t *password,
-                                    size_t password_len,
-                                    struct ReaderDocument **document);
-
-/**
  * Open the PDF an open file descriptor reads (Android's content:// documents, through
  * `ParcelFileDescriptor`), with a password as reader_open_path's, as it opens a path:
  * files up to 4 MiB are read, bigger ones mapped, so a large document isn't copied. The
@@ -1252,13 +1243,6 @@ uint32_t reader_page_count(const struct ReaderDocument *document);
 size_t reader_document_repairs(const struct ReaderDocument *document,
                                struct ReaderRepair *repairs,
                                size_t capacity);
-
-/**
- * Page `page`'s size in points, as displayed (its rotation applied).
- */
-enum ReaderStatus reader_page_size(const struct ReaderDocument *document,
-                                   uint32_t page,
-                                   struct ReaderSize *size);
 
 /**
  * How the file asks to be laid out (READER_HINT_* flags; 0 for none, or a null document): the
@@ -2742,16 +2726,6 @@ enum ReaderStatus reader_edit_insert_scan(struct ReaderEdit *edit,
                                           const struct ReaderScan *scan,
                                           uint32_t at,
                                           struct ReaderEditState *state);
-
-/**
- * Lay `count` recognised words over page `page` as invisible text (searchable, selectable),
- * their boxes normalised to the page as shown; one undo step.
- */
-enum ReaderStatus reader_edit_add_text_layer(struct ReaderEdit *edit,
-                                             uint32_t page,
-                                             const struct ReaderScanWord *words,
-                                             size_t count,
-                                             struct ReaderEditState *state);
 
 /**
  * Attach the live detector's recent buffered preview frames (up to 4) to page `page` so

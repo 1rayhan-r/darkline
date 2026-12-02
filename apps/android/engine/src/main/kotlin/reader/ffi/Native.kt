@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 31
+    const val ABI = 32
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -271,8 +271,6 @@ object Native {
     external fun scanWritePdf(scan: Long, path: String?, fd: Int, cancel: Long): Int
     /** The scan's pages at index at (after page N: N + 1), with their text, as one undo step. */
     external fun editInsertScan(edit: Long, scan: Long, at: Int): Int
-    /** Words over a page as invisible text, texts[i]'s box quads[8i until 8i+8] normalised to the page; one undo step. */
-    external fun editAddTextLayer(edit: Long, page: Int, texts: Array<String>, quads: FloatArray): Int
     external fun detectorNew(): Long
     external fun detectorFree(detector: Long)
     external fun detectorReset(detector: Long)
@@ -296,8 +294,6 @@ object Native {
     external fun runsItems(runs: Long): ByteBuffer
     external fun runsStrings(runs: Long): ByteBuffer
     external fun runsFree(runs: Long)
-    /** What setting run index to text would do (a ReaderTextSetting copy: the standard font standing in, how many characters it sets, how many no font has); nothing changes. */
-    external fun editCheckText(edit: Long, page: Int, index: Int, text: String): ByteArray?
     /** Sets run index to text, one undo step: its ReaderTextSetting, or null ([lastStatus] UNSUPPORTED: a character no font has; nothing changed). */
     external fun editSetText(edit: Long, page: Int, index: Int, text: String): ByteArray?
     // Paragraphs (crates/ffi/src/edit/paragraph.rs). Records: ReaderTextBlock, ReaderRect,
