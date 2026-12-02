@@ -14,7 +14,7 @@ files=()
 for arch in x64 arm64; do
   files+=("$CLI-$v-linux-$arch.tar.gz" "$CLI-$v-linux-$arch-musl.tar.gz" "$CLI-$v-linux-$arch.deb"
     "$CLI-$v-linux-$arch.rpm" "$CLI-$v-linux-$arch.AppImage" "$CLI-$v-darwin-$arch.tar.gz"
-    "$CLI-$v-windows-$arch.zip" "$CLI-setup-$v-windows-$arch.exe")
+    "$CLI-$v-windows-$arch.exe" "$CLI-setup-$v-windows-$arch.exe" "$CLI-$v-windows-$arch-portable.exe")
 done
 files+=("$NAME-$v-macos-universal.zip" "$NAME-$v-macos-universal.dmg")
 mkdir -p "$dist"

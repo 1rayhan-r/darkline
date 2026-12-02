@@ -313,6 +313,11 @@ mod system {
     pub const CHOOSES: bool = true;
 
     pub fn status() -> Status {
+        // The portable app is never registered (it writes nothing to the registry): another copy
+        // that is would be the one Default apps offers.
+        if cfg!(feature = "portable") {
+            return Status::Unavailable;
+        }
         if CURRENT_USER.open(r"Software\RegisteredApplications").and_then(|k| k.get_string(NAME)).is_err() {
             return Status::Unavailable;
         }
