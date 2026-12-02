@@ -23,6 +23,7 @@ pub mod escl;
 pub mod ica;
 pub mod lock;
 pub mod same;
+mod silhouette;
 mod track;
 #[cfg(feature = "process")]
 pub mod process;

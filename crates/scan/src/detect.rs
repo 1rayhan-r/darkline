@@ -110,6 +110,13 @@ enum Miss {
 pub struct Detector {
     small: Vec<u8>,
     blur: Vec<u8>,
+    /// Optional chroma planes (Cb, Cr at working size) populated by `look_rgb` / `look_chroma`
+    /// so pages with low luma contrast (white paper on light wood, coloured sheets) are found.
+    cb: Vec<u8>,
+    cr: Vec<u8>,
+    cb_blur: Vec<u8>,
+    cr_blur: Vec<u8>,
+    rgb_luma: Vec<u8>,
     gx: Vec<i16>,
     gy: Vec<i16>,
     votes: Vec<u32>,
@@ -213,7 +220,113 @@ impl Detector {
     /// from upright, taken `at` seconds on a steady clock (any start): holding, steady and tips
     /// go by it, so they're the same at any frame rate. None when the plane is shorter than its
     /// size says.
+    /// Look at an RGB8 frame (`w` × `h`, rows `stride` bytes apart, >= `3 * w`): populates the
+    /// working chroma planes (Cb, Cr) so colour-only page borders (white paper on light wood,
+    /// coloured pages) are found alongside luma edges.
+    pub fn look_rgb(&mut self, rgb: &[u8], w: usize, h: usize, stride: usize, rotation: u32, at: f64) -> Option<Seen> {
+        let row_bytes = w.checked_mul(3)?;
+        if w < 16 || h < 16 || stride < row_bytes || rgb.len() < stride.checked_mul(h - 1)?.checked_add(row_bytes)? || w > 1 << 14 || h > 1 << 14 {
+            return None;
+        }
+        let step = w.div_ceil(WORK).max(1);
+        let (sw, sh) = (w / step, h / step);
+        self.cb.clear();
+        self.cr.clear();
+        self.cb.reserve(sw * sh);
+        self.cr.reserve(sw * sh);
+        let half = (step / 2).max(1).min(step);
+        for y in 0..sh {
+            let r0 = &rgb[y * step * stride..];
+            let r1 = &rgb[(y * step + half.min(h - 1 - y * step)) * stride..];
+            for x in 0..sw {
+                let (a, b) = (x * step * 3, (x * step + half.min(w - 1 - x * step)) * 3);
+                let rr = (r0[a] as i32 + r0[b] as i32 + r1[a] as i32 + r1[b] as i32) / 4;
+                let gg = (r0[a + 1] as i32 + r0[b + 1] as i32 + r1[a + 1] as i32 + r1[b + 1] as i32) / 4;
+                let bb = (r0[a + 2] as i32 + r0[b + 2] as i32 + r1[a + 2] as i32 + r1[b + 2] as i32) / 4;
+                // BT.601 Cb, Cr in 0..255
+                let cb = (128 + ((-43 * rr - 85 * gg + 128 * bb) >> 8)).clamp(0, 255) as u8;
+                let cr = (128 + ((128 * rr - 107 * gg - 21 * bb) >> 8)).clamp(0, 255) as u8;
+                self.cb.push(cb);
+                self.cr.push(cr);
+            }
+        }
+        box3(&self.cb, &mut self.cb_blur, sw, sh);
+        box3(&self.cr, &mut self.cr_blur, sw, sh);
+        // Downsample luma directly at WORK wide (matching look()'s 2x2 step means) instead of
+        // converting every full-res pixel: saves ~2 ms on 1080p frames.
+        self.rgb_luma.clear();
+        self.rgb_luma.reserve(sw * sh);
+        for y in 0..sh {
+            let r0 = &rgb[y * step * stride..];
+            let r1 = &rgb[(y * step + half.min(h - 1 - y * step)) * stride..];
+            for x in 0..sw {
+                let (a, b) = (x * step * 3, (x * step + half.min(w - 1 - x * step)) * 3);
+                // Rec. 709 luma (matching standard RGB->Luma conversion) so Hough results stay
+                // identical to look() on every existing book & document frame.
+                let lum = |row: &[u8], off: usize| (row[off] as u32 * 54 + row[off + 1] as u32 * 183 + row[off + 2] as u32 * 19 + 128) >> 8;
+                self.rgb_luma.push(((lum(r0, a) + lum(r0, b) + lum(r1, a) + lum(r1, b)) / 4) as u8);
+            }
+        }
+        let luma = std::mem::take(&mut self.rgb_luma);
+        let res = self.look_inner(&luma, sw, sh, sw, rotation, at, true);
+        self.rgb_luma = luma;
+        res
+    }
+
+    /// Look at a YUV 4:2:0 frame (`luma` `w` × `h` with `stride`, plus half-resolution `cb`/`cr`
+    /// planes of `(w/2)` × `(h/2)` with `uv_stride` and pixel stride `uv_px`: `1` for planar I420,
+    /// `2` for semi-planar NV12/NV21). Falls back cleanly to luma-only when chroma is empty.
+    #[allow(clippy::too_many_arguments)]
+    pub fn look_yuv(
+        &mut self,
+        luma: &[u8],
+        w: usize,
+        h: usize,
+        stride: usize,
+        cb: &[u8],
+        cr: &[u8],
+        uv_stride: usize,
+        uv_px: usize,
+        rotation: u32,
+        at: f64,
+    ) -> Option<Seen> {
+        let (uw, uh) = (w / 2, h / 2);
+        let has_uv = uv_px >= 1
+            && uw >= 8
+            && uh >= 8
+            && uv_stride >= uw.saturating_mul(uv_px)
+            && cb.len() > uv_stride.saturating_mul(uh - 1) + (uw - 1) * uv_px
+            && cr.len() > uv_stride.saturating_mul(uh - 1) + (uw - 1) * uv_px;
+        if !has_uv {
+            return self.look(luma, w, h, stride, rotation, at);
+        }
+        let step = w.div_ceil(WORK).max(1);
+        let (sw, sh) = (w / step, h / step);
+        self.cb.clear();
+        self.cr.clear();
+        self.cb.reserve(sw * sh);
+        self.cr.reserve(sw * sh);
+        for y in 0..sh {
+            let uy = (y * step / 2).min(uh - 1) * uv_stride;
+            for x in 0..sw {
+                let ux = (x * step / 2).min(uw - 1) * uv_px;
+                self.cb.push(cb[uy + ux]);
+                self.cr.push(cr[uy + ux]);
+            }
+        }
+        box3(&self.cb, &mut self.cb_blur, sw, sh);
+        box3(&self.cr, &mut self.cr_blur, sw, sh);
+        self.look_inner(luma, w, h, stride, rotation, at, true)
+    }
+
     pub fn look(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, at: f64) -> Option<Seen> {
+        self.cb_blur.clear();
+        self.cr_blur.clear();
+        self.look_inner(luma, w, h, stride, rotation, at, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn look_inner(&mut self, luma: &[u8], w: usize, h: usize, stride: usize, rotation: u32, at: f64, has_chroma: bool) -> Option<Seen> {
         if w < 16 || h < 16 || stride < w || luma.len() < stride.checked_mul(h - 1)?.checked_add(w)? || w > 1 << 14 || h > 1 << 14 {
             return None;
         }
@@ -233,12 +346,18 @@ impl Detector {
         let (sw, sh) = (w / step, h / step);
         self.small.clear();
         self.small.reserve(sw * sh);
-        let half = (step / 2).max(1).min(step);
-        for y in 0..sh {
-            let (r0, r1) = (&luma[y * step * stride..], &luma[(y * step + half.min(h - 1 - y * step)) * stride..]);
-            for x in 0..sw {
-                let (a, b) = (x * step, x * step + half.min(w - 1 - x * step));
-                self.small.push(((r0[a] as u32 + r0[b] as u32 + r1[a] as u32 + r1[b] as u32) / 4) as u8);
+        if step == 1 {
+            for y in 0..sh {
+                self.small.extend_from_slice(&luma[y * stride..y * stride + sw]);
+            }
+        } else {
+            let half = (step / 2).max(1).min(step);
+            for y in 0..sh {
+                let (r0, r1) = (&luma[y * step * stride..], &luma[(y * step + half.min(h - 1 - y * step)) * stride..]);
+                for x in 0..sw {
+                    let (a, b) = (x * step, x * step + half.min(w - 1 - x * step));
+                    self.small.push(((r0[a] as u32 + r0[b] as u32 + r1[a] as u32 + r1[b] as u32) / 4) as u8);
+                }
             }
         }
         box3(&self.small, &mut self.blur, sw, sh);
@@ -270,7 +389,16 @@ impl Detector {
         // Predict previous quad onto this frame via sparse 2-level KLT before running find().
         let tracked = if !dark && self.change < TURN { self.tracker.predict(&self.small, sw, sh) } else { None };
         let (paper, split) = otsu(&self.blur);
-        let found = if dark { Err(Miss::Nothing) } else { self.find(sw, sh, paper, (rotation / 90 % 2) as usize) };
+        let found = if dark {
+            Err(Miss::Nothing)
+        } else {
+            self.find(sw, sh, paper, (rotation / 90 % 2) as usize).or_else(|miss| {
+                // Fallback when straight-line Hough misses (white-on-light-desk chroma edges,
+                // rotated >35 deg, dense text/magazines, curved/folded sheets).
+                let (cb, cr) = if has_chroma { (&self.cb_blur[..], &self.cr_blur[..]) } else { (&[][..], &[][..]) };
+                crate::silhouette::find_silhouette(&self.blur, cb, cr, &self.gx, &self.gy, sw, sh, paper).ok_or(miss)
+            })
+        };
         let raw_work = found.ok();
         self.spread = self.halves.take().filter(|_| raw_work.is_some()).map(|hs| hs.map(|q| upright(q, sw as f32, sh as f32, rotation)));
         let raw_up = raw_work.map(|q| upright(q, sw as f32, sh as f32, rotation));
