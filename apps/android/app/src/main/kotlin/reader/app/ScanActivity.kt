@@ -250,7 +250,7 @@ private fun Scan(model: ScanModel, camera: ScanSource, close: () -> Unit, added:
         val reviewAfter = model.retaking != null
         model.taking()
         camera.take({ bytes, rotation ->
-            model.keep(bytes, rotation, quad, kept = { if (auto) Feedback.pageAdded(view) }) {
+            model.keep(bytes, rotation, quad, attachBurst = camera::attachBurst, kept = { if (auto) Feedback.pageAdded(view) }) {
                 Feedback.haptic(view, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
                 notKept = true
             }

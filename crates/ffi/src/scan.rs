@@ -13,7 +13,8 @@
 use crate::{Fail, Format, ReaderCancel, ReaderEdit, ReaderEditState, ReaderStatus, ReaderString, bad, blit, buffer, call, format, get, out, text_arg, token};
 use reader_core::{Document, PixelRect, RenderRequest};
 use reader_ops::edit::{LayerWord, Op, SaveOptions, ScanPage};
-use reader_scan::process::{ColourChoice, Options, Photo, Processed, flatten, process};
+use reader_scan::process::{ColourChoice, Options, Photo, Processed, flatten, flatten_rgb_to, glare_stats, merge_glare, merge_lowlight, process};
+use std::collections::VecDeque;
 use serde_json::{Value, json};
 use std::ffi::{CStr, CString, c_char};
 use std::io::Write;
@@ -42,9 +43,21 @@ pub struct ReaderScan {
 #[cfg(not(target_os = "ios"))]
 pub(crate) type Engine = Mutex<Option<(PathBuf, Vec<String>, reader_core::OcrEngine)>>;
 
-/// Android's live page detector: one per camera, its smoothing across frames.
+/// One upright preview RGB8 frame buffered by the live detector for post-capture glare /
+/// low-light burst merging (capped at <= 640 px long side, ~4 frames = ~2 MB RAM).
+#[derive(Clone)]
+struct BurstFrame {
+    w: u32,
+    h: u32,
+    rgb: Vec<u8>,
+}
+
+/// Live page detector: one per camera, its smoothing across frames and a 4-frame preview ring
+/// buffer for automatic post-capture glare and low-light burst merging.
 pub struct ReaderDetector {
     d: Mutex<reader_scan::detect::Detector>,
+    /// Ring buffer of recent upright RGB8 preview frames (sampled every 2nd look -> ~0.5 s span).
+    burst: Mutex<(u64, VecDeque<BurstFrame>)>,
     /// The clock its frames are timed by (holding, steady and tips go by time, not frames).
     start: std::time::Instant,
 }
@@ -190,6 +203,9 @@ struct Entry {
     /// Bumped when its photo or corners change (what it's made from).
     version: u64,
     made: Option<Arc<Made>>,
+    /// Recent preview frames attached at capture time for glare / low-light burst restoration;
+    /// cleared immediately once `made()` consumes them.
+    burst: Vec<BurstFrame>,
 }
 
 impl Entry {
@@ -303,7 +319,7 @@ impl Draft {
             if !dir.join(format!("{name}.jpg")).is_file() {
                 continue;
             }
-            pages.push(Entry { name, corners, found, mode, turn, exif, words, version: i as u64, made: None });
+            pages.push(Entry { name, corners, found, mode, turn, exif, words, version: i as u64, made: None, burst: Vec::new() });
         }
         let versions = pages.len() as u64;
         Ok(Draft { created, target, pages, next, versions })
@@ -349,19 +365,48 @@ impl ReaderScan {
 
     /// Page `page` made in every mode, made now if it isn't (without holding the scan).
     fn made(&self, page: u32, cancel: &reader_core::CancelToken) -> Result<Arc<Made>, Fail> {
-        let (name, corners, exif, version) = {
-            let d = self.lock();
-            let e = &d.pages[d.page(page)?];
-            if let Some(m) = e.made.as_ref().filter(|m| m.version == e.version) {
+        let (name, corners, exif, version, burst) = {
+            let mut d = self.lock();
+            let i = d.page(page)?;
+            if let Some(m) = d.pages[i].made.as_ref().filter(|m| m.version == d.pages[i].version) {
                 return Ok(m.clone());
             }
-            (e.name.clone(), e.corners, e.exif, e.version)
+            let e = &mut d.pages[i];
+            let burst = std::mem::take(&mut e.burst);
+            (e.name.clone(), e.corners, e.exif, e.version, burst)
         };
         let jpeg = read_photo(&self.dir.join(format!("{name}.jpg")))?;
         let stop = || if cancel.is_cancelled() { Err(Fail(ReaderStatus::Cancelled, "cancelled".into())) } else { Ok(()) };
         stop()?;
-        let flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: 0 }).map_err(scan_err)?;
+        let mut flat = flatten(&Photo { jpeg: &jpeg, corners, exif: exif as u16, turn: 0 }).map_err(scan_err)?;
         drop(jpeg);
+        // Automatic glare / low-light burst restoration when buffered preview frames exist and
+        // glare_stats or mean luminance triggers (0 ms overhead on normal well-lit pages).
+        if burst.len() >= 2 && matches!(flat.image.format, reader_scan::Format::Raw(reader_scan::Pixels::Rgb8)) {
+            let (fw, fh) = (flat.image.width as usize, flat.image.height as usize);
+            let gs = glare_stats(&flat.image.data, fw, fh);
+            let mean_luma = sample_mean_luma(&flat.image.data);
+            let need_glare = gs.share >= 0.015;
+            let need_low = !need_glare && mean_luma < 75.0;
+            if need_glare || need_low {
+                let mut aux: Vec<reader_scan::Page> = Vec::with_capacity(burst.len());
+                for bf in &burst {
+                    if let Ok(p) = flatten_rgb_to(&bf.rgb, bf.w, bf.h, corners, flat.image.width, flat.image.height, flat.dpi[0]) {
+                        aux.push(p);
+                    }
+                }
+                if !aux.is_empty() {
+                    let mut refs: Vec<&reader_scan::Page> = Vec::with_capacity(1 + aux.len());
+                    refs.push(&flat);
+                    refs.extend(aux.iter());
+                    let merged = if need_glare { merge_glare(&refs) } else { merge_lowlight(&refs) };
+                    if let Ok(m) = merged {
+                        flat = m;
+                    }
+                }
+            }
+        }
+        drop(burst);
         // A photo's page: cut out already (no feeder backing to crop), never dropped as blank, and
         // found upright (the person's turns, if any, go on as its /Rotate: Entry::shown).
         let o = |colour| Options { straighten: true, crop: false, upright: true, detect_blank: false, colour, keep_device_images: false };
@@ -571,7 +616,7 @@ pub unsafe extern "C" fn reader_scan_add(scan: *mut ReaderScan, jpeg: *const u8,
         d.next += 1;
         d.versions += 1;
         let version = d.versions;
-        let entry = Entry { name, corners: c, found: c, mode: READER_SCAN_AUTO, turn: 0, exif, words: Vec::new(), version, made: None };
+        let entry = Entry { name, corners: c, found: c, mode: READER_SCAN_AUTO, turn: 0, exif, words: Vec::new(), version, made: None, burst: Vec::new() };
         let (index, gone) = match at {
             Some(i) => {
                 let mode = d.pages[i].mode;
@@ -938,10 +983,42 @@ pub unsafe extern "C" fn reader_edit_add_text_layer(edit: *mut ReaderEdit, page:
     })
 }
 
+/// Attach the live detector's recent buffered preview frames (up to 4) to page `page` so
+/// `reader_scan_process` can automatically run glare or low-light burst merging when needed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_scan_attach_burst(scan: *mut ReaderScan, page: u32, detector: *const ReaderDetector) -> ReaderStatus {
+    call(|| {
+        let s = unsafe { scan_ref(scan) }?;
+        let Some(det) = (unsafe { detector.as_ref() }) else {
+            return Ok(());
+        };
+        let frames: Vec<BurstFrame> = {
+            let b = det.burst.lock().unwrap_or_else(|e| e.into_inner());
+            b.1.iter().cloned().collect()
+        };
+        if frames.is_empty() {
+            return Ok(());
+        }
+        let mut d = s.lock();
+        let i = d.page(page)?;
+        d.pages[i].burst = frames;
+        Ok(())
+    })
+}
+
 /// A page detector for one camera (free it with reader_detector_free).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reader_detector_new(detector: *mut *mut ReaderDetector) -> ReaderStatus {
-    call(|| unsafe { out(detector, Box::into_raw(Box::new(ReaderDetector { d: Mutex::new(reader_scan::detect::Detector::new()), start: std::time::Instant::now() }))) })
+    call(|| unsafe {
+        out(
+            detector,
+            Box::into_raw(Box::new(ReaderDetector {
+                d: Mutex::new(reader_scan::detect::Detector::new()),
+                burst: Mutex::new((0, VecDeque::with_capacity(4))),
+                start: std::time::Instant::now(),
+            })),
+        )
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -958,6 +1035,7 @@ pub unsafe extern "C" fn reader_detector_reset(detector: *mut ReaderDetector) {
     // SAFETY: from reader_detector_new (may be null).
     if let Some(d) = unsafe { detector.as_ref() } {
         d.d.lock().unwrap_or_else(|e| e.into_inner()).reset();
+        d.burst.lock().unwrap_or_else(|e| e.into_inner()).1.clear();
     }
 }
 
@@ -1003,6 +1081,164 @@ pub unsafe extern "C" fn reader_detector_look(detector: *mut ReaderDetector, lum
         let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32, tip, progress };
         unsafe { out(seen, r) }
     })
+}
+
+/// Look for a page in a camera's YUV 4:2:0 frame (luma + half-resolution Cb and Cr planes,
+/// `uv_px` = 1 for planar I420 or 2 for semi-planar NV12/NV21): uses colour-agnostic coarse
+/// silhouette detection on misses and keeps a tiny 4-frame preview ring buffer for automatic
+/// post-capture glare and low-light burst merging.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn reader_detector_look_yuv(
+    detector: *mut ReaderDetector,
+    luma: *const u8,
+    luma_len: usize,
+    width: u32,
+    height: u32,
+    luma_stride: u32,
+    cb: *const u8,
+    cb_len: usize,
+    cr: *const u8,
+    cr_len: usize,
+    uv_stride: u32,
+    uv_px: u32,
+    rotation: u32,
+    seen: *mut ReaderSeen,
+) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { detector.as_ref() }.ok_or_else(|| bad("no detector"))?;
+        if luma.is_null() || luma_len == 0 {
+            return Err(bad("no frame"));
+        }
+        let y_plane = unsafe { std::slice::from_raw_parts(luma, luma_len) };
+        let cb_plane = if !cb.is_null() && cb_len > 0 { unsafe { std::slice::from_raw_parts(cb, cb_len) } } else { &[] };
+        let cr_plane = if !cr.is_null() && cr_len > 0 { unsafe { std::slice::from_raw_parts(cr, cr_len) } } else { &[] };
+        let t = std::time::Instant::now();
+        let mut det = d.d.lock().unwrap_or_else(|e| e.into_inner());
+        let s = det
+            .look_yuv(
+                y_plane,
+                width as usize,
+                height as usize,
+                luma_stride as usize,
+                cb_plane,
+                cr_plane,
+                uv_stride as usize,
+                uv_px as usize,
+                rotation,
+                d.start.elapsed().as_secs_f64(),
+            )
+            .ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let progress = det.progress();
+        drop(det);
+        // Sample every 2nd frame (~7.5 Hz) into the 4-frame preview ring buffer (~0.5 s span).
+        {
+            let mut b = d.burst.lock().unwrap_or_else(|e| e.into_inner());
+            b.0 = b.0.wrapping_add(1);
+            if b.0.is_multiple_of(2)
+                && let Some(bf) = yuv_to_upright_rgb(
+                    y_plane,
+                    cb_plane,
+                    cr_plane,
+                    width as usize,
+                    height as usize,
+                    luma_stride as usize,
+                    uv_stride as usize,
+                    uv_px as usize,
+                    rotation,
+                )
+            {
+                if b.1.len() >= 4 {
+                    b.1.pop_front();
+                }
+                b.1.push_back(bf);
+            }
+        }
+        use reader_scan::detect::Tip;
+        let tip = match s.tip {
+            Tip::Found => READER_TIP_FOUND,
+            Tip::Dark => READER_TIP_DARK,
+            Tip::Blurry => READER_TIP_BLURRY,
+            Tip::LowContrast => READER_TIP_LOW_CONTRAST,
+            Tip::PartlyOut => READER_TIP_PARTLY_OUT,
+            Tip::NoPage => READER_TIP_NO_PAGE,
+        };
+        let r = ReaderSeen { quad: s.quad.unwrap_or_default(), found: s.quad.is_some() as u32, steady: s.steady as u32, small: s.small as u32, dark: s.dark as u32, micros: t.elapsed().as_micros().min(u32::MAX as u128) as u32, tip, progress };
+        unsafe { out(seen, r) }
+    })
+}
+
+fn sample_mean_luma(rgb: &[u8]) -> f32 {
+    if rgb.len() < 3 {
+        return 255.0;
+    }
+    let (mut sum, mut n) = (0u64, 0u64);
+    for px in rgb.as_chunks::<3>().0.iter().step_by(17) {
+        sum += (px[0] as u64 * 77 + px[1] as u64 * 150 + px[2] as u64 * 29) >> 8;
+        n += 1;
+    }
+    if n == 0 { 255.0 } else { sum as f32 / n as f32 }
+}
+
+/// Convert a YUV 4:2:0 frame downsampled to <= 640 px long side into an upright RGB8 `BurstFrame`.
+#[allow(clippy::too_many_arguments)]
+fn yuv_to_upright_rgb(
+    y_plane: &[u8],
+    cb_plane: &[u8],
+    cr_plane: &[u8],
+    w: usize,
+    h: usize,
+    y_stride: usize,
+    uv_stride: usize,
+    uv_px: usize,
+    rotation: u32,
+) -> Option<BurstFrame> {
+    if w < 16 || h < 16 || y_stride < w || y_plane.len() < y_stride * (h - 1) + w {
+        return None;
+    }
+    let step = (w.max(h) / 640).max(1);
+    let (sw, sh) = (w / step, h / step);
+    let (uw, uh) = (w / 2, h / 2);
+    let has_uv = uv_px >= 1
+        && uw >= 8
+        && uh >= 8
+        && uv_stride >= uw.saturating_mul(uv_px)
+        && cb_plane.len() > uv_stride.saturating_mul(uh - 1) + (uw - 1) * uv_px
+        && cr_plane.len() > uv_stride.saturating_mul(uh - 1) + (uw - 1) * uv_px;
+    let rot = rotation % 360;
+    let (ow, oh) = if rot == 90 || rot == 270 { (sh, sw) } else { (sw, sh) };
+    let mut rgb = vec![0u8; ow * oh * 3];
+    for sy in 0..sh {
+        let py = sy * step;
+        let uy = (py / 2).min(uh.saturating_sub(1)) * uv_stride;
+        for sx in 0..sw {
+            let px = sx * step;
+            let yv = y_plane[py * y_stride + px] as i32;
+            let (r, g, b) = if has_uv {
+                let ux = (px / 2).min(uw.saturating_sub(1)) * uv_px;
+                let cb = cb_plane[uy + ux] as i32 - 128;
+                let cr = cr_plane[uy + ux] as i32 - 128;
+                let r = (yv + ((359 * cr) >> 8)).clamp(0, 255) as u8;
+                let g = (yv - ((88 * cb + 183 * cr) >> 8)).clamp(0, 255) as u8;
+                let b = (yv + ((454 * cb) >> 8)).clamp(0, 255) as u8;
+                (r, g, b)
+            } else {
+                let g = yv.clamp(0, 255) as u8;
+                (g, g, g)
+            };
+            let (ox, oy) = match rot {
+                90 => (sh - 1 - sy, sx),
+                180 => (sw - 1 - sx, sh - 1 - sy),
+                270 => (sy, sw - 1 - sx),
+                _ => (sx, sy),
+            };
+            let k = (oy * ow + ox) * 3;
+            rgb[k] = r;
+            rgb[k + 1] = g;
+            rgb[k + 2] = b;
+        }
+    }
+    Some(BurstFrame { w: ow as u32, h: oh as u32, rgb })
 }
 
 /// PP-OCR's files (the four Windows fetches: PP-OCRv6 small's detection and recognition), as

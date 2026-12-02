@@ -29,6 +29,8 @@ protocol ScanSource: AnyObject {
     func stop()
     /// A page taken: the detector waits for the next (a page turned, or the camera moved).
     func taken()
+    /// Sendable closure attaching the live detector's recent preview burst frames to a draft page.
+    var burstAttacher: (@Sendable (OpaquePointer, UInt32) -> Void)? { get }
     /// A photo (JPEG, its orientation in it, near 12 MP); nil if it failed. `silent`: without the
     /// shutter's click, where iOS allows it.
     func capture(silent: Bool, _ done: @escaping @MainActor (Data?) -> Void)
@@ -66,10 +68,27 @@ final class PageDetector: @unchecked Sendable {
     /// A page was just taken: not steady again until a page turns or the camera moves.
     func taken() { reader_detector_taken(ptr) }
 
+    /// Attach buffered preview burst frames to a draft page for automatic glare / low-light merging.
+    func attachBurst(to scan: OpaquePointer, page: UInt32) { _ = reader_scan_attach_burst(scan, page, ptr) }
+
     /// A frame's luma, turned `rotation` degrees from upright.
     func look(_ luma: UnsafePointer<UInt8>, len: Int, width: Int, height: Int, stride: Int, rotation: Int) -> Detection {
         var seen = ReaderSeen()
         guard reader_detector_look(ptr, luma, len, UInt32(width), UInt32(height), UInt32(stride), UInt32(rotation), &seen) == READER_STATUS_OK else { return Detection() }
+        return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, steady: seen.steady != 0, progress: seen.progress, tip: seen.tip)
+    }
+
+    /// A camera frame's YUV 4:2:0 planes (luma + half-resolution Cb/Cr, `uvPx` = 2 for NV12).
+    func lookYuv(
+        _ luma: UnsafePointer<UInt8>, len: Int, width: Int, height: Int, stride: Int,
+        cb: UnsafePointer<UInt8>?, cbLen: Int, cr: UnsafePointer<UInt8>?, crLen: Int, uvStride: Int, uvPx: Int,
+        rotation: Int
+    ) -> Detection {
+        var seen = ReaderSeen()
+        guard reader_detector_look_yuv(
+            ptr, luma, len, UInt32(width), UInt32(height), UInt32(stride),
+            cb, cbLen, cr, crLen, UInt32(uvStride), UInt32(uvPx), UInt32(rotation), &seen
+        ) == READER_STATUS_OK else { return Detection() }
         return Detection(quad: seen.found != 0 ? Quad(seen.quad) : nil, steady: seen.steady != 0, progress: seen.progress, tip: seen.tip)
     }
 
@@ -109,6 +128,10 @@ final class CameraSource: NSObject, ScanSource {
     }
 
     func taken() { analyser.taken() }
+    var burstAttacher: (@Sendable (OpaquePointer, UInt32) -> Void)? {
+        let a = analyser
+        return { scan, page in a.attachBurst(to: scan, page: page) }
+    }
 
     func setTorch(_ on: Bool) {
         guard hasTorch else { return }
@@ -253,6 +276,7 @@ private final class FrameAnalyser: NSObject, AVCaptureVideoDataOutputSampleBuffe
     private let detector = PageDetector()
 
     func taken() { detector?.taken() }
+    func attachBurst(to scan: OpaquePointer, page: UInt32) { detector?.attachBurst(to: scan, page: page) }
 
     /// About 15 frames a second whatever the camera's rate: one is due once 1/15 s less half a frame
     /// has passed since the last looked at (at 30 fps every other frame; a plain 1/15 s gate lets
@@ -268,10 +292,18 @@ private final class FrameAnalyser: NSObject, AVCaptureVideoDataOutputSampleBuffe
         last = t
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return }
-        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
-        // The sensor's frames lie on their side: they're turned right (portrait).
-        let d = detector.look(base.assumingMemoryBound(to: UInt8.self), len: stride * h, width: CVPixelBufferGetWidthOfPlane(buffer, 0), height: h, stride: stride, rotation: 90)
+        guard let base0 = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return }
+        let stride0 = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), w0 = CVPixelBufferGetWidthOfPlane(buffer, 0), h0 = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        // Full-range NV12: plane 0 is Y, plane 1 is interleaved CbCr (uvPx = 2).
+        let d: Detection
+        if CVPixelBufferGetPlaneCount(buffer) >= 2, let base1 = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) {
+            let stride1 = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1), h1 = CVPixelBufferGetHeightOfPlane(buffer, 1)
+            let uvLen = stride1 * h1
+            let cb = base1.assumingMemoryBound(to: UInt8.self)
+            d = detector.lookYuv(base0.assumingMemoryBound(to: UInt8.self), len: stride0 * h0, width: w0, height: h0, stride: stride0, cb: cb, cbLen: uvLen, cr: uvLen > 1 ? cb.advanced(by: 1) : nil, crLen: max(0, uvLen - 1), uvStride: stride1, uvPx: 2, rotation: 90)
+        } else {
+            d = detector.look(base0.assumingMemoryBound(to: UInt8.self), len: stride0 * h0, width: w0, height: h0, stride: stride0, rotation: 90)
+        }
         guard d != sent else { return }
         sent = d
         onFrame?(d)
@@ -340,6 +372,10 @@ final class StillSource: ScanSource {
 
     func setTorch(_ on: Bool) {}
     func taken() { detector?.taken() }
+    var burstAttacher: (@Sendable (OpaquePointer, UInt32) -> Void)? {
+        guard let d = detector else { return nil }
+        return { scan, page in d.attachBurst(to: scan, page: page) }
+    }
 
     func start(frame: @escaping @MainActor (Detection) -> Void, failed: @escaping @MainActor () -> Void) {
         guard !stills.isEmpty, detector != nil else { return failed() }

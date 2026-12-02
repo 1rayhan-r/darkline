@@ -255,7 +255,7 @@ final class ScanDraft {
 
     /// Keeps a photo (in place of page `replacing`, a retake): on disk with the manifest before
     /// `done` (nil if it couldn't be).
-    func add(_ jpeg: Data, quad: Quad, exif: Int, replacing: Int?, done: @escaping @MainActor (ScanPage?) -> Void) {
+    func add(_ jpeg: Data, quad: Quad, exif: Int, replacing: Int?, attachBurst: (@Sendable (OpaquePointer, UInt32) -> Void)? = nil, done: @escaping @MainActor (ScanPage?) -> Void) {
         let scan = self.scan, corners = quad.floats, id = UUID()
         writes.async {
             var index: UInt32 = 0
@@ -268,6 +268,7 @@ final class ScanDraft {
             }, then: { ids in
                 if let i = replacing, ids.indices.contains(i) { ids[i] = id } else { ids.append(id) }
             })
+            if ok { attachBurst?(scan.ptr, index) }
             var info = ReaderScanPageInfo()
             let read = ok && reader_scan_page(scan.ptr, index, &info) == READER_STATUS_OK
             DispatchQueue.main.async {
