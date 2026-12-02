@@ -91,13 +91,13 @@ vello = { path = "vendor/vello" }
 # past the segments buffer), so too-small buffers or corrupt data end a frame wrong in
 # milliseconds instead of keeping the GPU busy.
 vello_shaders = { path = "vendor/vello_shaders" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }
 # Rune's TableCell interface on Linux (a merged table cell's span for Orca), with its own patched adapter.
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "bbfb54def77047b2a0126bddf51a7ec4b9b43812" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "d47072718c8183d85ad5832a366ba4bd93224674" }

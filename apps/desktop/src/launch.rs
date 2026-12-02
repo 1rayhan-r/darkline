@@ -48,16 +48,9 @@ pub fn start() {
     rune::marks::mark("main.entered");
 }
 
-/// How long the process had run when `main` began. Linux records a process's start in 10 ms
-/// ticks, so a launcher can pass the time it exec'd the app as `READER_EXEC_TIME` (Unix
-/// seconds) for microseconds.
+/// How long the process had run when `main` began.
 fn process_age() -> Duration {
-    let exec = std::env::var(brand::env_var("EXEC_TIME")).ok().and_then(|v| v.parse::<f64>().ok());
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok();
-    match (exec, now) {
-        (Some(exec), Some(now)) => now.saturating_sub(Duration::from_secs_f64(exec)),
-        _ => rune::process_age().unwrap_or_default(),
-    }
+    rune::process_age().unwrap_or_default()
 }
 
 /// Milliseconds since the process started, on the same clock as the marks.
