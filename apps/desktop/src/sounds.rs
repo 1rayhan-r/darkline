@@ -341,7 +341,7 @@ mod os {
 }
 
 /// A 16-bit mono WAV's rate and samples (as `scripts/sounds.sh` makes them).
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn pcm(wav: &[u8]) -> Option<(u32, Vec<i16>)> {
     let u16_at = |i: usize| wav.get(i..i + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
     let u32_at = |i: usize| wav.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
