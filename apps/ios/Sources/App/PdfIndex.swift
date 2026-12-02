@@ -30,6 +30,10 @@ final class PdfIndex {
     }
 
     private(set) var items: [Item] = []
+    /// Scans deleted whose Undo still shows: left out of the lists, their files still there.
+    private(set) var hidden: Set<Item.ID> = []
+    /// The list as Home shows it, without those.
+    var shown: [Item] { hidden.isEmpty ? items : items.filter { !hidden.contains($0.id) } }
     private(set) var folders: [Folder] = []
     /// Where each folder picked is, its access started and held while the app runs (its PDFs open
     /// from it).
@@ -125,6 +129,25 @@ final class PdfIndex {
         items.removeAll { $0.folder == f.id }
         saveFolders()
         Self.keep(items)
+    }
+
+    func hide(_ i: Item) { hidden.insert(i.id) }
+    func unhide(_ i: Item) { hidden.remove(i.id) }
+
+    /// A scan's file deleted for good (its Undo over), coordinated with its other readers and writers,
+    /// off the main thread; then out of the list.
+    func delete(_ i: Item, at url: URL) {
+        DispatchQueue.global(qos: .utility).async {
+            var failed: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &failed) { try? FileManager.default.removeItem(at: $0) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.items.removeAll { $0.id == i.id }
+                    self.hidden.remove(i.id)
+                    Self.keep(self.items)
+                }
+            }
+        }
     }
 
     private func saveFolders() {
