@@ -126,9 +126,9 @@ fn page(app: &App, tab: &Tab, v: &View, i: usize, k: &Kit, focused: bool) -> El 
     }
     // Comparing: what changed (compare.rs).
     e = crate::compare::marks(app, tab, i, z, (r.width(), r.height()), k, e);
-    // Notes, as markers of one size at any zoom (the pages leave them out).
+    // A pointed-at comment's words; its marker is drawn over the page (`notes::layer`).
     if !grid {
-        e = crate::edit::notes::markers(app, doc, i, z, k, e);
+        e = crate::edit::notes::outlines(app, doc, i, z, k, e);
     }
     if !focused {
         return e;
@@ -468,6 +468,10 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
             if crate::edit::stamping::context_menu(s, p.x, p.y, crate::own_menu::At::Point(p.window_x, p.window_y)) {
                 return;
             }
+            // On another annotation (a highlight, a shape, a text box): its menu, not the page's.
+            if crate::edit::markup::context_menu(s, p.x, p.y, crate::own_menu::At::Point(p.window_x, p.window_y)) {
+                return;
+            }
             crate::chrome::page_menu_at(s, p.window_x, p.window_y, tx)
         })
         .on_pointer_move_local(move |s: &mut App, p: PointerEvent, tx: &mut rune::Tx| crate::split::route(s, side, |s| crate::nav::hover(s, p, tx)));
@@ -505,6 +509,14 @@ fn pages(app: &App, k: &Kit, dark: bool, side: Option<usize>, shown: Option<(&Ta
     let passing = |i: &usize| v.flip(*i).is_some_and(|f| f.passing);
     for i in pages.clone().filter(passing).chain(pages.filter(|i| !passing(i))) {
         world = world.child(page(app, tab, v, i, k, focused));
+        // Notes, as markers of one size in every frame, whatever the zoom (the pages leave
+        // them out): over the page, not in it, so its scale doesn't stretch them.
+        if !l.arrange.grid()
+            && !v.flip(i).is_some_and(|f| f.leaving)
+            && let Some(doc) = &tab.doc
+        {
+            world = world.children(crate::edit::notes::layer(app, v, doc, i, k, focused));
+        }
     }
     body = body.child(world);
     body
