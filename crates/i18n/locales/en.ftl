@@ -908,7 +908,6 @@ text-cant-set = { $chars } can’t be set: neither { $font } nor the standard fo
 text-substituted = { $chars } isn’t in the embedded { $font }: set in { $other } instead
 text-embedded = { $font } (embedded)
 text-not-embedded = { $font } (not embedded: readers draw their own)
-text-click-line = Click a line to change its text
 # Edit text: the line as typed reaches past where the lines above and below it end, or into the text beside it.
 text-past-edge = Runs past the edge of the text around it
 
@@ -932,8 +931,6 @@ stamps-click-where = Click where the stamp goes, or press Return for the middle 
 stamps-named = Stamp: { $words }
 # A library cell's tooltip.
 stamps-place = Place on a page
-# Deleting a stamp of one's own from the library (tooltip, menu item).
-stamps-delete-mine = Delete from my stamps
 # The eight standard stamps' words, written as the language writes them on a rubber stamp.
 stamp-approved = Approved
 stamp-rejected = Rejected
