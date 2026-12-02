@@ -17,7 +17,7 @@ use reader_ops::edit::annots::{self, Markup, Shape};
 use reader_ops::edit::{Op, OpResult};
 use reader_ops::pdf::Ref;
 use rune::shape::Shape as Drawn;
-use rune::{Color, Cursor, Drag, El, Icon, LineCap, Phase, TextEdit, canvas, el, row, text, text_input};
+use rune::{Color, Cursor, Drag, El, Icon, LineCap, Phase, TextEdit, Tx, canvas, el, row, text, text_input};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Placement, Popover};
 use rune_theme_opencode::icons as ic;
 
@@ -411,6 +411,16 @@ pub fn bubble_open(s: &App) -> bool {
     s.edit.mk.note_open
 }
 
+/// The bubble closed by a press outside it (or Esc, or Done), its words kept. A press on another
+/// note's marker opens that one: one click, as with no bubble up (it only closed this one).
+fn close_from(s: &mut App, tx: &mut Tx) {
+    let was = super::notes::picked(s);
+    close_note(s);
+    if let Some(p) = tx.press_point() {
+        super::notes::press_at(s, p.window_x, p.window_y, was);
+    }
+}
+
 /// The bubble closed, its words kept.
 pub fn close_bubble(s: &mut App) {
     close_note(s);
@@ -491,10 +501,8 @@ pub fn click(s: &mut App, page: usize, pt: [f64; 2]) -> bool {
     }
     let found = pick(s, page, pt);
     s.edit.mk.picked = found.map(|r| (page, r));
-    // A highlight's note, read at once.
-    if has_bubble(s) {
-        open_bubble(s, false);
-    }
+    // Only picked: its comment opens from its marker (or Edit text), not over the lines below
+    // when the words were clicked to place the caret or select there.
     found.is_some()
 }
 
@@ -898,26 +906,7 @@ pub fn strip_rule(k: &Kit) -> El {
     el().w(1.0).h(16.0).mx(4.0).fill(k.c.border_muted)
 }
 
-/// About how wide a strip of these labels is (each with an icon), before it's laid out: enough
-/// to keep it inside the view.
-fn strip_w(labels: &[&str], rules: usize) -> f32 {
-    labels.iter().map(|l| 40.0 + l.chars().count() as f32 * 7.0).sum::<f32>() + rules as f32 * 9.0 + 8.0
-}
 
-/// Where a strip `w` wide goes on page `i` (page-local view points) for page-space `r` at
-/// zoom `z`: centred over it, kept inside the view, below it where above would leave the view.
-fn strip_at(s: &App, i: usize, r: [f64; 4], z: f32, w: f32) -> (f32, f32) {
-    let Some(tab) = s.tab() else { return (0.0, 0.0) };
-    let v = &tab.view;
-    let page = v.layout.page_rect(i);
-    let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
-    let left = v.scroll[0] - page.x0 + 8.0;
-    let right = v.scroll[0] - page.x0 + s.viewport[0] - w - 8.0;
-    let x = ((x0 + x1) / 2.0 - w / 2.0).min(right).max(left);
-    let above = y0 - 44.0;
-    let y = if page.y0 + above < v.scroll[1] + 8.0 { y1 + 8.0 } else { above };
-    (x, y)
-}
 
 /// The colours' popover over a strip's Colour (`ink`: the drawing pill's).
 fn colours(s: &App, k: &Kit, ink: bool) -> Popover {
@@ -943,27 +932,11 @@ fn colours(s: &App, k: &Kit, ink: bool) -> Popover {
     })
 }
 
-/// The size presets' popover over a text box strip's Size, `size` the picked box's.
-fn sizes(s: &App, k: &Kit, size: f64) -> Popover {
-    let shown = format!("{size:.0}");
-    let trigger = strip_button(k, None, t::markup_text_size(), false)
-        .label_with(move |font, ink| row().gap(6.0).center_y().child(text(t::markup_text_size()).font(font).color(ink)).child(text(shown.clone()).font(font).color(ink)))
-        .on_press(|s: &mut App| {
-            let mk = &mut s.edit.mk;
-            (mk.size_open, mk.color_open) = (!mk.size_open, false);
-        })
-        .build(k)
-        .key("strip-sizes-button")
-        .preserve_focus_on_press(true);
-    Popover::new("strip-sizes").label(t::markup_text_size()).trigger(trigger).open(s.edit.mk.size_open).placement(Placement::BottomStart).on_close(|s: &mut App| {
-        s.edit.mk.size_open = false;
-        s.edit.tb.focus |= super::text_box::typing(s);
-    })
-}
 
-/// The strip's colours or sizes are open (a text box's field gives them the keys and stays).
+/// The colours, the sizes or the menu of a text box being typed in are open (its field gives them
+/// the keys and stays).
 pub fn choosing(s: &App) -> bool {
-    s.edit.mk.color_open || s.edit.mk.size_open
+    s.edit.mk.color_open || s.edit.mk.size_open || (super::text_box::typing(s) && s.own_menu.is_some())
 }
 
 /// A size from the presets: the picked text box takes it (its width kept, as tall as its lines
@@ -997,37 +970,6 @@ fn current_color(s: &App) -> usize {
         (0..3).map(|j| (c[j] - now[j]).abs()).sum::<f64>()
     };
     (0..COLORS.len()).min_by(|a, b| near(*a).total_cmp(&near(*b))).unwrap_or(0)
-}
-
-/// A text box's strip while it's typed in and text in it is selected (its colour and size), and
-/// a picked stamp's (Turn 90°, Opacity, Save to my stamps, Delete). Other annotations have no
-/// bar over them on the desktop: their actions are in their right-click menu (`open_menu`),
-/// a note's controls in its bubble.
-fn annot_strip(s: &App, i: usize, z: f32, k: &Kit) -> Option<El> {
-    let mk = &s.edit.mk;
-    let delete = |f: fn(&mut App)| strip_button(k, Some(&ic::TRASH), t::pages_delete(), true).on_press(f).build(k).key("strip-delete").preserve_focus_on_press(true);
-    if mk.note_open {
-        return None;
-    }
-    if super::text_box::typing(s) {
-        let (frame, size) = super::text_box::selecting(s, i, z)?;
-        let labels = [t::pages_delete(), t::colour(), t::markup_text_size()];
-        let items = vec![colours(s, k, false).build(k, &mut Vec::new()), sizes(s, k, size).build(k, &mut Vec::new()), strip_rule(k), delete(super::text_box::discard)];
-        let (x, y) = strip_at(s, i, frame, z, strip_w(&labels, 1));
-        return Some(strip("annot-strip", k, items).absolute(x, y));
-    }
-    let (page, a) = picked_annot(s)?;
-    // Not while it's dragged; a press on it that hasn't moved it is no reason to hide it.
-    if page != i || mk.moving.is_some_and(|(_, o)| o != [0.0, 0.0]) {
-        return None;
-    }
-    // A stamp placed here: Turn 90°, Opacity (its slider opens from here), Save to my stamps.
-    let (mut labels, mut items) = super::stamping::strip(s, k)?;
-    labels.push(t::pages_delete());
-    items.push(strip_rule(k));
-    items.push(delete(delete_picked));
-    let (x, y) = strip_at(s, i, a.rect, z, strip_w(&labels, 1));
-    Some(strip("annot-strip", k, items).absolute(x, y))
 }
 
 /// A right-click on the pages at view point (`x`, `y`): the annotation there (not a stamp,
@@ -1088,6 +1030,38 @@ pub fn open_menu(s: &mut App, at: crate::own_menu::At) {
         }
         _ => {}
     });
+}
+
+/// The menu of the text box being typed in (a right-click on it, the menu keys): its colour and
+/// its text size, which it takes as it's typed, and Delete (`text_box::restyle`), the keys going back to it.
+pub fn typing_menu(s: &mut App, at: crate::own_menu::At) {
+    use crate::own_menu::{Item, Row, Rows};
+    let Some((size, _)) = super::text_box::style(s) else { return };
+    let now = current_color(s);
+    let swatches = COLORS.iter().enumerate().map(|(i, (name, _))| Row::Item(Item::new(format!("colour-{i}"), name.text()).swatch(color(i, false)).checked(i == now))).collect();
+    let presets = SIZES.iter().map(|v| Row::Item(Item::new(format!("size-{v}"), format!("{v:.0}")).checked((*v - size).abs() < 0.01))).collect();
+    let rows = Rows::new()
+        .item(Item::new("colours", t::colour()).swatch(color(now, false)).sub(swatches))
+        .item(Item::new("sizes", t::markup_text_size()).sub(presets))
+        .group()
+        .item(Item::new("delete", t::pages_delete()).icon(&ic::TRASH).danger())
+        .done();
+    crate::own_menu::open(s, t::markup_text_box(), rows, at, |s, picked, _| {
+        if picked == "delete" {
+            super::text_box::discard(s);
+        } else if let Some(i) = picked.strip_prefix("colour-").and_then(|i| i.parse::<usize>().ok()) {
+            pick_color(s, i);
+        } else if let Some(v) = picked.strip_prefix("size-").and_then(|v| v.parse::<f64>().ok()) {
+            pick_size(s, v);
+        }
+    });
+}
+
+/// The typed-in box's menu from the keyboard (Shift+F10, the Menu key, the palette): under it.
+pub fn typing_menu_from_keys(s: &mut App) {
+    if let Some((x, y)) = super::text_box::menu_point(s) {
+        typing_menu(s, crate::own_menu::At::Point(x, y));
+    }
 }
 
 /// The picked annotation's menu from the keyboard (Shift+F10, the Menu key): under its marker
@@ -1171,17 +1145,6 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
         }));
         let _ = colours(s, k, ink).padding(8.0).child(swatches).build(k, layer);
     }
-    if mk.size_open {
-        let picked = || picked_annot(s).and_then(|(_, a)| if let Some(Shape::FreeText { size, .. }) = a.markup.map(|m| m.shape) { Some(size) } else { None });
-        let at = super::text_box::style(s).map(|(size, _)| size).or_else(picked).unwrap_or(mk.size);
-        // A roving group, as the colours: Up and Down between them, Space or Return picks.
-        let list = rune::col().gap(2.0).focus_group().children(SIZES.iter().enumerate().map(|(i, &v)| {
-            let on = (v - at).abs() < 0.01;
-            let b = strip_button(k, None, &format!("{v:.0}"), false).pressed(on).on_press(move |s: &mut App| pick_size(s, v)).build(k).key(format!("size-{i}")).focus_selected(on);
-            if on { b.autofocus() } else { b }
-        }));
-        let _ = sizes(s, k, at).padding(6.0).child(list).build(k, layer);
-    }
     if mk.note_open {
         let field = text_input(&mk.note, k.ty.ui)
             .key("note-text")
@@ -1230,7 +1193,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             .child(Button::new(t::done()).variant(ButtonVariant::Submit).control_size(ControlSize::Regular).on_press(close_note).build(k).key("note-done"));
         // A comment's bubble opens under its line, so its words stay in sight; a note's beside it.
         let on_words = picked.as_ref().and_then(|(_, a)| a.markup.as_ref()).is_some_and(|m| matches!(m.shape, Shape::Highlight(_) | Shape::Underline(_) | Shape::StrikeOut(_)));
-        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(if on_words { Placement::BottomStart } else { Placement::RightStart }).on_close(close_note).padding(10.0).child(rune::col().key("note-bubble").children(head).child(field).children(replies).child(actions)).build(k, layer);
+        let _ = Popover::new("markup-note").label(t::markup_note()).trigger(el()).open(true).placement(if on_words { Placement::BottomStart } else { Placement::RightStart }).on_close_tx(close_from).padding(10.0).child(rune::col().key("note-bubble").children(head).child(field).children(replies).child(actions)).build(k, layer);
     }
 }
 
@@ -1323,7 +1286,7 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     // What an agent is working on, over everything on the page but the strips.
     e = crate::agents::view::pointers(s, i, z, k, e);
     e = crate::reading::view::page_mark(s, i, z, k, e);
-    e.children(annot_strip(s, i, z, k))
+    e
 }
 
 /// Scrolls the selection's last line into view, as a form field's is, and gives the window point

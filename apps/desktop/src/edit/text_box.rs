@@ -313,7 +313,8 @@ pub fn apply_moved(s: &mut App, page: usize, a: &annots::PageAnnot, to: &Markup,
     s.edit.tb.linger = drawn.zip(tab.zip(doc)).map(|((shown, under), (tab, doc))| Linger { tab, page, doc, shown, under, z });
 }
 
-/// Take the box being typed in away (the strip's Delete): a new one isn't made, one there goes.
+
+/// Take the box being typed in away (its menu's Delete): a new one isn't made, one there goes.
 pub fn discard(s: &mut App) {
     let Some(o) = s.edit.tb.open.take() else { return };
     s.edit.tb.text = TextEdit::default();
@@ -338,17 +339,6 @@ pub fn restyle(s: &mut App, size: Option<f64>, color: Option<[f64; 3]>) -> bool 
     true
 }
 
-/// The box being typed in on page `i`, as drawn at zoom `z`, while text in it is selected: where
-/// the strip goes, its size and colour for the box.
-pub fn selecting(s: &App, i: usize, z: f32) -> Option<([f64; 4], f64)> {
-    let o = s.edit.tb.open.as_ref().filter(|o| o.page == i && s.tab().is_some_and(|t| t.id == o.tab))?;
-    let t = &s.edit.tb.text;
-    if t.anchor == t.focus || t.preedit().is_some() {
-        return None;
-    }
-    let d = shown(s, &t.text, layout_rect(s, o), o.size, o.color, z)?;
-    Some((fitted(o, &d.preview), o.size))
-}
 
 /// A press or drag on the box being typed in: the caret, or a selection, where the glyphs are.
 fn drag(s: &mut App, d: &Drag, origin: [f32; 2], z: f32) {
@@ -358,6 +348,21 @@ fn drag(s: &mut App, d: &Drag, origin: [f32; 2], z: f32) {
     let byte = byte_of(&t.text, char_at(&sh.preview, pt));
     let anchor = if d.phase == Phase::Down { byte } else { t.anchor };
     t.set_selection(anchor, byte);
+}
+
+/// Where the menu of the box being typed in opens from the keyboard: under its left end, in the
+/// window.
+pub fn menu_point(s: &App) -> Option<(f32, f32)> {
+    let o = s.edit.tb.open.as_ref()?;
+    let tab = s.tab()?;
+    let l = &tab.view.layout;
+    if o.page >= l.len() {
+        return None;
+    }
+    let (z, r) = (l.zoom, l.page_rect(o.page));
+    let d = shown(s, &s.edit.tb.text.text, layout_rect(s, o), o.size, o.color, z)?;
+    let b = fitted(o, &d.preview);
+    Some((s.canvas_at[0] + r.x0 + b[0] as f32 * z - tab.view.scroll[0], s.canvas_at[1] + r.y0 + b[3] as f32 * z - tab.view.scroll[1] + 4.0))
 }
 
 /// What a text box's keys reach: one is being typed in.
@@ -473,7 +478,9 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, e: El) -> El {
             .cursor(Cursor::Text)
             .child(canvas(shape).absolute(0.0, 0.0).size(w, h))
             .preserve_focus_on_press(true)
-            .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| drag(s, d, origin, z)),
+            .on_drag(move |s: &mut App, d: &mut Drag, _tx: &mut Tx| drag(s, d, origin, z))
+            // Its colour and size, in its menu (no strip over it).
+            .on_secondary_press(|s: &mut App, p: rune::PointerPress, _tx: &mut Tx| super::markup::typing_menu(s, crate::own_menu::At::from(p))),
     )
 }
 
