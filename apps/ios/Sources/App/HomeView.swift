@@ -331,16 +331,10 @@ private struct HomeSearch: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            // Up to three lines, so a long query at a large text size isn't cut; Return ends the search
-            // rather than starting a line.
-            TextField(Strings.allPdfsSearch, text: $query, axis: .vertical)
-                .lineLimit(1...3)
+            // One line: a growing field stayed three lines tall, its placeholder askew, after the text size
+            // changed.
+            TextField(Strings.allPdfsSearch, text: $query)
                 .focused(focused)
-                .onChange(of: query) { _, q in
-                    guard q.contains("\n") else { return }
-                    query = q.replacingOccurrences(of: "\n", with: "")
-                    focused.wrappedValue = false
-                }
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
