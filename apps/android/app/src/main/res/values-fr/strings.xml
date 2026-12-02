@@ -411,6 +411,17 @@
     <string name="note_hint">Touchez l’endroit où placer la note</string>
     <string name="text_box_hint">Touchez l’endroit où placer le texte</string>
     <string name="nothing_to_undo">Rien à annuler</string>
+    <string name="text_line_only">Modifié ligne par ligne : %1$s</string>
+    <string name="text_one_line">Modifier une seule ligne</string>
+    <string name="text_split">Scinder avant cette ligne</string>
+    <string name="text_join">Joindre au suivant</string>
+    <string name="text_wont_fit">Ne tient pas dans l’espace en dessous</string>
+    <string name="text_fit">Ajuster (%1$s pt)</string>
+    <string name="text_fit_none">Même un dixième plus petit, ça ne tient pas</string>
+    <string name="text_overlap">Laisser chevaucher</string>
+    <string name="text_close_up">Refermer l’espace</string>
+    <string name="text_saved_signed">Enregistré en mise à jour</string>
+    <string name="text_saved_signed_about">Le fichier est signé : le texte remplacé reste donc dans son historique.</string>
     <string name="text_not_editable">Ce texte ne peut pas être modifié</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d caractère ne figure pas dans %2$s : il est composé en %3$s</item>

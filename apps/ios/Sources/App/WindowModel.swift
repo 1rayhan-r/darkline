@@ -55,6 +55,8 @@ final class WindowModel {
     /// A document left whose edits couldn't be saved where it is (Home asks: a copy, or later), and
     /// whether its copy is being made or put somewhere.
     var leftUnsaved: ReaderSession?
+    /// A document left was saved as an update to its signed file, the text replaced still in it.
+    var keptText = false
     var copyingLeft = false
     var failure: Failure?
     /// The name of a document taking more than a moment to open.
@@ -156,6 +158,7 @@ final class WindowModel {
             s.onReopen = { [weak self] url in self?.open(url: url, page: 0, animated: false) }
             s.onLeftUnsaved = { [weak self] s in self?.leftUnsaved = s }
             s.onRenamed = { [weak self] url, name in self?.library.renamed(id, url: url, name: name) }
+            s.onKeptText = { [weak self] in self?.keptText = true }
             s.onScan = { [weak self, weak s] in
                 guard let s else { return }
                 let after = s.scanAfter ?? s.currentPage

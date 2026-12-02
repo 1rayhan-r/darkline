@@ -391,6 +391,17 @@
     <string name="note_hint">메모를 놓을 곳을 탭하세요</string>
     <string name="text_box_hint">텍스트를 놓을 곳을 탭하세요</string>
     <string name="nothing_to_undo">실행 취소할 항목이 없습니다</string>
+    <string name="text_line_only">한 줄씩 변경: %1$s</string>
+    <string name="text_one_line">한 줄만 편집</string>
+    <string name="text_split">이 줄 앞에서 나누기</string>
+    <string name="text_join">다음과 합치기</string>
+    <string name="text_wont_fit">아래 공간에 들어가지 않음</string>
+    <string name="text_fit">맞추기(%1$spt)</string>
+    <string name="text_fit_none" formatted="false">10% 작게 해도 들어가지 않음</string>
+    <string name="text_overlap">겹치게 두기</string>
+    <string name="text_close_up">빈 공간 없애기</string>
+    <string name="text_saved_signed">업데이트로 저장함</string>
+    <string name="text_saved_signed_about">파일에 서명이 있어 바꾼 텍스트가 기록에 남아 있습니다.</string>
     <string name="text_not_editable">이 텍스트는 편집할 수 없습니다</string>
     <plurals name="text_substituted">
         <item quantity="other">%1$d개 문자가 %2$s에 없어 %3$s(으)로 설정됩니다</item>

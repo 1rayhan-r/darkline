@@ -95,6 +95,28 @@ impl Editing {
         })
     }
 
+    /// What its previews take first done now, for nothing (its fonts' glyphs placed and hinted at its
+    /// scale, the layout's work), so the first keys typed are as quick as the rest: editing's start,
+    /// off the thread that draws.
+    pub fn warm_up(&mut self) -> Result<()> {
+        let Editing { page, scale, what, fonts } = self;
+        let (page, scale) = (*page, *scale);
+        fonts.with_dependent(|d, l| match what {
+            What::Block(p) => super::block::warmed_up(p, d, page, scale, l),
+            What::Run { .. } => Ok(()),
+        })?;
+        if self.is_line() {
+            let t = self.text();
+            self.preview(&t, Search::Indexed)?;
+        }
+        Ok(())
+    }
+
+    /// Whether it's a run (a line edited alone), not a paragraph.
+    pub fn is_line(&self) -> bool {
+        matches!(self.what, What::Run { .. })
+    }
+
     /// The paragraph drawn as an edit setting `text` at `fit` of its size ([`Grow::Fit`], as
     /// [`fit`](Self::fit) gave) would draw it: what stays drawn while that edit's page is drawn
     /// anew. A run isn't set smaller.

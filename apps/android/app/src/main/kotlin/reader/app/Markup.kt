@@ -35,7 +35,6 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,14 +52,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.abs
@@ -71,8 +67,6 @@ import reader.engine.Annot
 import reader.engine.Edit
 import reader.engine.StampInfo
 import reader.engine.Style
-import reader.engine.TextRun
-import reader.engine.TextSetting
 import reader.pages.PageView
 
 // The markup bar, the bar of a selected annotation, the recovery banner and the text dialogs: all
@@ -280,52 +274,6 @@ internal fun TextDialog(title: String, initial: String, error: String?, onDismis
             }
         },
         confirmButton = { TextButton(onClick = { onDone(text) }, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.done)) } },
-        dismissButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-/**
- * Edit text: [run]'s line in a field, the caret at its end. As it's typed, a note under it says
- * what the font can't do (a standard font standing in, a character no font has); Done changes the
- * line, one step to undo, unless a character can't be set (then the dialog stays, saying so).
- */
-@Composable
-internal fun EditTextDialog(run: TextRun, check: (String, (TextSetting?) -> Unit) -> Unit, onSet: (String, (Int) -> Unit) -> Unit, onDismiss: () -> Unit) {
-    val t = LocalTokens.current
-    var value by remember { mutableStateOf(TextFieldValue(run.text, TextRange(run.text.length))) }
-    var setting by remember { mutableStateOf<TextSetting?>(null) }
-    // Only the newest check's answer is shown.
-    var asked by remember { mutableIntStateOf(0) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(value.text) {
-        val n = ++asked
-        if (value.text == run.text) setting = null else check(value.text) { s -> if (n == asked) setting = s }
-    }
-    val s = setting
-    val note = when {
-        s == null -> null
-        s.refused > 0 -> pluralStringResource(R.plurals.text_cant_set, s.refused, s.refused, run.font) to t.danger
-        s.substituted > 0 -> pluralStringResource(R.plurals.text_substituted, s.substituted, s.substituted, run.font, s.substitute) to t.textMuted
-        else -> null
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = t.bgBase,
-        title = { Text(stringResource(R.string.edit_text), color = t.text) },
-        text = {
-            Column {
-                OutlinedTextField(value = value, onValueChange = { value = it }, modifier = Modifier.fillMaxWidth().focusRequester(focus), maxLines = 4, isError = s != null && s.refused > 0)
-                // Always its room, so the dialog doesn't grow when a note comes.
-                Spacer(Modifier.height(8.dp))
-                Text(note?.first ?: "", style = MaterialTheme.typography.bodyMedium, color = note?.second ?: t.textMuted, minLines = 2)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { if (value.text == run.text) onDismiss() else onSet(value.text) { status -> if (status != Edit.UNSUPPORTED) onDismiss() } }, shape = MaterialTheme.shapes.small) {
-                Text(stringResource(R.string.done))
-            }
-        },
         dismissButton = { TextButton(onClick = onDismiss, shape = MaterialTheme.shapes.small) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -1445,6 +1445,17 @@ mobile-highlight-hint = Проведите по тексту, чтобы выд�
 mobile-note-hint = Коснитесь места для примечания
 mobile-text-box-hint = Коснитесь места для текста
 mobile-nothing-to-undo = Нечего отменять
+mobile-text-line-only = Изменяется по строкам: { $why }
+mobile-text-one-line = Изменить одну строку
+mobile-text-split = Разделить перед этой строкой
+mobile-text-join = Объединить со следующим
+mobile-text-wont-fit = Не помещается в место ниже
+mobile-text-fit = Уместить ({ $size } пт)
+mobile-text-fit-none = Не помещается, даже если уменьшить на десятую
+mobile-text-overlap = Разрешить наложение
+mobile-text-close-up = Убрать пустое место
+mobile-text-saved-signed = Сохранено как обновление
+mobile-text-saved-signed-about = Файл подписан, поэтому заменённый текст остаётся в его истории.
 mobile-text-not-editable = Этот текст нельзя изменить
 mobile-text-substituted = { $count ->
     [one] { $count } символ отсутствует в { $font }: он набран шрифтом { $other }

@@ -289,6 +289,47 @@ class Edit private constructor(private var handle: Long) : Closeable {
         return change(status) to s?.let(::setting)
     }
 
+    /** [page]'s blocks, as reading mode tells them, with [manual]'s splits and joins made (kind: [SPLIT] or [JOIN], x, y each). */
+    fun textBlocks(page: Int, manual: FloatArray?): List<TextBlock> {
+        val r = Native.editTextBlocks(handle, page, manual)
+        if (r == 0L) return emptyList()
+        try {
+            val items = (Native.textBlocksItems(r) as ByteBuffer?)?.order(ByteOrder.nativeOrder()) ?: return emptyList()
+            val lines = (Native.textBlocksLines(r) as ByteBuffer?)?.order(ByteOrder.nativeOrder()) ?: return emptyList()
+            val strings = (Native.textBlocksStrings(r) as ByteBuffer?)?.let { bytes(it) } ?: ByteArray(0)
+            fun str(off: Int, len: Int) = if (len > 0 && off >= 0 && off + len <= strings.size) String(strings, off, len, Charsets.UTF_8) else ""
+            return List(items.capacity() / BLOCK) { i ->
+                val b = i * BLOCK
+                val first = items.getInt(b + 16)
+                TextBlock(
+                    page, List(items.getInt(b + 20)) { l -> FloatArray(4) { lines.getFloat((first + l) * 16 + it * 4) } }, FloatArray(4) { items.getFloat(b + it * 4) },
+                    items.getFloat(b + 24), str(items.getInt(b + 28), items.getInt(b + 32)), if (items.getInt(b + 36) != 0) null else str(items.getInt(b + 40), items.getInt(b + 44)),
+                )
+            }
+        } finally {
+            Native.textBlocksFree(r)
+        }
+    }
+
+    /** [block] opened for typing, its glyphs hinted for [scale] pixels a point (0: unhinted); null if it can't be. */
+    fun openParagraph(block: TextBlock, scale: Float): Paragraph? =
+        Native.paragraphOpen(handle, block.page, block.flat(), scale).takeIf { it != 0L }?.let(::Paragraph)
+
+    /** [run] opened to type in place as a paragraph is (set with [setText]); null if it can't be edited. */
+    fun openRun(run: TextRun, scale: Float): Paragraph? =
+        Native.paragraphOpenRun(handle, run.page, run.index, scale).takeIf { it != 0L }?.let(::Paragraph)
+
+    /** Sets [block] to [text], one undo step; where it grows past the room below it, [grow] ([PUSH], [OVERLAP], [FIT] at [fit], Paragraph.fit's share). How far up closing the space it left would bring the text below (null: none). */
+    fun setParagraph(block: TextBlock, text: String, grow: Int, fit: Float): Pair<Change, Float?> {
+        val c = Native.editSetParagraph(handle, block.page, block.flat(), text, grow, fit)
+        val status = if (c == null) Native.lastStatus() else 0
+        val by = c?.let { ByteBuffer.wrap(it).order(ByteOrder.nativeOrder()) }?.takeIf { it.getInt(0) != 0 }?.getFloat(4)
+        return change(status) to by
+    }
+
+    /** Closes up the space the last setParagraph left, as it offered: one undo step. */
+    fun closeUp() = change(Native.editCloseUp(handle))
+
     private fun setting(a: ByteArray): TextSetting {
         val b = ByteBuffer.wrap(a).order(ByteOrder.nativeOrder())
         val name = a.copyOf(32).let { n -> String(n, 0, n.indexOf(0).let { if (it < 0) 32 else it }, Charsets.US_ASCII) }
@@ -349,8 +390,11 @@ class Edit private constructor(private var handle: Long) : Closeable {
      */
     fun insertFile(fd: Int, password: String?, at: Int) = change(Native.editInsertFile(handle, null, fd, password?.toByteArray(), at))
 
-    /** Saves into the file [fd] is open on, read and write (the caller closes it after). */
-    fun save(fd: Int) = change(Native.editSave(handle, fd, null))
+    /** Saves into the file [fd] is open on, read and write (the caller closes it after); [keptText] whether it appended to a signed file whose text was changed (its old text still in it). */
+    fun save(fd: Int): Pair<Change, Boolean> {
+        val report = LongArray(3)
+        return change(Native.editSave(handle, fd, report)) to (report[2] != 0L)
+    }
 
     /** Saves to a new file [fd] (emptied first) and goes on from it, journaled as [key]. */
     fun saveAs(fd: Int, key: String) = change(Native.editSaveAs(handle, null, fd, key, null))
@@ -415,6 +459,15 @@ class Edit private constructor(private var handle: Long) : Closeable {
         const val PASSWORD_NEEDED = 10
         const val PASSWORD_WRONG = 11
 
+        // READER_BLOCK_*: a block told wrong, split before a line or joined with the block above.
+        const val SPLIT = 0
+        const val JOIN = 1
+
+        // READER_GROW_*: a paragraph grown past the room below it pushes what's below down, overlaps it, or is set smaller.
+        const val PUSH = 0
+        const val OVERLAP = 1
+        const val FIT = 2
+
         // READER_STAMP_*: the places row by row, then the watermark.
         const val STAMP_TOP_LEFT = 0
         const val STAMP_TOP_RIGHT = 2
@@ -425,6 +478,7 @@ class Edit private constructor(private var handle: Long) : Closeable {
         private const val RUN = 52 // index, rect, size, editable, text, font and blocked offsets and lengths
         private const val PAGE_IMAGE = 44 // index, rect, room, movable, added
         private const val DIRTY = 24 // page, whole, rect
+        private const val BLOCK = 48 // rect, lines offset and count, size, font, editable, why
         private const val FIELD = 104 // id, widget, kind, flags, max_len, checked, rect, name, label, value, options, font_size, align, color, turn
         private const val OPTION = 20 // export, text, selected
 

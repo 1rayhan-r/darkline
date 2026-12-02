@@ -401,6 +401,17 @@
     <string name="note_hint">Notun gideceği yere dokunun</string>
     <string name="text_box_hint">Metnin gideceği yere dokunun</string>
     <string name="nothing_to_undo">Geri alınacak bir şey yok</string>
+    <string name="text_line_only">Satır satır değiştirilir: %1$s</string>
+    <string name="text_one_line">Yalnızca bir satırı düzenle</string>
+    <string name="text_split">Bu satırdan önce böl</string>
+    <string name="text_join">Sonrakiyle birleştir</string>
+    <string name="text_wont_fit">Alttaki boşluğa sığmıyor</string>
+    <string name="text_fit">Sığdır (%1$s pt)</string>
+    <string name="text_fit_none">Onda bir küçültülse de sığmıyor</string>
+    <string name="text_overlap">Üst üste binsin</string>
+    <string name="text_close_up">Boşluğu kapat</string>
+    <string name="text_saved_signed">Güncelleme olarak kaydedildi</string>
+    <string name="text_saved_signed_about">Dosya imzalı olduğu için değiştirilen metin geçmişinde duruyor.</string>
     <string name="text_not_editable">Bu metin düzenlenemez</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d karakter %2$s yazı tipinde yok: %3$s ile diziliyor</item>

@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 28
+    const val ABI = 29
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -211,7 +211,7 @@ object Native {
     /** Page page's note markers, where they never cover text: ReaderNoteMarker records (index, x, y, side, comment). */
     external fun documentNoteMarkers(doc: Long, page: Int, zoom: Float, room: Float, noteSide: Float, side: Float, badge: Float): ByteArray?
     external fun editDeleteAnnots(edit: Long, page: Int, ids: LongArray): Int
-    /** fd -1: the path it was opened from; else a descriptor open read-write on the same file. report: [incremental, bytes]. */
+    /** fd -1: the path it was opened from; else a descriptor open read-write on the same file. report: [incremental, bytes, kept_text]. */
     external fun editSave(edit: Long, fd: Int, report: LongArray?): Int
     external fun editSaveAs(edit: Long, path: String?, fd: Int, key: String?, report: LongArray?): Int
 
@@ -295,6 +295,35 @@ object Native {
     external fun editCheckText(edit: Long, page: Int, index: Int, text: String): ByteArray?
     /** Sets run index to text, one undo step: its ReaderTextSetting, or null ([lastStatus] UNSUPPORTED: a character no font has; nothing changed). */
     external fun editSetText(edit: Long, page: Int, index: Int, text: String): ByteArray?
+    // Paragraphs (crates/ffi/src/edit/paragraph.rs). Records: ReaderTextBlock, ReaderRect,
+    // ReaderParagraphInfo, ReaderParagraphCaret, ReaderCloseUp.
+    /** The page's blocks, as reading mode tells them; manual: kind (READER_BLOCK_SPLIT 0, JOIN 1), x, y each, or null: textBlocksItems, textBlocksLines, textBlocksStrings, textBlocksFree. */
+    external fun editTextBlocks(edit: Long, page: Int, manual: FloatArray?): Long
+    external fun textBlocksItems(blocks: Long): ByteBuffer
+    external fun textBlocksLines(blocks: Long): ByteBuffer
+    external fun textBlocksStrings(blocks: Long): ByteBuffer
+    external fun textBlocksFree(blocks: Long)
+    /** A paragraph opened for typing (its lines' boxes: x0, y0, x1, y1 each), hinted for scale pixels per point; free with paragraphFree. */
+    external fun paragraphOpen(edit: Long, page: Int, lines: FloatArray, scale: Float): Long
+    /** Its text as editing starts. */
+    external fun paragraphText(paragraph: Long): String?
+    /** Its ReaderParagraphInfo as an edit to text would set it, or null ([lastStatus] INVALID_ARGUMENT: a character no font has). */
+    external fun paragraphPreview(paragraph: Long, text: String): ByteArray?
+    /** As [paragraphPreview], set at [fit] of its size (paragraphFit's share): what's kept drawn while Fit's page is drawn. */
+    external fun paragraphPreviewFit(paragraph: Long, text: String, fit: Float): ByteArray?
+    /** Run [run] of [page] (editTextRuns' index) opened to type in place as a paragraph is, set with editSetText; 0 when it can't be edited. */
+    external fun paragraphOpenRun(edit: Long, page: Int, run: Int, scale: Float): Long
+    /** The last preview's carets, ReaderParagraphCaret at each UTF-16 boundary. */
+    external fun paragraphCarets(paragraph: Long): ByteBuffer
+    /** The last preview drawn into pixels (direct, RGBA premultiplied), its top-left at page point x, y. */
+    external fun paragraphDraw(paragraph: Long, scale: Float, x: Float, y: Float, width: Int, height: Int, pixels: ByteBuffer, stride: Int): Int
+    /** Two floats: the share of its size that fits text, and that size (0: none fits). */
+    external fun paragraphFit(paragraph: Long, text: String): ByteArray?
+    external fun paragraphFree(paragraph: Long)
+    /** Sets the paragraph to text, one undo step; grow READER_GROW_PUSH 0, OVERLAP 1, FIT 2 (fit: paragraphFit's share). Its ReaderCloseUp, or null. */
+    external fun editSetParagraph(edit: Long, page: Int, lines: FloatArray, text: String, grow: Int, fit: Float): ByteArray?
+    /** Closes up the space the last editSetParagraph left, as it offered. */
+    external fun editCloseUp(edit: Long): Int
     /** The images the page draws, ReaderPageImage records (topmost last), a copy. */
     external fun editPageImages(edit: Long, page: Int): ByteArray?
     /** The topmost image's index under the point, or -1. */

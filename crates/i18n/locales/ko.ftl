@@ -1292,6 +1292,17 @@ mobile-highlight-hint = 텍스트 위로 드래그하여 하이라이트
 mobile-note-hint = 메모를 놓을 곳을 탭하세요
 mobile-text-box-hint = 텍스트를 놓을 곳을 탭하세요
 mobile-nothing-to-undo = 실행 취소할 항목이 없습니다
+mobile-text-line-only = 한 줄씩 변경: { $why }
+mobile-text-one-line = 한 줄만 편집
+mobile-text-split = 이 줄 앞에서 나누기
+mobile-text-join = 다음과 합치기
+mobile-text-wont-fit = 아래 공간에 들어가지 않음
+mobile-text-fit = 맞추기({ $size }pt)
+mobile-text-fit-none = 10% 작게 해도 들어가지 않음
+mobile-text-overlap = 겹치게 두기
+mobile-text-close-up = 빈 공간 없애기
+mobile-text-saved-signed = 업데이트로 저장함
+mobile-text-saved-signed-about = 파일에 서명이 있어 바꾼 텍스트가 기록에 남아 있습니다.
 mobile-text-not-editable = 이 텍스트는 편집할 수 없습니다
 mobile-text-substituted = { $count ->
    *[other] { $count }개 문자가 { $font }에 없어 { $other }(으)로 설정됩니다

@@ -54,6 +54,7 @@ import reader.engine.Field
 import reader.engine.NeedsPassword
 import reader.engine.OutlineItem
 import reader.engine.PageImage
+import reader.engine.Paragraph
 import reader.engine.Scan
 import reader.engine.SearchHit
 import reader.engine.Snippet
@@ -61,8 +62,8 @@ import reader.engine.StampInfo
 import reader.engine.StampLibrary
 import reader.engine.Style
 import reader.engine.TextBoxSet
+import reader.engine.TextBlock
 import reader.engine.TextRun
-import reader.engine.TextSetting
 import reader.ffi.Native
 import reader.pages.Pages
 
@@ -723,6 +724,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      */
     private fun change(f: (Edit) -> Change?, answer: Boolean = false, done: (Change?) -> Unit = {}) {
         val e = edit ?: return done(null)
+        _closeUp.value = null
         val restoreFirst = !answer && _recoverable.value > 0
         if (restoreFirst) _recoverable.value = 0
         viewModelScope.launch(editor) {
@@ -914,26 +916,63 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The line of text under [x], [y] on [page] (its topmost run), for Edit text; [done] hears it (null: none), on the main thread. */
-    fun textRunAt(page: Int, x: Float, y: Float, done: (TextRun?) -> Unit) {
-        val e = edit ?: return done(null)
-        viewModelScope.launch(editor) {
-            val run = runCatching { e.textRuns(page, x, y, x, y).firstOrNull() }.getOrNull()
-            withContext(Dispatchers.Main) { done(run) }
-        }
-    }
-
-    /** What setting [run] to [text] would do (a standard font standing in, characters no font has), as it's typed. */
-    fun checkText(run: TextRun, text: String, done: (TextSetting?) -> Unit) {
-        val e = edit ?: return done(null)
-        viewModelScope.launch(editor) {
-            val s = runCatching { e.checkText(run, text) }.getOrNull()
-            withContext(Dispatchers.Main) { done(s) }
-        }
-    }
-
     /** Sets [run]'s line to [text], one step to undo; [done] hears the status (Edit.UNSUPPORTED: nothing changed). */
     fun setText(run: TextRun, text: String, done: (Int) -> Unit) = change({ it.setText(run, text).first }) { c -> done(c?.status ?: -1) }
+
+    /**
+     * What Edit text found at a point: a paragraph opened to type in (its [block], and the page's
+     * [blocks] as told), or a line ([run], null: no text there) opened to type in as a paragraph is
+     * ([paragraph]; null: it can't be, [cant] says why), [why] its block isn't a paragraph's edit.
+     */
+    sealed interface TextAt {
+        class Para(val block: TextBlock, val paragraph: Paragraph, val blocks: List<TextBlock>) : TextAt
+        class Line(val run: TextRun?, val paragraph: Paragraph?, val cant: String, val why: String?) : TextAt
+    }
+
+    /**
+     * The paragraph under [x], [y] on [page] (its blocks told with [manual]'s splits and joins),
+     * opened for typing hinted at [scale] pixels a point; or its line, opened so too ([oneLine], or
+     * where the block can't be a paragraph's edit). [done] hears it on the main thread (the
+     * paragraph is its to close).
+     */
+    fun textAt(page: Int, x: Float, y: Float, manual: FloatArray?, scale: Float, oneLine: Boolean, done: (TextAt) -> Unit) {
+        val e = edit ?: return done(TextAt.Line(null, null, "", null))
+        viewModelScope.launch(editor) {
+            val r = runCatching {
+                val all = e.textBlocks(page, manual)
+                val hit = all.filter { x >= it.rect[0] - 1 && x <= it.rect[2] + 1 && y >= it.rect[1] - 1 && y <= it.rect[3] + 1 }.let { h -> h.firstOrNull { it.editable } ?: h.firstOrNull() }
+                val p = if (!oneLine && hit != null && hit.editable) e.openParagraph(hit, scale) else null
+                if (p != null && hit != null) return@runCatching TextAt.Para(hit, p, all)
+                val run = e.textRuns(page, x, y, x, y).firstOrNull()
+                val line = run?.takeIf { it.blocked == null }?.let { e.openRun(it, scale) }
+                // The core's reason, read on the thread that asked.
+                TextAt.Line(run, line, run?.blocked ?: if (run != null && line == null) Native.lastError() else "", if (oneLine) null else hit?.why)
+            }.getOrElse { TextAt.Line(null, null, "", null) }
+            withContext(Dispatchers.Main) { done(r) }
+        }
+    }
+
+    private val _closeUp = MutableStateFlow<Float?>(null)
+    /** What the paragraph just set offers: how far up closing the space it left would bring the text below (page points; null: nothing). Any other change ends it. */
+    val closeUp: StateFlow<Float?> = _closeUp
+
+    /** Sets [block] to [text], one step to undo; where it grows past the room below, [grow] (Edit.PUSH, OVERLAP, FIT at [fit]). [done] hears the status. */
+    fun setParagraph(block: TextBlock, text: String, grow: Int, fit: Float, done: (Int) -> Unit) {
+        var by: Float? = null
+        change({ e -> e.setParagraph(block, text, grow, fit).also { by = it.second }.first }) { c ->
+            if (c?.ok == true) _closeUp.value = by
+            done(c?.status ?: -1)
+        }
+    }
+
+    /** Closes up the space the paragraph just set left, as it offered. */
+    fun closeUpNow() {
+        if (_closeUp.value != null) change({ it.closeUp() })
+    }
+
+    fun dismissCloseUp() {
+        _closeUp.value = null
+    }
 
     /** A tap on [page]: selects the annotation there; else lets the one selected go, or (none) calls [miss]. */
     fun tapAnnot(page: Int, x: Float, y: Float, miss: () -> Unit) {
@@ -1170,7 +1209,8 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 }
                 return@launch
             }
-            val c = pfd.use { runCatching { e.save(it.fd) }.getOrNull() }
+            val r = pfd.use { runCatching { e.save(it.fd) }.getOrNull() }
+            val c = r?.first
             // The core's reason, read on the thread that saved.
             val error = if (c != null && c.ok) null else Native.lastError().ifEmpty { app.getString(R.string.error_io) }
             if (error != null) Log.w(TAG, "save: status ${c?.status}: $error")
@@ -1181,6 +1221,7 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
                 if (c != null && c.ok) {
                     drawSaved(saved, c)
                     _edits.value = c.state
+                    if (r.second) _keptText.value = true
                     _saveError.value = null
                     savedScans()
                 } else if (!quiet) {
@@ -1201,7 +1242,25 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
      */
     fun leave(done: () -> Unit) {
         if (_edits.value?.unsaved != true || pickingCopy || edit == null) return done()
-        save(quiet = true) { ok -> if (ok) done() else _leaveFailed.value = readOnly }
+        save(quiet = true) { ok ->
+            when {
+                !ok -> _leaveFailed.value = readOnly
+                // Saved as an update to a signed file: said before leaving.
+                _keptText.value -> afterKeptText = done
+                else -> done()
+            }
+        }
+    }
+
+    private val _keptText = MutableStateFlow(false)
+    /** A save appended to a signed file whose text was changed: the text replaced is still in it, which is said. */
+    val keptText: StateFlow<Boolean> = _keptText
+    private var afterKeptText: (() -> Unit)? = null
+
+    fun dismissKeptText() {
+        _keptText.value = false
+        afterKeptText?.invoke()
+        afterKeptText = null
     }
 
     fun dismissLeaveFailed() {

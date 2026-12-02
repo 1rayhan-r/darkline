@@ -411,6 +411,17 @@
     <string name="note_hint">Tocca dove va la nota</string>
     <string name="text_box_hint">Tocca dove va il testo</string>
     <string name="nothing_to_undo">Niente da annullare</string>
+    <string name="text_line_only">Si modifica una riga alla volta: %1$s</string>
+    <string name="text_one_line">Modifica una sola riga</string>
+    <string name="text_split">Dividi prima di questa riga</string>
+    <string name="text_join">Unisci al successivo</string>
+    <string name="text_wont_fit">Non entra nello spazio sotto</string>
+    <string name="text_fit">Adatta (%1$s pt)</string>
+    <string name="text_fit_none">Nemmeno un decimo più piccolo entra</string>
+    <string name="text_overlap">Lascia sovrapporre</string>
+    <string name="text_close_up">Chiudi lo spazio</string>
+    <string name="text_saved_signed">Salvato come aggiornamento</string>
+    <string name="text_saved_signed_about">Il file è firmato, quindi il testo sostituito resta nella sua cronologia.</string>
     <string name="text_not_editable">Questo testo non può essere modificato</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d carattere non è in %2$s: viene composto in %3$s</item>

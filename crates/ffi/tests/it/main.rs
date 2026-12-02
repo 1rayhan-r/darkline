@@ -12,6 +12,7 @@ mod edit;
 mod figures;
 mod header;
 mod notes;
+mod paragraph;
 mod scan;
 mod stamps;
 mod text_box;

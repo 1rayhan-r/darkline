@@ -391,6 +391,17 @@
     <string name="note_hint">Ketuk tempat catatan diletakkan</string>
     <string name="text_box_hint">Ketuk tempat teks diletakkan</string>
     <string name="nothing_to_undo">Tidak ada yang bisa diurungkan</string>
+    <string name="text_line_only">Diubah per baris: %1$s</string>
+    <string name="text_one_line">Ubah satu baris saja</string>
+    <string name="text_split">Pisahkan sebelum baris ini</string>
+    <string name="text_join">Gabungkan dengan berikutnya</string>
+    <string name="text_wont_fit">Tidak muat di ruang di bawahnya</string>
+    <string name="text_fit">Paskan (%1$s pt)</string>
+    <string name="text_fit_none">Dikecilkan sepersepuluh pun tidak muat</string>
+    <string name="text_overlap">Biarkan bertumpuk</string>
+    <string name="text_close_up">Tutup ruang kosong</string>
+    <string name="text_saved_signed">Disimpan sebagai pembaruan</string>
+    <string name="text_saved_signed_about">Berkas ini bertanda tangan, jadi teks yang diganti masih ada di riwayatnya.</string>
     <string name="text_not_editable">Teks ini tidak dapat diedit</string>
     <plurals name="text_substituted">
         <item quantity="other">%1$d karakter tidak ada di %2$s: ditulis dengan %3$s</item>

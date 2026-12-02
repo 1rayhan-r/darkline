@@ -227,6 +227,17 @@ final class ReaderSession: Hashable, Identifiable {
     var textBoxSize: CGFloat = 12
     /// A line of the page's text being changed in place (Edit text), its bar under the pages.
     var textEdit: TextEditEntry?
+    /// What the paragraph just changed offers: how far up closing the space it left would bring
+    /// the text below (page points; nil: nothing). Any other edit ends it.
+    var closeUp: CGFloat?
+    /// A save just appended to a signed file whose text was changed: the old text stays in it, said.
+    var keptText = false
+
+    /// Close up the space the paragraph just changed left, as it offered.
+    func closeUpNow() {
+        guard closeUp != nil else { return }
+        edit({ try $0.closeUp() })
+    }
 
     // Forms: each page's fields as filled now, read off the main thread as pages show (once the
     // first page is in), again after a change redraws the page.
@@ -273,6 +284,9 @@ final class ReaderSession: Hashable, Identifiable {
     /// its session.
     private static let live = NSMapTable<NSUUID, ReaderSession>.strongToWeakObjects()
     static func open(_ entry: UUID) -> ReaderSession? { live.object(forKey: entry as NSUUID) }
+
+    /// Left, the save appended to a signed file whose text was changed: the window says so.
+    @ObservationIgnored var onKeptText: (() -> Void)?
 
     struct SaveFailure: Identifiable {
         let id = UUID()
@@ -449,7 +463,9 @@ final class ReaderSession: Hashable, Identifiable {
         if let editing {
             let onClose = self.onClose, after = afterSave, ask = onLeftUnsaved
             afterSave = []
-            editing.finish(keeping: ask != nil) { [self] failure in
+            let kept = onKeptText
+            editing.finish(keeping: ask != nil) { [self] failure, keptText in
+                if keptText { kept?() }
                 if failure == nil { after.forEach { $0() } }
                 if failure != nil, let ask { ask(self) } else { onClose() }
             }
@@ -474,6 +490,7 @@ final class ReaderSession: Hashable, Identifiable {
     /// `RestoredFirst`. Restore and Discard answer the offer (`answering`).
     func edit(_ change: @escaping @Sendable (DocumentEdit) throws -> DocumentEdit.Change, answering: Bool = false, then: (@MainActor (Result<Void, Error>) -> Void)? = nil) {
         guard let editing else { return }
+        closeUp = nil
         editing.run({ e -> (DocumentEdit.Change, Bool) in
             if !answering, e.recoverable > 0 { return (try e.recover(), true) }
             return (try change(e), false)
@@ -905,6 +922,7 @@ final class ReaderSession: Hashable, Identifiable {
             switch r {
             case let .success(s):
                 self?.editState = s
+                if s.keptText { self?.keptText = true }
                 self?.saved()
             case .failure: self?.saveFailure = SaveFailure(readOnly: editing.readOnly)
             }

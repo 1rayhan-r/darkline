@@ -148,6 +148,7 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     /// wrapping at the width dragged to there.
     func begin(page: Int, at p: CGPoint, toX: CGFloat?) {
         end()
+        session.surface?.endTextEdit()
         let size = session.textBoxSize
         let st = (session.colours[.textBox] ?? .black).style(.textBox)
         // The caret's middle where the page was tapped.
@@ -161,6 +162,7 @@ final class TextBoxEditor: NSObject, UITextViewDelegate {
     /// Type in text box `a` of `page` again, the caret at page point `p` (nil: its end).
     func begin(editing a: DocumentEdit.Annotation, page: Int, at p: CGPoint?) {
         end()
+        session.surface?.endTextEdit()
         let id = a.id
         session.editing?.run({ $0.annotPlace(page: page, id: id) }) { [weak self] r in
             guard let self else { return }

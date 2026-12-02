@@ -441,6 +441,17 @@
     <string name="note_hint">انقر حيث تريد وضع الملاحظة</string>
     <string name="text_box_hint">انقر حيث تريد وضع النص</string>
     <string name="nothing_to_undo">لا يوجد ما يمكن التراجع عنه</string>
+    <string name="text_line_only">يُغيَّر سطرًا سطرًا: ⁨%1$s⁩</string>
+    <string name="text_one_line">تعديل سطر واحد فقط</string>
+    <string name="text_split">تقسيم قبل هذا السطر</string>
+    <string name="text_join">ضم إلى التالي</string>
+    <string name="text_wont_fit">لا يتسع في المساحة أسفله</string>
+    <string name="text_fit">ملاءمة (⁨%1$s⁩ نقطة)</string>
+    <string name="text_fit_none">لا يتسع حتى لو صُغِّر عُشرًا</string>
+    <string name="text_overlap">السماح بالتداخل</string>
+    <string name="text_close_up">إغلاق الفراغ</string>
+    <string name="text_saved_signed">حُفظ كتحديث</string>
+    <string name="text_saved_signed_about">الملف موقَّع، لذا يبقى النص المستبدَل في سجله.</string>
     <string name="text_not_editable">لا يمكن تعديل هذا النص</string>
     <plurals name="text_substituted">
         <item quantity="zero">⁨%1$d⁩ من الأحرف غير موجودة في ⁨%2$s⁩: تُكتب بخط ⁨%3$s⁩</item>

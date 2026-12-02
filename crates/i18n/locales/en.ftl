@@ -2346,6 +2346,28 @@ mobile-note-hint = Tap where the note goes
 mobile-text-box-hint = Tap where the text goes
 # Both apps, said for a moment when the reader's Undo is tapped with nothing to undo.
 mobile-nothing-to-undo = Nothing to undo
+# Both apps, Edit text's note on a line of a block that can't be changed as a paragraph; $why is the editor's reason (in English).
+mobile-text-line-only = Changed a line at a time: { $why }
+# Both apps, the bar's button while a paragraph is being changed: change only the line the caret is on (the desktop's Option-click).
+mobile-text-one-line = Edit one line
+# Both apps, the bar's button for a paragraph told wrong: split it in two before the caret's line.
+mobile-text-split = Split before this line
+# Both apps, the bar's button for a paragraph told wrong: join it with the block below it.
+mobile-text-join = Join with the next
+# Both apps, the bar's note when a paragraph as typed is too long for the space below it.
+mobile-text-wont-fit = It doesn’t fit in the space below it
+# Both apps, the bar's button that sets the paragraph smaller to fit; $size is the type size it'd be, in points.
+mobile-text-fit = Fit ({ $size } pt)
+# Both apps, said after the note above when even a tenth smaller won't fit.
+mobile-text-fit-none = A tenth smaller, it still doesn’t fit
+# Both apps, the bar's button that sets the paragraph over what's below it.
+mobile-text-overlap = Let it overlap
+# Both apps, the button offered after a paragraph got a line or more shorter: pull the text below up into the space.
+mobile-text-close-up = Close up the space
+# Both apps, the title of the message after saving a signed file whose text was changed.
+mobile-text-saved-signed = Saved as an update
+# Both apps, that message's explanation.
+mobile-text-saved-signed-about = The file is signed, so the text you replaced is still in its history.
 # Both apps, the title of the message when Edit text finds text it can't change there (the reason follows, from the editor).
 mobile-text-not-editable = This text can’t be edited
 # Both apps, Edit text's note under the field as it's typed; $count characters, $font the line's font, $other the standard font that sets them.

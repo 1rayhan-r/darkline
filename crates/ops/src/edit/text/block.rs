@@ -146,6 +146,8 @@ pub(super) struct Prep {
     at_char: Vec<Placed>,
     /// How much smaller than it was its text is set ([`Grow::Fit`]): 1, as it was.
     fit: f64,
+    /// Every line set anew, none kept as it was ([`warmed_up`]).
+    anew: bool,
 }
 
 /// An annotation on the page, by what it's anchored to: its object, its popup's, its box and the
@@ -517,7 +519,7 @@ impl Prep {
             })
             .collect();
         let align = b.align.unwrap_or(Align::Left);
-        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY, inside: Vec::new(), at_char, fit: 1.0 };
+        let mut p = Prep { shows, style_of, old, align, leading: b.leading, styles, pool, at_old, old_text, starts, by_old, kerns, gaps, scales, room: f64::NAN, column: [0.0; 2], bottom: 0.0, height: 0.0, reach: [0.0; 2], top: 0.0, under: Vec::new(), push: None, annots: Vec::new(), to_user: Affine::IDENTITY, inside: Vec::new(), at_char, fit: 1.0, anew: false };
         // The column: from its lines' left to where they end; the runs below it there.
         let tol = (0.12 * em).max(1.0);
         p.column = [p.old.iter().map(|l| l.left).fold(f64::MAX, f64::min) - tol, p.edge() + tol];
@@ -1182,7 +1184,7 @@ fn lay(p: &Prep, d: &EditDoc, faces: &[Face], sources: &mut [Sources], text: &st
         s
     };
     let last_new = new.len() - 1;
-    let same = |k: usize| p.fit == 1.0 && k < n && k < new.len() && drawn(&new[k].0) == old[k].text && (k == last_new) == (k == n - 1) && (new[k].1 - old[k].left).abs() <= 0.01;
+    let same = |k: usize| !p.anew && p.fit == 1.0 && k < n && k < new.len() && drawn(&new[k].0) == old[k].text && (k == last_new) == (k == n - 1) && (new[k].1 - old[k].left).abs() <= 0.01;
     // Set from the first line that isn't the old one to the last; up to where the rest are.
     let total = n.max(new.len());
     let first = (0..total).find(|&k| !same(k)).unwrap_or(total);
@@ -1899,6 +1901,18 @@ pub(super) fn preview<'a>(p: &mut Prep, d: &'a EditDoc, page: usize, text: &str,
         }
     }
     Ok(Preview { glyphs, colors, carets, baselines, rect, color: p.slot().color, setting, overflow })
+}
+
+/// What block `p`'s (of page `page` of `d`) edit's previews take first, done as editing starts so the
+/// first keys typed are as quick as the rest: what growing needs found and kept (the text below it
+/// and what stops that, or the blank space below), then the block set anew throughout once, its
+/// text as it is, for nothing (its fonts' glyphs placed and hinted at `scale`, the layout's work).
+pub(super) fn warmed_up<'a>(p: &mut Prep, d: &'a EditDoc, page: usize, scale: f64, loaded: &super::editing::Loaded<'a>) -> Result<()> {
+    p.make_room(d, page, f64::MIN_POSITIVE)?;
+    let mut q = p.clone();
+    q.anew = true;
+    let text = q.text().to_string();
+    preview(&mut q, d, page, &text, scale, Search::Indexed, loaded).map(|_| ())
 }
 
 /// How much of its size block `p` (of page `page` of `d`, in the fonts the session `loaded`) needs

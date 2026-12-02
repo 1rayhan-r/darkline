@@ -1359,6 +1359,17 @@ mobile-highlight-hint = Zum Hervorheben über den Text ziehen
 mobile-note-hint = Tippen, wo die Notiz hin soll
 mobile-text-box-hint = Tippen, wo der Text hin soll
 mobile-nothing-to-undo = Nichts zum Widerrufen
+mobile-text-line-only = Wird zeilenweise geändert: { $why }
+mobile-text-one-line = Nur eine Zeile bearbeiten
+mobile-text-split = Vor dieser Zeile teilen
+mobile-text-join = Mit dem nächsten verbinden
+mobile-text-wont-fit = Passt nicht in den Platz darunter
+mobile-text-fit = Einpassen ({ $size } pt)
+mobile-text-fit-none = Auch ein Zehntel kleiner passt es nicht
+mobile-text-overlap = Überlappen lassen
+mobile-text-close-up = Lücke schließen
+mobile-text-saved-signed = Als Aktualisierung gespeichert
+mobile-text-saved-signed-about = Die Datei ist signiert, daher bleibt der ersetzte Text in ihrem Verlauf.
 mobile-text-not-editable = Dieser Text kann nicht bearbeitet werden
 mobile-text-substituted = { $count ->
     [one] { $count } Zeichen fehlt in { $font }: Es wird in { $other } gesetzt

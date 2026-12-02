@@ -121,6 +121,12 @@ struct HomeView: View {
         } message: { f in
             Text(Strings.couldntOpen(f.name, f.reason))
         }
+        // A document left, saved as an update to its signed file: the text replaced is still in it.
+        .alert(Strings.textSavedSigned, isPresented: $window.keptText) {
+            Button(Strings.ok) {}
+        } message: {
+            Text(Strings.textSavedSignedAbout)
+        }
         // A document left whose edits couldn't be saved where it is: a copy, or later (restored then).
         .alert(Strings.saveFailed(window.leftUnsaved?.name ?? ""), isPresented: Binding(get: { window.leftUnsaved != nil && !window.copyingLeft }, set: { _ in })) {
             Button(Strings.saveCopy) { window.saveLeftCopy() }

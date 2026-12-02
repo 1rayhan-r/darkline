@@ -401,6 +401,17 @@
     <string name="note_hint">Tippen, wo die Notiz hin soll</string>
     <string name="text_box_hint">Tippen, wo der Text hin soll</string>
     <string name="nothing_to_undo">Nichts zum Widerrufen</string>
+    <string name="text_line_only">Wird zeilenweise geändert: %1$s</string>
+    <string name="text_one_line">Nur eine Zeile bearbeiten</string>
+    <string name="text_split">Vor dieser Zeile teilen</string>
+    <string name="text_join">Mit dem nächsten verbinden</string>
+    <string name="text_wont_fit">Passt nicht in den Platz darunter</string>
+    <string name="text_fit">Einpassen (%1$s pt)</string>
+    <string name="text_fit_none">Auch ein Zehntel kleiner passt es nicht</string>
+    <string name="text_overlap">Überlappen lassen</string>
+    <string name="text_close_up">Lücke schließen</string>
+    <string name="text_saved_signed">Als Aktualisierung gespeichert</string>
+    <string name="text_saved_signed_about">Die Datei ist signiert, daher bleibt der ersetzte Text in ihrem Verlauf.</string>
     <string name="text_not_editable">Dieser Text kann nicht bearbeitet werden</string>
     <plurals name="text_substituted">
         <item quantity="one">%1$d Zeichen fehlt in %2$s: Es wird in %3$s gesetzt</item>
