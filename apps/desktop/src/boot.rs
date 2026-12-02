@@ -182,9 +182,7 @@ pub fn open_now(id: u64, path: PathBuf, prerender: Option<(Fit, Option<Restore>,
         let (layout, scroll) = crate::tab::initial_view(sizes, fit, restore, arrange, viewport, scale);
         // CPU tiles for the first frame, with the GPU on too: it draws the pages once its
         // pipelines are in and their scenes recorded (src/gpu.rs).
-        let jobs = crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs;
-        eprintln!("PROBE boot prerender: {} tiles at scale {scale}, scale_q {:?}", jobs.len(), jobs.iter().map(|j| j.key.scale_q).collect::<std::collections::BTreeSet<_>>());
-        renderer.want(jobs);
+        renderer.want(crate::tiles::plan(doc, &layout, scroll, viewport, scale).jobs);
         crate::launch::mark("doc.prerender.queued");
     }
     let _ = tx.send(Opened::Doc { tab: id, result: result.map_err(|e| e.to_string()), ms });
