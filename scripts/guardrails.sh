@@ -2,7 +2,7 @@
 # Cheap checks to run before pushing (a second or two; nothing is built): the core crates stay
 # UI-free, the product's name lives in brand.rs, every UI string goes through en.ftl and the
 # locales know only its messages and placeables, one Rune pin, no build output or benchmarks
-# tracked, the mobile apps' strings made from the locales. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
+# tracked, the former product name nowhere in the tree, the mobile apps' strings made from the locales. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
 # C header against its Rust, crates/ffi/tests/it/header.rs) and the iOS/Android check run
 # separately.
 #   scripts/guardrails.sh
@@ -116,5 +116,10 @@ bench=$(git ls-files | grep -i -E '(^|/)bench(es)?/|(^|/)scripts/[^/]*bench')
 # pattern is spelled so this line doesn't match itself.
 named=$(git grep -n -i -I -E 'acro[b]at' -- . ':!vendor')
 [ -z "$named" ] || fail "Adobe's PDF editor named (AGENTS.md: say what the behaviour is, or name another app)" "$named"
+
+# 9. The product's former name isn't named anywhere in the tree (code, comments, tests, docs,
+# scripts), any case, binary files too; the pattern is spelled so this line doesn't match itself.
+old=$( { git grep -I -i -l -E 'derr[i]nger' -- .; git grep -a -i -l -E 'derr[i]nger' -- .; } | sort -u)
+[ -z "$old" ] || fail "the product's former name in the tree" "$old"
 
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }
