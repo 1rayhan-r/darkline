@@ -1,18 +1,18 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Home's All PDFs: every PDF in the app's folder and the folders picked (PdfIndex), found by name as
-/// one types (in memory), in the order chosen (remembered); a row opens it as a recent does. With no
+/// Home's All PDFs: every PDF in the app's folder and the folders picked (PdfIndex), found by Home's
+/// search (in memory), in the order chosen (remembered); a row opens it as a recent does. With no
 /// folder picked, why (iOS shows an app only the folders one chooses) beside Add folder.
 struct AllPDFsView: View {
     let pdfs: PdfIndex
     let window: WindowModel
+    /// Home's search, trimmed.
+    let query: String
     /// Add folder: Home's importer, in folder mode (one importer a view chain).
     let addFolder: () -> Void
-    @State private var query = ""
     @State private var sorted: [PdfIndex.Item] = []
     @State private var foldersShown = false
-    @FocusState private var searching: Bool
     @AppStorage("all-pdfs-sort") private var sort = Order.date
     @AppStorage("all-pdfs-ascending") private var ascending = false
     @Environment(\.scenePhase) private var phase
@@ -31,8 +31,7 @@ struct AllPDFsView: View {
     }
 
     private var shown: [PdfIndex.Item] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        return q.isEmpty ? sorted : sorted.filter { $0.name.localizedStandardContains(q) }
+        query.isEmpty ? sorted : sorted.filter { $0.name.localizedStandardContains(query) }
     }
 
     var body: some View {
@@ -57,8 +56,6 @@ struct AllPDFsView: View {
                 ForEach(shown) { i in
                     Button { if let url = pdfs.url(of: i) { window.open(url: url) } } label: { PdfRow(item: i, folder: pdfs.folderName(i)) }
                 }
-            } header: {
-                searchField
             }
         }
         .listStyle(.plain)
@@ -71,8 +68,6 @@ struct AllPDFsView: View {
                 }
             }
         }
-        // ⌘F: the search box.
-        .background { Button("") { searching = true }.keyboardShortcut("f").hidden() }
         .sheet(isPresented: $foldersShown) { FoldersSheet(pdfs: pdfs, add: addFolder) }
         .onAppear {
             order()
@@ -82,37 +77,6 @@ struct AllPDFsView: View {
         .onChange(of: pdfs.items) { order() }
         .onChange(of: sort) { order() }
         .onChange(of: ascending) { order() }
-    }
-
-    /// Search, the list's header (pinned under Home's title; iOS 26 puts the system's search at the
-    /// phone's foot, over Home's Open and Scan): filters by name as one types; Return or Escape ends it.
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-            TextField(Strings.allPdfsSearch, text: $query)
-                .focused($searching)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .onKeyPress(.escape) {
-                    searching = false
-                    return .handled
-                }
-            if !query.isEmpty {
-                Button(Strings.clear, systemImage: "xmark.circle.fill") { query = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
-                    .buttonStyle(.plain)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-        }
-        .padding(.leading, 12)
-        .frame(minHeight: 44)
-        .background(.fill.tertiary, in: .capsule)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isSearchField)
-        .padding(.vertical, 6)
-        .textCase(nil)
     }
 
     /// Sort: by name, date, size or folder, either way; said to VoiceOver as it stands.
@@ -147,6 +111,40 @@ struct AllPDFsView: View {
         }
         let asc = ascending
         sorted = pdfs.items.sorted { asc ? up($0, $1) : up($1, $0) }
+    }
+}
+
+/// Home's Scans: the PDFs in the app's Scans folder (scans made with no document open), newest first,
+/// as All PDFs lists them (PdfIndex, read again as the tab appears or the app comes back), found by
+/// Home's search. With none, what goes here (Scan a document in the bar).
+struct ScansView: View {
+    let pdfs: PdfIndex
+    let window: WindowModel
+    /// Home's search, trimmed.
+    let query: String
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        let scans = pdfs.items.filter(\.isScan)
+        let shown = (query.isEmpty ? scans : scans.filter { $0.name.localizedStandardContains(query) }).sorted { $0.modified > $1.modified }
+        List {
+            // With none, what goes here (Scan a document is in the bar beside it).
+            if scans.isEmpty {
+                Text(Strings.scansEmpty)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 6)
+            } else if shown.isEmpty {
+                Text(Strings.allPdfsNoMatch(query)).foregroundStyle(.secondary)
+            }
+            ForEach(shown) { i in
+                Button { if let url = pdfs.url(of: i) { window.open(url: url) } } label: { PdfRow(item: i, folder: pdfs.folderName(i)) }
+            }
+        }
+        .listStyle(.plain)
+        .onAppear { pdfs.refresh() }
+        .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
     }
 }
 

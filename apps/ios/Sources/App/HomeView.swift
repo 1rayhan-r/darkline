@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 /// Home (docs: first start, Home and Settings, direction A): the first time, three ways in (Open a
 /// PDF, Scan a document, Try a sample); then the scans left unfinished, the documents opened before
 /// (their first page, where they were left, a lock on a protected one), and Open and Scan in the
-/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar; Recents
-/// and All PDFs (every PDF in the app's folder and the folders picked) as tabs at the top.
+/// bottom bar (in the top bar on iPad, the list a readable column). Settings in the top bar. Under the
+/// title a search field, then the tabs: Recents, Scans (the Scans folder) and All PDFs (every PDF in
+/// the app's folder and the folders picked); what's typed filters every tab by name.
 struct HomeView: View {
     let library: Library
     let pdfs: PdfIndex
@@ -14,8 +15,11 @@ struct HomeView: View {
     /// The importer picks a folder for All PDFs (Add folder), not a PDF to open.
     @State private var pickingFolder = false
     @State private var settings = false
-    /// Recents (0) or All PDFs (1), Home's tabs.
+    /// Home's tabs: Recents (0), All PDFs (1) or Scans (2), shown in the order Recents, Scans, All PDFs.
     @SceneStorage("home-tab") private var tab = 0
+    /// Home's search: filters every tab by name as it's typed, in memory.
+    @State private var query = ""
+    @FocusState private var searching: Bool
     /// The last removal from the list, while its Undo shows.
     @State private var removal: Library.Removal?
     /// Rename…: the sheet's recent; the name chosen (renamed once the sheet's gone); one it couldn't take.
@@ -29,15 +33,30 @@ struct HomeView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var empty: Bool { library.entries.isEmpty && window.drafts.isEmpty }
+    private var needle: String { query.trimmingCharacters(in: .whitespaces) }
+
+    /// The recents whose names match the search (all of them with none typed).
+    private var recents: [Library.Entry] { needle.isEmpty ? library.entries : library.entries.filter { $0.name.localizedStandardContains(needle) } }
+
+    /// How many the tab shown lists for the search.
+    private var matches: Int {
+        switch tab {
+        case 1: pdfs.items.count { $0.name.localizedStandardContains(needle) }
+        case 2: pdfs.items.count { $0.isScan && $0.name.localizedStandardContains(needle) }
+        default: recents.count
+        }
+    }
 
     var body: some View {
         Group {
             if tab == 1 {
-                AllPDFsView(pdfs: pdfs, window: window) {
+                AllPDFsView(pdfs: pdfs, window: window, query: needle) {
                     pickingFolder = true
                     importing = true
                 }
-            } else if empty {
+            } else if tab == 2 {
+                ScansView(pdfs: pdfs, window: window, query: needle)
+            } else if empty, needle.isEmpty {
                 FirstRun(wide: sizeClass == .regular, open: { pickingFolder = false; importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
             } else {
                 list
@@ -68,6 +87,15 @@ struct HomeView: View {
                 }
             }
             .padding(.bottom, 16)
+        }
+        // Under the title, which stays as it was (a bar's soft edge would blur it, iOS 26's large title
+        // being part of the scrolled content).
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        // VoiceOver hears how many match once typing stops, not at every key.
+        .task(id: needle) {
+            guard !needle.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { AccessibilityNotification.Announcement(Strings.searchResults(matches)).post() }
         }
         .navigationTitle(About.name)
         .onAppear {
@@ -107,16 +135,37 @@ struct HomeView: View {
         }
     }
 
+    /// The search field, then the tabs, under the title, on the list's background; ⌘F comes back to the
+    /// field.
+    private var header: some View {
+        VStack(spacing: 10) {
+            HomeSearch(query: $query, focused: $searching)
+            HomeTabs(titles: [Strings.tabRecents, Strings.scans, Strings.tabAllPdfs], selected: Binding(get: { [0, 2, 1][min(max(tab, 0), 2)] }, set: { tab = [0, 2, 1][$0] }))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+        .frame(maxWidth: sizeClass == .regular ? 680 : .infinity)
+        .frame(maxWidth: .infinity)
+        // Its own height only: a colour reaching into the safe area would cover the large title.
+        .background(Color(.systemBackground), ignoresSafeAreaEdges: [])
+        .background { Button(Strings.allPdfsSearch) { searching = true }.keyboardShortcut("f").hidden().accessibilityHidden(true) }
+    }
+
     private var list: some View {
         List {
-            if !window.drafts.isEmpty {
+            // Unfinished scans have no name to find: they wait for the search to be cleared.
+            if !window.drafts.isEmpty, needle.isEmpty {
                 Section {
                     ForEach(window.drafts) { DraftRow(draft: $0, window: window) }
                 }
             }
-            if !library.entries.isEmpty {
+            if !needle.isEmpty, recents.isEmpty {
+                Text(Strings.allPdfsNoMatch(needle)).foregroundStyle(.secondary)
+            }
+            if !recents.isEmpty {
                 Section {
-                    ForEach(library.entries) { e in
+                    ForEach(recents) { e in
                         Button { window.open(entry: e.id) } label: { RecentRow(entry: e, thumb: library.thumbs[e.id]) }
                             .contextMenu {
                                 if UIApplication.shared.supportsMultipleScenes {
@@ -205,19 +254,11 @@ struct HomeView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Picker(Strings.tabRecents, selection: $tab) {
-                Text(Strings.tabRecents).tag(0)
-                Text(Strings.tabAllPdfs).tag(1)
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(Strings.settings, systemImage: "gearshape") { settings = true }
         }
-        // Open and Scan: beside the list, on All PDFs too (the first run has its own).
-        if !empty || tab == 1 {
+        // Open and Scan: beside the list, on Scans and All PDFs too (the first run has its own).
+        if !empty || tab != 0 {
             if sizeClass == .regular {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
@@ -241,6 +282,85 @@ struct HomeView: View {
         .buttonStyle(.glassProminent)
         .primaryTint()
         .keyboardShortcut("o")
+    }
+}
+
+/// Home's search, above its tabs: filters them by name as one types (Clear empties it); Return or
+/// Escape ends it.
+private struct HomeSearch: View {
+    @Binding var query: String
+    var focused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            // Up to three lines, so a long query at a large text size isn't cut; Return ends the search
+            // rather than starting a line.
+            TextField(Strings.allPdfsSearch, text: $query, axis: .vertical)
+                .lineLimit(1...3)
+                .focused(focused)
+                .onChange(of: query) { _, q in
+                    guard q.contains("\n") else { return }
+                    query = q.replacingOccurrences(of: "\n", with: "")
+                    focused.wrappedValue = false
+                }
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel(Strings.allPdfsSearch)
+                .accessibilityAddTraits(.isSearchField)
+                .onKeyPress(.escape) {
+                    focused.wrappedValue = false
+                    return .handled
+                }
+            if !query.isEmpty {
+                Button(Strings.clearSearch, systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+                    .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
+        .background(.fill.tertiary, in: .capsule)
+    }
+}
+
+/// Home's tabs, the system's segmented control marked as tabs, so VoiceOver reads "Scans, tab 2 of
+/// 3" (SwiftUI's segmented picker reads as buttons). Its words follow the reader's text size up to
+/// XXXL (one line each: past that they'd be cut); a long press shows them large.
+private struct HomeTabs: UIViewRepresentable {
+    let titles: [String]
+    @Binding var selected: Int
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let c = UISegmentedControl(items: titles)
+        c.accessibilityTraits.insert(.tabBar)
+        c.showsLargeContentViewer = true
+        c.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        Self.font(c)
+        c.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (c: UISegmentedControl, _: UITraitCollection) in Self.font(c) }
+        return c
+    }
+
+    func updateUIView(_ c: UISegmentedControl, context: Context) {
+        context.coordinator.selected = $selected
+        if c.selectedSegmentIndex != selected { c.selectedSegmentIndex = selected }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(selected: $selected) }
+
+    private static func font(_ c: UISegmentedControl) {
+        let size = min(c.traitCollection.preferredContentSizeCategory, .extraExtraExtraLarge)
+        c.setTitleTextAttributes([.font: UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: size))], for: .normal)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selected: Binding<Int>
+        init(selected: Binding<Int>) { self.selected = selected }
+        @objc func changed(_ c: UISegmentedControl) { selected.wrappedValue = c.selectedSegmentIndex }
     }
 }
 
