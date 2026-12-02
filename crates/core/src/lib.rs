@@ -53,5 +53,5 @@ pub use render::{Bitmap, CancelToken, RenderRequest};
 pub use search::{Query, SearchHit, SearchOptions, TextMatch, pages_from, pages_outward};
 pub use selection::{Granularity, Selection, TextPos};
 pub use text::{CharStyle, TextChar, TextLine, TextPage, TextSource, TextWord};
-pub use text_index::{FindEvent, FindProgress, FindRequest, FindSummary, PageMatches, SearchOrder, TextIndexStats, set_default_text_index_budget};
+pub use text_index::{FindEvent, FindProgress, FindRequest, FindSummary, PageMatches, SearchOrder, set_default_text_index_budget};
 pub use tiles::{CacheStats, PageRenderer, TILE, Tile, TileJob, TileKey, TileKind};
