@@ -172,12 +172,14 @@ pub fn decode(heads: &Heads, lb: &Letterbox, gates: &Gates) -> Answer {
         let lb8 = soft_argmax(hm, off, g, &at);
         let oct = canonical(lb8);
         let (iou, area) = mask_iou(&lb8, heads.masks, mask, g, lb, &at);
+        // The 4 corners drawn against the mask too: see page_like.
+        let (quad, _) = mask_iou(&[oct[0], oct[2], oct[4], oct[6]], heads.masks, mask, g, lb, &at);
         // Into the frame: out of the letterbox's input pixels.
         let q: [f32; 8] = std::array::from_fn(|i| {
             let p = oct[(i / 2) * 2];
             if i % 2 == 0 { (p[0] * lb.side as f32 - lb.ox as f32) / lb.nw.max(1) as f32 } else { (p[1] * lb.side as f32 - lb.oy as f32) / lb.nh.max(1) as f32 }
         });
-        (q, iou, area)
+        (q, iou.min(quad), area)
     };
     let (qa, iou_a, area_a) = page(heads.hm_a, heads.off_a, 0);
     let (qb, iou_b, area_b) = page(heads.hm_b, heads.off_b, 1);
@@ -190,7 +192,7 @@ pub fn decode(heads: &Heads, lb: &Letterbox, gates: &Gates) -> Answer {
     let mut out = false;
     let mut cands: Vec<([f32; 8], f32, f32)> = Vec::new();
     for (q, iou, area, p_in, b) in [(qa, iou_a, area_a, in_a, false), (qb, iou_b, area_b, in_b, true)] {
-        if area < 0.030 || iou < gate.iou || (b && spread < 0.20) {
+        if area < 0.030 || iou < gate.iou || (b && spread < 0.20) || !page_like(&q, lb.w as f32, lb.h as f32) {
             continue;
         }
         if p_in < gate.inside || !inside(&q) {
@@ -251,9 +253,9 @@ fn canonical(p: [[f32; 2]; 8]) -> [[f32; 2]; 8] {
     std::array::from_fn(|i| p[(i + 2 * tl) % 8])
 }
 
-/// The page's outline (8 points, the input's) against its mask (above 0.45): their IoU on the
+/// A page's outline (its points, the input's) against its mask (above 0.45): their IoU on the
 /// grid, and the outline's area, of the frame's part of the input.
-fn mask_iou(p: &[[f32; 2]; 8], masks: &[f32], ch: usize, g: usize, lb: &Letterbox, at: &impl Fn(usize, usize, usize, usize) -> usize) -> (f32, f32) {
+fn mask_iou(p: &[[f32; 2]], masks: &[f32], ch: usize, g: usize, lb: &Letterbox, at: &impl Fn(usize, usize, usize, usize) -> usize) -> (f32, f32) {
     let poly: Vec<[i32; 2]> = p.iter().map(|q| [(q[0] * g as f32).round() as i32, (q[1] * g as f32).round() as i32]).collect();
     let fill = filled(&poly, g);
     // sigmoid(v) >= 0.45
@@ -307,6 +309,33 @@ fn filled(poly: &[[i32; 2]], g: usize) -> Vec<bool> {
         }
     }
     m
+}
+
+/// Whether a page's four corners (normalised to a `w` x `h` frame) are a page's shape: convex, every
+/// side at least a tenth of the longest (no corner folded onto another), every angle 20 to 160 degrees.
+/// Not the research's decode, and neither is the IoU of the 4 corners with the mask (the lower of it
+/// and the 8-point outline's meets the gate): a corner the model can't see (a hand over it, a page
+/// turning) can peak on the other page's corner, and the 8-point outline, its sides' midpoints still
+/// on the page, passes the mask's IoU while the quad drawn is a triangle. In the owner's test footage
+/// these two caught the 2 worst of 261 pages chosen (a triangle; a corner on the other page) and no
+/// right one; corners on the other page that still overlap the mask (3 more) are the model's to fix.
+fn page_like(q: &[f32; 8], w: f32, h: f32) -> bool {
+    let p: [[f32; 2]; 4] = std::array::from_fn(|i| [q[i * 2] * w, q[i * 2 + 1] * h]);
+    let side = |i: usize| ((p[(i + 1) % 4][0] - p[i][0]).powi(2) + (p[(i + 1) % 4][1] - p[i][1]).powi(2)).sqrt();
+    let sides: [f32; 4] = std::array::from_fn(side);
+    let longest = sides.iter().fold(0.0f32, |a, &b| a.max(b));
+    if longest <= 0.0 || sides.iter().any(|&s| s < 0.1 * longest) {
+        return false;
+    }
+    let turn = |i: usize| {
+        let (a, b, c) = (p[(i + 3) % 4], p[i], p[(i + 1) % 4]);
+        let (u, v) = ([a[0] - b[0], a[1] - b[1]], [c[0] - b[0], c[1] - b[1]]);
+        (u[0] * v[1] - u[1] * v[0], (u[0] * v[0] + u[1] * v[1]) / (sides[(i + 3) % 4] * sides[i]))
+    };
+    let t: [(f32, f32); 4] = std::array::from_fn(turn);
+    // cos 20 degrees: no angle under 20 or over 160.
+    let cos20 = 0.9397;
+    (t.iter().all(|x| x.0 > 0.0) || t.iter().all(|x| x.0 < 0.0)) && t.iter().all(|x| x.1.abs() <= cos20)
 }
 
 /// How far a page's centre is from the frame's, in a frame of its own proportions (of its diagonal).
