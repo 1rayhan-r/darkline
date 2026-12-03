@@ -1,12 +1,12 @@
 //! About (the app menu's first item on macOS, the ≡ menu's File elsewhere): a card over the
-//! window with the app's icon, its pixels popping in, the name, the version and the commit it was
-//! built from, Copy Version, links, and the maker's wordmark at the foot. Nothing is read or decoded
-//! until it opens; Esc, ⌘W, × or a click outside close it.
+//! window with the app's icon, the name, the version and the commit it was built from, Copy
+//! Version, links, and the maker's wordmark at the foot. Nothing is read or decoded until it opens;
+//! Esc, ⌘W, × or a click outside close it.
 
 use crate::app::App;
 use crate::brand;
 use reader_i18n::t;
-use rune::{Color, Cursor, El, Icon, ScrollSpec, TextStyle, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Icon, Pixels, ScrollSpec, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use rune_theme_opencode::icons as ic;
 use std::sync::{Mutex, OnceLock};
@@ -18,7 +18,7 @@ pub struct About {
     credits: bool,
     /// Copy version says "Copied" until then, on the window's clock.
     copied_until: Option<f64>,
-    /// Counts the openings: the card's key, so the icon's pixels pop in each time.
+    /// Counts the openings: the card's key.
     shown: u32,
 }
 
@@ -27,8 +27,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const WORDMARK: &str = include_str!("../assets/about/anomaly-wordmark.svg");
 /// build.rs: name, version and licence of every third-party crate in this build, a crate a line.
 const CRATES: &str = include_str!(concat!(env!("OUT_DIR"), "/acknowledgements.tsv"));
-/// The app icon's own 32 px drawing: its pixels are the mark's.
-const ICON_32: &str = include_str!("../assets/icon/icon-32.svg");
+/// The app icon at 512 px (`assets/icon`), glossy: sharp at 112 points on a 2× screen.
+const ICON_512: &[u8] = include_bytes!("../assets/icon/png/icon-512.png");
 const SIZE: (f32, f32) = (360.0, 480.0);
 /// Seconds "Copied" stays before the button says Copy version again.
 const COPIED_FOR: f64 = 2.0;
@@ -71,38 +71,34 @@ fn others() -> usize {
     CRATES.lines().filter(|l| !family(l.split('\t').next().unwrap_or(""))).count()
 }
 
-fn hex(v: &str) -> Color {
-    rune::color::hex(v).unwrap_or(Color::BLACK)
-}
-
-/// The icon's colours (`icon-32.svg`), the same in both appearances.
-const TILE: &str = "#111111";
-const RED: &str = "#f84b4b";
-
-/// The mark's pixels on the icon's 32 grid: `[x, y]`, from the red group of `icon-32.svg`.
-fn pixels() -> &'static [[u8; 2]] {
-    static CELLS: OnceLock<Vec<[u8; 2]>> = OnceLock::new();
-    CELLS.get_or_init(|| {
-        let red = ICON_32.split(&format!("<g fill=\"{RED}\">")).nth(1).unwrap_or("");
-        let attr = |tag: &str, name: &str| tag.split(&format!(" {name}=\"")).nth(1).and_then(|v| v.split('"').next()).and_then(|v| v.parse::<u8>().ok());
-        red.split("<rect")
-            .skip(1)
-            .filter_map(|t| Some((attr(t, "x")?, attr(t, "y")?, attr(t, "width")?, attr(t, "height")?)))
-            .flat_map(|(x, y, w, h)| (0..w).flat_map(move |i| (0..h).map(move |j| [x + i, y + j])))
-            .collect()
+/// The icon's pixels, decoded the first time About shows.
+fn icon_pixels() -> &'static Pixels {
+    static PIXELS: OnceLock<Pixels> = OnceLock::new();
+    PIXELS.get_or_init(|| {
+        let px = Pixels::new();
+        let mut dec = png::Decoder::new(std::io::Cursor::new(ICON_512));
+        dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        if let Ok(mut r) = dec.read_info()
+            && let Some(size) = r.output_buffer_size()
+        {
+            let mut buf = vec![0; size];
+            if let Ok(info) = r.next_frame(&mut buf)
+                && info.color_type == png::ColorType::Rgba
+            {
+                buf.truncate(info.buffer_size());
+                px.set(info.width, info.height, buf);
+            }
+        }
+        px
     })
 }
 
-/// The app icon at `size` points, drawn from its pixels.
+/// The app icon, its tile `size` points square.
 fn mark(size: f32) -> El {
-    // The tile spans 3..29 of the icon's 32: the drawing's own margin is the card's.
-    let u = size / 26.0;
-    let mut tile = el().key("icon").size(size, size).radius(size * 0.2237).continuous_corners().fill(hex(TILE)).role("img").label(t::about_icon(brand::NAME));
-    for &[x, y] in pixels() {
-        let (px, py) = ((x as f32 - 3.0) * u, (y as f32 - 3.0) * u);
-        tile = tile.child(el().key(format!("px-{x}-{y}")).absolute(px, py).size(u + 0.25, u + 0.25).fill(hex(RED)));
-    }
-    tile
+    // The tile spans 100..924 of the icon's 1024: the drawing's own margin is the card's.
+    let full = size * 1024.0 / 824.0;
+    let inset = (full - size) / 2.0;
+    el().key("icon").size(size, size).role("img").label(t::about_icon(brand::NAME)).child(el().absolute(-inset, -inset).size(full, full).pixels(icon_pixels()).a11y_hidden())
 }
 
 /// The wordmark as an icon: its paths in the current colour, on a square view as wide as the art,

@@ -1,26 +1,28 @@
 // Regenerates the app icon's files from the SVGs beside this script: png/icon-<N>.png (Linux's
-// hicolor icons and window icon), icon.icns (with macOS's iconutil) and icon.ico (Windows: the
-// executable and the installer). icon.svg is the master; an icon-<N>.svg is drawn for N px and
-// wins over it at that size (pixel art needs its own drawing per size). Every build takes its
-// icon from these files. On a Mac: bun install && bun run generate.ts, then commit what changed.
+// hicolor icons and window icon, About, the browser build's favicon), icon.icns (with macOS's
+// iconutil), icon.ico (Windows: the executable and the installer), png/apple-touch-icon.png and
+// iOS's app icon in its three appearances. The Halo: icon.svg, glossy, is drawn at 64 px and up;
+// icon-small.svg, its bolder drawing, below that; icon-bleed.svg is the glossy one edge to edge
+// (iOS masks the square itself) and icon-mono.svg its one-colour version (iOS's tinted icons).
+// Android's adaptive icon is the same drawing as vectors (apps/android/.../ic_launcher_*.xml).
+// Every build takes its icon from these files. On a Mac: bun install && bun run generate.ts, then
+// commit what changed.
 import { Resvg } from "@resvg/resvg-js"
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { deflateSync } from "node:zlib"
 
 const dir = import.meta.dirname
 const SIZES = [16, 20, 24, 32, 36, 48, 64, 128, 256, 512, 1024]
 
-/** The SVG drawn for size px: icon-<size>.svg where there is one, else the master, icon.svg. */
-const source = (size: number) => {
-  const own = join(dir, `icon-${size}.svg`)
-  return existsSync(own) ? own : join(dir, "icon.svg")
-}
+/** The SVG drawn for size px: the glossy drawing's highlights and glow blur below 64 px. */
+const source = (size: number) => (size < 64 ? "icon-small.svg" : "icon.svg")
+const render = async (file: string, size: number) => new Resvg(await Bun.file(join(dir, file)).text(), { fitTo: { mode: "width", value: size } }).render().asPng()
 const png = new Map<number, Uint8Array>()
 mkdirSync(join(dir, "png"), { recursive: true })
 for (const size of SIZES) {
-  const svg = await Bun.file(source(size)).text()
-  png.set(size, new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng())
+  png.set(size, await render(source(size), size))
   await Bun.write(join(dir, "png", `icon-${size}.png`), png.get(size)!)
 }
 
@@ -38,7 +40,7 @@ if (iconutil.exitCode !== 0) throw new Error(`iconutil (macOS) could not make ic
 
 // Windows: 16 to 256 px, each a PNG, which Windows Vista and later read in an .ico. 20, 24 and 36
 // are small icons and the taskbar at 125, 100 and 150 %, 48 the taskbar at 200 %: drawn for
-// those sizes, Windows doesn't shrink the 32 or 64 (soft, for pixel art).
+// those sizes, Windows doesn't shrink the 32 or 64 (soft, the ring's edges smeared).
 const sizes = [16, 20, 24, 32, 36, 48, 64, 128, 256]
 const header = new DataView(new ArrayBuffer(6 + 16 * sizes.length))
 header.setUint16(2, 1, true)
@@ -55,4 +57,37 @@ sizes.forEach((size, i) => {
   offset += bytes.length
 })
 await Bun.write(join(dir, "icon.ico"), new Blob([header.buffer, ...sizes.map(size => png.get(size)!)]))
-console.log(`Regenerated png/, icon.icns and icon.ico from ${SIZES.map(source).filter((f, i, all) => all.indexOf(f) === i).length} SVGs.`)
+/** `file` at `size` px on `background`, as a PNG with no alpha channel (App Store Connect turns
+ * down an app icon that has one, opaque or not). */
+const opaque = async (file: string, size: number, background: string) => {
+  const image = new Resvg(await Bun.file(join(dir, file)).text(), { fitTo: { mode: "width", value: size }, background }).render()
+  const { width, height, pixels } = image
+  const rows = new Uint8Array(height * (1 + width * 3))
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) rows.set(pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 3), y * (1 + width * 3) + 1 + x * 3)
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.length), view = new DataView(out.buffer)
+    view.setUint32(0, data.length)
+    out.set(new TextEncoder().encode(type), 4)
+    out.set(data, 8)
+    view.setUint32(8 + data.length, Bun.hash.crc32(out.subarray(4, 8 + data.length)))
+    return out
+  }
+  const ihdr = new DataView(new ArrayBuffer(13))
+  ihdr.setUint32(0, width)
+  ihdr.setUint32(4, height)
+  ihdr.setUint8(8, 8)
+  ihdr.setUint8(9, 2)
+  return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", new Uint8Array(ihdr.buffer)), chunk("IDAT", deflateSync(rows, { level: 9 })), chunk("IEND", new Uint8Array())])
+}
+
+// iOS (apps/ios/Sources/Assets.xcassets/AppIcon.appiconset): one 1024 px square per appearance.
+// Dark is the same glossy tile, already dark; tinted is the one-colour drawing on black, which
+// iOS reads as grey levels to tint.
+const ios = join(dir, "../../../ios/Sources/Assets.xcassets/AppIcon.appiconset")
+await Bun.write(join(ios, "icon-1024.png"), await opaque("icon-bleed.svg", 1024, "#080706"))
+await Bun.write(join(ios, "icon-1024-dark.png"), await opaque("icon-bleed.svg", 1024, "#080706"))
+await Bun.write(join(ios, "icon-1024-tinted.png"), await opaque("icon-mono.svg", 1024, "#000000"))
+// The browser build's home-screen icon (scripts/web.sh): iOS rounds the square itself.
+await Bun.write(join(dir, "png", "apple-touch-icon.png"), await opaque("icon-bleed.svg", 180, "#080706"))
+console.log("Regenerated png/, icon.icns, icon.ico and iOS's app icon.")
