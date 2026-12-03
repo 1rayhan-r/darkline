@@ -107,6 +107,8 @@ dependencies {
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    implementation(libs.litert)
+    // Without Play's AI-pack delivery (models fetched through Play): it brings WorkManager, Room and Play
+    // services, whose start-up initializer runs at every launch (and fails minified); the model is a file here.
+    implementation(libs.litert) { exclude(group = "com.google.android.play") }
     debugImplementation(libs.compose.ui.tooling)
 }
