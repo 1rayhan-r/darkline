@@ -1279,6 +1279,7 @@ mobile-tip-dark-no-torch = 请找更亮的地方
 mobile-tip-moving = 请保持手机稳定
 mobile-tip-contrast = 试试颜色更深的背景
 mobile-tip-partial = 请稍微后退
+mobile-scan-neural = 神经网络检测 · { $ms } 毫秒
 agents-opencode-server-old = OpenCode 已更新（{ $installed }），但其后台服务器仍在运行旧版本（{ $running }）。请重启服务器以连接；已打开的 OpenCode 会话将自动重新连接。
 agents-restart-server = 重启 OpenCode 服务器
 agents-updating-opencode = 正在更新 OpenCode…

@@ -411,6 +411,7 @@
     <string name="tip_moving">Mantenha o celular parado</string>
     <string name="tip_contrast">Tente uma superfície mais escura</string>
     <string name="tip_partial">Afaste-se um pouco</string>
+    <string name="scan_neural">Detector neural · %1$s ms</string>
     <string name="pen">Caneta</string>
     <string name="highlight_hint">Arraste sobre o texto para realçá-lo</string>
     <string name="note_hint">Toque onde a nota vai ficar</string>

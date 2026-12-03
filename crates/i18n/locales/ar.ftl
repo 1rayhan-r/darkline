@@ -1513,6 +1513,7 @@ mobile-tip-dark-no-torch = ابحث عن ضوء أكثر
 mobile-tip-moving = ثبّت الهاتف
 mobile-tip-contrast = جرّب سطحًا أغمق
 mobile-tip-partial = ابتعد قليلًا
+mobile-scan-neural = الكاشف العصبي · { $ms } ms
 agents-opencode-server-old = تم تحديث OpenCode ({ $installed })، لكن خادمه في الخلفية لا يزال يشغّل الإصدار القديم ({ $running }). أعِد تشغيل الخادم للاتصال؛ وستُعيد جلسات OpenCode المفتوحة الاتصال.
 agents-restart-server = إعادة تشغيل خادم OpenCode
 agents-updating-opencode = جارٍ تحديث OpenCode…

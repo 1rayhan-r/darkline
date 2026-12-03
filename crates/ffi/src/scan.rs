@@ -60,6 +60,8 @@ pub struct ReaderDetector {
     burst: Mutex<(u64, VecDeque<BurstFrame>)>,
     /// The clock its frames are timed by (holding, steady and tips go by time, not frames).
     start: std::time::Instant,
+    /// Where the last keyframe went in the page model's input, for its answer.
+    letterbox: Mutex<Option<reader_scan::model::Letterbox>>,
 }
 
 /// A page of a scan.
@@ -1117,6 +1119,7 @@ pub unsafe extern "C" fn reader_detector_new(detector: *mut *mut ReaderDetector)
                 d: Mutex::new(reader_scan::detect::Detector::new()),
                 burst: Mutex::new((0, VecDeque::with_capacity(4))),
                 start: std::time::Instant::now(),
+                letterbox: Mutex::new(None),
             })),
         )
     })
@@ -1148,6 +1151,109 @@ pub unsafe extern "C" fn reader_detector_taken(detector: *mut ReaderDetector) {
     if let Some(d) = unsafe { detector.as_ref() } {
         d.d.lock().unwrap_or_else(|e| e.into_inner()).taken();
     }
+}
+
+/// reader_detector_model_answer's answers: no page, a page, or a page past the frame's edge.
+pub const READER_MODEL_NO_PAGE: u32 = 0;
+pub const READER_MODEL_PAGE: u32 = 1;
+pub const READER_MODEL_OUT: u32 = 2;
+
+/// Pages from a page model the app runs (`on` 1) instead of the detector's own search, or the
+/// search again (0); either way from a fresh start. With a model, a keyframe's input comes from
+/// reader_detector_model_input, the app runs the model on it and gives its outputs to
+/// reader_detector_model_answer, then looks at that frame as ever; frames between are just looked
+/// at, the page followed by the tracker.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn reader_detector_use_model(detector: *mut ReaderDetector, on: u32) {
+    // SAFETY: from reader_detector_new (may be null).
+    if let Some(d) = unsafe { detector.as_ref() } {
+        d.d.lock().unwrap_or_else(|e| e.into_inner()).use_model(on != 0);
+        *d.letterbox.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+/// The page model's input from a YUV 4:2:0 frame (the planes as reader_detector_look_yuv takes
+/// them): the frame turned upright and letterboxed into `side` × `side`, RGB 0 to 1, channels
+/// last, into `input` (`input_len` floats, at least side × side × 3). Kept for its answer.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn reader_detector_model_input(
+    detector: *mut ReaderDetector,
+    luma: *const u8,
+    luma_len: usize,
+    width: u32,
+    height: u32,
+    luma_stride: u32,
+    cb: *const u8,
+    cb_len: usize,
+    cr: *const u8,
+    cr_len: usize,
+    uv_stride: u32,
+    uv_px: u32,
+    rotation: u32,
+    side: u32,
+    input: *mut f32,
+    input_len: usize,
+) -> ReaderStatus {
+    call(|| {
+        let d = unsafe { detector.as_ref() }.ok_or_else(|| bad("no detector"))?;
+        if luma.is_null() || luma_len == 0 || input.is_null() {
+            return Err(bad("no frame"));
+        }
+        let y_plane = unsafe { std::slice::from_raw_parts(luma, luma_len) };
+        let cb_plane = if !cb.is_null() && cb_len > 0 { unsafe { std::slice::from_raw_parts(cb, cb_len) } } else { &[] };
+        let cr_plane = if !cr.is_null() && cr_len > 0 { unsafe { std::slice::from_raw_parts(cr, cr_len) } } else { &[] };
+        let f = yuv_to_upright_rgb(y_plane, cb_plane, cr_plane, width as usize, height as usize, luma_stride as usize, uv_stride as usize, uv_px as usize, rotation)
+            .ok_or_else(|| bad("the frame is shorter than its size"))?;
+        let into = unsafe { std::slice::from_raw_parts_mut(input, input_len) };
+        let lb = reader_scan::model::input(&f.rgb, f.w as usize, f.h as usize, f.w as usize * 3, side as usize, into).ok_or_else(|| bad("the input holds less than side × side × 3"))?;
+        *d.letterbox.lock().unwrap_or_else(|e| e.into_inner()) = Some(lb);
+        Ok(())
+    })
+}
+
+/// The page model's six outputs for the last input: `hm_a`, `hm_b` (`grid` × `grid` × 8),
+/// `off_a`, `off_b` (× 16), `masks` (× 4) and `status` (6), channels last (`channels_first`
+/// 0: LiteRT's) or first (1: Core ML's). Decoded (reader_scan::model) and given to the detector's
+/// next look; `answer` (may be null) says what it was (READER_MODEL_*).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn reader_detector_model_answer(
+    detector: *mut ReaderDetector,
+    hm_a: *const f32,
+    hm_b: *const f32,
+    off_a: *const f32,
+    off_b: *const f32,
+    masks: *const f32,
+    status: *const f32,
+    grid: u32,
+    channels_first: u32,
+    answer: *mut u32,
+) -> ReaderStatus {
+    use reader_scan::model::{Answer, Gates, Heads, Layout, decode};
+    call(|| {
+        let d = unsafe { detector.as_ref() }.ok_or_else(|| bad("no detector"))?;
+        let g = grid as usize;
+        if g < 2 || [hm_a, hm_b, off_a, off_b, masks, status].iter().any(|p| p.is_null()) {
+            return Err(bad("no outputs"));
+        }
+        let n = g * g;
+        let s = |p: *const f32, k: usize| unsafe { std::slice::from_raw_parts(p, k) };
+        let layout = if channels_first != 0 { Layout::ChannelsFirst } else { Layout::ChannelsLast };
+        let heads = Heads { hm_a: s(hm_a, 8 * n), hm_b: s(hm_b, 8 * n), off_a: s(off_a, 16 * n), off_b: s(off_b, 16 * n), masks: s(masks, 4 * n), status: s(status, 6), grid: g, layout };
+        let lb = d.letterbox.lock().unwrap_or_else(|e| e.into_inner()).take().ok_or_else(|| bad("no input was made for these outputs"))?;
+        let a = decode(&heads, &lb, &Gates::default());
+        d.d.lock().unwrap_or_else(|e| e.into_inner()).give(a);
+        if !answer.is_null() {
+            let v = match a {
+                Answer::Page(_) => READER_MODEL_PAGE,
+                Answer::Out => READER_MODEL_OUT,
+                Answer::None => READER_MODEL_NO_PAGE,
+            };
+            unsafe { out(answer, v) }?;
+        }
+        Ok(())
+    })
 }
 
 /// Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart

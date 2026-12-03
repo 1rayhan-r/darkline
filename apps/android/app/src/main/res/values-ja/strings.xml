@@ -391,6 +391,7 @@
     <string name="tip_moving">スマートフォンを動かさないでください</string>
     <string name="tip_contrast">暗い色の台に置いてください</string>
     <string name="tip_partial">少し離れてください</string>
+    <string name="scan_neural">ニューラル検出 · %1$s ms</string>
     <string name="pen">ペン</string>
     <string name="highlight_hint">テキストをなぞってハイライト</string>
     <string name="note_hint">ノートを置く場所をタップ</string>

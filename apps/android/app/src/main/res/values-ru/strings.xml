@@ -421,6 +421,7 @@
     <string name="tip_moving">Держите телефон неподвижно</string>
     <string name="tip_contrast">Попробуйте фон потемнее</string>
     <string name="tip_partial">Отойдите немного назад</string>
+    <string name="scan_neural">Нейросетевой детектор · %1$s мс</string>
     <string name="pen">Перо</string>
     <string name="highlight_hint">Проведите по тексту, чтобы выделить его</string>
     <string name="note_hint">Коснитесь места для примечания</string>

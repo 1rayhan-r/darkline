@@ -1401,6 +1401,97 @@ extern "system" fn detector_taken(_: *mut JNIEnv, _: jclass, d: jlong) {
     guard((), || unsafe { reader_detector_taken(d as *mut ReaderDetector) })
 }
 
+extern "system" fn detector_use_model(_: *mut JNIEnv, _: jclass, d: jlong, on: jint) {
+    guard((), || unsafe { reader_detector_use_model(d as *mut ReaderDetector, (on != 0) as u32) })
+}
+
+/// The model's input into `input` (a float array of side × side × 3): 0, or -1.
+#[allow(clippy::too_many_arguments)]
+extern "system" fn detector_model_input(
+    env: *mut JNIEnv,
+    _: jclass,
+    d: jlong,
+    luma: jobject,
+    w: jint,
+    h: jint,
+    stride: jint,
+    cb: jobject,
+    cr: jobject,
+    uv_stride: jint,
+    uv_px: jint,
+    rotation: jint,
+    side: jint,
+    input: jfloatArray,
+) -> jint {
+    guard(-1, || unsafe {
+        let Some((yp, yn)) = direct(env, luma) else {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        };
+        let n = (side.max(0) as usize).pow(2) * 3;
+        if w < 0 || h < 0 || stride < 0 || uv_stride < 0 || uv_px < 0 || side <= 0 || input.is_null() || len(env, input) < n {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let (cbp, cbn) = direct(env, cb).unwrap_or((ptr::null_mut(), 0));
+        let (crp, crn) = direct(env, cr).unwrap_or((ptr::null_mut(), 0));
+        let mut v = vec![0f32; n];
+        let s = reader_detector_model_input(
+            d as *mut ReaderDetector,
+            yp,
+            yn,
+            w as u32,
+            h as u32,
+            stride as u32,
+            cbp,
+            cbn,
+            crp,
+            crn,
+            uv_stride as u32,
+            uv_px as u32,
+            rotation.rem_euclid(360) as u32,
+            side as u32,
+            v.as_mut_ptr(),
+            n,
+        );
+        if status(s) != 0 {
+            return -1;
+        }
+        (**env).SetFloatArrayRegion.unwrap()(env, input, 0, n as jint, v.as_ptr());
+        0
+    })
+}
+
+/// The model's outputs (channels last, LiteRT's) for the last input: READER_MODEL_*, or -1.
+#[allow(clippy::too_many_arguments)]
+extern "system" fn detector_model_answer(
+    env: *mut JNIEnv,
+    _: jclass,
+    d: jlong,
+    hm_a: jfloatArray,
+    hm_b: jfloatArray,
+    off_a: jfloatArray,
+    off_b: jfloatArray,
+    masks: jfloatArray,
+    st: jfloatArray,
+    grid: jint,
+) -> jint {
+    guard(-1, || unsafe {
+        let n = (grid.max(0) as usize).pow(2);
+        let (ha, hb, oa, ob, m, s) = (floats(env, hm_a), floats(env, hm_b), floats(env, off_a), floats(env, off_b), floats(env, masks), floats(env, st));
+        if grid < 2 || ha.len() < 8 * n || hb.len() < 8 * n || oa.len() < 16 * n || ob.len() < 16 * n || m.len() < 4 * n || s.len() < 6 {
+            status(ReaderStatus::InvalidArgument);
+            return -1;
+        }
+        let mut answer = 0u32;
+        let r = reader_detector_model_answer(d as *mut ReaderDetector, ha.as_ptr(), hb.as_ptr(), oa.as_ptr(), ob.as_ptr(), m.as_ptr(), s.as_ptr(), grid as u32, 0, &mut answer);
+        if status(r) != 0 {
+            return -1;
+        }
+        answer as jint
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 extern "system" fn detector_look(env: *mut JNIEnv, _: jclass, d: jlong, luma: jobject, w: jint, h: jint, stride: jint, rotation: jint, q: jfloatArray) -> jint {
     guard(-1, || unsafe {
@@ -2176,6 +2267,9 @@ pub extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void) -> ji
             method(c"detectorFree", c"(J)V", detector_free as *mut c_void),
             method(c"detectorReset", c"(J)V", detector_reset as *mut c_void),
             method(c"detectorTaken", c"(J)V", detector_taken as *mut c_void),
+            method(c"detectorUseModel", c"(JI)V", detector_use_model as *mut c_void),
+            method(c"detectorModelInput", c"(JLjava/nio/ByteBuffer;IIILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIII[F)I", detector_model_input as *mut c_void),
+            method(c"detectorModelAnswer", c"(J[F[F[F[F[F[FI)I", detector_model_answer as *mut c_void),
             method(c"detectorLook", c"(JLjava/nio/ByteBuffer;IIII[F)I", detector_look as *mut c_void),
             method(c"detectorLookYuv", c"(JLjava/nio/ByteBuffer;IIILjava/nio/ByteBuffer;Ljava/nio/ByteBuffer;III[F)I", detector_look_yuv as *mut c_void),
             method(c"ocrModelCount", c"()I", ocr_model_count as *mut c_void),

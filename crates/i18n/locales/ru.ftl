@@ -1432,6 +1432,7 @@ mobile-tip-dark-no-torch = Найдите место светлее
 mobile-tip-moving = Держите телефон неподвижно
 mobile-tip-contrast = Попробуйте фон потемнее
 mobile-tip-partial = Отойдите немного назад
+mobile-scan-neural = Нейросетевой детектор · { $ms } мс
 agents-opencode-server-old = OpenCode обновлён ({ $installed }), но его фоновый сервер всё ещё работает на старой версии ({ $running }). Перезапустите сервер, чтобы подключиться; открытые сеансы OpenCode подключатся заново.
 agents-restart-server = Перезапустить сервер OpenCode
 agents-updating-opencode = Обновление OpenCode…

@@ -14,7 +14,7 @@ import reader.engine.BuildConfig
  */
 object Native {
     /** The C interface version this app reads (READER_ABI_VERSION). */
-    const val ABI = 32
+    const val ABI = 33
     /** [export]'s formats (READER_EXPORT_*). */
     const val EXPORT_MARKDOWN = 0
     const val EXPORT_TEXT = 1
@@ -276,6 +276,12 @@ object Native {
     external fun detectorReset(detector: Long)
     /** A page was just taken (Auto or the shutter): steady waits until a page turns or the camera moves. */
     external fun detectorTaken(detector: Long)
+
+    external fun detectorUseModel(detector: Long, on: Int)
+
+    external fun detectorModelInput(detector: Long, luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int, side: Int, input: FloatArray): Int
+
+    external fun detectorModelAnswer(detector: Long, hmA: FloatArray, hmB: FloatArray, offA: FloatArray, offB: FloatArray, masks: FloatArray, status: FloatArray, grid: Int): Int
     /** luma: CameraX's plane 0 (direct). quad filled (normalised to the upright frame) when found. Flags: 1 found, 2 steady, 4 small, 8 dark; bits 8 to 15 the tip (READER_TIP_*: 0 found, 1 dark, 2 blurry, 3 low contrast, 4 partly out, 5 no page); bits 16 to 23 the progress towards steady (0 to 255, as ReaderSeen's progress: a countdown shown by it isn't restarted by a frame of jitter or one missed; take on steady); -1 on failure. */
     external fun detectorLook(detector: Long, luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int, quad: FloatArray): Int
     external fun detectorLookYuv(detector: Long, luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int, quad: FloatArray): Int

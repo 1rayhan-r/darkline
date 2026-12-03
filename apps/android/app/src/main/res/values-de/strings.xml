@@ -401,6 +401,7 @@
     <string name="tip_moving">Telefon ruhig halten</string>
     <string name="tip_contrast">Dunkleren Untergrund probieren</string>
     <string name="tip_partial">Etwas zurückgehen</string>
+    <string name="scan_neural">Neuronaler Detektor · %1$s ms</string>
     <string name="pen">Stift</string>
     <string name="highlight_hint">Zum Hervorheben über den Text ziehen</string>
     <string name="note_hint">Tippen, wo die Notiz hin soll</string>

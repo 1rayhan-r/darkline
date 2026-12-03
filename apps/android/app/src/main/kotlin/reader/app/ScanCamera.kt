@@ -77,16 +77,50 @@ object LightMeter : PageDetector {
     private const val DARK = 40
 }
 
-/** The core's page detector (reader_detector_*: the page's outline, held steady, too small, too dark); the light meter when it can't look. */
-class CoreDetector : PageDetector {
+/**
+ * The core's page detector (reader_detector_*: the page's outline, held steady, too small, too dark); the light meter when it can't look.
+ * With [neural] on (a developer's switch) its pages come from the page model ([open]ed when first wanted) on keyframes, about 5 a
+ * second, instead of the core's own search; the core's tracker follows the page between them. [onKeyframe] hears each one's milliseconds.
+ */
+class CoreDetector(private val open: () -> PageModel? = { null }, private val onKeyframe: (Float) -> Unit = {}) : PageDetector {
     private val d = Detector()
 
-    override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen =
-        d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+    /** Set from any thread; applied at the next frame, on the analysis thread. */
+    @Volatile
+    var neural = false
 
-    override fun lookYuv(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int): Seen =
-        d.lookYuv(luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) }
+    private var model: PageModel? = null
+    private var unopened = false
+    private var using = false
+    private var keyframeAt = 0L
+
+    override fun look(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, rotation: Int): Seen {
+        keyframe(luma, width, height, rowStride, null, null, 0, 0, rotation)
+        return d.look(luma, width, height, rowStride, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) } ?: LightMeter.look(luma, width, height, rowStride, rotation)
+    }
+
+    override fun lookYuv(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int): Seen {
+        keyframe(luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation)
+        return d.lookYuv(luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation)?.let { Seen(it.quad, it.steady, it.small, it.dark, it.tip, it.progress) }
             ?: LightMeter.look(luma, width, height, rowStride, rotation)
+    }
+
+    /** Before a frame's look: the switch applied (the core's search when the model can't be had), and on a keyframe the model's answer given to the core. */
+    private fun keyframe(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int) {
+        if (!neural) unopened = false
+        if (neural && model == null && !unopened) model = open().also { unopened = it == null }
+        val want = neural && model != null
+        if (want != using) {
+            using = want
+            d.useModel(want)
+            keyframeAt = 0L
+        }
+        val m = model?.takeIf { using } ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - keyframeAt < KEYFRAME_MS) return
+        keyframeAt = now
+        m.answer(d, luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation)?.let(onKeyframe)
+    }
 
     override fun attachBurst(scan: Scan, page: Int) {
         scan.attachBurst(page, d)
@@ -94,8 +128,14 @@ class CoreDetector : PageDetector {
 
     override fun taken() = d.taken()
 
-    override fun close() = d.close()
+    override fun close() {
+        model?.close()
+        d.close()
+    }
 }
+
+/** The page model's keyframes, ms apart (about 5 a second). */
+private const val KEYFRAME_MS = 200L
 
 /** Where the scanner's pages come from: the camera (or, in a debug build, a feed of photos). */
 interface ScanSource {

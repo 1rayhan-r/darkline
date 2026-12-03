@@ -58,6 +58,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
 import java.time.LocalDate
@@ -79,7 +80,7 @@ import reader.engine.Document
 class ScanActivity : ComponentActivity() {
     private val model: ScanModel by viewModels()
     private lateinit var camera: ScanSource
-    private val detector = CoreDetector()
+    private val detector = CoreDetector({ PageModel.open(this) }) { model.keyframed(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Feedback.warm(this)
@@ -95,6 +96,7 @@ class ScanActivity : ComponentActivity() {
         model.begin(target, savedInstanceState?.getString(STATE_DRAFT) ?: intent.getStringExtra(EXTRA_RESUME))
         // A debug build reads photos pushed to its scan-feed folder instead, when there are any (ScanFeed).
         camera = ScanFeed.source(this, detector, model::saw) ?: ScanCamera(this, this, { detector }, model::saw)
+        lifecycleScope.launch { model.neural.collect { detector.neural = it } }
         setContent { ReaderTheme { Scan(model, camera, ::finish) { added(it) } } }
     }
 

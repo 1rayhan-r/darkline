@@ -101,6 +101,28 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
         prefs.edit { putBoolean(AUTO, on) }
     }
 
+    /** Whether there's a page model to switch to (PageModel): the developer's switch is there only then. */
+    val modelAvailable = PageModel.available(app)
+
+    private val _neural = MutableStateFlow(modelAvailable && prefs.getBoolean(NEURAL, false))
+    /** A developer's switch (a long press on the camera's title): pages from the page model rather than the core's own search, remembered on this device. */
+    val neural: StateFlow<Boolean> = _neural
+
+    fun setNeural(on: Boolean) {
+        if (!modelAvailable) return
+        _neural.value = on
+        prefs.edit { putBoolean(NEURAL, on) }
+    }
+
+    private val _keyframe = MutableStateFlow<Float?>(null)
+    /** The page model's last keyframe, in ms (its input made, the model run, its outputs decoded), for the switch's readout. */
+    val keyframe: StateFlow<Float?> = _keyframe
+
+    /** On the analysis thread. */
+    fun keyframed(ms: Float) {
+        _keyframe.value = ms
+    }
+
     private val _making = MutableStateFlow<Set<ScanPage>>(emptySet())
     /** The pages the core is making now (the review's Straightening… chip). */
     val making: StateFlow<Set<ScanPage>> = _making
@@ -473,6 +495,7 @@ class ScanModel(app: Application) : AndroidViewModel(app) {
 
         /** The auto-capture setting's key. */
         const val AUTO = "auto"
+        const val NEURAL = "neural"
 
         /** What the core writes a new document as, beside its name, until it's whole. */
         const val TEMPORARY = ".reader-tmp"

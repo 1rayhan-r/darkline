@@ -411,6 +411,7 @@
     <string name="tip_moving">Tenez le téléphone immobile</string>
     <string name="tip_contrast">Essayez une surface plus sombre</string>
     <string name="tip_partial">Reculez un peu</string>
+    <string name="scan_neural">Détecteur neuronal · %1$s ms</string>
     <string name="pen">Stylo</string>
     <string name="highlight_hint">Faites glisser sur le texte pour le surligner</string>
     <string name="note_hint">Touchez l’endroit où placer la note</string>

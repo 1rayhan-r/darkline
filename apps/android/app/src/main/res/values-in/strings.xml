@@ -391,6 +391,7 @@
     <string name="tip_moving">Pegang ponsel dengan stabil</string>
     <string name="tip_contrast">Coba permukaan yang lebih gelap</string>
     <string name="tip_partial">Mundur sedikit</string>
+    <string name="scan_neural">Detektor neural · %1$s ms</string>
     <string name="pen">Pena</string>
     <string name="highlight_hint">Seret di atas teks untuk menyorotnya</string>
     <string name="note_hint">Ketuk tempat catatan diletakkan</string>

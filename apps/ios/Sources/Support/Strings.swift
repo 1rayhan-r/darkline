@@ -975,6 +975,10 @@ enum Strings {
     static var tipContrast: String { NSLocalizedString("mobile-tip-contrast", comment: "") }
     /// Both apps, the camera's tip when the page runs past the edge of the picture.
     static var tipPartial: String { NSLocalizedString("mobile-tip-partial", comment: "") }
+    /// Android, a developer's readout under the camera's title while the page model, not the built-in detector, finds the pages: its last keyframe's time ($ms, a whole number of milliseconds).
+    static func scanNeural(_ ms: String) -> String {
+        String(format: NSLocalizedString("mobile-scan-neural", comment: ""), locale: locale, ms)
+    }
     /// Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
     static var pen: String { NSLocalizedString("mobile-pen", comment: "") }
     /// Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.

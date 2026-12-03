@@ -33,7 +33,7 @@
  * The interface's version: bumped when a call or a record changes, so an app can check the
  * library it loaded is the one it was built against.
  */
-#define READER_ABI_VERSION 32
+#define READER_ABI_VERSION 33
 
 /**
  * Don't draw annotation appearances (form fields, stamps): a render flag.
@@ -401,6 +401,15 @@
  * Nothing like a page in view.
  */
 #define READER_TIP_NO_PAGE 5
+
+/**
+ * reader_detector_model_answer's answers: no page, a page, or a page past the frame's edge.
+ */
+#define READER_MODEL_NO_PAGE 0
+
+#define READER_MODEL_PAGE 1
+
+#define READER_MODEL_OUT 2
 
 /**
  * What a call did.
@@ -2778,6 +2787,54 @@ void reader_detector_reset(struct ReaderDetector *detector);
  * camera moves, so a page held still isn't taken twice. (A hand's jolt can count as a turn.)
  */
 void reader_detector_taken(struct ReaderDetector *detector);
+
+/**
+ * Pages from a page model the app runs (`on` 1) instead of the detector's own search, or the
+ * search again (0); either way from a fresh start. With a model, a keyframe's input comes from
+ * reader_detector_model_input, the app runs the model on it and gives its outputs to
+ * reader_detector_model_answer, then looks at that frame as ever; frames between are just looked
+ * at, the page followed by the tracker.
+ */
+void reader_detector_use_model(struct ReaderDetector *detector, uint32_t on);
+
+/**
+ * The page model's input from a YUV 4:2:0 frame (the planes as reader_detector_look_yuv takes
+ * them): the frame turned upright and letterboxed into `side` × `side`, RGB 0 to 1, channels
+ * last, into `input` (`input_len` floats, at least side × side × 3). Kept for its answer.
+ */
+enum ReaderStatus reader_detector_model_input(struct ReaderDetector *detector,
+                                              const uint8_t *luma,
+                                              size_t luma_len,
+                                              uint32_t width,
+                                              uint32_t height,
+                                              uint32_t luma_stride,
+                                              const uint8_t *cb,
+                                              size_t cb_len,
+                                              const uint8_t *cr,
+                                              size_t cr_len,
+                                              uint32_t uv_stride,
+                                              uint32_t uv_px,
+                                              uint32_t rotation,
+                                              uint32_t side,
+                                              float *input,
+                                              size_t input_len);
+
+/**
+ * The page model's six outputs for the last input: `hm_a`, `hm_b` (`grid` × `grid` × 8),
+ * `off_a`, `off_b` (× 16), `masks` (× 4) and `status` (6), channels last (`channels_first`
+ * 0: LiteRT's) or first (1: Core ML's). Decoded (reader_scan::model) and given to the detector's
+ * next look; `answer` (may be null) says what it was (READER_MODEL_*).
+ */
+enum ReaderStatus reader_detector_model_answer(struct ReaderDetector *detector,
+                                               const float *hm_a,
+                                               const float *hm_b,
+                                               const float *off_a,
+                                               const float *off_b,
+                                               const float *masks,
+                                               const float *status,
+                                               uint32_t grid,
+                                               uint32_t channels_first,
+                                               uint32_t *answer);
 
 /**
  * Look for a page in a frame's luma plane: `width` × `height` bytes, rows `row_stride` apart

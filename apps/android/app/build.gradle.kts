@@ -69,6 +69,28 @@ val sampleDocument = tasks.register<SignatureFont>("sampleDocument") {
 }
 androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(sampleDocument, SignatureFont::out) }
 
+// A test build's page model (PageModel), packed only when asked for: -PreaderScanModel=<file.tflite>.
+// Model files aren't in the repo; without one the scanner has only the core's own detector.
+abstract class PageModelAsset : DefaultTask() {
+    @get:InputFiles
+    abstract val files: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val out: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = out.get().asFile.apply { deleteRecursively() }
+        files.forEach { it.copyTo(File(dir, "scan/page.tflite"), overwrite = true) }
+    }
+}
+
+val pageModel = tasks.register<PageModelAsset>("pageModel") {
+    providers.gradleProperty("readerScanModel").orNull?.let { files.from(it) }
+}
+androidComponents.onVariants { it.sources.assets?.addGeneratedSourceDirectory(pageModel, PageModelAsset::out) }
+android.androidResources.noCompress += "tflite"
+
 dependencies {
     implementation(project(":pages"))
     androidTestImplementation(libs.androidx.test.runner)
@@ -85,5 +107,6 @@ dependencies {
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
+    implementation(libs.litert)
     debugImplementation(libs.compose.ui.tooling)
 }

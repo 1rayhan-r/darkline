@@ -441,6 +441,7 @@
     <string name="tip_moving">ثبّت الهاتف</string>
     <string name="tip_contrast">جرّب سطحًا أغمق</string>
     <string name="tip_partial">ابتعد قليلًا</string>
+    <string name="scan_neural">الكاشف العصبي · ⁨%1$s⁩ ms</string>
     <string name="pen">قلم</string>
     <string name="highlight_hint">اسحب فوق النص لتظليله</string>
     <string name="note_hint">انقر حيث تريد وضع الملاحظة</string>

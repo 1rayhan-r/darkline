@@ -401,6 +401,7 @@
     <string name="tip_moving">Telefonu sabit tutun</string>
     <string name="tip_contrast">Daha koyu bir zemin deneyin</string>
     <string name="tip_partial">Biraz geri çekilin</string>
+    <string name="scan_neural">Sinir ağı algılayıcı · %1$s ms</string>
     <string name="pen">Kalem</string>
     <string name="highlight_hint">Vurgulamak için metnin üzerinde sürükleyin</string>
     <string name="note_hint">Notun gideceği yere dokunun</string>

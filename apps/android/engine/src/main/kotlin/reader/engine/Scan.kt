@@ -158,6 +158,19 @@ class Detector : Closeable {
         if (handle != 0L) Native.detectorTaken(handle)
     }
 
+    /** Pages from a page model the app runs on keyframes ([modelInput], [modelAnswer]) instead of the core's own search, or that again; either way from a fresh start. */
+    fun useModel(on: Boolean) {
+        if (handle != 0L) Native.detectorUseModel(handle, if (on) 1 else 0)
+    }
+
+    /** A keyframe's input for the model ([side] × [side] × 3 floats into [input]: the frame upright and letterboxed, RGB 0 to 1, channels last), from the planes [lookYuv] takes. */
+    fun modelInput(luma: ByteBuffer, width: Int, height: Int, rowStride: Int, cb: ByteBuffer?, cr: ByteBuffer?, uvStride: Int, uvPx: Int, rotation: Int, side: Int, input: FloatArray): Boolean =
+        handle != 0L && Native.detectorModelInput(handle, luma, width, height, rowStride, cb, cr, uvStride, uvPx, rotation, side, input) == 0
+
+    /** The model's six outputs for that input (channels last, [grid] a quarter of its side), for the next look: MODEL_*, or -1. */
+    fun modelAnswer(hmA: FloatArray, hmB: FloatArray, offA: FloatArray, offB: FloatArray, masks: FloatArray, status: FloatArray, grid: Int): Int =
+        if (handle == 0L) -1 else Native.detectorModelAnswer(handle, hmA, hmB, offA, offB, masks, status, grid)
+
     override fun close() {
         if (handle != 0L) Native.detectorFree(handle)
         handle = 0L
@@ -176,6 +189,11 @@ class Detector : Closeable {
         const val TIP_LOW_CONTRAST = 3
         const val TIP_PARTLY_OUT = 4
         const val TIP_NO_PAGE = 5
+
+        // READER_MODEL_*: what the page model saw on a keyframe.
+        const val MODEL_NO_PAGE = 0
+        const val MODEL_PAGE = 1
+        const val MODEL_OUT = 2
     }
 }
 

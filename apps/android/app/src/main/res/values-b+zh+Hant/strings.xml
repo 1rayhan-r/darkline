@@ -391,6 +391,7 @@
     <string name="tip_moving">請保持手機穩定</string>
     <string name="tip_contrast">試試顏色更深的背景</string>
     <string name="tip_partial">請稍微後退</string>
+    <string name="scan_neural">神經網路偵測 · %1$s 毫秒</string>
     <string name="pen">筆</string>
     <string name="highlight_hint">在文字上拖曳以螢光標示</string>
     <string name="note_hint">輕點要放置註記的位置</string>

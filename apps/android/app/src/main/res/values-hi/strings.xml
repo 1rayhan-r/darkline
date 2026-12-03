@@ -401,6 +401,7 @@
     <string name="tip_moving">फ़ोन स्थिर रखें</string>
     <string name="tip_contrast">गहरे रंग की सतह आज़माएँ</string>
     <string name="tip_partial">थोड़ा पीछे हटें</string>
+    <string name="scan_neural">न्यूरल डिटेक्टर · %1$s ms</string>
     <string name="pen">पेन</string>
     <string name="highlight_hint">हाइलाइट करने के लिए टेक्स्ट पर खींचें</string>
     <string name="note_hint">जहाँ नोट रखना है, वहाँ टैप करें</string>

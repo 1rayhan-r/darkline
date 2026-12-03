@@ -771,6 +771,8 @@
     <string name="tip_contrast">Try a darker surface</string>
     <!-- Both apps, the camera's tip when the page runs past the edge of the picture. -->
     <string name="tip_partial">Move back a little</string>
+    <!-- Android, a developer's readout under the camera's title while the page model, not the built-in detector, finds the pages: its last keyframe's time ($ms, a whole number of milliseconds). -->
+    <string name="scan_neural">Neural detector · %1$s ms</string>
     <!-- Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen). -->
     <string name="pen">Pen</string>
     <!-- Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it. -->

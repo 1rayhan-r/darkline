@@ -1388,6 +1388,7 @@ mobile-tip-dark-no-torch = Trouvez plus de lumière
 mobile-tip-moving = Tenez le téléphone immobile
 mobile-tip-contrast = Essayez une surface plus sombre
 mobile-tip-partial = Reculez un peu
+mobile-scan-neural = Détecteur neuronal · { $ms } ms
 agents-opencode-server-old = OpenCode a été mis à jour ({ $installed }), mais son serveur en arrière-plan exécute encore l’ancienne version ({ $running }). Redémarrez le serveur pour vous connecter ; les sessions OpenCode ouvertes se reconnecteront.
 agents-restart-server = Redémarrer le serveur OpenCode
 agents-updating-opencode = Mise à jour d’OpenCode…

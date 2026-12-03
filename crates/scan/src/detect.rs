@@ -16,9 +16,12 @@
 //! shutter works all the same, and the corners are set by hand.
 //! A page taken isn't taken again: not until the frame changes as a page turning does, nor then
 //! if it's the same page again (`crate::same`, a hand's jolt being as large a change).
+//! Or the page comes from a model the app runs on keyframes (`crate::model`, [`Detector::give`]),
+//! the tracker following it between them; the rest (held, steady, tips) as above.
 
 use crate::same::{Build, Signature};
-use crate::track::{OneEuro, Tracker};
+use crate::model::Answer;
+use crate::track::{OneEuro, Tracked, Tracker};
 
 /// The frame's working width.
 const WORK: usize = 320;
@@ -169,6 +172,12 @@ pub struct Detector {
     tip: Tip,
     next: Tip,
     lasted: f32,
+    /// Pages from a model the app runs ([`Detector::use_model`]) instead of the search here: the
+    /// keyframe's answer the next look takes, and the last keyframe's (the frames between follow
+    /// its page by the tracker, or keep its tip).
+    model: bool,
+    answer: Option<Answer>,
+    keyframe: Answer,
 }
 
 impl Detector {
@@ -190,6 +199,22 @@ impl Detector {
         (self.tip, self.next, self.lasted) = (Tip::NoPage, Tip::NoPage, 0.0);
         (self.halves, self.spread) = (None, None);
         (self.signature, self.pending, self.build) = (None, None, None);
+        self.keyframe = Answer::None;
+    }
+
+    /// Pages from a model the app runs on keyframes ([`Detector::give`]) rather than the search
+    /// here, or back to it: either way from a fresh start.
+    pub fn use_model(&mut self, on: bool) {
+        self.reset();
+        (self.model, self.answer) = (on, None);
+        self.lines.clear();
+    }
+
+    /// A keyframe's answer from the model, for the next look (at the frame it was made from).
+    /// Frames without one follow its page by the tracker, so being held, steady and auto-capture go
+    /// on between keyframes as they do with the search here.
+    pub fn give(&mut self, answer: Answer) {
+        self.answer = Some(answer);
     }
 
     /// A page was just taken: not again until a page turns or the camera moves ([`TURNED`]), so
@@ -389,8 +414,12 @@ impl Detector {
         // Predict previous quad onto this frame via sparse 2-level KLT before running find().
         let tracked = if !dark && self.change < TURN { self.tracker.predict(&self.small, sw, sh) } else { None };
         let (paper, split) = otsu(&self.blur);
+        let answer = if self.model { self.answer.take() } else { None };
+        let given = self.model.then(|| self.given(answer, tracked.as_ref(), sw, sh, rotation));
         let found = if dark {
             Err(Miss::Nothing)
+        } else if let Some(given) = given {
+            given
         } else {
             self.find(sw, sh, paper, (rotation / 90 % 2) as usize).or_else(|miss| {
                 // Fallback when straight-line Hough misses (white-on-light-desk chroma edges,
@@ -579,10 +608,22 @@ impl Detector {
         let tip = match found {
             Ok(_) => Tip::Found,
             Err(_) if dark => Tip::Dark,
+            Err(_) if self.model && self.keyframe == Answer::Out => Tip::PartlyOut,
             Err(miss) => self.why(miss, sw, sh, paper, split),
         };
         let tip = self.settle(tip, dt);
         Some(Seen { quad, steady, small, dark, tip })
+    }
+
+    /// A model's page for this frame (the working frame's): the keyframe's answer when there is one,
+    /// else the page the last keyframe found, as the tracker follows it.
+    fn given(&mut self, answer: Option<Answer>, tracked: Option<&Tracked>, w: usize, h: usize, rotation: u32) -> Result<[f32; 8], Miss> {
+        if let Some(a) = answer {
+            self.keyframe = a;
+            return if let Answer::Page(q) = a { Ok(working(q, w as f32, h as f32, rotation)) } else { Err(Miss::Nothing) };
+        }
+        let following = matches!(self.keyframe, Answer::Page(_));
+        tracked.filter(|t| following && t.inliers >= 12 && in_bounds(&t.quad, w as f32, h as f32)).map(|t| t.quad).ok_or(Miss::Nothing)
     }
 
     /// Adds the page found `at` (`q`, upright) to the window and says whether it's still there,
@@ -1692,6 +1733,23 @@ fn agreed(a: &[f32; 8], b: &[f32; 8]) -> f32 {
 /// The most any corner moved, normalised.
 fn moved(a: &[f32; 8], b: &[f32; 8]) -> f32 {
     (0..4).map(|i| ((a[i * 2] - b[i * 2]).powi(2) + (a[i * 2 + 1] - b[i * 2 + 1]).powi(2)).sqrt()).fold(0.0, f32::max)
+}
+
+/// [`upright`]'s inverse: a quad normalised to the upright frame, in the working frame's pixels, as
+/// TL, TR, BR, BL there.
+fn working(q: [f32; 8], w: f32, h: f32, rotation: u32) -> [f32; 8] {
+    let pts: [[f32; 2]; 4] = std::array::from_fn(|i| {
+        let (u, v) = (q[i * 2], q[i * 2 + 1]);
+        let (x, y) = match rotation % 360 {
+            90 => (v, 1.0 - u),
+            180 => (1.0 - u, 1.0 - v),
+            270 => (1.0 - v, u),
+            _ => (u, v),
+        };
+        [x * w, y * h]
+    });
+    let o = order(pts);
+    std::array::from_fn(|i| o[i / 2][i % 2])
 }
 
 /// The working frame's quad, normalised and turned upright (the frame turned `rotation` degrees

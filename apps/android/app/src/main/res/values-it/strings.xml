@@ -411,6 +411,7 @@
     <string name="tip_moving">Tieni fermo il telefono</string>
     <string name="tip_contrast">Prova una superficie più scura</string>
     <string name="tip_partial">Allontanati un po\'</string>
+    <string name="scan_neural">Rilevatore neurale · %1$s ms</string>
     <string name="pen">Penna</string>
     <string name="highlight_hint">Trascina sul testo per evidenziarlo</string>
     <string name="note_hint">Tocca dove va la nota</string>

@@ -1279,6 +1279,7 @@ mobile-tip-dark-no-torch = もっと明るい場所へ
 mobile-tip-moving = スマートフォンを動かさないでください
 mobile-tip-contrast = 暗い色の台に置いてください
 mobile-tip-partial = 少し離れてください
+mobile-scan-neural = ニューラル検出 · { $ms } ms
 agents-opencode-server-old = OpenCodeはアップデートされました（{ $installed }）が、バックグラウンドサーバーはまだ古いバージョン（{ $running }）で動作しています。接続するにはサーバーを再起動してください。開いているOpenCodeセッションは再接続されます。
 agents-restart-server = OpenCodeサーバーを再起動
 agents-updating-opencode = OpenCodeをアップデート中…

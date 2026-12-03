@@ -1279,6 +1279,7 @@ mobile-tip-dark-no-torch = Cari tempat lebih terang
 mobile-tip-moving = Pegang ponsel dengan stabil
 mobile-tip-contrast = Coba permukaan yang lebih gelap
 mobile-tip-partial = Mundur sedikit
+mobile-scan-neural = Detektor neural · { $ms } ms
 agents-opencode-server-old = OpenCode sudah diperbarui ({ $installed }), tetapi server latar belakangnya masih menjalankan versi lama ({ $running }). Mulai ulang server untuk terhubung; sesi OpenCode yang terbuka akan terhubung kembali.
 agents-restart-server = Mulai ulang server OpenCode
 agents-updating-opencode = Memperbarui OpenCode…

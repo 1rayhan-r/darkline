@@ -1346,6 +1346,7 @@ mobile-tip-dark-no-torch = Daha aydınlık bir yer bulun
 mobile-tip-moving = Telefonu sabit tutun
 mobile-tip-contrast = Daha koyu bir zemin deneyin
 mobile-tip-partial = Biraz geri çekilin
+mobile-scan-neural = Sinir ağı algılayıcı · { $ms } ms
 agents-opencode-server-old = OpenCode güncellendi ({ $installed }), ancak arka plan sunucusu hâlâ eski sürümü ({ $running }) çalıştırıyor. Bağlanmak için sunucuyu yeniden başlatın; açık OpenCode oturumları yeniden bağlanır.
 agents-restart-server = OpenCode sunucusunu yeniden başlat
 agents-updating-opencode = OpenCode güncelleniyor…

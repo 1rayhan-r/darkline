@@ -22,6 +22,7 @@ pub mod escl;
 #[cfg(target_os = "macos")]
 pub mod ica;
 pub mod lock;
+pub mod model;
 pub mod same;
 mod silhouette;
 mod track;

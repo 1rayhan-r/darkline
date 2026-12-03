@@ -2343,6 +2343,8 @@ mobile-tip-moving = Hold the phone still
 mobile-tip-contrast = Try a darker surface
 # Both apps, the camera's tip when the page runs past the edge of the picture.
 mobile-tip-partial = Move back a little
+# Android, a developer's readout under the camera's title while the page model, not the built-in detector, finds the pages: its last keyframe's time ($ms, a whole number of milliseconds).
+mobile-scan-neural = Neural detector · { $ms } ms
 # Both apps, drawing's tool in the drawing pill: draws freehand lines (the desktop's pen).
 mobile-pen = Pen
 # Both apps, the help shown for a moment as the dock's Highlight comes on: a finger drawn across text highlights it.

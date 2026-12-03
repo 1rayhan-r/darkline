@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -84,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import reader.app.ui.DarkTokens
 import reader.app.ui.Inter
 import reader.app.ui.LocalTokens
@@ -117,6 +120,10 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
     val auto by model.auto.collectAsStateWithLifecycle()
     val armed by model.armed.collectAsStateWithLifecycle()
     val tip by model.tip.collectAsStateWithLifecycle()
+    val neural by model.neural.collectAsStateWithLifecycle()
+    val keyframe by model.keyframe.collectAsStateWithLifecycle()
+    val readout = if (neural) stringResource(R.string.scan_neural, keyframe?.roundToInt()?.toString() ?: "–") else null
+    val switch = if (model.modelAvailable) ({ model.setNeural(!neural) }) else null
 
     // Auto: as the page is held still the arc round the shutter follows the detector's progress
     // (which leaks rather than restarting over a frame of jitter), and the page is taken on the frame
@@ -146,7 +153,7 @@ internal fun CameraScreen(model: ScanModel, ui: CameraUi, title: String, notice:
         // frame or two), whether or not it will be taken; the arc fills only while arming.
         val shutter: @Composable () -> Unit = { Shutter(if (auto && seen.quad != null) ring.value else null) { onTake(false) } }
         val control: @Composable () -> Unit = { AutoControl(auto, model::setAuto) }
-        val bar: @Composable () -> Unit = { TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }, onTorch) }
+        val bar: @Composable () -> Unit = { TopBar(title, onClose, torch.takeIf { ui.camera?.hasTorch == true }, onTorch, switch, readout) }
         if (wide) {
             Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -200,16 +207,25 @@ private fun guidance(seen: Seen, tip: Int, ui: CameraUi, arming: Boolean, torch:
     return Notice(stringResource(text), null) {}
 }
 
-/** Close, the title (wrapping to two lines at 14 rather than cut) and the torch, 48 tall. */
+/**
+ * Close, the title (wrapping to two lines at 14 rather than cut) and the torch, 48 tall. A long press on the title is the
+ * developer's detector switch ([onSwitch], there with a page model), and the page model's [readout] goes under it while it's on.
+ */
 @Composable
-private fun TopBar(title: String, onClose: () -> Unit, torch: Boolean?, onTorch: (Boolean) -> Unit) {
+private fun TopBar(title: String, onClose: () -> Unit, torch: Boolean?, onTorch: (Boolean) -> Unit, onSwitch: (() -> Unit)? = null, readout: String? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassIcon(R.drawable.ic_r_close, stringResource(R.string.close), onClick = onClose)
-        BasicText(
-            title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 2,
-            style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White, textAlign = TextAlign.Center),
-            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
-        )
+        val hold = if (onSwitch != null) Modifier.pointerInput(onSwitch) { detectTapGestures(onLongPress = { onSwitch() }) } else Modifier
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp).then(hold), horizontalAlignment = Alignment.CenterHorizontally) {
+            BasicText(
+                title, maxLines = 2,
+                style = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Color.White, textAlign = TextAlign.Center),
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 16.sp),
+            )
+            if (readout != null) {
+                BasicText(readout, maxLines = 1, style = TextStyle(fontFamily = Inter, fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center, fontFeatureSettings = "tnum"))
+            }
+        }
         if (torch != null) GlassIcon(if (torch) R.drawable.ic_r_flash_on else R.drawable.ic_r_flash_off, stringResource(R.string.torch), on = torch, toggle = true) { onTorch(!torch) }
         else Spacer(Modifier.size(48.dp))
     }
