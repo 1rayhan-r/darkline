@@ -137,10 +137,10 @@ pub struct Gates {
 }
 
 impl Default for Gates {
-    /// The operating point calibrated for the teacher (has 0.55, in 0.60, IoU 0.65, margin 0.005,
-    /// book and document alike); a student's own calibration replaces it.
+    /// The 352 px student's operating point (student-a25-preview-1's spec, calibrated on real
+    /// negatives and floored): has 0.70, in 0.82, IoU 0.72, margin 0.010, book and document alike.
     fn default() -> Gates {
-        let g = Gate { has: 0.55, inside: 0.60, iou: 0.65, margin: 0.005 };
+        let g = Gate { has: 0.70, inside: 0.82, iou: 0.72, margin: 0.010 };
         Gates { book: g, doc: g }
     }
 }

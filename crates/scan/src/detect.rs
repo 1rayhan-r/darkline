@@ -178,6 +178,8 @@ pub struct Detector {
     model: bool,
     answer: Option<Answer>,
     keyframe: Answer,
+    /// Whether each of the last 3 keyframes found a page (the newest last).
+    found: std::collections::VecDeque<bool>,
 }
 
 impl Detector {
@@ -200,6 +202,7 @@ impl Detector {
         (self.halves, self.spread) = (None, None);
         (self.signature, self.pending, self.build) = (None, None, None);
         self.keyframe = Answer::None;
+        self.found.clear();
     }
 
     /// Pages from a model the app runs on keyframes ([`Detector::give`]) rather than the search
@@ -616,11 +619,28 @@ impl Detector {
     }
 
     /// A model's page for this frame (the working frame's): the keyframe's answer when there is one,
-    /// else the page the last keyframe found, as the tracker follows it.
+    /// else the page the last keyframe found, as the tracker follows it. A keyframe's answer counts
+    /// by 2 of the last 3 (the student's spec): a page shows once two of them found one, and a
+    /// keyframe missing it among two that found it leaves the tracker following it.
     fn given(&mut self, answer: Option<Answer>, tracked: Option<&Tracked>, w: usize, h: usize, rotation: u32) -> Result<[f32; 8], Miss> {
         if let Some(a) = answer {
-            self.keyframe = a;
-            return if let Answer::Page(q) = a { Ok(working(q, w as f32, h as f32, rotation)) } else { Err(Miss::Nothing) };
+            if self.found.len() == 3 {
+                self.found.pop_front();
+            }
+            self.found.push_back(matches!(a, Answer::Page(_)));
+            let pages = self.found.iter().filter(|&&f| f).count() >= 2;
+            match a {
+                Answer::Page(q) if pages => {
+                    self.keyframe = a;
+                    return Ok(working(q, w as f32, h as f32, rotation));
+                }
+                Answer::Page(_) => return Err(Miss::Nothing),
+                _ if pages && matches!(self.keyframe, Answer::Page(_)) => {}
+                _ => {
+                    self.keyframe = a;
+                    return Err(Miss::Nothing);
+                }
+            }
         }
         let following = matches!(self.keyframe, Answer::Page(_));
         tracked.filter(|t| following && t.inliers >= 12 && in_bounds(&t.quad, w as f32, h as f32)).map(|t| t.quad).ok_or(Miss::Nothing)
