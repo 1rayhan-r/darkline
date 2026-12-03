@@ -23,6 +23,8 @@ use std::sync::{Arc, Mutex};
 pub const MARKER: f32 = 20.0;
 const SMALL: f32 = 16.0;
 const BADGE: f32 = 12.0;
+/// A hover card's height at most (four lines), for keeping it on its page.
+const CARD_H: f32 = 84.0;
 /// Whether markers show (View ▸ Show notes, ⇧⌥⌘4), in settings.toml; on unless turned off.
 const SHOW: &str = "show-notes";
 /// Up to this many pages the list is read on the spot (0.02–0.05 ms a page, M5); beyond, on a
@@ -268,6 +270,107 @@ fn hold(m: &Placed, z: f32) -> (f32, f32) {
     }
 }
 
+/// What's shown of a page's markers: each alone, or those that would touch drawn as one, a count
+/// on it, its notes in a menu (zoomed far out, the markers keep their size while the text
+/// shrinks). The picked one is always alone: its ring, its bubble.
+enum Shown {
+    One(Placed),
+    Many(Vec<Placed>),
+}
+
+/// Page `i`'s markers at zoom `z` as they're shown (`Shown`): Show notes off, only the picked one.
+fn on_page(s: &App, doc: &Document, i: usize, z: f32) -> Vec<Shown> {
+    let held = picked(s);
+    let on = markers_on();
+    let touch = |a: &Placed, b: &Placed| a.x < b.x + b.side + 1.0 && b.x < a.x + a.side + 1.0 && a.y < b.y + b.side + 1.0 && b.y < a.y + a.side + 1.0;
+    let mut out: Vec<Shown> = Vec::new();
+    for m in placed(doc, i, z, room(s, i)) {
+        let at = (i, m.annot.index);
+        if !on && held != Some(at) {
+            continue;
+        }
+        let near = if held == Some(at) {
+            None
+        } else {
+            out.iter().position(|g| match g {
+                Shown::One(o) => held != Some((i, o.annot.index)) && touch(o, &m),
+                Shown::Many(v) => v.iter().any(|o| touch(o, &m)),
+            })
+        };
+        match near {
+            Some(k) => {
+                let g = std::mem::replace(&mut out[k], Shown::Many(Vec::new()));
+                out[k] = match g {
+                    Shown::One(o) => Shown::Many(vec![o, m]),
+                    Shown::Many(mut v) => {
+                        v.push(m);
+                        Shown::Many(v)
+                    }
+                };
+            }
+            None => out.push(Shown::One(m)),
+        }
+    }
+    out
+}
+
+/// Where page point (`x`, `y`) of page `page` (view points at the zoom) is in the window.
+fn window_point(s: &App, page: usize, x: f32, y: f32) -> Option<(f32, f32)> {
+    let tab = s.tab()?;
+    let l = &tab.view.layout;
+    if page >= l.len() {
+        return None;
+    }
+    let r = l.page_rect(page);
+    Some((s.canvas_at[0] + r.x0 + x - tab.view.scroll[0], s.canvas_at[1] + r.y0 + y - tab.view.scroll[1]))
+}
+
+/// A group's menu at `at`: each of its notes by name; a pick opens that one's bubble.
+fn group_menu(s: &mut App, page: usize, items: Vec<(usize, String)>, at: crate::own_menu::At) {
+    use crate::own_menu::{Item, Rows};
+    let mut rows = Rows::new();
+    for (index, name) in items {
+        rows = rows.item(Item::new(index.to_string(), name).icon(&ic::COMMENT));
+    }
+    crate::own_menu::open(s, t::notes(), rows.done(), at, move |s, picked, _| {
+        if let Ok(index) = picked.parse::<usize>() {
+            open_comment(s, page, index);
+        }
+    });
+}
+
+/// A press at window point (`x`, `y`) that closed a bubble (its outside press): on another
+/// marker, that note opens, or a group's menu, as the same click would with no bubble up; on the
+/// marker of the bubble it closed (`was`), it only closed it.
+pub fn press_at(s: &mut App, x: f32, y: f32, was: Option<(usize, usize)>) {
+    let Some(tab) = s.tab() else { return };
+    let Some(doc) = tab.doc.clone() else { return };
+    let (l, scroll, h) = (&tab.view.layout, tab.view.scroll, s.viewport[1]);
+    let z = l.zoom;
+    for i in l.range(scroll[1], scroll[1] + h) {
+        for g in on_page(s, &doc, i, z) {
+            let (first, n) = match &g {
+                Shown::One(m) => (m, 1),
+                Shown::Many(v) => (&v[0], v.len()),
+            };
+            let Some((mx, my)) = window_point(s, i, first.x, first.y) else { continue };
+            let side = if n > 1 { MARKER } else { first.side };
+            if !(x >= mx - 2.0 && x <= mx + side + 2.0 && y >= my - 2.0 && y <= my + side + 2.0) {
+                continue;
+            }
+            match g {
+                Shown::One(m) if was != Some((i, m.annot.index)) => open_comment(s, i, m.annot.index),
+                Shown::One(_) => {}
+                Shown::Many(v) => {
+                    let items = v.iter().map(|m| (m.annot.index, marker_name(&doc, i, &m.annot))).collect();
+                    group_menu(s, i, items, crate::own_menu::At::Point(mx, my + side + 4.0));
+                }
+            }
+            return;
+        }
+    }
+}
+
 /// The pointed-at comment's words, outlined on page `i` at zoom `z` (with the text, so they
 /// scale with it), so its marker says which.
 pub fn outlines(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) -> El {
@@ -279,6 +382,47 @@ pub fn outlines(s: &App, doc: &Document, i: usize, z: f32, k: &Kit, mut e: El) -
         for r in &m.annot.lines {
             e = e.child(el().absolute(r[0] * z - 2.0, r[1] * z - 1.0).size((r[2] - r[0]) * z + 4.0, (r[3] - r[1]) * z + 2.0).radius(2.0).border(1.5, k.c.border_focus));
         }
+    }
+    e
+}
+
+/// A group of markers that would touch (`Shown::Many`), drawn as one where its first is held, with
+/// their count; a click or Return lists them in a menu, each opening its bubble. Named by them
+/// all, for a screen reader.
+fn group(members: Vec<Placed>, i: usize, doc: &Document, (px, py): (f32, f32), v: &crate::tab::View, k: &Kit) -> El {
+    let first = &members[0];
+    let z = v.layout.zoom;
+    let (hx, hy) = hold(first, z);
+    let anchor = [first.x + hx * first.side, first.y + hy * first.side];
+    let (x, y) = (anchor[0] - hx * MARKER, anchor[1] - hy * MARKER);
+    let names: Vec<(usize, String)> = members.iter().map(|m| (m.annot.index, marker_name(doc, i, &m.annot))).collect();
+    let label = names.iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>().join("; ");
+    let c = &paper().c;
+    let below = (x, y + MARKER + 4.0);
+    let mut e = el()
+        .key(format!("notes-{i}-{}", first.annot.index))
+        .size(MARKER, MARKER)
+        .radius(MARKER / 4.0)
+        .fill(c.bg_icon_button_contrast)
+        .border(1.5, c.white)
+        .center()
+        .child(text(members.len().to_string()).font(k.ty.small).color(c.submit_fg))
+        .absolute(px + x, py + y)
+        .origin(hx, hy)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .focus_ring(2.0, 1.0, k.c.border_focus)
+        .cursor(Cursor::Default)
+        .on_press(move |s: &mut App| {
+            if let Some((wx, wy)) = window_point(s, i, below.0, below.1) {
+                group_menu(s, i, names.clone(), crate::own_menu::At::Point(wx, wy));
+            }
+        })
+        .press_on_return()
+        .live_scale(&v.unscale);
+    if let Some(f) = v.flip(i) {
+        e = e.live_offset(f.mark(first.annot.index, anchor).smooth(f.spring));
     }
     e
 }
@@ -296,14 +440,17 @@ pub fn layer(s: &App, v: &crate::tab::View, doc: &Document, i: usize, k: &Kit, f
     let flip = v.flip(i);
     let off = markup::moving(s).filter(|_| picked(s).is_some_and(|(p, _)| p == i));
     let held = picked(s);
-    let on = markers_on();
-    let pw = doc.page_size(i).map_or(612.0, |s| s.w) * z;
-    for m in placed(doc, i, z, room(s, i)) {
+    let (pw, ph) = doc.page_size(i).map_or((612.0, 792.0), |s| (s.w, s.h));
+    let (pw, ph) = (pw * z, ph * z);
+    for g in on_page(s, doc, i, z) {
+        let m = match g {
+            Shown::One(m) => m,
+            Shown::Many(members) => {
+                out.push(group(members, i, doc, (px, py), v, k));
+                continue;
+            }
+        };
         let at = (i, m.annot.index);
-        // Show notes off: none but the one picked (from the list), while it is.
-        if !on && held != Some(at) {
-            continue;
-        }
         let (mut x, mut y) = (m.x, m.y);
         if let Some(o) = off
             && held == Some(at)
@@ -385,15 +532,15 @@ pub fn layer(s: &App, v: &crate::tab::View, doc: &Document, i: usize, k: &Kit, f
             && let Some(words) = m.annot.contents.as_deref()
         {
             let c = &k.c;
-            // A comment's under its line, its words in sight; a note's beside it.
-            let (cx, cy) = if m.comment {
-                ((x.min(pw - 260.0)).max(0.0), y + m.side + 6.0)
-            } else if x > pw / 2.0 {
-                (x - 266.0, y)
-            } else {
-                (x + m.side + 6.0, y)
-            };
-            let card = col().key("note-preview").absolute(px + cx, py + cy).w(260.0).origin((anchor[0] - cx) / 260.0, 0.0).px(10.0).py(7.0).radius(k.radius.md).fill(c.bg_base).border(1.0, c.border_base).child(text(words.to_string()).font(k.ty.small).color(c.text_base).wrap().max_lines(4));
+            // Under its marker, clear of the line it's on (a comment's words stay in sight),
+            // centred on it and inside the page; above the line where the page ends first.
+            let cw = 260.0f32.min(pw - 8.0);
+            let line = m.annot.lines.last().map(|l| (l[1] * z, l[3] * z));
+            let bottom = line.map_or(y + m.side, |l| l.1.max(y + m.side));
+            let top = line.map_or(y, |l| l.0.min(y));
+            let cx = (x + m.side / 2.0 - cw / 2.0).clamp(4.0, (pw - cw - 4.0).max(4.0));
+            let cy = if bottom + 6.0 + CARD_H <= ph { bottom + 6.0 } else { (top - 6.0 - CARD_H).max(0.0) };
+            let card = col().key("note-preview").absolute(px + cx, py + cy).w(cw).origin((anchor[0] - cx) / cw, 0.0).px(10.0).py(7.0).radius(k.radius.md).fill(c.bg_base).border(1.0, c.border_base).child(text(words.to_string()).font(k.ty.small).color(c.text_base).wrap().max_lines(4));
             out.push(fixed(k.elevate(card, &k.elevation.floating)));
         }
     }

@@ -447,6 +447,10 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
     let words = s.tab().and_then(|t| t.edit.editor.as_ref()).map(|ed| engine::words_of(&ed.doc, annot)).unwrap_or_default().replace(" · ", ", ");
     let [x0, y0, x1, y1] = r.map(|v| v as f32 * z);
     e = e.child(el().key("stamp-picked").absolute(x0, y0).size(x1 - x0, y1 - y0).role("image").label(t::stamps_named(words)));
+    // Where its opacity slider opens (`opacity_popover`).
+    if s.edit.sp.opacity_open {
+        e = e.child(el().key("stamp-opacity-trigger").absolute(x0, y0).size(x1 - x0, y1 - y0));
+    }
     if super::sign::grabbing(s) {
         return e;
     }
@@ -537,32 +541,11 @@ pub fn open_menu_at(s: &mut App, at: At) {
     });
 }
 
-/// The picked stamp's own buttons in markup's strip, before its Delete: their labels (to size
-/// it) and the buttons.
-pub fn strip(s: &App, k: &Kit) -> Option<(Vec<&'static str>, Vec<El>)> {
-    let (_, _, _, p) = picked(s)?;
-    let mut labels = vec![t::stamps_turn(), t::stamps_opacity()];
-    let turn = markup::strip_button(k, Some(&ic::OUTLINE_ROTATE_CLOCKWISE), t::stamps_turn(), false).on_press(|s: &mut App| turn_by(s, 90.0)).build(k).key("strip-stamp-turn").preserve_focus_on_press(true);
-    let mut items = vec![turn, opacity_popover(s, k).build(k, &mut Vec::new())];
-    if p.keepable {
-        labels.push(t::stamps_save_mine());
-        items.push(markup::strip_button(k, Some(&ic::GRID_PLUS), t::stamps_save_mine(), false).on_press(keep).build(k).key("strip-stamp-keep").preserve_focus_on_press(true));
-    }
-    Some((labels, items))
-}
-
-/// Opacity in the strip, and its slider: applied as one edit when let go.
-fn opacity_popover(s: &App, k: &Kit) -> Popover {
-    let open = s.edit.sp.opacity_open;
-    let trigger = markup::strip_button(k, Some(&ic::SLIDERS), t::stamps_opacity(), false)
-        .on_press(|s: &mut App| {
-            s.edit.sp.opacity_open = !s.edit.sp.opacity_open;
-            s.edit.sp.opacity = None;
-        })
-        .build(k)
-        .key("strip-stamp-opacity")
-        .preserve_focus_on_press(true);
-    Popover::new("stamp-opacity").label(t::stamps_opacity()).trigger(trigger).open(open).placement(Placement::BottomStart).on_close(|s: &mut App| {
+/// The stamp's opacity slider, under the stamp (its menu's Opacity…, which the menu keys and the
+/// palette reach too): applied as one edit when let go.
+fn opacity_popover(s: &App) -> Popover {
+    // Keyed as rune-kit keys a popover's trigger: the stamp itself (`overlay`).
+    Popover::new("stamp-opacity").label(t::stamps_opacity()).trigger(el()).open(s.edit.sp.opacity_open).placement(Placement::BottomStart).on_close(|s: &mut App| {
         s.edit.sp.opacity_open = false;
         s.edit.sp.opacity = None;
     })
@@ -945,7 +928,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
                 s.edit.sp.opacity = Some(v);
             }
         });
-        let _ = opacity_popover(s, k).padding(12.0).child(slider).build(k, layer);
+        let _ = opacity_popover(s).padding(12.0).child(slider).build(k, layer);
     }
     create_dialog(s, k, layer);
 }
