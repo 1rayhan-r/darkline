@@ -57,7 +57,7 @@ struct HomeView: View {
             } else if tab == 2 {
                 ScansView(pdfs: pdfs, window: window, query: needle, delete: delete)
             } else if empty, needle.isEmpty {
-                FirstRun(wide: sizeClass == .regular, open: { pickingFolder = false; importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
+                FirstRun(open: { pickingFolder = false; importing = true }, scan: { window.scan(ScanTarget()) }, sample: { window.openSample() })
             } else {
                 list
             }
@@ -84,8 +84,7 @@ struct HomeView: View {
             }
             .padding(.bottom, 16)
         }
-        // Under the title, which stays as it was (a bar's soft edge would blur it, iOS 26's large title
-        // being part of the scrolled content).
+        // At the top, where the title was: the screen shows none (`header`).
         .safeAreaInset(edge: .top, spacing: 0) { header }
         // VoiceOver hears how many match once typing stops, not at every key.
         .task(id: needle) {
@@ -93,7 +92,10 @@ struct HomeView: View {
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { AccessibilityNotification.Announcement(Strings.searchResults(matches)).post() }
         }
+        // The app's name names the window (the app switcher) unshown: no navigation bar, its buttons
+        // in the search's row.
         .navigationTitle(About.name)
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             window.loadDrafts()
             library.readThumbnails()
@@ -137,11 +139,27 @@ struct HomeView: View {
         }
     }
 
-    /// The search field, then the tabs, under the title, on the list's background; ⌘F comes back to the
-    /// field.
+    /// The search field with Settings (and All PDFs' sort and folders, the iPad's Scan and Open) beside
+    /// it, then the tabs, on the list's background; ⌘F comes back to the field. VoiceOver hears the app's
+    /// name first, as the screen's heading, though it isn't shown.
     private var header: some View {
         VStack(spacing: 10) {
-            HomeSearch(query: $query, focused: $searching)
+            HStack(spacing: 8) {
+                HomeSearch(query: $query, focused: $searching)
+                HStack(spacing: 8) {
+                    Button(Strings.settings, systemImage: "gearshape") { settings = true }
+                    if tab == 1 { AllPDFsControls(pdfs: pdfs) { pickingFolder = true; importing = true } }
+                    if sizeClass == .regular, !empty || tab != 0 {
+                        Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .menuStyle(.button)
+                .controlSize(.large)
+                if sizeClass == .regular, !empty || tab != 0 { openButton }
+            }
             HomeTabs(titles: [Strings.tabRecents, Strings.scans, Strings.tabAllPdfs], selected: Binding(get: { [0, 2, 1][min(max(tab, 0), 2)] }, set: { tab = [0, 2, 1][$0] }))
         }
         .padding(.horizontal, 16)
@@ -152,6 +170,9 @@ struct HomeView: View {
         // Its own height only: a colour reaching into the safe area would cover the large title.
         .background(Color(.systemBackground), ignoresSafeAreaEdges: [])
         .background { Button(Strings.allPdfsSearch) { searching = true }.keyboardShortcut("f").hidden().accessibilityHidden(true) }
+        .background(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityLabel(About.name).accessibilityAddTraits(.isHeader)
+        }
     }
 
     private var list: some View {
@@ -291,17 +312,10 @@ struct HomeView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(Strings.settings, systemImage: "gearshape") { settings = true }
-        }
-        // Open and Scan: beside the list, on Scans and All PDFs too (the first run has its own).
+        // Open and Scan: beside the list, on Scans and All PDFs too (the first run has its own); on the
+        // iPad in the search's row (`header`).
         if !empty || tab != 0 {
-            if sizeClass == .regular {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(Strings.scanDocument, systemImage: "doc.viewfinder") { window.scan(ScanTarget()) }
-                }
-                ToolbarItem(placement: .topBarTrailing) { openButton }
-            } else {
+            if sizeClass != .regular {
                 ToolbarItem(placement: .bottomBar) { openButton }
                 ToolbarSpacer(.fixed, placement: .bottomBar)
                 ToolbarItem(placement: .bottomBar) {
@@ -396,57 +410,53 @@ private struct HomeTabs: UIViewRepresentable {
 }
 
 /// Home the first time: what it's for, Open a PDF in the contrast colour, Scan a document and Try a
-/// sample beside it; in the upper middle, left-aligned like the title (centred, in a row, on iPad).
+/// sample under it, one width, centred (`HomeEmpty`).
 private struct FirstRun: View {
-    let wide: Bool
     let open: () -> Void
     let scan: () -> Void
     let sample: () -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: wide ? .center : .leading, spacing: 0) {
-                Text(Strings.nothingToRead)
-                    .font(.title2.weight(.semibold))
-                    .padding(.bottom, 8)
-                Text(Strings.nothingToReadBodyScan)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(wide ? .center : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 28)
-                // In a row while every name fits on one line; else one under another.
-                if wide {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { openButton; scanButton; sampleButton }.environment(\.homeButtonsOneLine, true).fixedSize()
-                        VStack(spacing: 12) { openButton; scanButton; sampleButton }.frame(maxWidth: 360)
-                    }
-                } else {
-                    VStack(spacing: 12) {
-                        openButton
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) { scanButton; sampleButton }.environment(\.homeButtonsOneLine, true)
-                            VStack(spacing: 12) { scanButton; sampleButton }
-                        }
-                    }
-                }
+        HomeEmpty {
+            Text(Strings.nothingToRead)
+                .font(.title2.weight(.semibold))
+                .padding(.bottom, 8)
+            Text(Strings.nothingToReadBodyScan)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 28)
+            VStack(spacing: 12) {
+                Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o")
+                Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false))
+                Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false))
             }
-            .frame(maxWidth: wide ? 600 : .infinity, alignment: wide ? .center : .leading)
-            .padding(.horizontal, 20)
-            .padding(.top, wide ? 140 : 56)
-            .padding(.bottom, 20)
-            .frame(maxWidth: .infinity)
         }
     }
+}
 
-    private var openButton: some View { Button(Strings.openAPdf, action: open).buttonStyle(HomeButton(primary: true)).keyboardShortcut("o") }
-    private var scanButton: some View { Button(Strings.scanDocument, action: scan).buttonStyle(HomeButton(primary: false)) }
-    private var sampleButton: some View { Button(Strings.trySample, action: sample).buttonStyle(HomeButton(primary: false)) }
+/// An empty tab's words and buttons: one column, 320 points wide at most, centred across and down
+/// in the space it's given (scrolling when that's too short, a phone on its side), its words centred.
+struct HomeEmpty<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 0) { content }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 320)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+        }
+    }
 }
 
 /// Home's buttons, Rune's: the contrast fill for the main one, the neutral raised button (a fill,
 /// a fine ring, a soft shadow) for the others; at least 50 points tall, filling their share of the
 /// row; the text's size follows the reader's, its name on more lines where it must.
-private struct HomeButton: ButtonStyle {
+struct HomeButton: ButtonStyle {
     let primary: Bool
     @Environment(\.homeButtonsOneLine) private var oneLine
     @Environment(\.themeColor) private var themeColor

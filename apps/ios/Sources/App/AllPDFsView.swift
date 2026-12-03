@@ -12,7 +12,6 @@ struct AllPDFsView: View {
     /// Add folder: Home's importer, in folder mode (one importer a view chain).
     let addFolder: () -> Void
     @State private var sorted: [PdfIndex.Item] = []
-    @State private var foldersShown = false
     @AppStorage("all-pdfs-sort") private var sort = Order.date
     @AppStorage("all-pdfs-ascending") private var ascending = false
     @Environment(\.scenePhase) private var phase
@@ -36,6 +35,32 @@ struct AllPDFsView: View {
 
     var body: some View {
         let shown = self.shown
+        Group {
+            // No folder and nothing listed: what Add folder does, centred.
+            if pdfs.folders.isEmpty, query.isEmpty, shown.isEmpty {
+                HomeEmpty {
+                    Text(Strings.allPdfsAboutIos)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 24)
+                    Button(Strings.allPdfsAddFolder) { addFolder() }.buttonStyle(HomeButton(primary: false))
+                }
+            } else {
+                list(shown)
+            }
+        }
+        .onAppear {
+            order()
+            pdfs.refresh()
+        }
+        .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
+        .onChange(of: pdfs.items) { order() }
+        .onChange(of: pdfs.hidden) { order() }
+        .onChange(of: sort) { order() }
+        .onChange(of: ascending) { order() }
+    }
+
+    private func list(_ shown: [PdfIndex.Item]) -> some View {
         List {
             Section {
                 if pdfs.folders.isEmpty, query.isEmpty {
@@ -59,41 +84,6 @@ struct AllPDFsView: View {
             }
         }
         .listStyle(.plain)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { sortMenu }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu(Strings.allPdfsFoldersTitle, systemImage: "folder") {
-                    Button(Strings.allPdfsAddFolder, systemImage: "folder.badge.plus") { addFolder() }
-                    Button(Strings.allPdfsFolders, systemImage: "list.bullet") { foldersShown = true }
-                }
-            }
-        }
-        .sheet(isPresented: $foldersShown) { FoldersSheet(pdfs: pdfs, add: addFolder) }
-        .onAppear {
-            order()
-            pdfs.refresh()
-        }
-        .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
-        .onChange(of: pdfs.items) { order() }
-        .onChange(of: pdfs.hidden) { order() }
-        .onChange(of: sort) { order() }
-        .onChange(of: ascending) { order() }
-    }
-
-    /// Sort: by name, date, size or folder, either way; said to VoiceOver as it stands.
-    private var sortMenu: some View {
-        Menu {
-            Picker(Strings.allPdfsSort, selection: $sort) {
-                ForEach(Order.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-            Picker(Strings.allPdfsSort, selection: $ascending) {
-                Text(Strings.sortAscending).tag(true)
-                Text(Strings.sortDescending).tag(false)
-            }
-        } label: {
-            Label(Strings.allPdfsSort, systemImage: "arrow.up.arrow.down")
-        }
-        .accessibilityValue("\(sort.title), \(ascending ? Strings.sortAscending : Strings.sortDescending)")
     }
 
     /// The list in the order chosen, made again only when the list or the order changes (a search
@@ -131,15 +121,25 @@ struct ScansView: View {
     var body: some View {
         let scans = pdfs.shown.filter { $0.isScan }
         let shown = (query.isEmpty ? scans : scans.filter { $0.name.localizedStandardContains(query) }).sorted { $0.modified > $1.modified }
-        List {
-            // With none, what goes here (Scan a document is in the bar beside it).
+        Group {
+            // With none, what goes here, centred (Scan a document is in the bar below).
             if scans.isEmpty {
-                Text(Strings.scansEmpty)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 6)
-            } else if shown.isEmpty {
+                HomeEmpty {
+                    Text(Strings.scansEmpty)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                rows(shown)
+            }
+        }
+        .onAppear { pdfs.refresh() }
+        .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
+    }
+
+    private func rows(_ shown: [PdfIndex.Item]) -> some View {
+        List {
+            if shown.isEmpty {
                 Text(Strings.allPdfsNoMatch(query)).foregroundStyle(.secondary)
             }
             ForEach(shown) { i in
@@ -154,8 +154,6 @@ struct ScansView: View {
             }
         }
         .listStyle(.plain)
-        .onAppear { pdfs.refresh() }
-        .onChange(of: phase) { _, p in if p == .active { pdfs.refresh() } }
     }
 }
 
@@ -188,6 +186,42 @@ private struct PdfRow: View {
         }
         .frame(minHeight: 56)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// All PDFs' sort and folders: in Home's top row, beside Settings (Home shows no navigation bar).
+struct AllPDFsControls: View {
+    let pdfs: PdfIndex
+    let addFolder: () -> Void
+    @State private var foldersShown = false
+    @AppStorage("all-pdfs-sort") private var sort = AllPDFsView.Order.date
+    @AppStorage("all-pdfs-ascending") private var ascending = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            sortMenu
+            Menu(Strings.allPdfsFoldersTitle, systemImage: "folder") {
+                Button(Strings.allPdfsAddFolder, systemImage: "folder.badge.plus") { addFolder() }
+                Button(Strings.allPdfsFolders, systemImage: "list.bullet") { foldersShown = true }
+            }
+        }
+        .sheet(isPresented: $foldersShown) { FoldersSheet(pdfs: pdfs, add: addFolder) }
+    }
+
+    /// Sort: by name, date, size or folder, either way; said to VoiceOver as it stands.
+    private var sortMenu: some View {
+        Menu {
+            Picker(Strings.allPdfsSort, selection: $sort) {
+                ForEach(AllPDFsView.Order.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker(Strings.allPdfsSort, selection: $ascending) {
+                Text(Strings.sortAscending).tag(true)
+                Text(Strings.sortDescending).tag(false)
+            }
+        } label: {
+            Label(Strings.allPdfsSort, systemImage: "arrow.up.arrow.down")
+        }
+        .accessibilityValue("\(sort.title), \(ascending ? Strings.sortAscending : Strings.sortDescending)")
     }
 }
 
