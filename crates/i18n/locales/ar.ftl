@@ -36,6 +36,24 @@ find-no-matches = لا توجد مطابقات
 find-hit-page = صفحة { $page }
 previous-match = المطابقة السابقة
 next-match = المطابقة التالية
+replace-with = استبدال بـ
+replace-match = استبدال
+replace-all = استبدال الكل
+replace-done = تم الاستبدال: { $count }
+replace-refused = لم يُستبدل: { $count }
+replace-toggle = استبدال
+replace-menu = استبدال…
+replace-show-details = عرض التفاصيل
+replace-hide-details = إخفاء التفاصيل
+replace-skipped-layout = تعذّر الاستبدال دون تغيير تخطيط السطر: { $count }
+replace-skipped-lines = تمتد على سطرين: { $count }
+replace-skipped-styles = تمزج أنماط نص مختلفة: { $count }
+replace-skipped-text = في نص لا يمكن تحريره بعد: { $count }
+replace-skipped-other = تعذّر الاستبدال بشكل سليم: { $count }
+replace-pages = { $count ->
+    [one] صفحة { $pages }
+   *[other] الصفحات { $pages }
+}
 outline = المخطط
 add-bookmark = إضافة إشارة مرجعية
 generate-outline = إنشاء مخطط
