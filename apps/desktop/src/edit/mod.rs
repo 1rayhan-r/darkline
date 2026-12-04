@@ -915,7 +915,12 @@ pub fn closing_dialog(s: &App, k: &rune_kit::Kit, layer: &mut Vec<rune::El>) {
         .child(rune::el().grow(1.0))
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, None, tx)).build(k).key("cancel"))
         .child(Button::new(t::save()).shortcut("↩").on_press_tx(|s: &mut App, tx: &mut Tx| settle(s, Some(true), tx)).build(k).key("save").default_button());
-    let mut d = Dialog::new("closing", title).close_button(false).description(t::save_changes_about()).width(420.0).fit().open(true).on_close(|s: &mut App| s.edit.closing = None).child(actions);
+    let mut d = Dialog::new("closing", title).close_button(false).description(t::save_changes_about()).width(420.0).fit().open(true).on_close(|s: &mut App| {
+        // Esc or a click outside cancels as Cancel does (`settle`).
+        if matches!(s.edit.closing.take(), Some(Closing::Quit)) {
+            crate::updater::view::quit_cancelled(s);
+        }
+    }).child(actions);
     if let Some(e) = &s.edit.error {
         d = d.child(rune::text(e.clone()).font(k.ty.ui).color(k.c.text_muted).wrap().w_full().px(16.0));
     }
@@ -970,7 +975,12 @@ pub fn on_quit_request(s: &mut App, _tx: &mut Tx) -> rune::QuitResponse {
 /// cancel (`None`).
 pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     let Some(closing) = s.edit.closing.take() else { return };
-    let Some(keep) = save_first else { return };
+    let Some(keep) = save_first else {
+        if matches!(closing, Closing::Quit) {
+            crate::updater::view::quit_cancelled(s);
+        }
+        return;
+    };
     let Some(i) = asked(s, closing) else { return };
     if keep && (s.tabs[i].edit.untitled || !crate::files::has_place(&s.tabs[i].path)) {
         // Where to, first; the closing goes on once it's saved (cancelling keeps the tab).

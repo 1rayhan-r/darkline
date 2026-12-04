@@ -1326,6 +1326,76 @@ about-crates = { $count ->
 }
 # The way back from Acknowledgements; also Settings' About page, in its list of pages and over it.
 about-back = About
+
+## Updates: the app looks for a new version on Anomaly's release service, downloads it, and installs it when the person restarts. $app is the app's name, $version a version ("0.2.0", "0.0.0-dev-45").
+
+# Menu item (macOS: the app menu, after About; elsewhere File) and Settings button: look for a new version now.
+check-for-updates = Check for updates
+# The same menu item and the button, once a new version is downloaded and checked: quit and open it.
+restart-to-update = Restart to update
+# Menus' and Settings' button, and the toast's, for a new version: download it if it isn't yet, install it and restart. Where the app can't install it itself (Windows), it opens the download.
+update-now = Update now
+# Settings, General: the section's title.
+updates = Updates
+# Settings row title: the app and the version running.
+updates-app-version = { $app } { $version }
+# Settings row, before any check this launch.
+updates-about = New versions download in the background and install when you restart.
+updates-checking = Checking for updates…
+updates-current = { $app } is up to date.
+updates-downloading = Downloading version { $version }…
+# The menu bar's item while the new version downloads.
+updates-downloading-short = Downloading update…
+# The menus' and Settings' button while the new version downloads: how much is done (short).
+updates-downloading-percent = Downloading { $percent }%
+# Settings row, the toast and the menus, when automatic downloads are off.
+updates-available = Version { $version } is available.
+# How much of the new version is downloaded, as a percentage (short).
+updates-percent = { $percent }%
+# Toast title once a new version is downloaded and checked.
+updates-ready-title = A new version of { $app } is ready
+# How it installs, as the Install updates setting says (When I quit or restart, Ask me, Right away when nothing’s unsaved).
+updates-ready-quit = Version { $version } installs when you quit or restart. Your open documents come back.
+updates-ready-ask = Version { $version } is ready. Restart to install it; your open documents come back.
+updates-ready-now = Version { $version } installs now. Your open documents come back.
+updates-ready-unsaved = Version { $version } installs once your changes are saved. Your open documents come back.
+# Toast title when this copy can't install a new version itself.
+updates-out-title = A new version of { $app } is out
+# Windows: the app doesn't install new versions itself yet.
+updates-unsigned = Version { $version } is out. { $app } can’t install updates itself on Windows yet: download the installer and run it.
+# macOS: the app is in a place it can't replace itself (a disk image, a folder this user can't change).
+updates-read-only = Version { $version } is out. { $app } can’t replace itself where it is: download it and move it to Applications.
+# Linux: this copy came from a package or was put there by hand, not by the app's installer.
+updates-not-installed = Version { $version } is out. This copy wasn’t installed by { $app }’s installer, so it can’t replace itself: download the new version.
+# Settings: the person chose another update channel; $channel is its name (Stable, Dev).
+updates-switch = Version { $version } is the newest { $channel } release. Switching downloads it, and it installs when you restart.
+# Button: switch to the other channel's release ("Switch to Stable 0.2.0").
+updates-switch-to = Switch to { $channel } { $version }
+# Toast title, and the Settings row before why; $error is what went wrong, in English.
+updates-failed-title = Couldn’t check for updates
+updates-failed = Couldn’t check for updates: { $error }
+updates-try-again = Try again
+# Settings row of a copy built from its source code.
+updates-source = This copy was built from source, so it doesn’t check for updates.
+# Settings row when updates are turned off for this launch (an environment variable).
+updates-disabled = Updates are turned off for this launch.
+# Settings row when the computer's administrator turned updates off.
+updates-managed = Your organization manages updates on this computer.
+# Settings row and its switch: whether a new version downloads by itself.
+updates-download-auto = Download updates automatically
+updates-download-auto-about = When it’s off, you’re told about a new version, and it downloads when you choose Update now.
+# Settings row: when a downloaded version installs, and its three choices.
+updates-install = Install updates
+updates-install-about = Unsaved changes are never lost: you’re asked to save them first.
+updates-install-quit = When I quit or restart
+updates-install-ask = Ask me
+updates-install-now = Right away when nothing’s unsaved
+# Settings row: which releases this copy follows.
+update-channel = Update channel
+update-channel-about = Stable gets tested releases. Dev gets each change as it lands, several times a day.
+# The update channels' names.
+update-channel-stable = Stable
+update-channel-dev = Dev
 ## Scanning: the scan row under the toolbar, its popovers, and the thumbnails' menu.
 
 # File menu: a new document from the scanner.
