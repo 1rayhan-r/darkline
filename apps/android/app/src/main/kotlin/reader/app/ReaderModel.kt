@@ -7,6 +7,7 @@ import android.content.ComponentCallbacks2
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -547,6 +548,13 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
     /** Shows [uri] instead of the document showing (a share into the open reader). */
     fun switchTo(uri: Uri) {
         if (uri == this.uri) return
+        restart(uri)
+    }
+
+    /** Reads the same file again (its bytes changed under it: a reduced copy put in its place). */
+    fun reopen(uri: Uri) = restart(uri)
+
+    private fun restart(uri: Uri) {
         savePosition()
         searchJob?.cancel()
         val oldPages = pages
@@ -1549,6 +1557,247 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- Reduce file size ----
+    //
+    // The core writes a smaller copy of the document as edited (unsaved edits and all, checked to
+    // open with every page, encrypted as the file is) into the app's cache, so its size can be
+    // said before anything is kept: then it goes to the share sheet, to a file picked in Files
+    // (SAF), or in the original's place. One copy at a time, off the main thread; the level left
+    // behind when another is picked is cancelled rather than run to its end (a big scan's costs
+    // battery and memory). Each level's copy is kept while the sheet is open, so going back to one
+    // shows it at once. A copy that's still being written when another level is picked, or the
+    // sheet closes, can't be stopped mid-write (the core's save runs to its end): the next one
+    // waits for it, so there's never more than one in memory.
+
+    /** A level's copy, once it's made: its sizes, or why there's none. */
+    sealed interface Outcome {
+        data class Made(val file: File, val reduced: Edit.Reduced) : Outcome
+        data class Failed(val error: String) : Outcome
+    }
+
+    /**
+     * The Reduce file size sheet: the level picked (Edit.REDUCE_*), what each level came to, which is being made, whether the
+     * document is signed, and whether the original can be written where it is (Replace original… is offered only then).
+     */
+    @Immutable
+    data class Reduce(val level: Int = Edit.REDUCE_LOSSLESS, val outcomes: Map<Int, Outcome> = emptyMap(), val running: Int? = null, val signed: Boolean = false, val replaceable: Boolean = false) {
+        val outcome: Outcome? get() = outcomes[level]
+        /** The copy to keep: the level's, when it's smaller than the file. */
+        val smaller: File? get() = (outcome as? Outcome.Made)?.takeIf { it.reduced.smaller }?.file
+    }
+
+    private val _reduce = MutableStateFlow<Reduce?>(null)
+    /** The Reduce file size sheet while it shows. */
+    val reduce: StateFlow<Reduce?> = _reduce
+
+    private val _reduced = MutableStateFlow<Uri?>(null)
+    /** A reduced copy for the share sheet: the screen hands it on, then calls [sharedReduced]. */
+    val reduced: StateFlow<Uri?> = _reduced
+
+    // The copy being written, of whichever sheet: set until its end is heard on the main thread, so
+    // the next copy (another level, or a sheet opened again) waits for it.
+    private var reduceCancel: Cancel? = null
+    // Which sheet is open: a copy the sheet it was for has closed on is dropped.
+    private var reduceSheet = 0
+
+    /** Reduce file size… in the More menu. */
+    fun askReduce() {
+        if (edit == null) return
+        val u = uri ?: return
+        _reduce.value = Reduce()
+        val app = getApplication<Application>()
+        viewModelScope.launch(editor) {
+            val signed = (edit?.signatures() ?: 0) > 0
+            val writable = writable(app, u)
+            withContext(Dispatchers.Main) {
+                _reduce.value = _reduce.value?.copy(signed = signed, replaceable = writable && !readOnly && u == uri)
+            }
+        }
+        runReduce()
+    }
+
+    /** Another level picked: its copy, if it isn't made already; the one under way is dropped, and its end starts this one. */
+    fun setReduceLevel(level: Int) {
+        val r = _reduce.value ?: return
+        if (r.level == level) return
+        reduceCancel?.cancel()
+        _reduce.value = r.copy(level = level)
+        runReduce()
+    }
+
+    /** The copy for the level picked, unless it's made or one is under way (its end starts the next). */
+    private fun runReduce() {
+        val r = _reduce.value ?: return
+        if (r.running != null || reduceCancel != null || r.outcomes.containsKey(r.level)) return
+        val e = edit ?: return
+        val app = getApplication<Application>()
+        val level = r.level
+        val sheet = reduceSheet
+        _reduce.value = r.copy(running = level)
+        val cancel = Cancel().also { reduceCancel = it }
+        viewModelScope.launch(Dispatchers.IO) {
+            // Each sheet's own folder: one opened again doesn't write where the last one's are
+            // still being deleted.
+            val dir = File(File(app.cacheDir, REDUCED), sheet.toString()).apply { mkdirs() }
+            val file = File(dir, level.toString() + "-" + reduceName())
+            // By path: the core writes the copy straight to the cache file, instead of holding the
+            // whole PDF in memory on its way to a descriptor.
+            val made = runCatching { e.reduce(level, file.path, cancel) }.getOrNull()
+            val status = e.status
+            val why = if (made != null) "" else Native.lastError()
+            cancel.close()
+            if (made == null) file.delete()
+            val kept = withContext(Dispatchers.Main) {
+                if (reduceCancel === cancel) reduceCancel = null
+                val now = _reduce.value?.takeIf { sheet == reduceSheet }
+                if (now == null) {
+                    // Its sheet closed: the copy goes, and a sheet opened since starts its own.
+                    runReduce()
+                    return@withContext false
+                }
+                // Cancelled (another level picked): no outcome for it, so coming back to that
+                // level makes it again.
+                if (made == null && status == STATUS_CANCELLED) {
+                    if (now.running == level) _reduce.value = now.copy(running = null)
+                    runReduce()
+                    return@withContext true
+                }
+                val outcome = if (made != null) Outcome.Made(file, made) else Outcome.Failed(app.getString(R.string.reduce_cant, why.ifEmpty { status.toString() }))
+                _reduce.value = now.copy(outcomes = now.outcomes + (level to outcome), running = if (now.running == level) null else now.running)
+                runReduce()
+                true
+            }
+            if (!kept) dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Whether [u] can be written where it is, asked without opening it for writing (a provider may
+     * take a descriptor opened so as a change: MediaStore rescans the file, Drive uploads it): a
+     * path that can be written, or a content URI the app may write (another app's file shared for
+     * reading may not) whose provider takes writes.
+     */
+    private fun writable(app: Application, u: Uri): Boolean = runCatching {
+        when (u.scheme) {
+            "file" -> u.path?.let { File(it).canWrite() } == true
+            "content" -> app.checkCallingOrSelfUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED &&
+                (!DocumentsContract.isDocumentUri(app, u) ||
+                    app.contentResolver.query(u, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { c ->
+                        c.moveToFirst() && c.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_WRITE != 0
+                    } == true)
+            else -> false
+        }
+    }.getOrDefault(false)
+
+    /** The reduced copy's name: the document's, as the desktop names it. */
+    fun reduceName(): String {
+        val app = getApplication<Application>()
+        val base = (name ?: app.getString(R.string.document)).removeSuffix(".pdf").removeSuffix(".PDF")
+        return app.getString(R.string.reduce_file_name, base)
+    }
+
+    // The sheet's copy on its way to the share sheet, a file picked in Files, the original's place.
+    private var reduceShare: Job? = null
+    private var reduceSave: Job? = null
+    private var reduceReplace: Job? = null
+
+    /** The copy for the share sheet ([reduced]). */
+    fun shareReduced() {
+        val file = _reduce.value?.smaller ?: return
+        if (reduceShare?.isActive == true) return
+        val app = getApplication<Application>()
+        val name = reduceName()
+        // Copied off the main thread: a big scan's copy is hundreds of megabytes.
+        reduceShare = viewModelScope.launch(Dispatchers.IO) {
+            // Shared under its own name, not the level's name in the cache, from a folder of its
+            // own that the sheet closing leaves alone (the app it went to may not have read it
+            // yet): emptied by the next share, as exports are.
+            val uri = runCatching {
+                val named = File(File(app.cacheDir, REDUCED_SHARED).apply { deleteRecursively(); mkdirs() }, name)
+                file.copyTo(named, overwrite = true)
+                FileProvider.getUriForFile(app, app.packageName + SCANS_AUTHORITY, named)
+            }.getOrNull()
+            withContext(Dispatchers.Main) {
+                // The sheet closed meanwhile: nothing goes to the share sheet.
+                if (_reduce.value?.smaller != file) return@withContext
+                if (uri != null) _reduced.value = uri else _saveError.value = app.getString(R.string.error_io)
+            }
+        }
+    }
+
+    fun sharedReduced() {
+        _reduced.value = null
+    }
+
+    /** The copy written into [target], picked in Files (SAF). */
+    fun saveReducedTo(target: Uri) {
+        val file = _reduce.value?.smaller ?: return
+        if (reduceSave?.isActive == true) return
+        val app = getApplication<Application>()
+        reduceSave = viewModelScope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                app.contentResolver.openFileDescriptor(target, "rwt")!!.use { pfd ->
+                    java.io.FileOutputStream(pfd.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
+                }
+                true
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                if (!ok) _saveError.value = app.getString(R.string.error_io)
+                else if (_reduce.value?.smaller == file) dismissReduce()
+            }
+        }
+    }
+
+    /**
+     * The copy in the original's place: written into the document's own file, then the document is
+     * read again from it (its unsaved edits are in the copy, so they go with the journal).
+     */
+    fun replaceWithReduced() {
+        val r = _reduce.value ?: return
+        if (readOnly || !r.replaceable) return
+        val file = r.smaller ?: return
+        val u = uri ?: return
+        val e = edit ?: return
+        if (reduceReplace?.isActive == true) return
+        val app = getApplication<Application>()
+        reduceReplace = viewModelScope.launch(editor) {
+            val ok = runCatching {
+                app.contentResolver.openFileDescriptor(u, "rwt")!!.use { pfd ->
+                    java.io.FileOutputStream(pfd.fileDescriptor).use { out -> file.inputStream().use { it.copyTo(out) } }
+                }
+                true
+            }.getOrDefault(false)
+            if (!ok) {
+                withContext(Dispatchers.Main) { _saveError.value = app.getString(R.string.error_io) }
+                return@launch
+            }
+            // The file is the copy now: the session's edits are in it, so they go with the journal.
+            e.discard()
+            withContext(Dispatchers.Main) {
+                dismissReduce()
+                reopen(u)
+            }
+        }
+    }
+
+    /**
+     * The sheet closed: the copy under way is stopped (its end, heard in [runReduce], drops it) and
+     * the sheet's copies go, once what's being copied from them is (the original's file half
+     * written would be lost); one shared stays for the app it went to (see [shareReduced]).
+     */
+    fun dismissReduce() {
+        reduceCancel?.cancel()
+        _reduce.value = null
+        _reduced.value = null
+        val dir = File(File(getApplication<Application>().cacheDir, REDUCED), reduceSheet.toString())
+        reduceSheet++
+        val copying = listOfNotNull(reduceShare, reduceSave, reduceReplace)
+        viewModelScope.launch(Dispatchers.IO) {
+            copying.forEach { it.join() }
+            dir.deleteRecursively()
+        }
+    }
+
     /** Leaving the reader: unsaved edits saved where the file is, if it can be written; else the journal keeps them. */
     fun saveOnLeave() {
         if (_edits.value?.unsaved == true && !readOnly && !pickingCopy) save(quiet = true)
@@ -1744,6 +1993,12 @@ class ReaderModel(app: Application) : AndroidViewModel(app) {
 
         /** The cache's folder for exported files on their way to the share sheet (shared by the scans provider). */
         const val EXPORTS = "exports"
+
+        /** The cache's folder for reduced copies, a folder for each sheet, until it closes. */
+        const val REDUCED = "reduced"
+
+        /** The cache's folder for a reduced copy on its way to the share sheet, until the next (shared by the scans provider). */
+        const val REDUCED_SHARED = "reduced-shared"
 
         /** Native.export's report: where its count of tables is. */
         const val REPORT_TABLES = 1
