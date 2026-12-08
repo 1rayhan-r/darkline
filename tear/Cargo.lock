@@ -1831,6 +1831,7 @@ dependencies = [
 name = "reader-tear"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "jpeg-encoder",
  "reader-core",
  "reader-ffi",
