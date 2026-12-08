@@ -3999,6 +3999,7 @@ dependencies = [
  "jpeg-encoder",
  "kurbo",
  "png",
+ "reader-3d",
  "reader-core",
  "reader-export",
  "reader-ops",
