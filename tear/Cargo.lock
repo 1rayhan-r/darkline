@@ -1716,6 +1716,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "reader-3d"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "flate2",
+ "png",
+ "rustc-hash",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "reader-core"
 version = "0.1.0"
 dependencies = [
@@ -1731,6 +1742,7 @@ dependencies = [
  "memchr",
  "memmap2",
  "pic-scale",
+ "reader-3d",
  "reader-ocr",
  "regex",
  "rustc-hash",
@@ -1864,6 +1876,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
+ "reader-3d",
  "reader-core",
  "reader-ffi",
  "reader-js",
