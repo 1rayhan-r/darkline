@@ -7,6 +7,7 @@ mod author_forms;
 mod author_links_annots;
 mod cli;
 mod compress;
+mod edit;
 mod encrypted;
 mod flow;
 mod policy;
