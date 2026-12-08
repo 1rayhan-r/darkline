@@ -45,6 +45,8 @@ mod keymap;
 mod launch;
 mod layout;
 mod logs;
+// Media: the documents' videos and sounds, their controls, and each platform's player.
+mod media;
 mod menu;
 mod nav;
 // The offers' queue: the default PDF reader's, then Connect OpenCode's.
@@ -188,6 +190,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     recovery::failed_dialog(s, k, &mut layer);
     recovery::result_dialog(s, k, &mut layer);
     reading::images::layer(s, cx.layout_with("root", |r| [r[2], r[3]]), insets, cx.is_reduced_motion(), &mut layer);
+    // A video in full screen, and the question before a clip on the web is opened.
+    media::layers(s, k, &mut layer);
     palette::layer(s, k, cx.layout_with("root", |r| [r[2], r[3]]), &mut layer);
     // The app's own pop-up menu (a right-click's, a button's), over everything but Rune's own.
     let under = match s.own_menu.as_ref().map(|o| o.at.clone()) {
