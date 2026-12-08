@@ -261,7 +261,7 @@ fn on_drag(s: &mut App, d: &mut Drag, tx: &mut rune::Tx) {
                 tx.focus_when_shown(crate::scene3d::view::VIEW, false);
                 return;
             }
-            if click && d.clicks <= 1 && (crate::media::click(s, p, [pt.x, pt.y]) || crate::edit::markup::click(s, p, [pt.x as f64, pt.y as f64]) || crate::nav::follow(s, d.x, d.y)) {
+            if click && d.clicks <= 1 && (crate::media::click(s, p, [pt.x, pt.y]) || crate::edit::markup::click(s, p, [pt.x as f64, pt.y as f64]) || crate::nav::follow(s, tx, d.x, d.y)) {
                 return;
             }
             offer_primary(s, tx);
@@ -401,13 +401,14 @@ pub fn pane(app: &App, k: &Kit, dark: bool, side: Option<usize>) -> El {
     let panel = crate::media::panel(app, k, foot);
     // Under them, actions that failed, each in an error pill that stays until it's closed
     // (DESIGN.md: errors), then a scan's notice.
-    let below: Vec<El> = [crate::print::notice(app, k), crate::edit::replace::error_pill(app, k), crate::repair::error_pill(app, k), crate::edit::crop::error_pill(app, k), crate::media::error_pill(app, k), crate::scan::notice(app, k), crate::js::pill(app, k)].into_iter().flatten().collect();
+    let below: Vec<El> = [crate::print::notice(app, k), crate::edit::replace::error_pill(app, k), crate::repair::error_pill(app, k), crate::edit::crop::error_pill(app, k), crate::media::error_pill(app, k), crate::chrome::gotor_pill(app, k), crate::scan::notice(app, k), crate::js::pill(app, k)].into_iter().flatten().collect();
     over.extend(crate::chrome::pills(&notes, below, foot, k));
     over.extend(capsule);
     over.extend(panel);
     // A notice about the document under the top bar, as the phones' banner: repaired, else its
-    // scripts not running (one at a time: the second shows once the first is closed).
-    over.extend(crate::repair::notice(app, k).or_else(|| crate::js::notice(app, k)));
+    // scripts not running, else its asking to open full screen (one at a time: the next shows
+    // once the one before is closed).
+    over.extend(crate::repair::notice(app, k).or_else(|| crate::js::notice(app, k)).or_else(|| crate::chrome::fullscreen_notice(app, k)));
     over.extend(agent);
     if side.is_none() {
         over.extend(crate::split::drop_tint(app, k));
