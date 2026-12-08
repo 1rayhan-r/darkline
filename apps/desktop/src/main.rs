@@ -29,6 +29,8 @@ mod brand;
 mod chrome;
 mod commands;
 mod compare;
+// The frame's compositor: GPU pages where they are on, and 3D viewports, on every build.
+mod compositor;
 mod config;
 #[cfg(feature = "fs")]
 mod default_app;
@@ -78,6 +80,8 @@ mod reading;
 mod recovery;
 mod repair;
 mod rest;
+// A page's 3D viewport: its model, camera and the decode behind it.
+mod scene3d;
 mod session;
 mod settings;
 // The agents' sounds (taking and giving back control).
@@ -195,6 +199,8 @@ fn view(s: &App, cx: &mut Cx<App>) -> El {
     reading::images::layer(s, cx.layout_with("root", |r| [r[2], r[3]]), insets, cx.is_reduced_motion(), &mut layer);
     // A video in full screen, and the question before a clip on the web is opened.
     media::layers(s, k, &mut layer);
+    // A 3D model filling the window (over the image viewer's place), and its toolbar's popovers.
+    scene3d::view::layer(s, k, cx.layout_with("root", |r| [r[2], r[3]]), &mut layer);
     palette::layer(s, k, cx.layout_with("root", |r| [r[2], r[3]]), &mut layer);
     // The app's own pop-up menu (a right-click's, a button's), over everything but Rune's own.
     let under = match s.own_menu.as_ref().map(|o| o.at.clone()) {
@@ -297,13 +303,10 @@ fn main() {
                 tx.live_only();
             }
         });
-    // GPU pages draw in Rune's frame through a compositor; without one the frame is Rune's own.
-    #[cfg(feature = "gpu")]
-    let app = if gpu::enabled() {
-        app.compositor(gpu::compositor(std::env::var_os(brand::env_var("TRACE")).is_some()))
-    } else {
-        app
-    };
+    // Pages on the GPU (where the feature is built in and READER_GPU allows it) and 3D viewports
+    // draw in Rune's frame through the compositor, on every build: the browser has no page engine
+    // but still shows a page's 3D viewport. A frame with neither is Rune's own.
+    let app = app.compositor(compositor::compositor(std::env::var_os(brand::env_var("TRACE")).is_some()));
     // The print dialogs' parent window (none in the browser, which takes no native window hooks).
     let app = print::attach(app);
     let app = app

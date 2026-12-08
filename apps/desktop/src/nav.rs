@@ -313,8 +313,22 @@ pub fn follow(s: &mut App, x: f32, y: f32) -> bool {
         // A button or link carrying a rendition, movie, sound or RichMediaExecute action: the
         // clip it names plays, pauses or stops (the click is the person's gesture).
         LinkTarget::Media(action) => return crate::media::follow(s, page, &action),
-        // A GoTo3DView link has no viewport to drive until the 3D surface lands.
-        LinkTarget::View3D { .. } => return false,
+        LinkTarget::View3D { page, annot, view } => {
+            // The annotation's page, or this one when the action doesn't resolve one (ISO
+            // 32000-1: a GoTo3DView without /TA drives the annotation holding the link).
+            let here = s.tab().and_then(Tab::spot).map(|spot| spot.page);
+            let page = page.or(here).unwrap_or(0);
+            let Some(annot) = s.tab_mut().and_then(|tab| crate::scene3d::resolve(tab, page, annot)) else { return false };
+            if here != Some(page) {
+                jump(s, |s| s.go_to_page(page, None));
+            }
+            if s.trace {
+                eprintln!("trace: link to the 3D annotation {} on page {}", annot, page + 1);
+            }
+            // The view applies at once when the model is decoded, else the instant it is.
+            crate::scene3d::activate(s, page, annot);
+            crate::scene3d::set_view(s, view);
+        }
     }
     true
 }

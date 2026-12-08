@@ -581,6 +581,10 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed |= crate::reading::poll(s, tx);
     changed |= crate::reading::images::poll(s, tx);
     changed |= crate::media::poll(s, tx);
+    // A 3D model that finished decoding: its viewport shows it this frame.
+    changed |= crate::scene3d::poll(s);
+    // Its page scrolled away, its decode outlasting the poster's hold, a model opening by itself.
+    changed |= crate::scene3d::frame(s, tx);
     #[cfg(windows)]
     {
         changed |= crate::ocr_models::news();
@@ -698,6 +702,7 @@ impl App {
         !self.renderer.busy()
             && !self.ocr.busy()
             && self.gpu.as_ref().is_none_or(|g| g.idle())
+            && self.tabs.iter().all(|t| t.scene3d.is_idle())
             && !self.landed.load(Ordering::Acquire)
     }
 
@@ -984,6 +989,8 @@ impl App {
             let id = doc.id();
             self.prefetched.retain(|(d, _)| *d != id);
         }
+        // Its model's decode stops now, not when the last copy of the tab's state goes.
+        crate::scene3d::on_doc_close(&mut tab);
         drop(tab);
         // What the document freed goes back to the system once the threads holding its caches
         // have let go of them.

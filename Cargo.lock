@@ -3964,6 +3964,7 @@ dependencies = [
  "reader-log",
  "reader-mcp",
  "reader-ops",
+ "reader-render-3d",
  "reader-render-gpu",
  "reader-scan",
  "rune",
