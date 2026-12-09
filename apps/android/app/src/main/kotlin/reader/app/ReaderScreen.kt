@@ -329,6 +329,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     val leaveFailed by model.leaveFailed.collectAsStateWithLifecycle()
     // A damaged file read repaired: asked at once, and again as tiles land (some repairs are found reading a page).
     val repaired by model.repaired.collectAsStateWithLifecycle()
+    // The file moved or deleted under unsaved edits, or their journal unwritable: said under the bar while it lasts.
+    val fit by model.fit.collectAsStateWithLifecycle()
+    val fileChanged by model.fileChanged.collectAsStateWithLifecycle()
+    val missing = fit == Edit.FIT_MISSING && edits?.unsaved == true
+    val unkept = edits?.let { it.unsaved && !it.journaled } == true
     DisposableEffect(pages) {
         model.checkRepairs()
         val l: () -> Unit = { model.checkRepairs() }
@@ -672,7 +677,11 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     // The bars' sizes whether they're showing or not: hiding the chrome must not move the pages.
     val statusTop = WindowInsets.statusBarsIgnoringVisibility.getTop(density)
     val bar = LocalBar.current
-    val top = statusTop + with(density) { bar.roundToPx() }
+    // The notices that last while the edits aren't safe (the file gone, the journal unwritable) take
+    // their own room under the bar: the pages start below them, never under them.
+    var noticesHeight by remember { mutableIntStateOf(0) }
+    val notices = if (missing || unkept) noticesHeight else 0
+    val top = statusTop + with(density) { bar.roundToPx() } + notices
     val bottom = if (tabletop) 0 else WindowInsets.navigationBarsIgnoringVisibility.getBottom(density)
 
     // The dock's room under the pages while an edit session is on: kept whether it shows or not,
@@ -1278,7 +1287,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                         val v = frame.getChildAt(0) as PageView
                         v.padTop = top
                         v.padBottom = bottom + dockRoom
-                        v.edgeTop = if (chrome || searching) top else 0
+                        v.edgeTop = if (chrome || searching) top else if (notices > 0) statusTop + notices else 0
                         v.setColors(t.surround.toArgb(), t.border.toArgb(), t.hit.toArgb(), t.currentHit.toArgb(), t.selection.toArgb())
                         v.setHits(search.hits, search.current)
                         v.dim = if (dim) DIM_AMOUNT else 0f
@@ -1414,7 +1423,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                 model3D?.let { o -> Model3DViewer(pages.doc, o, setTrim = { model.trim3D = it }, onClose = model::close3D) }
                 // While reading, the bars in the reading theme.
                 val scriptsNotice = scripts.notice
-                if (chrome || searching || repaired || scriptsNotice != null || offerPresent) ReadingChrome(reading, window) {
+                if (chrome || searching || repaired || missing || unkept || scriptsNotice != null || offerPresent) ReadingChrome(reading, window) {
                     Column(Modifier.fillMaxWidth().background(LocalTokens.current.bgBase)) {
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility))
                         // The top bar stays while searching, as on iOS: the field floats under it, the steps over the bottom.
@@ -1518,6 +1527,16 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
                             }
                         }
                         if (chrome || searching) HorizontalDivider(color = t.border, thickness = 1.dp)
+                        if (missing || unkept) Column(Modifier.onSizeChanged { noticesHeight = it.height }) {
+                            if (unkept) {
+                                JournalFailedBanner()
+                                HorizontalDivider(color = t.border, thickness = 1.dp)
+                            }
+                            if (missing) {
+                                FileMissingBanner(name, onSaveCopy = model::askSaveCopy)
+                                HorizontalDivider(color = t.border, thickness = 1.dp)
+                            }
+                        }
                         if (repaired) {
                             RepairedBanner(onClose = model::closeRepaired)
                             HorizontalDivider(color = t.border, thickness = 1.dp)
@@ -1774,6 +1793,7 @@ private fun Reading(model: ReaderModel, name: String, pages: Pages, onBack: () -
     }
     if (keptText) KeptTextNotice(onDismiss = model::dismissKeptText)
     if (closing) SaveChanges(name, onAnswer = model::answerClose)
+    if (fileChanged) FileChanged(name, onAnswer = model::answerFit)
     leaveFailed?.let { readOnly ->
         LeaveFailed(name, readOnly, onSaveCopy = {
             model.dismissLeaveFailed()
