@@ -476,6 +476,9 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
+        // A wheel scrolls the thumbnails on Rune's retained layer (src/retained.rs): the
+        // layer already encoded is re-posed, not rebuilt and re-uploaded.
+        .retained_layer(crate::retained::scroll(crate::retained::Surface::Pages))
         // Thumbnails at an edge with more beyond it fade rather than cut, as rune-kit's sidebars
         // do (DESIGN.md: controls); one the keyboard moves to stops clear of the fade.
         .scroll_edge_fade(16.0)

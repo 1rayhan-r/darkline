@@ -871,7 +871,7 @@ pub fn sidebar(s: &App, k: &Kit) -> Option<El> {
         let clear = Button::new(t::clear_search()).variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut App| s.edit.nt.query = TextEdit::default()).build(k).key("notes-clear");
         return Some(side.child(empty(t::notes_no_match(s.edit.nt.query.text.trim()), clear)));
     }
-    let mut list = col().key("notes-list").role("listbox").label(t::notes()).focus_group().w_full().grow(1.0).min_h(0.0).px(8.0).pb(8.0).scroll(ScrollSpec::default());
+    let mut list = col().key("notes-list").role("listbox").label(t::notes()).focus_group().w_full().grow(1.0).min_h(0.0).px(8.0).pb(8.0).scroll(ScrollSpec::default()).retained_layer(crate::retained::scroll(crate::retained::Surface::Notes));
     let mut page = usize::MAX;
     for n in shown {
         if n.page != page {

@@ -680,7 +680,7 @@ fn menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if cells.len() > standard {
         list = list.child(heading(t::stamps_mine())).child(grid(cells, standard..cells.len(), k));
     }
-    let list = col().max_h(460.0).scroll(rune::ScrollSpec::default()).child(list);
+    let list = col().max_h(460.0).scroll(rune::ScrollSpec::default()).retained_layer(crate::retained::scroll(crate::retained::Surface::Stamps)).child(list);
     let new = Button::new(t::stamps_new()).variant(ButtonVariant::Ghost).icon(&ic::PLUS).on_press(open_create).build(k).key("stamps-new");
     let _ = popover(s, k).padding(10.0).child(col().gap(8.0).child(list).child(new)).build(k, layer);
 }

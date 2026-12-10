@@ -158,7 +158,7 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     let body = if list.is_empty() {
         col().child(text(t::no_commands()).font(k.ty.ui).color(c.text_faint).py(20.0).w_full().align(rune::Align::Center))
     } else {
-        col().key("palette-list").role("listbox").w_full().max_h(list_h).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+        col().key("palette-list").role("listbox").w_full().max_h(list_h).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).retained_layer(crate::retained::scroll(crate::retained::Surface::Palette)).children(rows)
     };
     let card = col()
         .key("palette")

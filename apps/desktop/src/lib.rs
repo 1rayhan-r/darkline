@@ -85,6 +85,8 @@ pub mod reading;
 pub mod recovery;
 pub mod repair;
 pub mod rest;
+// Rune's retained layer on the app's scrolling surfaces (src/retained.rs).
+pub mod retained;
 // A page's 3D viewport: its model, camera and the decode behind it.
 pub mod scene3d;
 pub mod session;
@@ -428,7 +430,8 @@ pub fn run() {
         .on_frame_presented(|p| {
             launch::on_presented(p);
             frames::on_presented(p);
-        });
+        })
+        .on_frame_drawn(frames::on_drawn);
     // The menu bar names the window's commands (`menu.rs`).
     // Elsewhere Rune has no menu bar; the titlebar's ≡ opens the same commands.
     #[cfg(target_arch = "wasm32")]

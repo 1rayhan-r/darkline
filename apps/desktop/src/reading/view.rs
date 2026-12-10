@@ -186,6 +186,8 @@ pub fn column(app: &App, k: &Kit, dark: bool) -> El {
             .w_full()
             .min_h(0.0)
             .scroll(ScrollSpec::default())
+            // The column scrolls on Rune's retained layer (src/retained.rs).
+            .retained_layer(crate::retained::scroll(crate::retained::Surface::Reading))
             // Lines at an edge with more beyond it fade rather than cut (DESIGN.md: controls).
             .scroll_edge_fade(16.0)
             .scroll_anchor()

@@ -336,7 +336,7 @@ pub fn screen(s: &App, k: &Kit, (width, height): (f32, f32), layer: &mut Vec<El>
         return;
     }
     let top = crate::chrome::TITLEBAR_H;
-    let scroll = |inner: El| col().key("settings-scroll").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).child(inner);
+    let scroll = |inner: El| col().key("settings-scroll").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec::default()).retained_layer(crate::retained::scroll(crate::retained::Surface::Settings)).child(inner);
     let narrow = width > 0.0 && width < 800.0;
     let body = if narrow {
         let bar = row()
