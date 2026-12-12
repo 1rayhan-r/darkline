@@ -173,6 +173,7 @@ struct Other {
     view: Rect,
     rects: HashMap<usize, Rect>,
     previews: Vec<TileKey>,
+    moving: Range<usize>,
     grid: bool,
 }
 
@@ -196,7 +197,8 @@ fn other(s: &App, scale: f32) -> Option<Other> {
     };
     let rects = near.map(|i| (i, l.page_rect(i))).collect();
     let previews = plan.vis.clone().map(|i| preview_key(l, id, i, doc.layer_generation())).collect();
-    Some(Other { doc, id, rs: l.zoom * scale, scenes, plan, view: Rect::from_xywh(v.scroll[0], v.scroll[1], vw, vh), rects, previews, grid })
+    let moving = v.with_flips(plan.vis.clone());
+    Some(Other { doc, id, moving, rs: l.zoom * scale, scenes, plan, view: Rect::from_xywh(v.scroll[0], v.scroll[1], vw, vh), rects, previews, grid })
 }
 
 /// Whether tile or preview `k` of the page at `r` meets `view` (content points).
@@ -529,7 +531,7 @@ pub fn sync(s: &mut App) -> bool {
             .keys()
             .filter(|k| {
                 o.plan.show.contains(k)
-                    || (k.doc == o.id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
+                    || (k.doc == o.id && k.kind == TileKind::Preview && o.moving.contains(&(k.page as usize)) && !previewed.contains(&k.page))
                     || (k.doc == o.id && matches!(k.kind, TileKind::Tile { .. }) && k.scale_q != q && vis.contains(&(k.page as usize)) && incomplete.contains(&k.page))
             })
             .copied()
@@ -543,7 +545,10 @@ pub fn sync(s: &mut App) -> bool {
     }
     // Only on-screen tiles are uploaded, so only they can cover the first page, or make the view
     // sharp (those just past its edge wait until they scroll in).
-    let top_tiles_up = tiles.iter().filter(|k| k.page as usize == vis.start && on_screen(k)).all(|k| s.tiles.contains_key(k));
+    let tiles_up = |page: usize| {
+        let mut visible = tiles.iter().filter(|k| k.page as usize == page && on_screen(k)).peekable();
+        visible.peek().is_some() && visible.all(|k| s.tiles.contains_key(k))
+    };
     let sharp_now = tiles.iter().any(&on_screen) && tiles.iter().filter(|k| on_screen(k)).all(|k| s.tiles.contains_key(k));
     // Old-zoom tiles stay under the new ones until a page's new tiles have all landed.
     let current_q = TileKey::quantize(rs);
@@ -560,12 +565,19 @@ pub fn sync(s: &mut App) -> bool {
     // A page whose preview for this layout hasn't landed keeps the one it had (stretched), so
     // changing layouts doesn't flash white.
     let previewed: HashSet<u32> = vis.clone().filter(|&i| s.tiles.contains_key(&preview_key(&tab.view.layout, id, i, doc.layer_generation()))).map(|i| i as u32).collect();
+    // The view draws outgoing pages on their old previews until they slide offscreen.
+    // Retain those pixels without asking for any renders outside the destination.
+    let moving = tab.view.with_flips(vis.clone());
+    // A grid or GPU page has no sharp CPU tiles. An empty iterator must not
+    // count as coverage: only a real preview or scene qualifies.
+    let covered = |i: usize| previewed.contains(&(i as u32)) || (!grid && (tiles_up(i) || s.gpu.as_ref().is_some_and(|g| g.has(id, i))));
+    let first_paint = tab.first_paint.is_none() && !vis.is_empty() && covered(vis.start);
     let gone: Vec<(TileKey, Shown)> = s
         .tiles
         .extract_if(|k, _| {
             !(show.contains(k)
                 || keep_other.contains(k)
-                || (k.doc == id && k.kind == TileKind::Preview && vis.contains(&(k.page as usize)) && !previewed.contains(&k.page))
+                || (k.doc == id && k.kind == TileKind::Preview && moving.contains(&(k.page as usize)) && !previewed.contains(&k.page))
                 || (k.doc == id
                     && matches!(k.kind, TileKind::Tile { .. })
                     && k.scale_q != current_q
@@ -601,13 +613,8 @@ pub fn sync(s: &mut App) -> bool {
     for i in vis.clone() {
         tab.search.want(i);
     }
-    // The first page counts as shown once its preview or all of its on-screen tiles are up.
-    let top = vis.start;
-    let covered = !vis.is_empty() && (s.tiles.contains_key(&preview_key(&tab.view.layout, id, top, doc.layer_generation())) || top_tiles_up);
-    if covered {
+    if first_paint {
         crate::launch::page_committed();
-    }
-    if tab.first_paint.is_none() && covered {
         let ms = tab.opened_at.elapsed().as_secs_f32() * 1000.0;
         tab.first_paint = Some(ms);
         // Reading the first page may have needed repairs opening didn't.
