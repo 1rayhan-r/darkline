@@ -1127,6 +1127,10 @@ impl App {
         if i >= self.tabs.len() || crate::edit::ask_before_closing(self, i) {
             return;
         }
+        #[cfg(target_arch = "wasm32")]
+        if crate::drive::defer_close(self, i) {
+            return;
+        }
         crate::js::closing(self, i);
         // In the split: it ends, and the tab of the other pane stays active.
         let in_split = self.split.is_some();
@@ -1156,6 +1160,11 @@ impl App {
         let tab_id = tab.id;
         // Its model's decode stops now, not when the last copy of the tab's state goes.
         crate::scene3d::on_doc_close(&mut tab);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let still_open = self.tabs.iter().any(|t| t.path == tab.path);
+            crate::drive::tab_closed(&tab.path, still_open);
+        }
         drop(tab);
         crate::scan::tab_closed(self, tab_id);
         // What the document freed goes back to the system once the threads holding its caches
