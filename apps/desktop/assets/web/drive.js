@@ -1,11 +1,15 @@
 // Google Drive for the browser app (src/drive): Google's sign-in, and a file's bytes between this
 // page and Drive. The app imports this module only when Drive opened the page (its `?state=`
-// launch), so a visit without one loads nothing from Google. Files go straight from the browser to
+// launch) or the person asks for Save as (Drive)…, so any other visit loads nothing from Google. Files go straight from the browser to
 // Google and back; nothing passes through Anomaly.
 //
 // The scopes are Drive's per-file ones: drive.file reaches only the files the person opens or
-// creates with the app, and drive.install lists the app in Drive's Open with and New menus. The
-// access token stays in this module's memory for its hour, never in the browser's storage.
+// creates with the app, and drive.install lists the app in Drive's Open with and New menus.
+//
+// Once the person signs in, the token, its end (an hour on) and the Drive user it's for are kept
+// in the browser's local storage (KEPT), so another launch from Drive, or a save to Drive on a
+// later visit, needn't ask again; the app reads that the key is there without loading this module
+// (src/drive), and Disconnect Google Drive removes it. Another Drive user's launch never uses it.
 
 const SCOPE_FILE = "https://www.googleapis.com/auth/drive.file";
 const SCOPES = `${SCOPE_FILE} https://www.googleapis.com/auth/drive.install`;
@@ -15,11 +19,38 @@ const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 // A token this close to its end counts as gone: an upload started on it could be refused halfway.
 const MARGIN_MS = 60_000;
 
+// Google may ask the person nothing more than they've granted: `prompt: ""` skips the account
+// chooser for the Drive user the launch named. Answers that mean it has to ask (consent, picking
+// an account) go once more with the chooser, and from then on.
+const ASK_AGAIN = new Set(["consent_required", "interaction_required", "access_denied", "login_required", "account_selection_required"]);
+
+const KEPT = "reader-drive-auth";
+
 let ready = null;
 let client = null;
+let hinted = false;
 let token = null;
 let until = 0;
 let waiting = null;
+// The Drive user signed in as (Drive's userId), when a launch named one.
+let user = null;
+
+function keep() {
+  try {
+    localStorage.setItem(KEPT, JSON.stringify({ token, until, hint: user }));
+  } catch {}
+}
+
+try {
+  const kept = JSON.parse(localStorage.getItem(KEPT) ?? "null");
+  if (kept && typeof kept === "object") {
+    if (typeof kept.hint === "string" && kept.hint) user = kept.hint;
+    if (typeof kept.token === "string" && Number.isFinite(kept.until)) {
+      token = kept.token;
+      until = kept.until;
+    }
+  }
+} catch {}
 
 /** An error the app reads by its code: cancelled (the sign-in window closed), signIn (Drive wants
  *  a new token), notPdf (the message is the file's name) or failed. */
@@ -40,8 +71,15 @@ export function clientId() {
   return CLIENTS[location.hostname] ?? CLIENT;
 }
 
-/** Google's sign-in script, loaded once, and its token client, offered for `hint` (Drive's user). */
+/** Google's sign-in script, loaded once, and its token client, offered for `hint` (Drive's user,
+ *  else the one kept). A token kept for another user isn't this one's. */
 export function prepare(hint) {
+  if (hint && user && hint !== user) {
+    token = null;
+    until = 0;
+  }
+  if (hint) user = hint;
+  hinted ||= Boolean(user);
   ready ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = SIGN_IN;
@@ -53,16 +91,23 @@ export function prepare(hint) {
     client = globalThis.google.accounts.oauth2.initTokenClient({
       client_id: clientId(),
       scope: SCOPES,
-      ...(hint ? { login_hint: hint } : {}),
+      ...(user ? { login_hint: user } : {}),
       callback: (response) => {
         const w = waiting;
         waiting = null;
+        if (w?.quiet && ASK_AGAIN.has(response.error)) {
+          hinted = false;
+          waiting = { ...w, quiet: false };
+          client.requestAccessToken({ prompt: "select_account" });
+          return;
+        }
         if (response.error || !globalThis.google.accounts.oauth2.hasGrantedAllScopes(response, SCOPE_FILE)) {
           w?.reject(failure("failed", response.error_description || response.error || "Google Drive access wasn't granted"));
           return;
         }
         token = response.access_token;
         until = Date.now() + Number(response.expires_in) * 1000;
+        keep();
         w?.resolve();
       },
       error_callback: (error) => {
@@ -78,15 +123,22 @@ export function prepare(hint) {
   return ready;
 }
 
-/** Google's sign-in window. Called from a click: a browser lets a page open a window only then. */
+/** Google's sign-in window. Called from a click or a key: a browser lets a page open a window
+ *  only then. */
 export function signIn() {
   const ask = () =>
     new Promise((resolve, reject) => {
       waiting?.reject(failure("cancelled", "another sign-in started"));
-      waiting = { resolve, reject };
-      client.requestAccessToken();
+      waiting = { resolve, reject, quiet: hinted };
+      client.requestAccessToken(hinted ? { prompt: "" } : {});
     });
   return client ? ask() : prepare().then(ask);
+}
+
+/** Whether Google's window can open now, without the app's dialog: the sign-in is loaded and the
+ *  person just clicked or pressed a key (the browser's user activation). */
+export function canSignIn() {
+  return client !== null && navigator.userActivation?.isActive === true;
 }
 
 export function signedIn() {
@@ -101,7 +153,12 @@ async function drive(url, init, keys) {
   if (keys) headers.set("X-Goog-Drive-Resource-Keys", keys);
   const response = await fetch(url, { ...init, headers, cache: "no-store" });
   if (response.ok) return response;
-  if (response.status === 401) token = null;
+  if (response.status === 401) {
+    // Refused (revoked, or ended early): gone from storage too, the user kept for the next sign-in.
+    token = null;
+    until = 0;
+    keep();
+  }
   let message = `${response.status} ${response.statusText}`.trim();
   try {
     message = (await response.json())?.error?.message || message;
@@ -109,15 +166,17 @@ async function drive(url, init, keys) {
   throw failure(response.status === 401 ? "signIn" : "failed", message);
 }
 
-/** A file Drive asked to open: its name, whether the person may change it, and its bytes. A Google
+/** A file Drive asked to open: its name, whether the person may change it, its folder (where Save
+ *  as (Drive)… puts a new file) and its bytes. A Google
  *  Docs, Sheets or Slides file (`exported`) comes as Drive's PDF of it. */
 export async function open(id, keys, exported) {
   const file = `${FILES}/${encodeURIComponent(id)}`;
-  const meta = await (await drive(`${file}?fields=id,name,mimeType,capabilities(canEdit)&supportsAllDrives=true`, {}, keys)).json();
+  const meta = await (await drive(`${file}?fields=id,name,mimeType,parents,capabilities(canEdit)&supportsAllDrives=true`, {}, keys)).json();
   if (!exported && meta.mimeType !== "application/pdf") throw failure("notPdf", String(meta.name ?? ""));
   const content = exported ? `${file}/export?mimeType=application%2Fpdf` : `${file}?alt=media&supportsAllDrives=true`;
   const bytes = new Uint8Array(await (await drive(content, {}, keys)).arrayBuffer());
-  return { name: String(meta.name ?? ""), canEdit: meta.capabilities?.canEdit === true, bytes };
+  const folder = Array.isArray(meta.parents) && typeof meta.parents[0] === "string" ? meta.parents[0] : null;
+  return { name: String(meta.name ?? ""), canEdit: meta.capabilities?.canEdit === true, folder, bytes };
 }
 
 /** A save: the PDF over file `id`, or, without one yet, a new file named `name` in `folder`
@@ -139,6 +198,17 @@ export async function upload(id, folder, keys, name, bytes) {
   const url = `${UPLOAD}?uploadType=multipart&supportsAllDrives=true&fields=id`;
   const made = await (await drive(url, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body }, keys)).json();
   return String(made.id ?? "");
+}
+
+/** Disconnect Google Drive: the token and the user forgotten, here and in the browser. */
+export function disconnect() {
+  token = null;
+  until = 0;
+  user = null;
+  hinted = false;
+  try {
+    localStorage.removeItem(KEPT);
+  } catch {}
 }
 
 /** Drive's launch taken: the address without it, so a reload starts the app as any visit does. */
