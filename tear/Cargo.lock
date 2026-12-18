@@ -2577,6 +2577,8 @@ dependencies = [
  "bytemuck",
  "naga",
  "reader-ink",
+ "reader-ink-gpu",
+ "rune-gpu",
  "wasm-bindgen",
  "web-sys",
 ]
