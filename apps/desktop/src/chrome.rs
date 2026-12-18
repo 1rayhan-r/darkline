@@ -6,10 +6,10 @@
 use crate::app::App;
 use crate::tab::{Fit, Tab};
 use rune::time::Instant;
-use rune::{Color, Direction, El, Icon, LineCap, PointerPress, Shape, TextStyle, Tween, Tx, canvas, col, el, icon, row, text, text_input};
+use rune::{Color, Direction, El, GrowthSpec, Icon, LineCap, PointerPress, ScrollFade, ScrollSpec, Shape, TextStyle, Tween, Tx, canvas, col, el, icon, row, text, text_input};
 use std::time::Duration;
 use rune_kit::shell::{Sidebar, SidebarRow, TabDensity, TabItem, TabItemStatus, TabOrientation, TabStrip, TabWords, WindowTitlebar};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Placement, SegmentedControl};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Placement, ScrollBar, SegmentedControl};
 use reader_i18n::t;
 use rune_theme_opencode::icons as ic;
 
@@ -1201,6 +1201,30 @@ impl Countdown {
 
 /// The sidebar beside the frame: the pages (the editor's), or the outline, rune-kit's sidebar
 /// with the entry the reader is in selected.
+/// A sidebar's rows (Outline, Layers, Changes, Contents), only those near the view built: the
+/// list `Sidebar::virtual_rows` makes, with a scroll bar on it, which rune-kit's has none of. A
+/// mouse had nothing to drag and nothing showing how long the list was, so it goes in
+/// `Sidebar::body`.
+pub fn sidebar_rows<S: 'static>(
+    k: &Kit,
+    label: impl Into<String>,
+    count: usize,
+    key: impl for<'a> Fn(&'a S, usize) -> std::borrow::Cow<'a, str> + 'static,
+    build: impl Fn(&S, usize) -> El + 'static,
+) -> El {
+    let row_h = k.text_size(rune_kit::shell::ROW_HEIGHT);
+    let list = col().key("sidebar-list").role("list").label(label.into()).focus_group().focus_follows().w_full().px(8.0).growth(GrowthSpec::default()).virtual_rows(count, row_h, key, build);
+    col()
+        .key("sidebar-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_fade(ScrollFade::strength(row_h).below_sticky().with_end(ScrollFade::strength(16.0)))
+        .child(list)
+        .scroll_bar(k)
+}
+
 pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     let tab = s.tab()?;
     if !s.sidebar || tab.doc.is_none() {
@@ -1226,7 +1250,9 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
     // otherwise the rows listed are the folding's or the filter's (`outline::View`).
     let preview = bookmarks::preview(s);
     let rows = |s: &App| -> usize { bookmarks::preview(s).map_or_else(|| s.tab().map_or(0, |t| t.ov.shown.len()), |p| p.shown().rows.len()) };
-    let mut list = Sidebar::new().label(t::outline()).virtual_rows(
+    let mut list = Sidebar::new().body(crate::chrome::sidebar_rows(
+        k,
+        t::outline(),
         rows(s),
         |_: &App, i| format!("o{i}").into(),
         move |s: &App, i| {
@@ -1283,7 +1309,7 @@ pub fn sidebar(s: &App, k: &Kit, dark: bool) -> Option<El> {
                 el
             }
         },
-    );
+    ));
     let c = &k.c;
     let note = |words: String| text(words).font(k.ty.small).color(c.text_muted).wrap().w_full();
     if let Some(p) = preview {

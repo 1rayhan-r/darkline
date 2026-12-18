@@ -280,14 +280,16 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
     let st = &tab.layers_ui;
     let current = tab.doc.as_ref().is_some_and(|d| st.current(d));
     let count = if current { st.shown.len() } else { 0 };
-    let mut list = Sidebar::new().label(t::layers()).virtual_rows(
+    let mut list = Sidebar::new().body(crate::chrome::sidebar_rows(
+        k,
+        t::layers(),
         count,
         |_: &App, i| format!("l{i}").into(),
         move |s: &App, i| {
             let Some(tab) = s.tab() else { return el() };
             layer_row(&tab.layers_ui, i, crate::chrome::kit(dark)).key(format!("l{i}"))
         },
-    );
+    ));
     // The header keeps its height whether Reset shows or not, so the rows stay put under the
     // pointer as the first eye turns the state from the document's own.
     let reset = (current && !st.is_default).then(|| {

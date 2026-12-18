@@ -847,7 +847,9 @@ pub fn contents(s: &App, k: &Kit, dark: bool) -> Option<El> {
         return None;
     }
     let n = if tab.outline.is_empty() { tab.reading.contents.as_ref().map_or(0, |c| c.len()) } else { tab.outline.len() };
-    let list = rune_kit::Sidebar::new().label(t::reading_contents()).virtual_rows(
+    let list = rune_kit::Sidebar::new().body(crate::chrome::sidebar_rows(
+        k,
+        t::reading_contents(),
         n,
         |_: &App, i| format!("c{i}").into(),
         move |s: &App, i| {
@@ -865,7 +867,7 @@ pub fn contents(s: &App, k: &Kit, dark: bool) -> Option<El> {
             }
             r.build(crate::chrome::kit(dark)).key(format!("c{i}"))
         },
-    );
+    ));
     let note = (n == 0).then(|| {
         let words = if tab.reading.contents.is_some() { t::reading_no_headings() } else { t::reading_finding_headings() };
         text(words).font(k.ty.small).color(k.c.text_muted).wrap().w_full().px(12.0).py(8.0)

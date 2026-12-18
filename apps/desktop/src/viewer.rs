@@ -837,4 +837,28 @@ mod tests {
         assert!(!view(&rt.state).bar_near && view(&rt.state).bar_hover.is_none());
         assert_eq!(rt.cursor(), Cursor::Text);
     }
+    /// On Windows a mouse found the sidebar's thumbnails (and Outline, Notes, Settings) with no
+    /// scroll bar at all: a plain scroll view draws none. The list now has rune-kit's, and its
+    /// thumb dragged scrolls the thumbnails.
+    #[test]
+    fn the_thumbnails_have_a_scroll_bar_that_drags() {
+        let view = |s: &App, _: &mut rune::Cx<App>| rune::col().w(240.0).h_full().child(crate::edit::pages::panel(s, crate::chrome::kit(false), false));
+        let mut rt = rune::Runtime::new(app([800.0, 600.0]), view, (240.0, 600.0), rune::Env::new(false, 1.0));
+        rt.set_system_scroll_bars(rune::ScrollBars::Always);
+        rt.frame(0.0);
+        let rect = |rt: &rune::Runtime<App>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
+        let page4 = rect(&rt, "/thumb-rows/p3").expect("page 4's thumbnail")[1];
+        let thumb = rect(&rt, "thumbs-scroll-area/scroll-bar/thumb-slot/thumb").expect("the thumbnails' scroll bar");
+        let (x, y) = (thumb[0] + thumb[2] / 2.0, thumb[1] + thumb[3] / 2.0);
+        rt.pointer_move(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_down(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_move(x, y + 200.0);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x, y + 200.0);
+        rt.frame(1.0 / 60.0);
+        let moved = page4 - rect(&rt, "/thumb-rows/p3").expect("page 4's thumbnail")[1];
+        assert!(moved > 1000.0, "{moved}: the thumb dragged a third of the way scrolls a third of the list");
+    }
 }

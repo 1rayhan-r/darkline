@@ -665,6 +665,15 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         s.polled = true;
         crate::launch::mark("app.poll.first");
         mark(s, "first poll");
+        // Windows opens a window at the size asked whatever the screen: at 150 % on a 1080p
+        // laptop (Windows' own choice for one) the window ran 245 pt under the taskbar, the
+        // pages' scroll bar and its last pages with it, and at 175 % past the right edge too.
+        // Asked again, the size lands inside the screen's work area (`resize_window_instant`
+        // clamps it); where it already fits nothing moves.
+        #[cfg(not(target_arch = "wasm32"))]
+        if !s.headless {
+            tx.resize_window_instant(crate::WINDOW);
+        }
     }
     if crate::store::take_config_changed() {
         reload_config(s);

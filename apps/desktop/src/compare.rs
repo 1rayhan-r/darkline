@@ -1149,7 +1149,9 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
         count(&|c| c.kind == Kind::Change),
         count(&|c| c.kind == Kind::Move),
     );
-    let list = rune_kit::shell::Sidebar::new().label(t::changes()).virtual_rows(
+    let list = rune_kit::shell::Sidebar::new().body(crate::chrome::sidebar_rows(
+        k,
+        t::changes(),
         c.order.len(),
         |_: &App, i| format!("ch{i}").into(),
         move |s: &App, i| {
@@ -1173,7 +1175,7 @@ pub fn panel(s: &App, k: &Kit, dark: bool) -> El {
                 .build(k)
                 .key(format!("ch{i}"))
         },
-    );
+    ));
     let note = text(head).font(k.ty.small).color(k.c.text_muted).wrap().w_full().key("changes-head");
     list.header(note).build(k)
 }
