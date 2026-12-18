@@ -131,7 +131,7 @@ pub use rune;
 pub use rune_kit;
 use rune::{AppSpec, Cx, El, PopupMenuRequest, Tx, col};
 
-/// The window size the app opens at.
+/// The window size the app opens at the first time (then the session's: `boot::window_size`).
 pub const WINDOW: (f32, f32) = (1180.0, 860.0);
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
@@ -418,7 +418,7 @@ pub fn run() {
         // The page's keys without modifiers, once the focused control passed them on (keymap.rs).
         on_key: Some(keymap::after),
         min_size: Some((480.0, 360.0)),
-        ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
+        ..AppSpec::new(brand::NAME, boot::window_size(), app::init, view)
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
@@ -438,7 +438,15 @@ pub fn run() {
             if !split::alt(s, m.alt) && !tapped {
                 tx.live_only();
             }
-        });
+        })
+        // Where the window is, for the session (`App::placed`).
+        .on_placement(App::placed);
+    // The window reopens where the session left it, maximized if it was: Rune places it before
+    // its first frame, and opens it where a new window would if no display shows that spot.
+    let app = match boot::placement() {
+        Some(p) => app.window_placement(p),
+        None => app,
+    };
     // Pages on the GPU (where the feature is built in and READER_GPU allows it) and 3D viewports
     // draw in Rune's frame through the compositor, on every build: the browser has no page engine
     // but still shows a page's 3D viewport. A frame with neither is Rune's own.
