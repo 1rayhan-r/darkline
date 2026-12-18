@@ -404,6 +404,10 @@ pub fn run() {
         // `--settle`: the capture waits for the pages' renders, OCR and scenes (`App::settled`).
         .settle_ready(std::time::Duration::from_secs(30), App::settled)
         .titlebar(rune::Titlebar::new(chrome::TITLEBAR_H).traffic_lights(chrome::TRAFFIC_LIGHTS.0, chrome::TRAFFIC_LIGHTS.1))
+        // Centred on the screen before it shows, rather than where Windows cascades new windows
+        // (each launch further down and right, the pages' scroll bar off the right edge before
+        // long); `app::poll`'s first turn then fits its size to the work area.
+        .centered()
         // Tab and Shift+Tab visit every control on macOS too, whatever its Keyboard navigation
         // setting (off by default, Tab there reaches only text fields and lists): the window is
         // driven by the keyboard throughout, as VS Code's and Chrome's are.
