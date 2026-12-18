@@ -41,6 +41,7 @@ pub mod frames;
 pub mod gpu;
 pub mod i18n;
 pub mod js;
+pub mod plugins;
 pub mod keymap;
 pub mod launch;
 pub mod layers;

@@ -3958,3 +3958,25 @@ whats-new-in = What’s new in v{ $version }
 now-using = You’re now using v{ $version }
 # All apps, the button or menu item that opens what's new.
 see-whats-new = See what’s new
+
+plugins-title = Plugins
+plugins-about = Plugins run locally. Enabling a plugin grants the permissions listed below.
+plugins-import = Import plugin…
+plugins-invalid = Couldn’t import this plugin. Check its format, size and identifier.
+plugins-fault = This plugin stopped. Review its permissions before trying again.
+plugins-disabled = Off
+plugins-enabled = On
+plugins-running = Running
+plugins-reload = Reload plugin
+plugins-remove = Remove plugin
+plugins-run = Run command
+plugins-read = Read document details and selection
+plugins-edit = Place a signature with your confirmation
+plugins-ui = Show controls
+plugins-shader = Render an ink surface
+plugins-gpu = Use offscreen graphics
+plugins-storage = Keep local settings
+plugins-preview = Draw a preview
+plugins-busy = The preview is still rendering. Try again in a moment.
+plugins-style = Signature style
+plugins-standard = Standard
