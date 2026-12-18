@@ -478,7 +478,7 @@ mark-up = Mark up
 # Edit ▸ Mark up item and toolbar button: starts drawing on the pages with a pen, rectangles or arrows (a verb).
 draw = Draw
 # Edit ▸ Mark up item and toolbar button (short): adds a box of typed text to the page.
-text-box = Text
+text-box = Add text
 # The Text tool's full name, in tooltips and the command palette: adds a box of typed text to the page.
 add-text-box = Add text box
 # The Note tool's full name, in tooltips and the command palette: adds a note (a comment) to the page.
@@ -3947,3 +3947,645 @@ drive-save-as-name = File name
 drive-disconnect = Disconnect Google Drive
 # Toast after drive-disconnect.
 drive-disconnected = Disconnected from Google Drive
+
+## The browser's touch-first reader (mobile browsers): Home and its sheets.
+
+# Home with no documents yet: under its title, why files are safe.
+web-files-stay-local = Your files stay on this device.
+# Home's button that opens a PDF from Google Drive.
+web-open-from-drive = Open from Google Drive
+# The save sheet's button that saves a copy to Google Drive.
+web-save-to-drive = Save to Google Drive
+# The Privacy sheet's title, and its row in Settings.
+web-privacy = Privacy
+# The Privacy sheet's text.
+web-privacy-about = PDFs you open and your reading position are kept only on this device, in browser storage, for quick reopening, until you remove them or the browser evicts them to make room. Clear them in Settings. Only files you choose to share or send to Google Drive leave your browser.
+# The sheet listing the markup and edit tools.
+web-markup-and-edit = Markup and edit
+# The sheet for choosing where a copy is saved.
+web-save-copy = Save a copy
+# The sheet for reordering pages.
+web-arrange-pages = Arrange pages
+# More's row that opens the export and reduce sheet.
+web-export-reduce = Export or reduce file size
+# Under Contents when a document has no outline.
+web-no-outline = This document has no outline.
+# Reading mode's row that closes reading and returns to the page.
+web-return-to-pdf = Return to PDF
+# Settings' row that empties the recent files list.
+web-clear-recents = Clear recent files
+# Arrange pages' row that moves a page one place earlier.
+web-move-earlier = Move earlier
+# Arrange pages' row that moves a page one place later.
+web-move-later = Move later
+# Export sheet's row for a plain text file.
+web-export-plain-text = Plain text
+# Export sheet's row for a Markdown file.
+web-export-markdown = Markdown
+# Under the text recognition sheet's title.
+web-ocr-about = Download recognition models if needed and recognise scanned pages on this device.
+# Under the redaction confirmation's explanation.
+web-redact-about-properties = Matching text in document properties, bookmarks and annotations is removed too.
+# The Pages sheet's buttons that step back and forward through thumbnails.
+web-previous = Previous
+web-next = Next
+# The list of recent files on Home, and a recent row’s action label; $name is the file name.
+web-recent-files = Recent files
+# Remove a recent file; $name is its file name.
+web-remove-recent = Remove { $name } from recent files
+# The release notes cover the whole product, including native apps.
+web-release-scope = Highlights across all apps. Features vary by device.
+
+## What's new: what changed in the version the person is running, after an update.
+
+# All apps, the what's-new view or menu item's title.
+whats-new = What’s new
+# All apps, the heading over the changes in a version; $version is the version ("0.2.0").
+whats-new-in = What’s new in v{ $version }
+# All apps, the notice after updating to a new version; $version is the version now running.
+now-using = You’re now using v{ $version }
+# All apps, the button or menu item that opens what's new.
+see-whats-new = See what’s new
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = Merge PDFs…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = Create PDF from images…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = Drop PDFs or images here, or press { $keys }
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = Images…
+# Command palette and dialog title for export-page-images.
+export-as-images = Export pages as images
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = Export as images…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = Embedded images…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = Export embedded images
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = Select odd pages
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = Select even pages
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = Reverse pages
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = Reverse
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = Split…
+# Command palette: open the Split dialog.
+split-pdf-long = Split PDF
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = Flatten forms and markup…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = Take snapshot
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = Remove all metadata…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = Restrict permissions…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = Trim margins
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = Crops each page to what it draws
+# Command palette: open Properties on the Security tab.
+show-security = Show security
+# Command palette: open Properties on the Fonts tab.
+show-fonts = Show fonts
+# Command palette: open Properties on the Attachments tab.
+show-attachments = Show attachments
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = Show page boxes
+
+# Properties inspector tabs.
+props-tab-info = Info
+props-tab-security = Security
+props-tab-fonts = Fonts
+props-tab-attachments = Attachments
+props-tab-boxes = Page boxes
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = Remove all metadata, XMP included
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = Clears the fields above (type any you want to keep), and removes the application, producer, dates and the XMP packet.
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = Remove metadata
+# Properties -> Info facts labels.
+meta-words = Words
+meta-characters = Characters
+meta-counting = Counting…
+meta-tagged = Tagged
+meta-language = Language
+meta-pdfa = PDF/A
+meta-fast-web-view = Fast web view
+meta-yes = Yes
+meta-no = No
+# Hint pill after stripping metadata.
+props-metadata-removed = Removed metadata
+
+# Properties -> Security tab.
+sec-not-protected = Not protected
+sec-not-protected-about = Anyone can open, print, copy and change it.
+sec-encryption = Encryption
+sec-password-to-open = Password to open
+sec-encrypted-metadata = Encrypted metadata
+sec-what-people-can-do = What people can do
+sec-honour-note = Apps choose whether to honour these restrictions.
+sec-change-protection = Change protection…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total ->
+    [one] { $total } font
+   *[other] { $total } fonts
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } font · { $unembedded } not embedded
+   *[other] { $total } fonts · { $unembedded } not embedded
+}
+fonts-embedded-subset = Embedded subset
+fonts-embedded = Embedded
+fonts-not-embedded = Not embedded
+fonts-pages = Pages { $pages }
+fonts-page = Page { $page }
+fonts-empty-title = No fonts
+fonts-empty-about = Its pages have no text, or only images.
+
+# Properties -> Attachments tab.
+attach-empty-title = No attachments yet
+attach-empty-about = Files attached here travel inside the PDF.
+attach-add = Add attachment…
+attach-save = Save attachment…
+attach-remove = Remove attachment
+attach-on-page = On page { $page }
+attach-added-date = Added { $date }
+attach-removed-hint = Removed “{ $name }”
+attach-saved-hint = Saved “{ $name }”
+attach-save-failed = Couldn’t save “{ $name }”
+attach-add-failed = Couldn’t attach “{ $name }”
+
+# Properties -> Page boxes tab.
+boxes-page = Page
+boxes-of = of { $total }
+boxes-prev-page = Previous page
+boxes-next-page = Next page
+boxes-size = Size
+boxes-orientation = Orientation
+boxes-portrait = Portrait
+boxes-landscape = Landscape
+boxes-square = Square
+boxes-rotation = Rotation
+boxes-media = Media box
+boxes-crop = Crop box
+boxes-trim = Trim box
+boxes-bleed = Bleed box
+boxes-art = Art box
+boxes-at = at { $x }, { $y }
+boxes-same-as-crop = Same as crop box
+boxes-same-as-media = Same as media box
+boxes-sizes-heading = Sizes in this document
+boxes-pages-range = Pages { $range } · { $desc }
+boxes-page-single = Page { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Protection
+enc-mode-open = Password to open
+enc-mode-restrict = Restrictions only
+enc-restrict-about = Anyone can open it. Changing what it allows takes the permissions password.
+enc-restrict-toggle = Restrict what people can do
+enc-owner-password = Permissions password
+enc-owner-verify = Verify permissions password
+enc-allow-heading = Allow people to
+enc-perm-print = Print
+enc-perm-print-hq = Print in high quality
+enc-perm-copy = Copy text and images
+enc-perm-modify = Change content
+enc-perm-annotate = Add comments
+enc-perm-fill = Fill in forms
+enc-perm-assemble = Insert, rotate and delete pages
+enc-perm-accessibility = Read with screen readers
+enc-encrypt-metadata = Encrypt metadata too
+enc-restrict-button = Restrict permissions
+enc-err-same-password = Use a different password from the one to open it.
+enc-err-nothing-restricted = Nothing is restricted. Uncheck what people can’t do.
+
+# Flatten forms and markup dialog.
+flatten-title = Flatten forms and markup in “{ $name }”?
+flatten-about = They become part of the page: no longer fillable or editable. Undo works until you save.
+flatten-forms-check = { $count ->
+    [one] Flatten form field ({ $count })
+   *[other] Flatten form fields ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] Flatten comment and markup ({ $count })
+   *[other] Flatten comments and markup ({ $count })
+}
+flatten-scripts-warn = This form runs scripts (calculations, checks). Flattened fields stop running them.
+flatten-signed-warn = Its digital signatures will no longer be valid.
+flatten-btn-both = Flatten forms and markup
+flatten-btn-forms = Flatten form fields
+flatten-btn-markup = Flatten markup
+flatten-choose-one = Choose what to flatten.
+flatten-done-both = Flattened { $forms } fields and { $markup } comments
+flatten-done-forms = { $count ->
+    [one] Flattened { $count } form field
+   *[other] Flattened { $count } form fields
+}
+flatten-done-markup = { $count ->
+    [one] Flattened { $count } comment
+   *[other] Flattened { $count } comments
+}
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Format
+img-export-resolution = Resolution
+img-export-quality = Quality
+img-export-webp-note = WebP images are saved losslessly.
+img-export-summary-each = { $count ->
+    [one] { $count } image · { $w } × { $h } px
+   *[other] { $count } images · { $w } × { $h } px each
+}
+img-export-summary-first = { $count } images · { $w } × { $h } px for page { $page }
+img-export-size-warn = Page { $page } is { $w } × { $h } px; it may take a while.
+img-export-btn-one = Export image…
+img-export-btn-many = Export { $count } images…
+img-export-folder-title = Choose a folder for the images
+img-export-progress = Exporting page { $current } of { $total }…
+img-export-replace-title = { $count ->
+    [one] Replace { $count } image in “{ $folder }”?
+   *[other] Replace { $count } images in “{ $folder }”?
+}
+img-export-replace-about = Existing files with the same names will be overwritten.
+img-export-replace-btn = Replace images
+img-export-done = { $count ->
+    [one] Exported { $count } image
+   *[other] Exported { $count } images
+}
+img-export-show-folder = Show in folder
+img-export-failed = Couldn’t export the images
+img-export-try-again = Try again
+
+embed-format-original = Original
+embed-skip-small = Skip images under 32 × 32 px
+embed-counting = Counting images…
+embed-summary = { $images ->
+    [one] { $images } image on { $pages } pages
+   *[other] { $images } images on { $pages } pages
+}
+embed-summary-one-page = { $images ->
+    [one] { $images } image on 1 page
+   *[other] { $images } images on 1 page
+}
+embed-empty = No images on these pages
+embed-all-pages-btn = Export from all pages
+embed-export-failed = Couldn’t export the embedded images
+
+# Split PDF dialog.
+split-title = Split “{ $name }”
+split-mode = Split
+split-mode-count = By page count
+split-mode-at = At pages
+split-mode-bookmarks = By bookmarks
+split-pages-per-file = Pages per file
+split-start-at = Start a new file at
+split-start-at-placeholder = 5, 9, 14
+split-err-count = Type a number from 1 to { $max }
+split-err-pages = Type page numbers from 2 to { $max }
+split-err-bookmarks = This document has no top-level bookmarks.
+split-unsaved-note = Includes your unsaved changes.
+split-btn = { $count ->
+    [one] Split into { $count } file…
+   *[other] Split into { $count } files…
+}
+split-folder-title = Choose a folder for the split PDFs
+split-replace-title = { $count ->
+    [one] Replace { $count } file in “{ $folder }”?
+   *[other] Replace { $count } files in “{ $folder }”?
+}
+split-replace-btn = Replace files
+split-done = { $count ->
+    [one] Split into { $count } file
+   *[other] Split into { $count } files
+}
+split-failed = Couldn’t split the document
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = Merge PDFs
+merge-this-document = { $name } (this document)
+merge-pages-count = { $count ->
+    [one] { $count } page
+   *[other] { $count } pages
+}
+merge-remove-file = Remove from list
+merge-add-files = Add files…
+merge-total = { $files } files · { $pages } pages
+merge-btn = Merge { $count } files
+merge-err-need-two = Add another file to merge.
+merge-failed = Couldn’t merge the PDFs
+merge-picker-title = Choose PDFs to merge
+images-to-pdf-picker-title = Choose images for a new PDF
+images-to-pdf-done = { $count ->
+    [one] Made a PDF from { $count } image
+   *[other] Made a PDF from { $count } images
+}
+
+# Trim margins (auto-crop).
+trim-done = { $count ->
+    [one] Trimmed { $count } page
+   *[other] Trimmed { $count } pages
+}
+trim-done-skipped = { $count ->
+    [one] Trimmed { $count } page · { $skipped } had nothing to trim
+   *[other] Trimmed { $count } pages · { $skipped } had nothing to trim
+}
+trim-nothing = Nothing to trim on these pages
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Drag to capture an area
+snapshot-save = Save…
+snapshot-copy = Copy
+snapshot-close = Close
+snapshot-copied = Copied { $w } × { $h } px image
+snapshot-saved = Saved snapshot
+snapshot-copy-failed = Couldn’t copy the image
+snapshot-save-failed = Couldn’t save the snapshot
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+# Flatten dialog title when the document only has form fields (no comments or markup).
+flatten-title-forms = Flatten form fields in “{ $name }”?
+# Flatten dialog title when the document only has comments or markup (no form fields).
+flatten-title-markup = Flatten markup in “{ $name }”?
+# Export embedded images: when All pages is selected and the PDF contains zero embedded images.
+embed-empty-all = This PDF has no embedded images.
+
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = Save as PDF/A…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = Arrange on sheets…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = Remove watermarks…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = Add header and footer…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = Convert to greyscale…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = Make a booklet…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = Add margins…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = Show file size breakdown
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = Save a fast web view copy…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = Show colour spaces
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = Show annotation counts
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up, 2-up, 4-up, pages per sheet, imposition, booklet, saddle stitch
+kw-margins = expand page, bleed, page box
+kw-greyscale = grayscale, black and white, monochrome
+kw-fast-web = linearize, linearise, optimize for web
+kw-pdfa = archive, archival, PDF/A-2b, long-term
+kw-watermarks = delete watermark, stamp, background text
+kw-header-footer = running head, footer, date, page number
+kw-size = analyze, why so large, space used
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = Arrange on sheets
+impose-mode = Layout
+impose-mode-nup = Pages per sheet
+impose-mode-booklet = Booklet
+impose-per-sheet = Pages per sheet
+impose-binding = Binding
+impose-binding-left = Left edge
+impose-binding-right = Right edge
+impose-sheet = Sheet
+impose-orientation = Orientation
+impose-orient-portrait = Portrait
+impose-orient-landscape = Landscape
+impose-booklet-orient-note = Landscape sheets, two pages side by side.
+impose-order = Order
+impose-order-row-ltr = Across, then down
+impose-order-col-ltr = Down, then across
+impose-order-row-rtl = Right to left, then down
+impose-booklet-padding = { $blanks ->
+    [one] Sheets: { $sheets } · Pages: { $pages }. 1 blank page goes at the end.
+   *[other] Sheets: { $sheets } · Pages: { $pages }. { $blanks } blank pages go at the end.
+}
+impose-gutter = Gutter
+impose-margin = Margin
+impose-auto-rotate = Turn pages to fit
+impose-pages = Pages
+impose-scope-all = All pages
+impose-scope-selected = { $count ->
+    [one] Selected page ({ $count })
+   *[other] Selected pages ({ $count })
+}
+impose-scope-range = Pages…
+impose-sheet-of = Sheet { $current } of { $total }
+impose-prev-sheet = Previous sheet
+impose-next-sheet = Next sheet
+impose-foot-nup = { $sheets ->
+    [one] { $pages } pages on 1 sheet ({ $paper }, { $orient }). Undo puts them back.
+   *[other] { $pages } pages on { $sheets } sheets ({ $paper }, { $orient }). Undo puts them back.
+}
+impose-foot-booklet = { $sheets ->
+    [one] { $pages } pages on 1 sheet, printed on both sides. Flip on the short edge.
+   *[other] { $pages } pages on { $sheets } sheets, printed on both sides. Flip on the short edge.
+}
+impose-btn-nup = Arrange pages
+impose-btn-booklet = Make booklet
+impose-err-number = Type a number, 0 or more.
+impose-err-tight = Margins leave no room for the pages. Make them smaller.
+impose-done-nup = Arranged { $pages } pages on { $sheets } sheets
+impose-done-booklet = Made a booklet on { $sheets } sheets
+impose-failed = Couldn’t arrange the pages
+
+# Page size dialog: Add margins mode.
+size-mode-paper = Paper size
+size-mode-margins = Margins
+margin-top = Top
+margin-bottom = Bottom
+margin-left = Left
+margin-right = Right
+margin-link = Same on all sides
+margin-content = Content
+margin-keep = Keep in place
+margin-centre = Centre on page
+margin-foot-same = { $count ->
+    [one] 1 page goes from { $from } to { $to }.
+   *[other] { $count } pages go from { $from } to { $to }.
+}
+margin-foot-mixed = Adds margins to { $count } pages.
+margin-btn = Add margins
+margin-err-number = Type a number for each side, 0 or more.
+margin-err-too-large = Pages can’t be larger than 5,080 × 5,080 mm.
+margin-err-zero = Type a margin for at least one side.
+margin-done = { $count ->
+    [one] Added margins to { $count } page
+   *[other] Added margins to { $count } pages
+}
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = What’s in this file
+size-readout = { $category }: { $size }, { $share }% of the file
+size-bar-now = Now
+size-bar-copy = Copy
+size-col-category = Category
+size-col-size = Size
+size-col-share = Share
+size-col-copy = Copy
+size-cat-images = Images
+size-cat-fonts = Fonts
+size-cat-content = Content streams
+size-cat-metadata = Metadata & XMP
+size-cat-attachments = Attachments
+size-cat-annots = Annotations & forms
+size-cat-structure = Structure
+size-none = None
+size-bytes-tip = { $bytes } bytes
+size-superseded = Includes { $size } from { $updates } earlier saves, which every level removes.
+size-reading = Reading the file…
+size-failed = Couldn’t read what’s in this file.
+reduce-linearize = Fast web view
+reduce-linearize-help = The first page shows before the rest of the file arrives.
+
+# Remove watermarks dialog.
+wm-title = Remove watermarks
+wm-select-all = Select all
+wm-selected-count = { $selected } of { $total }
+wm-kind-annotation = Watermark annotation
+wm-kind-marked = Marked watermark
+wm-kind-layer = Watermark layer
+wm-kind-stamp = Stamp annotation
+wm-kind-artwork = Repeated artwork
+wm-places = { $count ->
+    [one] { $count } place
+   *[other] { $count } places
+}
+wm-scanning = Looking for watermarks · page { $current } of { $total }
+wm-empty-title = No watermarks found
+wm-empty-about = Looked on all { $pages } pages for watermark and stamp annotations, marked watermarks, watermark layers and repeated faint artwork.
+wm-empty-add = Add watermark…
+wm-scan-failed = Couldn’t look for watermarks
+wm-foot = { $count ->
+    [one] Removes { $count } watermark from { $pages } pages. Undo puts it back.
+   *[other] Removes { $count } watermarks from { $pages } pages. Undo puts them back.
+}
+wm-foot-none = Check the watermarks to remove.
+wm-btn = { $count ->
+    [one] Remove { $count } watermark
+   *[other] Remove { $count } watermarks
+}
+wm-done = { $count ->
+    [one] Removed { $count } watermark
+   *[other] Removed { $count } watermarks
+}
+wm-failed = Couldn’t remove the watermarks
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = Add header and footer
+hf-about = Words at the top and bottom of each page.
+hf-position = Position
+hf-words-at = Words at { $slot }
+hf-chip-date = Date
+hf-chip-page = Page
+hf-chip-pages = Pages
+hf-chip-title = Title
+hf-chip-filename = File name
+hf-chip-tip = Inserts { $token }: { $example }
+hf-font = Font
+hf-font-sans = Sans
+hf-font-serif = Serif
+hf-font-mono = Mono
+hf-font-other = Other font…
+hf-size = Size
+hf-date-style = Date style
+hf-from-edge = From edge
+hf-skip-first = Leave out the first page
+hf-err-unknown-macro = “{ $token }” can’t be filled in. Use one of the buttons below.
+hf-err-empty = Type words in at least one place.
+hf-foot = { $count ->
+    [one] On { $count } page.
+   *[other] On { $count } pages.
+}
+hf-btn = Add header and footer
+hf-done = { $count ->
+    [one] Added header and footer to { $count } page
+   *[other] Added header and footer to { $count } pages
+}
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = Pages
+props-colour-label = Colour
+props-annots-label = Annotations
+props-colour-heading = Colour in this document
+props-colour-convert = Convert to greyscale…
+props-colour-col-space = Colour space
+props-colour-col-pages = Pages
+props-colour-col-used = Used for
+props-colour-output-intent = Output intent
+props-colour-none = None
+props-colour-images = { $count ->
+    [one] Images ({ $count })
+   *[other] Images ({ $count })
+}
+props-colour-text-drawings = text, drawings
+props-annots-heading = Annotations in this document
+props-annots-col-type = Type
+props-annots-col-count = Count
+props-annots-empty = No annotations
+
+# Save as PDF/A dialog.
+pdfa-title = Save as PDF/A
+pdfa-about = An archival copy of “{ $name }”.
+pdfa-standard = Standard
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] { $count } font is embedded
+   *[other] All { $count } fonts are embedded
+}
+pdfa-fonts-none = No fonts to embed
+pdfa-fonts-missing = { $count ->
+    [one] “{ $font }” isn’t embedded or on this computer. Install it, then check again.
+   *[other] { $count } fonts aren’t embedded or on this computer ({ $font }). Install them, then check again.
+}
+pdfa-check-again = Check again
+pdfa-colour = Adds an sRGB output intent
+pdfa-colour-kept = Keeps existing output intent
+pdfa-transparency = Transparency is kept (allowed in PDF/A-2)
+pdfa-scripts-remove = { $count ->
+    [one] 1 script gets removed
+   *[other] { $count } scripts get removed
+}
+pdfa-scripts-none = No scripts
+pdfa-attachments-remove = { $count ->
+    [one] 1 non-PDF/A attachment gets removed
+   *[other] { $count } non-PDF/A attachments get removed
+}
+pdfa-attachments-none = No attachments to remove
+pdfa-password = The copy has no password
+pdfa-metadata = XMP gets written
+pdfa-signed-warn = Digital signatures won’t remain valid in the archival copy.
+pdfa-btn = Save PDF/A copy…
+pdfa-saved = Saved “{ $name }”
+pdfa-failed = Couldn’t save the PDF/A copy
+
+# Convert to greyscale dialog.
+grey-title = Convert to greyscale
+grey-include-markup = Markup and form fields too
+grey-summary = { $pages ->
+    [one] 1 page · Images: { $images } · Colour spaces: { $spaces }. Text stays selectable text.
+   *[other] { $pages } pages · Images: { $images } · Colour spaces: { $spaces }. Text stays selectable text.
+}
+grey-btn = Convert to greyscale
+grey-done = { $count ->
+    [one] Converted { $count } page to greyscale
+   *[other] Converted { $count } pages to greyscale
+}
+grey-failed = Couldn’t convert to greyscale
+# Convert to greyscale: shown when selected pages already contain no colour.
+grey-already = These pages are already greyscale.

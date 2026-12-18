@@ -5,6 +5,7 @@
 //! pages' resource dictionaries, not their content.
 
 mod annots;
+mod color;
 mod files;
 mod forms;
 mod images;
@@ -12,6 +13,7 @@ mod labels;
 pub mod media;
 mod models;
 mod resources;
+mod sizes;
 
 pub use annots::{Action, Annotation, Dest, Link, OutlineEntry, ViewName};
 #[allow(unused_imports)]
@@ -19,9 +21,11 @@ pub use models::{error_code, Activation, ModelMeta, ModelReport, SceneStats, Uni
 pub use files::Attachment;
 pub use media::{MAX_MEDIA, MediaClip, MediaItem, MediaReport, MoviePlay, PlayParams, SoundInfo};
 pub use forms::{Field, Form, Widget};
-pub use images::{ExtractMode, ImageInfo, ImagePlacement, PageImages, PixelData};
+pub use images::{ExtractMode, ImageInfo, ImagePlacement, PageImageHit, PageImages, PixelData, hit_in};
 pub use labels::{NamedDestInfo, PageLabelInfo, PageLabelRangeInfo};
+pub use color::{AnnotTypeCount, ColorInventory, ColorSpaceEntry};
 pub use resources::{FontInfo, Layer, LayerConfig, LayerOrderNode};
+pub use sizes::{SizeBreakdown, SizeCategory};
 
 use crate::util::{Bytes, bad_pdf, decode_text, pdf_date};
 use hayro_interpret::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier, String as PdfString};
@@ -41,6 +45,7 @@ pub struct Inspector {
     page_ids: HashMap<ObjectIdentifier, usize>,
     dests: OnceLock<HashMap<Vec<u8>, Dest>>,
     password: bool,
+    ocg_visibility: Option<Arc<hayro_interpret::OcgVisibility>>,
 }
 
 /// How the document is encrypted.
@@ -141,6 +146,12 @@ pub struct PageFacts {
     /// `[x0, y0, x1, y1]` in PDF user space (y up), as written in the file.
     pub media_box: [f32; 4],
     pub crop_box: [f32; 4],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trim_box: Option<[f32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bleed_box: Option<[f32; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub art_box: Option<[f32; 4]>,
     /// `/Tabs`: the order Tab moves through its widgets (`row`, `column` or `structure`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tabs: Option<String>,
@@ -201,7 +212,7 @@ impl Inspector {
         let _ = (pages.get(0), pages.get(pages.len() - 1));
         pages.settle();
         let page_ids = pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (id, i))).collect();
-        Ok(Self { pdf: Arc::new(pdf), bytes, page_ids, dests: OnceLock::new(), password: password.is_some_and(|p| !p.is_empty()) })
+        Ok(Self { pdf: Arc::new(pdf), bytes, page_ids, dests: OnceLock::new(), password: password.is_some_and(|p| !p.is_empty()), ocg_visibility: None })
     }
 
     /// The parsed PDF shared by this inspector (for opening a `reader_core::Document` without
@@ -216,7 +227,15 @@ impl Inspector {
     pub fn from_engine(pdf: Arc<Pdf>) -> Self {
         let bytes = Arc::new(Bytes::Shared(pdf.data().clone()));
         let page_ids = pdf.pages().iter().enumerate().filter_map(|(i, p)| p.raw().obj_id().map(|id| (id, i))).collect();
-        Self { pdf, bytes, page_ids, dests: OnceLock::new(), password: false }
+        Self { pdf, bytes, page_ids, dests: OnceLock::new(), password: false, ocg_visibility: None }
+    }
+
+    /// Reading an open `reader_core::Document` with its current layer visibility: edits and
+    /// toggled layers match what the document currently renders.
+    pub fn from_document(doc: &reader_core::Document) -> Option<Self> {
+        let mut insp = Self::from_engine(doc.engine_pdf()?);
+        insp.ocg_visibility = doc.engine_ocg_visibility();
+        Some(insp)
     }
 
     pub fn page_count(&self) -> usize {
@@ -283,7 +302,7 @@ impl Inspector {
     /// Facts about a page that need no interpretation.
     pub fn page_facts(&self, i: usize) -> Result<PageFacts> {
         let p = self.page(i)?;
-        let b = |r: hayro_interpret::hayro_syntax::object::Rect| [r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32].map(|v| crate::util::r2(v as f64));
+        let b = |r: hayro_interpret::hayro_syntax::object::Rect| [r.x0.min(r.x1) as f32, r.y0.min(r.y1) as f32, r.x0.max(r.x1) as f32, r.y0.max(r.y1) as f32].map(|v| crate::util::r2(v as f64));
         // /Dur and /Trans belong to the page object itself (ISO 32000-2 Table 30): a parent's
         // entries are another page's timing and are not inherited.
         let raw = p.raw();
@@ -314,6 +333,9 @@ impl Inspector {
             annotations: p.raw().get::<Array<'_>>(b"Annots").map(|a| a.raw_iter().count()).unwrap_or(0),
             media_box: b(p.media_box()),
             crop_box: b(p.crop_box()),
+            trim_box: raw.get::<hayro_interpret::hayro_syntax::object::Rect>(b"TrimBox").map(b),
+            bleed_box: raw.get::<hayro_interpret::hayro_syntax::object::Rect>(b"BleedBox").map(b),
+            art_box: raw.get::<hayro_interpret::hayro_syntax::object::Rect>(b"ArtBox").map(b),
             tabs: name(p.raw(), b"Tabs").map(|t| match t.as_str() {
                 "R" => "row".to_string(),
                 "C" => "column".to_string(),
@@ -503,6 +525,22 @@ impl Inspector {
         }
         false
     }
+}
+
+/// Count words and non-whitespace characters across every page of `doc`.
+/// Returns `None` if cancelled before finishing.
+pub fn document_text_stats(doc: &reader_core::Document, cancel: &reader_core::CancelToken) -> reader_core::Result<Option<(usize, usize)>> {
+    let mut words = 0;
+    let mut chars = 0;
+    for page in 0..doc.page_count() {
+        if cancel.is_cancelled() {
+            return Ok(None);
+        }
+        let tp = doc.text_page(page)?;
+        words += tp.words.len();
+        chars += tp.chars.iter().filter(|c| !c.synthetic && !c.c.is_whitespace()).count();
+    }
+    Ok(Some((words, chars)))
 }
 
 fn is_zero(v: &usize) -> bool {

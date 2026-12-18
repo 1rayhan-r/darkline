@@ -248,6 +248,16 @@ pub struct Snap {
     pub form_error: Option<String>,
     pub popup: bool,
     pub ui: Option<Ui>,
+    pub burger_menu: Option<BurgerMenuSnap>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BurgerMenuSnap {
+    pub top_keys: Vec<String>,
+    pub after_file_keys: Vec<String>,
+    pub save_clickable: bool,
+    pub save_as_clickable: bool,
+    pub edit_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -403,6 +413,7 @@ fn snap(rt: &Runtime<App>) -> Snap {
         form_error: s.tab().and_then(|t| t.js.error.as_ref()).map(|e| format!("{}: {}", e.field, e.words)),
         popup: s.popup.is_some() || s.own_menu.is_some() || s.custom.menu.is_some() || s.layout_open,
         ui: None,
+        burger_menu: None,
     }
 }
 
@@ -583,6 +594,7 @@ pub enum Action {
     ScriptOk,
     ScriptCancel,
     Ui,
+    BurgerMenu,
     Escape,
 }
 
@@ -873,6 +885,52 @@ fn apply(rt: &mut Rt, action: &Action, bug: Option<&str>, dir: &Path) -> Result<
         }
         Action::Ui => {
             rt.frame(FRAME);
+        }
+        Action::BurgerMenu => {
+            let cmd_key = |id: &str| {
+                reader_desktop::commands::all()
+                    .iter()
+                    .enumerate()
+                    .find(|(_, c)| c.is_command() && c.id() == id)
+                    .map(|(i, _)| format!("own-menu-{i}"))
+            };
+            let save_key = cmd_key("save").ok_or("no save command")?;
+            let save_as_key = cmd_key("save-as").ok_or("no save-as command")?;
+            rt.try_click("app-menu").map_err(|e| e.to_string())?;
+            settle(rt);
+            let mut top_keys = Vec::new();
+            collect_keys(&rt.accessibility_json(), &mut top_keys);
+            top_keys.retain(|k| k.starts_with("own-menu-"));
+            let save_clickable = rt.find(&save_key).is_some();
+            let save_as_clickable = rt.find(&save_as_key).is_some();
+            let mut after_file_keys = Vec::new();
+            if !cfg!(target_os = "macos") && rt.find("own-menu-File").is_some() {
+                reader_desktop::own_menu::show_sub(&mut rt.state, "File");
+                settle(rt);
+                collect_keys(&rt.accessibility_json(), &mut after_file_keys);
+                after_file_keys.retain(|k| k.starts_with("own-menu-"));
+                // Re-open clean top-level menu before clicking Save directly.
+                rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+                settle(rt);
+                rt.try_click("app-menu").map_err(|e| e.to_string())?;
+                settle(rt);
+            }
+            let dirty = rt.state.tab().is_some_and(|t| t.edit.dirty());
+            if !dirty && save_clickable {
+                rt.try_click(&save_key).map_err(|e| e.to_string())?;
+            } else {
+                rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+            }
+            settle(rt);
+            let mut out = snap(rt);
+            out.burger_menu = Some(BurgerMenuSnap {
+                top_keys,
+                after_file_keys,
+                save_clickable,
+                save_as_clickable,
+                edit_error: rt.state.edit.error.clone(),
+            });
+            return Ok(out);
         }
         Action::Escape => {
             rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
@@ -1302,7 +1360,7 @@ fn predict(m: &mut Model, a: &Action) -> Result<(), Failure> {
             None => m.lock_expect = Some(false),
         },
         Action::Fit { page } => m.fit_expect = Some(if *page { "page" } else { "width" }.into()),
-        Action::Wheel { .. } | Action::Scroll { .. } | Action::Ui => {}
+        Action::Wheel { .. } | Action::Scroll { .. } | Action::Ui | Action::BurgerMenu => {}
     }
     // The Layers panel is only for a document with layers: the app gives it up for Pages when
     // another tab is in view (layers::poll).
@@ -1476,6 +1534,59 @@ fn verify(m: &mut Model, a: &Action, s: &Snap) -> Result<(), Failure> {
             return Err(fail("ui/layers", format!("the first layer row is missing: find [{}]", unfold(&ui.find))));
         }
     }
+    if let (Action::BurgerMenu, Some(bm)) = (a, &s.burger_menu) {
+        let cmd_key = |id: &str| {
+            reader_desktop::commands::all()
+                .iter()
+                .enumerate()
+                .find(|(_, c)| c.is_command() && c.id() == id)
+                .map(|(i, _)| format!("own-menu-{i}"))
+                .unwrap_or_default()
+        };
+        let open_key = cmd_key("open");
+        let save_key = cmd_key("save");
+        let save_as_key = cmd_key("save-as");
+        let close_tab_key = cmd_key("close-tab");
+        if s.popup {
+            return Err(fail("burger-menu/close", "burger menu stayed open after pick/escape"));
+        }
+        if let Some(err) = &bm.edit_error {
+            return Err(fail("burger-menu/save", format!("save from burger menu failed: {err}")));
+        }
+        let has_doc = !m.tabs.is_empty();
+        let top_save = bm.top_keys.iter().filter(|k| **k == save_key).count();
+        let top_save_as = bm.top_keys.iter().filter(|k| **k == save_as_key).count();
+        if has_doc {
+            if top_save != 1 || top_save_as != 1 || !bm.save_clickable || !bm.save_as_clickable {
+                return Err(fail("burger-menu/top", format!("expected Save ({save_key}) and Save as ({save_as_key}) once and clickable at top level: top [{}]", unfold(&bm.top_keys))));
+            }
+            let pos = |k: &str| bm.top_keys.iter().position(|x| x == k);
+            let (Some(p_open), Some(p_save), Some(p_save_as)) = (pos(&open_key), pos(&save_key), pos(&save_as_key)) else {
+                return Err(fail("burger-menu/order", format!("missing open/save/save-as in top [{}]", unfold(&bm.top_keys))));
+            };
+            if !(p_open < p_save && p_save < p_save_as) {
+                return Err(fail("burger-menu/order", format!("expected Open < Save < Save as, got top [{}]", unfold(&bm.top_keys))));
+            }
+            if !cfg!(target_os = "macos") {
+                let Some(p_file) = pos("own-menu-File") else {
+                    return Err(fail("burger-menu/file", format!("File submenu missing from top [{}]", unfold(&bm.top_keys))));
+                };
+                if p_save_as >= p_file {
+                    return Err(fail("burger-menu/order", format!("Save actions must appear above File submenu: top [{}]", unfold(&bm.top_keys))));
+                }
+                if !bm.after_file_keys.iter().any(|k| k == &close_tab_key) {
+                    return Err(fail("burger-menu/file", format!("Close tab ({close_tab_key}) missing from File submenu: [{}]", unfold(&bm.after_file_keys))));
+                }
+                let file_save = bm.after_file_keys.iter().filter(|k| **k == save_key).count();
+                let file_save_as = bm.after_file_keys.iter().filter(|k| **k == save_as_key).count();
+                if file_save != 1 || file_save_as != 1 {
+                    return Err(fail("burger-menu/dup", format!("Save/Save as duplicated inside File submenu: [{}]", unfold(&bm.after_file_keys))));
+                }
+            }
+        } else if top_save != 0 || top_save_as != 0 {
+            return Err(fail("burger-menu/empty", format!("Save actions shown with no document open: top [{}]", unfold(&bm.top_keys))));
+        }
+    }
     m.page_expect = None;
     m.zoom_dir = 0;
     m.fit_expect = None;
@@ -1583,6 +1694,7 @@ impl Test for DesktopUi {
         c.push(Choice::exact(Panel { panel: 1 }).weight(3));
         c.push(Choice::exact(Notes).weight(3));
         c.push(Choice::exact(Ui).weight(5));
+        c.push(Choice::exact(BurgerMenu).weight(4));
         if active == Some(LAYERS) {
             c.push(Choice::exact(Panel { panel: 2 }).weight(5));
             if m.last.tabs.get(m.active).is_some_and(|t| t.per_row == 1) {
@@ -1792,6 +1904,269 @@ impl Host for TabSwitchHost {
     }
 }
 
+// ---- Reading mode Serif / Sans font resolution and switching -----------------------------------
+
+const HOST_READING_FONTS: &str = "desktop-ui-reading-fonts";
+const BUG_READING_FONTS: &str = "reading-fonts-no-serif-fallback";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum ReadingFontAction {
+    EnterRead,
+    ExitRead,
+    TogglePopover,
+    SetFace { sans: bool },
+    Resize { bigger: bool },
+    SetTheme { theme: u8 },
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ReadingFontSnap {
+    reading: bool,
+    aa_open: bool,
+    sans: bool,
+    step: i8,
+    theme: u8,
+    serif_gen: u8,
+    resolved_body: String,
+    resolved_sans: String,
+    resolved_no_sys_body: String,
+    resolved_no_sys_sans: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ReadingFontModel {
+    reading: bool,
+    aa_open: bool,
+    sans: bool,
+    step: i8,
+    theme: u8,
+    steps: usize,
+}
+
+pub struct ReadingFonts;
+
+fn reading_font_snap(rt: &mut Rt, skip_bundled_serif: bool) -> Result<ReadingFontSnap, String> {
+    let s = &rt.state;
+    let st = reader_desktop::reading::style(s);
+    let body_style = reader_desktop::reading::view::body(&st);
+    let sans_style = reader_desktop::reading::view::body(&reader_desktop::reading::Style { sans: true, ..st });
+
+    let mut live_ts = reader_desktop::rune::text::TextSystem::default();
+    live_ts.follow_full_faces();
+    let resolved_body = live_ts.resolved_family(body_style.family).ok_or("live body family unresolved")?;
+    let resolved_sans = live_ts.resolved_family(sans_style.family).ok_or("live sans family unresolved")?;
+
+    let mut no_sys_ts = reader_desktop::rune::text::TextSystem::with_config(
+        reader_desktop::rune::text::FontConfig::new().system_fonts(false),
+    );
+    if !skip_bundled_serif && reader_desktop::reading::serif_gen() > 0 {
+        for bytes in reader_ops::edit::text::bundled_serif_faces().into_iter().flatten() {
+            no_sys_ts.add_font_bytes(bytes);
+        }
+    }
+    let resolved_no_sys_body = no_sys_ts.resolved_family(body_style.family).ok_or("no-sys body family unresolved")?;
+    let resolved_no_sys_sans = no_sys_ts.resolved_family(sans_style.family).ok_or("no-sys sans family unresolved")?;
+
+    Ok(ReadingFontSnap {
+        reading: reader_desktop::reading::active(s),
+        aa_open: s.aa_open,
+        sans: st.sans,
+        step: st.step,
+        theme: reader_desktop::reading::Theme::ALL.iter().position(|t| *t == st.theme).unwrap_or(0) as u8,
+        serif_gen: if skip_bundled_serif { 0 } else { reader_desktop::reading::serif_gen() },
+        resolved_body,
+        resolved_sans,
+        resolved_no_sys_body,
+        resolved_no_sys_sans,
+    })
+}
+
+fn apply_reading_font(rt: &mut Rt, action: &ReadingFontAction, skip_bundled_serif: bool) -> Result<ReadingFontSnap, String> {
+    match action {
+        ReadingFontAction::EnterRead => {
+            if !reader_desktop::reading::active(&rt.state) {
+                reader_desktop::reading::toggle(&mut rt.state);
+            }
+            settle(rt);
+        }
+        ReadingFontAction::ExitRead => {
+            if reader_desktop::reading::active(&rt.state) {
+                reader_desktop::reading::toggle(&mut rt.state);
+            }
+            rt.state.aa_open = false;
+            settle(rt);
+        }
+        ReadingFontAction::TogglePopover => {
+            rt.state.aa_open = !rt.state.aa_open;
+            settle(rt);
+        }
+        ReadingFontAction::SetFace { sans } => {
+            reader_desktop::reading::set_sans(&mut rt.state, *sans);
+            settle(rt);
+        }
+        ReadingFontAction::Resize { bigger } => {
+            if *bigger {
+                reader_desktop::reading::bigger(&mut rt.state);
+            } else {
+                reader_desktop::reading::smaller(&mut rt.state);
+            }
+            settle(rt);
+        }
+        ReadingFontAction::SetTheme { theme } => {
+            let t = reader_desktop::reading::Theme::ALL[(*theme as usize).min(3)];
+            reader_desktop::reading::set_theme(&mut rt.state, t);
+            settle(rt);
+        }
+    }
+    reading_font_snap(rt, skip_bundled_serif)
+}
+
+pub struct ReadingFontsHost;
+
+impl Host for ReadingFontsHost {
+    type App = Desktop;
+    type Action = ReadingFontAction;
+    type Reply = ReadingFontSnap;
+    type Snap = ReadingFontSnap;
+
+    fn open(&self, ctx: &HostCtx) -> Result<Desktop, Failure> {
+        let dir = common::trial_dir(ctx, HOST_READING_FONTS)?;
+        write_fixtures(&dir)?;
+        let desktop = Desktop::start(dir.clone())?;
+        let path = dir.join(name(MULTI));
+        desktop.run(move |rt| {
+            // Reset process-wide reading prefs between trials so every trial starts from defaults.
+            reader_desktop::reading::set_sans(&mut rt.state, false);
+            reader_desktop::reading::set_theme(&mut rt.state, reader_desktop::reading::Theme::Auto);
+            while reader_desktop::reading::style(&rt.state).step > 0 {
+                reader_desktop::reading::smaller(&mut rt.state);
+            }
+            while reader_desktop::reading::style(&rt.state).step < 0 {
+                reader_desktop::reading::bigger(&mut rt.state);
+            }
+            rt.state.open_path(path);
+            settle(rt);
+            Ok(snap(rt))
+        }).map_err(|e| Failure::assert(HOST_READING_FONTS, e))?;
+        Ok(desktop)
+    }
+
+    fn act(&self, app: &mut Desktop, action: ReadingFontAction, ctx: &HostCtx) -> Result<ReadingFontSnap, Failure> {
+        let skip = ctx.bug.as_deref() == Some(BUG_READING_FONTS);
+        app.run(move |rt| {
+            apply_reading_font(rt, &action, skip)?;
+            Ok(snap(rt))
+        }).map_err(|e| Failure::assert(HOST_READING_FONTS, e))?;
+        let (tx, rx) = channel();
+        app.tx.send(Cmd::Run(Box::new(move |rt| {
+            let _ = tx.send(reading_font_snap(rt, skip));
+            Ok(snap(rt))
+        }), channel().0)).map_err(|_| Failure::assert(HOST_READING_FONTS, "thread gone"))?;
+        rx.recv().map_err(|_| Failure::assert(HOST_READING_FONTS, "reply dropped"))?
+            .map_err(|e| Failure::assert(HOST_READING_FONTS, e))
+    }
+
+    fn observe(&self, app: &Desktop, ctx: &HostCtx) -> Option<ReadingFontSnap> {
+        let skip = ctx.bug.as_deref() == Some(BUG_READING_FONTS);
+        let (tx, rx) = channel();
+        app.tx.send(Cmd::Run(Box::new(move |rt| {
+            let _ = tx.send(reading_font_snap(rt, skip));
+            Ok(snap(rt))
+        }), channel().0)).ok()?;
+        rx.recv().ok()?.ok()
+    }
+}
+
+impl Test for ReadingFonts {
+    type State = ReadingFontModel;
+    type Action = ReadingFontAction;
+
+    fn info(&self) -> TestInfo {
+        TestInfo {
+            id: HOST_READING_FONTS.into(),
+            description: Some("Reading mode toggles cleanly between distinct Serif and Sans faces, including without OS system fonts (browser build)".into()),
+            max_steps: Some(16),
+            bug: Some(BUG_READING_FONTS.into()),
+            ..Default::default()
+        }
+    }
+
+    fn hosts(&self) -> Hosts {
+        Hosts::new().host(HOST_READING_FONTS, ReadingFontsHost)
+    }
+
+    fn state(&self) -> ReadingFontModel {
+        ReadingFontModel::default()
+    }
+
+    fn choices(&self, w: &World<'_, ReadingFontModel>) -> Vec<Choice<ReadingFontAction>> {
+        use ReadingFontAction::*;
+        let m = &*w.state;
+        if !m.reading {
+            return vec![Choice::exact(EnterRead)];
+        }
+        let mut c = vec![
+            Choice::exact(SetFace { sans: false }).weight(6),
+            Choice::exact(SetFace { sans: true }).weight(6),
+            Choice::exact(TogglePopover).weight(3),
+            Choice::exact(Resize { bigger: true }).weight(2),
+            Choice::exact(Resize { bigger: false }).weight(2),
+            Choice::exact(ExitRead).weight(2),
+        ];
+        for theme in 0..4u8 {
+            c.push(Choice::exact(SetTheme { theme }).weight(1));
+        }
+        c
+    }
+
+    fn act(&self, w: &mut World<'_, ReadingFontModel>, action: ReadingFontAction) -> Result<(), Failure> {
+        let m = &mut *w.state;
+        m.steps += 1;
+        match &action {
+            ReadingFontAction::EnterRead => m.reading = true,
+            ReadingFontAction::ExitRead => {
+                m.reading = false;
+                m.aa_open = false;
+            }
+            ReadingFontAction::TogglePopover => m.aa_open = !m.aa_open,
+            ReadingFontAction::SetFace { sans } => m.sans = *sans,
+            ReadingFontAction::Resize { bigger } => {
+                let d = if *bigger { 1 } else { -1 };
+                m.step = (m.step + d).clamp(*reader_desktop::reading::STEPS.start(), *reader_desktop::reading::STEPS.end());
+            }
+            ReadingFontAction::SetTheme { theme } => m.theme = *theme,
+        }
+        w.send(HOST_READING_FONTS, action);
+        Ok(())
+    }
+
+    fn reply(&self, w: &mut World<'_, ReadingFontModel>, _sent: &Sent, reply: Value) -> Result<(), Failure> {
+        let s: ReadingFontSnap = serde_json::from_value(reply).map_err(|e| fail("reading-fonts/reply", e))?;
+        let m = &*w.state;
+        if s.reading != m.reading || s.aa_open != m.aa_open || s.sans != m.sans || s.step != m.step || s.theme != m.theme {
+            return Err(fail("reading-fonts/state", format!("model={m:?} got={s:?}")));
+        }
+        if s.reading {
+            if s.sans {
+                if s.resolved_body != "Inter" || s.resolved_no_sys_body != "Inter" {
+                    return Err(fail("reading-fonts/sans", format!("Sans must resolve to Inter, got live={} no_sys={}", s.resolved_body, s.resolved_no_sys_body)));
+                }
+            } else {
+                if s.serif_gen < 4 {
+                    return Err(fail("reading-fonts/serif-register", format!("expected 4 bundled serif faces registered, got {}", s.serif_gen)));
+                }
+                if s.resolved_body == s.resolved_sans {
+                    return Err(fail("reading-fonts/live-distinct", format!("Serif collapsed into Sans ({})", s.resolved_body)));
+                }
+                if s.resolved_no_sys_body != "Caladea" || s.resolved_no_sys_body == s.resolved_no_sys_sans {
+                    return Err(fail("reading-fonts/no-sys-serif", format!("Without system fonts, Serif must resolve to Caladea (got {}, sans={})", s.resolved_no_sys_body, s.resolved_no_sys_sans)));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 pub fn tests() -> Vec<Box<dyn ErasedTest>> {
-    vec![Box::new(DesktopUi), Box::new(TabSwitch)]
+    vec![Box::new(DesktopUi), Box::new(TabSwitch), Box::new(ReadingFonts)]
 }

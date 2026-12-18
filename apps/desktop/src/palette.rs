@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::commands::{self, Command};
 use reader_i18n::t;
 use rune::{El, TextEdit, Tx, col, el, icon, row, text, text_input};
-use rune_kit::Kit;
+use rune_kit::{Kit, ScrollBar};
 use rune_theme_opencode::icons as ic;
 
 #[derive(Default)]
@@ -64,8 +64,17 @@ fn listed(s: &App) -> Vec<&'static Command> {
     if q.is_empty() {
         return all.collect();
     }
-    // Its name, or its title as the menu has it ("Toggle split view" for Split view).
-    let best = |e: &Command| [e.name().as_str(), e.title().trim_end_matches('…')].iter().filter_map(|n| score(&q, &n.to_lowercase())).max();
+    // Its name, or its title as the menu has it ("Toggle split view" for Split view); or a
+    // keyword token, penalised so a real title always ranks first.
+    let best = |e: &Command| {
+        let names = [e.name().as_str(), e.title().trim_end_matches('…')].map(str::to_lowercase);
+        let titles = names.iter().filter_map(|n| score(&q, n));
+        let keywords = e.keywords().into_iter().flat_map(|k| k.split(',')).filter_map(|k| {
+            let k = k.trim().to_lowercase();
+            (!k.is_empty()).then(|| score(&q, &k).map(|s| s - 150)).flatten()
+        });
+        titles.chain(keywords).max()
+    };
     let mut hits: Vec<(i32, &'static Command)> = all.filter_map(|e| best(e).map(|n| (n, e))).collect();
     hits.sort_by_key(|h| -h.0);
     hits.into_iter().map(|h| h.1).collect()
@@ -158,7 +167,7 @@ pub fn layer(s: &App, k: &Kit, window: Option<[f32; 2]>, layer: &mut Vec<El>) {
     let body = if list.is_empty() {
         col().child(text(t::no_commands()).font(k.ty.ui).color(c.text_faint).py(20.0).w_full().align(rune::Align::Center))
     } else {
-        col().key("palette-list").role("listbox").w_full().max_h(list_h).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows)
+        col().key("palette-list").role("listbox").w_full().max_h(list_h).px(6.0).pt(4.0).pb(6.0).scroll(rune::ScrollSpec::default()).children(rows).scroll_bar(k)
     };
     let card = col()
         .key("palette")

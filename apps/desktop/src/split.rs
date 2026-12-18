@@ -185,7 +185,7 @@ pub fn viewport_of(s: &App, id: u64) -> Option<[f32; 2]> {
 
 /// The two panes' view sizes in a canvas of `canvas`: the left (top) one `ratio` of the room,
 /// neither under the minimum, each less its header.
-fn pane_sizes(canvas: [f32; 2], sp: &Split) -> [[f32; 2]; 2] {
+pub(crate) fn pane_sizes(canvas: [f32; 2], sp: &Split) -> [[f32; 2]; 2] {
     let (along, across, min) = if sp.stacked { (canvas[1], canvas[0], MIN_H) } else { (canvas[0], canvas[1], MIN_W) };
     let room = (along - LINE).max(0.0);
     let a = (room * sp.ratio).round().clamp(min.min(room * 0.5), (room - min).max(room * 0.5));
@@ -741,9 +741,7 @@ fn follow_moved(s: &mut App) -> bool {
     v.scroll = scroll_for(&v.layout, to, vp);
     v.over = [0.0, 0.0];
     v.apply_scroll(vp, scale);
-    if rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay()) {
-        v.bars_shown.pulse(1.0, 0.0, std::time::Duration::from_millis(800));
-    }
+    v.show_bars();
     let changed = crate::tiles::vis_key(v, vp, scale) != v.vis;
     if s.trace
         && let Some((_, v)) = other_view(s)
@@ -924,11 +922,12 @@ fn sync_help(sp: &Split) -> String {
 /// sync button; too narrow for two, the focused pane alone.
 pub fn view(s: &App, k: &Kit, dark: bool) -> El {
     let canvas = col().key("canvas").grow(1.0).w_full().min_h(0.0).on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut Tx| {
+        let moved = (r[0] - s.canvas_at[0]).abs() > 0.5 || (r[1] - s.canvas_at[1]).abs() > 0.5;
         s.canvas_at = [r[0], r[1]];
         if (r[2] - s.canvas[0]).abs() > 0.5 || (r[3] - s.canvas[1]).abs() > 0.5 {
             s.canvas = [r[2], r[3]];
             arrange(s);
-        } else {
+        } else if !moved {
             tx.live_only();
         }
     });

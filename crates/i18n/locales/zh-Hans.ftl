@@ -1429,7 +1429,7 @@ ocr-models-about = 更好地读取扫描件。31 MB，首次需要时下载。
 all-commands = 所有命令…
 mark-up = 标记
 draw = 绘图
-text-box = 文本
+text-box = 添加文本
 add-text-box = 添加文本框
 add-note = 添加备注
 more = 更多
@@ -2215,3 +2215,502 @@ drive-save-as-about = 新的 PDF 会保存到您的 Google 云端硬盘，此标
 drive-save-as-name = 文件名
 drive-disconnect = 断开 Google 云端硬盘
 drive-disconnected = 已断开 Google 云端硬盘
+
+web-files-stay-local = 您的文件会保留在此设备上。
+web-open-from-drive = 从 Google 云端硬盘打开
+web-save-to-drive = 保存到 Google 云端硬盘
+web-privacy = 隐私
+web-privacy-about = 您打开的 PDF 和阅读位置仅保存在此设备上的浏览器存储中，以便快速重新打开，直到您将其移除或浏览器为腾出空间而将其清除。可在设置中清除。只有您选择共享或发送到 Google 云端硬盘的文件才会离开浏览器。
+web-markup-and-edit = 标记和编辑
+web-save-copy = 保存副本
+web-arrange-pages = 整理页面
+web-export-reduce = 导出或减小文件大小
+web-no-outline = 此文档没有大纲。
+web-return-to-pdf = 返回 PDF
+web-clear-recents = 清除最近使用的文件
+web-move-earlier = 前移
+web-move-later = 后移
+web-export-plain-text = 纯文本
+web-export-markdown = Markdown
+web-ocr-about = 如有需要，下载识别模型并在此设备上识别扫描的页面。
+web-redact-about-properties = 文档属性、书签和注释中匹配的文本也会被移除。
+web-previous = 上一个
+web-next = 下一个
+web-recent-files = 最近使用的文件
+web-remove-recent = 从最近使用中移除 { $name }
+web-release-scope = 所有应用的更新要点。可用功能因设备而异。
+
+## What's new
+whats-new = 新功能
+whats-new-in = 版本 { $version } 的新功能
+now-using = 您当前使用的是版本 { $version }
+see-whats-new = 查看新功能
+
+## P0 引擎工具：属性检查器、权限、拼合、图像导出、拆分/合并、修剪页边距、快照
+
+# 文件菜单和起始屏幕：将多个 PDF 文件合并为一个文稿。
+merge-pdfs = 合并 PDF…
+# 文件菜单：用图像文件创建新的 PDF。
+create-pdf-from-images = 从图像创建 PDF…
+# 起始屏幕拖放提示：可以拖入 PDF 或图像文件；$keys 是快捷键（⌘O）。
+start-drop-hint-media = 将 PDF 或图像拖放到此处，或按 { $keys }
+# 文件 -> 导出子菜单：将页面保存为 PNG、JPEG 或 WebP 图像。
+export-page-images = 图像…
+# export-page-images 的命令面板项和对话框标题。
+export-as-images = 将页面导出为图像
+# 页面缩略图上下文菜单：将所选页面导出为图像。
+page-export-as-images = 导出为图像…
+# 文件 -> 导出子菜单：提取 PDF 中嵌入的图像。
+export-embedded-images = 嵌入的图像…
+# export-embedded-images 的命令面板项和对话框标题。
+export-as-embedded-images = 导出嵌入的图像
+# 编辑菜单：在页面面板中选择所有奇数页。
+select-odd-pages = 选择奇数页
+# 编辑菜单：在页面面板中选择所有偶数页。
+select-even-pages = 选择偶数页
+# 编辑菜单：反转所选页面或所有页面的顺序。
+reverse-pages = 反转页面顺序
+# 页面缩略图上下文菜单：反转所选页面的顺序。
+page-reverse = 反转顺序
+# 编辑菜单和页面菜单：将 PDF 拆分为多个独立文件。
+split-pdf = 拆分…
+# 命令面板：打开拆分对话框。
+split-pdf-long = 拆分 PDF
+# 编辑菜单和文稿菜单：将表单字段和注释永久烘焙到页面内容中。
+flatten-forms-and-markup = 拼合表单和标记…
+# 编辑菜单和页面上下文菜单：拖移出一个矩形，以复制或保存页面部分的 PNG。
+take-snapshot = 截取快照
+# 命令面板：打开属性并进入“信息”页，同时勾选“移除所有元数据”。
+remove-metadata-cmd = 移除所有元数据…
+# 命令面板：以“仅限制权限”模式打开加密。
+restrict-permissions-cmd = 限制权限…
+# 裁剪栏按钮和命令面板：将范围内的每一页裁剪到其绘制内容。
+crop-trim-margins = 修剪页边距
+# crop-trim-margins 的提示。
+crop-trim-margins-help = 将每一页裁剪到其绘制内容范围
+# 命令面板：打开属性并进入“安全”标签页。
+show-security = 显示安全信息
+# 命令面板：打开属性并进入“字体”标签页。
+show-fonts = 显示字体
+# 命令面板：打开属性并进入“附件”标签页。
+show-attachments = 显示附件
+# 命令面板：打开属性并进入“页面框”标签页。
+show-page-boxes = 显示页面框
+
+# 属性检查器标签页。
+props-tab-info = 信息
+props-tab-security = 安全
+props-tab-fonts = 字体
+props-tab-attachments = 附件
+props-tab-boxes = 页面框
+# 属性 -> 信息：清除所有信息字段并移除 XMP 数据包的复选框。
+props-strip-metadata = 移除所有元数据（包括 XMP）
+# props-strip-metadata 下方的辅助说明。
+props-strip-metadata-note = 清空上方字段（可填写想要保留的内容），并移除应用程序、制作程序、日期和 XMP 数据包。
+# 属性 -> 信息：勾选 props-strip-metadata 时的主按钮标签。
+props-remove-metadata-btn = 移除元数据
+# 属性 -> 信息的事实标签。
+meta-words = 字数
+meta-characters = 字符数
+meta-counting = 正在统计…
+meta-tagged = 已加标签
+meta-language = 语言
+meta-pdfa = PDF/A
+meta-fast-web-view = 快速 Web 视图
+meta-yes = 是
+meta-no = 否
+# 移除元数据后的提示条。
+props-metadata-removed = 已移除元数据
+
+# 属性 -> 安全标签页。
+sec-not-protected = 未受保护
+sec-not-protected-about = 任何人都可以打开、打印、复制和更改。
+sec-encryption = 加密
+sec-password-to-open = 打开密码
+sec-encrypted-metadata = 加密元数据
+sec-what-people-can-do = 他人可以执行的操作
+sec-honour-note = 是否遵守这些限制由各应用自行决定。
+sec-change-protection = 更改保护设置…
+
+# 属性 -> 字体标签页。
+fonts-summary = { $total } 个字体
+fonts-summary-unembedded = { $total } 个字体 · { $unembedded } 个未嵌入
+fonts-embedded-subset = 嵌入子集
+fonts-embedded = 已嵌入
+fonts-not-embedded = 未嵌入
+fonts-pages = 页面 { $pages }
+fonts-page = 第 { $page } 页
+fonts-empty-title = 没有字体
+fonts-empty-about = 其页面没有文本，或仅包含图像。
+
+# 属性 -> 附件标签页。
+attach-empty-title = 尚无附件
+attach-empty-about = 附加在此处的文件会随 PDF 一起保存。
+attach-add = 添加附件…
+attach-save = 保存附件…
+attach-remove = 移除附件
+attach-on-page = 第 { $page } 页
+attach-added-date = 添加于 { $date }
+attach-removed-hint = 已移除“{ $name }”
+attach-saved-hint = 已保存“{ $name }”
+attach-save-failed = 无法保存“{ $name }”
+attach-add-failed = 无法附加“{ $name }”
+
+# 属性 -> 页面框标签页。
+boxes-page = 页面
+boxes-of = 共 { $total }
+boxes-prev-page = 上一页
+boxes-next-page = 下一页
+boxes-size = 大小
+boxes-orientation = 方向
+boxes-portrait = 纵向
+boxes-landscape = 横向
+boxes-square = 方形
+boxes-rotation = 旋转
+boxes-media = 媒体框
+boxes-crop = 裁剪框
+boxes-trim = 裁切框
+boxes-bleed = 出血框
+boxes-art = 艺术框
+boxes-at = 位于 { $x }, { $y }
+boxes-same-as-crop = 与裁剪框相同
+boxes-same-as-media = 与媒体框相同
+boxes-sizes-heading = 此文稿中的尺寸
+boxes-pages-range = 页面 { $range } · { $desc }
+boxes-page-single = 第 { $page } 页 · { $desc }
+
+# 加密对话框：模式和细粒度权限。
+enc-protection = 保护
+enc-mode-open = 打开密码
+enc-mode-restrict = 仅限制权限
+enc-restrict-about = 任何人都可以打开。更改允许的操作需要输入权限密码。
+enc-restrict-toggle = 限制他人可执行的操作
+enc-owner-password = 权限密码
+enc-owner-verify = 验证权限密码
+enc-allow-heading = 允许他人
+enc-perm-print = 打印
+enc-perm-print-hq = 高质量打印
+enc-perm-copy = 复制文本和图像
+enc-perm-modify = 更改内容
+enc-perm-annotate = 添加注释
+enc-perm-fill = 填写表单
+enc-perm-assemble = 插入、旋转和删除页面
+enc-perm-accessibility = 使用屏幕阅读器阅读
+enc-encrypt-metadata = 同时加密元数据
+enc-restrict-button = 限制权限
+enc-err-same-password = 请使用与打开密码不同的密码。
+enc-err-nothing-restricted = 未限制任何操作。请取消勾选不允许他人执行的操作。
+
+# 拼合表单和标记对话框。
+flatten-title = 要拼合“{ $name }”中的表单和标记吗？
+flatten-about = 它们会成为页面的一部分：无法再填写或编辑。保存之前可以撤销。
+flatten-forms-check = 拼合 { $count } 个表单字段
+flatten-markup-check = 拼合 { $count } 个注释和标记
+flatten-scripts-warn = 此表单包含脚本（计算、检查）。拼合后的字段将不再运行这些脚本。
+flatten-signed-warn = 其数字签名将不再有效。
+flatten-btn-both = 拼合表单和标记
+flatten-btn-forms = 拼合表单字段
+flatten-btn-markup = 拼合标记
+flatten-choose-one = 选择要拼合的内容。
+flatten-done-both = 已拼合 { $forms } 个字段和 { $markup } 个注释
+flatten-done-forms = 已拼合 { $count } 个表单字段
+flatten-done-markup = 已拼合 { $count } 个注释
+
+# 将页面导出为图像与嵌入图像对话框。
+img-export-format = 格式
+img-export-resolution = 分辨率
+img-export-quality = 质量
+img-export-webp-note = WebP 图像以无损方式保存。
+img-export-summary-each = { $count } 张图像 · 每张 { $w } × { $h } px
+img-export-summary-first = { $count } 张图像 · 第 { $page } 页为 { $w } × { $h } px
+img-export-size-warn = 第 { $page } 页为 { $w } × { $h } px，可能需要一些时间。
+img-export-btn-one = 导出图像…
+img-export-btn-many = 导出 { $count } 张图像…
+img-export-folder-title = 选择保存图像的文件夹
+img-export-progress = 正在导出第 { $current } 页，共 { $total } 页…
+img-export-replace-title = 要替换“{ $folder }”中的 { $count } 张图像吗？
+img-export-replace-about = 同名文件将被覆盖。
+img-export-replace-btn = 替换图像
+img-export-done = 已导出 { $count } 张图像
+img-export-show-folder = 在文件夹中显示
+img-export-failed = 无法导出图像
+img-export-try-again = 重试
+
+embed-format-original = 原始
+embed-skip-small = 跳过小于 32 × 32 px 的图像
+embed-counting = 正在统计图像…
+embed-summary = { $images } 张图像，位于 { $pages } 页中
+embed-summary-one-page = { $images } 张图像，位于 1 页中
+embed-empty = 这些页面中没有图像
+embed-all-pages-btn = 从所有页面导出
+embed-export-failed = 无法导出嵌入的图像
+
+# 拆分 PDF 对话框。
+split-title = 拆分“{ $name }”
+split-mode = 拆分方式
+split-mode-count = 按页面数量
+split-mode-at = 在指定页拆分
+split-mode-bookmarks = 按书签
+split-pages-per-file = 每个文件的页数
+split-start-at = 在以下页开始新文件
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 请输入 1 到 { $max } 之间的数字
+split-err-pages = 请输入 2 到 { $max } 之间的页码
+split-err-bookmarks = 此文稿没有顶层书签。
+split-unsaved-note = 包含您未保存的更改。
+split-btn = 拆分为 { $count } 个文件…
+split-folder-title = 选择拆分后 PDF 的保存文件夹
+split-replace-title = 要替换“{ $folder }”中的 { $count } 个文件吗？
+split-replace-btn = 替换文件
+split-done = 已拆分为 { $count } 个文件
+split-failed = 无法拆分文稿
+
+# 合并 PDF 对话框与从图像创建 PDF。
+merge-title = 合并 PDF
+merge-this-document = { $name }（此文稿）
+merge-pages-count = { $count } 页
+merge-remove-file = 从列表中移除
+merge-add-files = 添加文件…
+merge-total = { $files } 个文件 · { $pages } 页
+merge-btn = 合并 { $count } 个文件
+merge-err-need-two = 请再添加一个文件以进行合并。
+merge-failed = 无法合并 PDF
+merge-picker-title = 选择要合并的 PDF
+images-to-pdf-picker-title = 选择用于创建新 PDF 的图像
+images-to-pdf-done = 已用 { $count } 张图像创建 PDF
+
+# 修剪页边距（自动裁剪）。
+trim-done = 已裁切 { $count } 页
+trim-done-skipped = 已裁切 { $count } 页 · 另有 { $skipped } 页无需裁切
+trim-nothing = 这些页面无需裁切
+
+# 快照（区域截图捕获）。
+snapshot-prompt = 拖移以截取区域
+snapshot-save = 保存…
+snapshot-copy = 复制
+snapshot-close = 关闭
+snapshot-copied = 已复制 { $w } × { $h } px 图像
+snapshot-saved = 已保存快照
+snapshot-copy-failed = 无法复制图像
+snapshot-save-failed = 无法保存快照
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = 要拼合“{ $name }”中的表单字段吗？
+flatten-title-markup = 要拼合“{ $name }”中的标记吗？
+embed-empty-all = 此 PDF 中没有嵌入的图像。
+
+## P1 矢量/对象级 PDF 工具：拼版、页边距、文件大小分析器、水印、页眉和页脚、色彩空间、灰度、PDF/A、线性化
+
+# 文件菜单：导出一份归档用的 PDF/A-2b 副本。
+save-as-pdfa = 另存为 PDF/A…
+# 编辑菜单：将多页排列到一张纸上，或制作骑马订小册子。
+arrange-on-sheets = 多页拼版…
+# 编辑菜单：检查并移除水印或图章。
+remove-watermarks = 移除水印…
+# 编辑菜单和页面菜单：添加 6 个位置的页眉和页脚。
+header-footer = 添加页眉和页脚…
+# 编辑菜单：将页面转换为真正的矢量图形，并将图像转换为灰度。
+convert-to-greyscale = 转换为灰度…
+# 命令面板：以“小册子”模式打开“多页拼版”。
+make-booklet-cmd = 制作小册子…
+# 命令面板：以“页边距”模式打开“页面大小”。
+add-margins-cmd = 添加页边距…
+# 命令面板：打开“减小文件大小”，显示大小明细。
+show-size-breakdown = 显示文件大小明细
+# 命令面板：打开“减小文件大小”，并勾选“快速 Web 视图”。
+save-fast-web-view-copy = 保存快速 Web 视图副本…
+# 命令面板：打开“属性”->“页面”，滚动到色彩空间。
+show-colour-spaces = 显示色彩空间
+# 命令面板：打开“属性”->“页面”，滚动到注释数量。
+show-annotation-counts = 显示注释数量
+
+# 命令面板搜索关键字（不显示为标题；逗号分隔的同义词）。
+kw-arrange = n-up, 2-up, 4-up, 每张页数, 拼版, 小册子, 骑马订
+kw-margins = 扩展页面, 出血, 页面框
+kw-greyscale = 灰阶, 黑白, 单色
+kw-fast-web = 线性化, 快速 Web, 针对 Web 优化
+kw-pdfa = 归档, 存档, PDF/A-2b, 长期保存
+kw-watermarks = 删除水印, 图章, 背景文字
+kw-header-footer = 页眉, 页脚, 日期, 页码
+kw-size = 分析, 为什么这么大, 占用空间
+
+# “多页拼版”（N-up 和小册子）对话框。
+impose-title = 多页拼版
+impose-mode = 布局
+impose-mode-nup = 每张页数
+impose-mode-booklet = 小册子
+impose-per-sheet = 每张页数
+impose-binding = 装订
+impose-binding-left = 左边缘
+impose-binding-right = 右边缘
+impose-sheet = 纸张
+impose-orientation = 方向
+impose-orient-portrait = 纵向
+impose-orient-landscape = 横向
+impose-booklet-orient-note = 横向纸张，两页并排。
+impose-order = 顺序
+impose-order-row-ltr = 先从左到右，再从上到下
+impose-order-col-ltr = 先从上到下，再从左到右
+impose-order-row-rtl = 先从右到左，再从上到下
+impose-booklet-padding = 共 { $pages } 页，需要 { $sheets } 张纸，末尾留 { $blanks } 个空白页。
+impose-gutter = 装订线
+impose-margin = 页边距
+impose-auto-rotate = 旋转页面以适合
+impose-pages = 页面
+impose-scope-all = 所有页面
+impose-scope-selected = 所选页面（{ $count }）
+impose-scope-range = 页面…
+impose-sheet-of = 第 { $current } 张，共 { $total } 张
+impose-prev-sheet = 上一张
+impose-next-sheet = 下一张
+impose-foot-nup = 将 { $pages } 页排到 { $sheets } 张纸（{ $paper }，{ $orient }）。撤销即可恢复原状。
+impose-foot-booklet = 将 { $pages } 页排到 { $sheets } 张纸上，双面打印。请沿短边翻转。
+impose-btn-nup = 排列页面
+impose-btn-booklet = 制作小册子
+impose-err-number = 请输入 0 或更大的数字。
+impose-err-tight = 页边距没有为页面留出空间。请调小页边距。
+impose-done-nup = 已将 { $pages } 页排列到 { $sheets } 张纸上
+impose-done-booklet = 已在 { $sheets } 张纸上制作小册子
+impose-failed = 无法排列页面
+
+# 页面大小对话框：添加页边距模式。
+size-mode-paper = 纸张大小
+size-mode-margins = 页边距
+margin-top = 上
+margin-bottom = 下
+margin-left = 左
+margin-right = 右
+margin-link = 四边相同
+margin-content = 内容
+margin-keep = 保持原位
+margin-centre = 在页面居中
+margin-foot-same = 共 { $count } 页，从 { $from } 到 { $to }。
+margin-foot-mixed = 为 { $count } 页添加页边距。
+margin-btn = 添加页边距
+margin-err-number = 请为每边输入 0 或更大的数字。
+margin-err-too-large = 页面不能大于 5,080 × 5,080 mm。
+margin-err-zero = 请至少为一边输入页边距。
+margin-done = 已为 { $count } 页添加页边距
+
+# 减小文件大小：大小明细和快速 Web 视图。
+size-heading = 此文件包含的内容
+size-readout = { $category }：{ $size }，占文件的 { $share }%
+size-bar-now = 当前
+size-bar-copy = 副本
+size-col-category = 类别
+size-col-size = 大小
+size-col-share = 占比
+size-col-copy = 副本
+size-cat-images = 图像
+size-cat-fonts = 字体
+size-cat-content = 内容流
+size-cat-metadata = 元数据与 XMP
+size-cat-attachments = 附件
+size-cat-annots = 注释与表单
+size-cat-structure = 结构
+size-none = 无
+size-bytes-tip = { $bytes } 字节
+size-superseded = 包含此前 { $updates } 次保存产生的 { $size }，所有压缩级别都会将其移除。
+size-reading = 正在读取文件…
+size-failed = 无法读取此文件的内容。
+reduce-linearize = 快速 Web 视图
+reduce-linearize-help = 首页会在文件其余部分到达前显示。
+
+# 移除水印对话框。
+wm-title = 移除水印
+wm-select-all = 全选
+wm-selected-count = 已选 { $selected } / { $total }
+wm-kind-annotation = 水印注释
+wm-kind-marked = 标记水印
+wm-kind-layer = 水印图层
+wm-kind-stamp = 图章注释
+wm-kind-artwork = 重复的图稿
+wm-places = { $count } 处
+wm-scanning = 正在查找水印 · 第 { $current } 页，共 { $total } 页
+wm-empty-title = 未找到水印
+wm-empty-about = 已检查全部 { $pages } 页，查找水印和图章注释、标记水印、水印图层及重复出现的浅淡图稿。
+wm-empty-add = 添加水印…
+wm-scan-failed = 无法查找水印
+wm-foot = 将从 { $pages } 页中移除 { $count } 个水印。撤销即可恢复。
+wm-foot-none = 请勾选要移除的水印。
+wm-btn = 移除 { $count } 个水印
+wm-done = 已移除 { $count } 个水印
+wm-failed = 无法移除水印
+
+# 添加页眉和页脚（“图章”对话框中的 6 个位置模式）。
+hf-title = 添加页眉和页脚
+hf-about = 每页顶部和底部的文字。
+hf-position = 位置
+hf-words-at = { $slot }处的文字
+hf-chip-date = 日期
+hf-chip-page = 页码
+hf-chip-pages = 总页数
+hf-chip-title = 标题
+hf-chip-filename = 文件名
+hf-chip-tip = 插入 { $token }：{ $example }
+hf-font = 字体
+hf-font-sans = 无衬线
+hf-font-serif = 衬线
+hf-font-mono = 等宽
+hf-font-other = 其他字体…
+hf-size = 大小
+hf-date-style = 日期样式
+hf-from-edge = 距边缘
+hf-skip-first = 跳过第一页
+hf-err-unknown-macro = 无法填充“{ $token }”。请使用下方按钮之一。
+hf-err-empty = 请至少在一处输入文字。
+hf-foot = 应用于 { $count } 页。
+hf-btn = 添加页眉和页脚
+hf-done = 已为 { $count } 页添加页眉和页脚
+
+# 属性 -> 页面标签页：色彩空间和注释数量。
+props-tab-pages = 页面
+props-colour-label = 色彩
+props-annots-label = 注释
+props-colour-heading = 此文稿中的色彩
+props-colour-convert = 转换为灰度…
+props-colour-col-space = 色彩空间
+props-colour-col-pages = 页面
+props-colour-col-used = 用途
+props-colour-output-intent = 输出意图
+props-colour-none = 无
+props-colour-images = 图像（{ $count }）
+props-colour-text-drawings = 文本、绘图
+props-annots-heading = 此文稿中的注释
+props-annots-col-type = 类型
+props-annots-col-count = 数量
+props-annots-empty = 没有注释
+
+# 另存为 PDF/A 对话框。
+pdfa-title = 另存为 PDF/A
+pdfa-about = “{ $name }”的归档副本。
+pdfa-standard = 标准
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = 全部 { $count } 种字体均已嵌入
+pdfa-fonts-none = 没有需要嵌入的字体
+pdfa-fonts-missing = 有 { $count } 种字体未嵌入或未安装在本机上，如“{ $font }”。请安装后重新检查。
+pdfa-check-again = 重新检查
+pdfa-colour = 添加 sRGB 输出意图
+pdfa-colour-kept = 保留现有的输出意图
+pdfa-transparency = 保留透明度（PDF/A-2 允许）
+pdfa-scripts-remove = 将移除 { $count } 个脚本
+pdfa-scripts-none = 没有脚本
+pdfa-attachments-remove = 将移除 { $count } 个非 PDF/A 附件
+pdfa-attachments-none = 没有需要移除的附件
+pdfa-password = 副本没有密码
+pdfa-metadata = 将写入 XMP
+pdfa-signed-warn = 数字签名在归档副本中将不再有效。
+pdfa-btn = 保存 PDF/A 副本…
+pdfa-saved = 已保存“{ $name }”
+pdfa-failed = 无法保存 PDF/A 副本
+
+# 转换为灰度对话框。
+grey-title = 转换为灰度
+grey-include-markup = 同时包括标记和表单字段
+grey-summary = 将更改 { $pages } 页中的 { $images } 张图像和 { $spaces } 个色彩空间。文本仍可选择。
+grey-btn = 转换为灰度
+grey-done = 已将 { $count } 页转换为灰度
+grey-failed = 无法转换为灰度
+grey-already = 这些页面已经是灰度了。

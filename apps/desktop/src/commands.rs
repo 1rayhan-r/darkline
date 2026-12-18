@@ -10,7 +10,7 @@ use crate::tab::Fit;
 use reader_i18n::{Msg, msg, t};
 use rune::{FileDialogOptions, Icon, Tx};
 use rune_theme_opencode::icons as ic;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// What a command is called.
 #[derive(Clone, Copy)]
@@ -102,6 +102,8 @@ pub struct Command {
     enabled: Option<fn(&App) -> bool>,
     /// What the build must do for it to be there at all.
     needs: Option<Needs>,
+    /// Extra words the palette matches it by, besides its name: synonyms and forms.
+    keywords: Option<Msg>,
 }
 
 fn item(menu: &'static str, title: Msg, keys: Keys, action: fn(&mut App, &mut Tx)) -> Command {
@@ -131,6 +133,7 @@ fn plain(menu: &'static str, title: Msg, action: fn(&mut App, &mut Tx)) -> Comma
         tool: None,
         enabled: None,
         needs: None,
+        keywords: None,
     }
 }
 
@@ -252,6 +255,10 @@ impl Command {
     fn id_(self, id: &'static str) -> Self {
         Self { id, ..self }
     }
+    fn keywords_(mut self, k: Msg) -> Self {
+        self.keywords = Some(k);
+        self
+    }
     fn instead(self, ids: &'static [&'static str]) -> Self {
         Self { instead_of: ids, ..self }
     }
@@ -274,6 +281,7 @@ impl Command {
     pub fn title(&self) -> &'static str {
         match self.title {
             _ if self.about => crate::about::title(),
+            Title::Msg(m) if m == msg::WHATS_NEW => whats_new_title(),
             // Restart to update, or Download update, once there's one (updater/view.rs).
             Title::Msg(m) if m == msg::CHECK_FOR_UPDATES => crate::updater::view::menu_title(),
             // On a Google Drive file's tab in the browser, Save (Drive) and Download… (src/drive).
@@ -293,6 +301,9 @@ impl Command {
     }
     pub fn id(&self) -> &'static str {
         self.id
+    }
+    pub fn keywords(&self) -> Option<&'static str> {
+        self.keywords.map(Msg::text)
     }
     pub fn layer(&self) -> Layer {
         self.layer
@@ -468,6 +479,19 @@ fn slug(title: &str) -> String {
     words.join("-")
 }
 
+/// Like About, the command needs a static title. Keep just one per language.
+fn whats_new_title() -> &'static str {
+    static TITLES: Mutex<Vec<(reader_i18n::Language, &'static str)>> = Mutex::new(Vec::new());
+    let lang = reader_i18n::Language::current();
+    let mut titles = TITLES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, title)) = titles.iter().find(|(l, _)| *l == lang) {
+        return title;
+    }
+    let title: &'static str = Box::leak(t::whats_new_in(crate::releases::current().version).into_boxed_str());
+    titles.push((lang, title));
+    title
+}
+
 /// The command with id `id`.
 pub fn by_id(id: &str) -> Option<&'static Command> {
     all().iter().find(|c| c.action.is_some() && c.id == id)
@@ -610,6 +634,8 @@ fn table() -> Vec<Command> {
         // the ≡ menu opens on it.
         plain("File", msg::OPEN_RECENT, crate::chrome::open_recent).when(|s| !s.recent.is_empty()),
         plain("File", msg::SCAN_NEW, crate::scan::new_document).needs(Needs::Scanner),
+        plain("File", msg::MERGE_PDFS, crate::edit::split_merge::open_merge).id_("merge-pdfs"),
+        plain("File", msg::CREATE_PDF_FROM_IMAGES, crate::edit::split_merge::create_from_images).id_("create-pdf-from-images"),
         item("File", msg::CLOSE_TAB, same("mod+w"), |s, _| {
             // Split: the focused pane (only its view, for one document split against itself).
             if crate::split::close_focused(s) {
@@ -628,12 +654,13 @@ fn table() -> Vec<Command> {
         // In All commands while Drive is connected: forgets its kept sign-in.
         plain("", msg::DRIVE_DISCONNECT, drive_disconnect).listed().when(drive_connected).needs(Needs::Drive),
         item("File", msg::SAVE_AS, same("mod+shift+s"), save_as).doc(),
+        plain("File", msg::SAVE_AS_PDFA, crate::edit::pdfa::open).id_("save-as-pdfa").keywords_(msg::KW_PDFA).when(has_document).doc(),
         plain("File", msg::SAVE_REPAIRED_COPY, crate::repair::save_copy_dialog).when(crate::repair::is_repaired).doc(),
         // The browser's text recognition, which waits to be asked (src/ocr_web.rs).
         plain("File", msg::OCR_RECOGNIZE_ALL, |s, _| crate::ocr::recognize_all(s)).doc().needs(Needs::WebOcr),
         plain("File", msg::OCR_SAVE_SEARCHABLE, crate::ocr::save_searchable_pdf).doc().needs(Needs::WebOcr),
         separator("File"),
-        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &crate::tools::REDUCE),
+        plain("File", msg::REDUCE_FILE_SIZE, |s, tx| crate::edit::document::pick(s, "reduce", tx)).tool("reduce", &crate::tools::REDUCE).keywords_(msg::KW_SIZE),
         plain("File", msg::ENCRYPT, |s, tx| crate::edit::document::pick(s, "encrypt", tx)).tool("encrypt", &ic::LOCK),
         separator("File"),
         // Preview's Inspector; Alt+Enter as Explorer's and GNOME's Properties.
@@ -644,10 +671,13 @@ fn table() -> Vec<Command> {
         plain("File", msg::EXPORT_TEXT, |s, _| crate::export::open(s, crate::export::Kind::Text)).sub_(msg::EXPORT, msg::EXPORT_AS_TEXT).when(has_document).doc(),
         plain("File", msg::EXPORT_WORD, |s, _| crate::export::open(s, crate::export::Kind::Word)).sub_(msg::EXPORT, msg::EXPORT_AS_WORD).when(has_document).doc(),
         plain("File", msg::EXPORT_EXCEL, |s, _| crate::export::open(s, crate::export::Kind::Excel)).sub_(msg::EXPORT, msg::EXPORT_AS_EXCEL).when(has_document).doc(),
+        plain("File", msg::EXPORT_PAGE_IMAGES, |s, _| crate::image_export::open_pages(s)).sub_(msg::EXPORT, msg::EXPORT_AS_IMAGES).id_("export-images").tool("export-images", &ic::PHOTO).when(has_document).doc(),
+        plain("File", msg::EXPORT_EMBEDDED_IMAGES, |s, _| crate::image_export::open_embedded(s)).sub_(msg::EXPORT, msg::EXPORT_AS_EMBEDDED_IMAGES).id_("export-embedded-images").when(has_document).doc(),
         item("File", msg::PRINT, same("mod+p"), crate::print::open).tool("print", &crate::tools::PRINTER).needs(Needs::Printing),
         separator("File").popup_only_(),
         // Titled "About <the app>" (`about::title`); its words here give it the id `about`.
         plain("File", msg::ABOUT_BACK, crate::about::open).about_(),
+        plain("File", msg::WHATS_NEW, crate::whats_new::open).app_menu_().id_("whats-new"),
         plain("File", msg::CHECK_FOR_UPDATES, crate::updater::view::menu_action).app_menu_().needs(Needs::Updates),
         item("File", msg::SETTINGS_MENU, same("mod+comma"), crate::settings::open).app_menu_().always_(),
         // Settings ▸ Keyboard shortcuts. Off macOS Ctrl+?, as GNOME's apps; none on macOS, where ⇧⌘?
@@ -663,7 +693,10 @@ fn table() -> Vec<Command> {
         separator("Edit").popup_only_(),
         item("Edit", msg::COPY, same("mod+c"), |s, _| s.copy()).popup_only_().when(copies_pages),
         item("Edit", msg::COPY_AS_MARKDOWN, per("mod+alt+c", "ctrl+shift+c", "ctrl+shift+c"), copy_markdown).after_("copy:").when(|s| copies_pages(s) || crate::reading::copy::selected(s).is_some()).doc(),
+        item("Edit", msg::TAKE_SNAPSHOT, per("ctrl+cmd+4", "ctrl+shift+a", "ctrl+shift+a"), |s, _| crate::snapshot::open(s)).after_("copy:").id_("take-snapshot").tool("snapshot", &crate::tools::SNAPSHOT).when(has_document).doc(),
         item("Edit", msg::SELECT_ALL, same("mod+a"), select_all).popup_only_().when(has_document),
+        plain("Edit", msg::SELECT_ODD_PAGES, |s, _| crate::edit::split_merge::select_parity(s, true)).after_("selectAll:").id_("select-odd-pages").when(has_document).doc(),
+        plain("Edit", msg::SELECT_EVEN_PAGES, |s, _| crate::edit::split_merge::select_parity(s, false)).after_("selectAll:").id_("select-even-pages").when(has_document).doc(),
         separator("Edit").after_standard(),
         item("Edit", msg::ROTATE_LEFT, per("mod+l", "ctrl+shift+minus", "ctrl+left"), |s, _| crate::edit::rotate(s, -90)).after_standard().tool("rotate-left", &crate::tools::ROTATE_LEFT),
         item("Edit", msg::ROTATE_RIGHT, per("mod+r", "ctrl+shift+equal", "ctrl+right"), |s, _| crate::edit::rotate(s, 90)).after_standard().tool("rotate-right", &ic::OUTLINE_ROTATE_CLOCKWISE),
@@ -672,13 +705,16 @@ fn table() -> Vec<Command> {
         // turns the page in view with nothing selected); into a gap or on the document, the
         // document's (an insert with no gap pointed at goes where `page_commands::insert_gap` says).
         plain("Edit", msg::DUPLICATE_PAGES, |s, _| crate::edit::duplicate(s)).after_standard().layer_(PagesSelected).when(has_document),
+        plain("Edit", msg::REVERSE_PAGES, |s, _| crate::edit::split_merge::reverse_pages(s)).after_standard().id_("reverse-pages").when(|s| s.tab().is_some_and(|t| t.view.layout.len() >= 2)).doc(),
         plain("Edit", msg::INSERT_BLANK_PAGE, |s, _| crate::edit::insert_blank(s)).after_standard().doc(),
         // ⇧⌘I, Ctrl+Shift+I off macOS: the chord PDF editors commonly give it.
         item("Edit", msg::INSERT_FROM_FILE, same("mod+shift+i"), crate::edit::insert_dialog).after_standard().tool("insert", &crate::tools::INSERT),
         plain("Edit", msg::SCAN_INSERT, crate::scan::insert).after_standard().tool("scan", &crate::scan::SCANNER).needs(Needs::Scanner),
         plain("Edit", msg::EXTRACT_PAGES, crate::edit::extract_dialog).after_standard().tool("extract", &crate::tools::EXTRACT).layer_(PagesSelected),
+        plain("Edit", msg::SPLIT_PDF, crate::edit::split_merge::open_split).after_standard().id_("split").tool("split", &crate::tools::SPLIT_PAGES).when(|s| s.tab().is_some_and(|t| t.view.layout.len() >= 2)).doc(),
         plain("Edit", msg::CROP, crate::edit::crop::open).after_standard().tool("crop", &crate::edit::crop::ICON),
         plain("Edit", msg::PAGE_SIZE, crate::edit::crop::open_size).after_standard().doc(),
+        plain("Edit", msg::ARRANGE_ON_SHEETS, |s, tx| crate::edit::impose::open(s, crate::edit::impose::Mode::NUp, tx)).after_standard().id_("arrange-on-sheets").keywords_(msg::KW_ARRANGE).when(has_document).doc(),
         separator("Edit").after_standard(),
         // Edit ▸ Mark up: every markup tool a command, with a shortcut (off macOS no Ctrl+Alt, see
         // keymap.rs; Linux keeps Ctrl+Shift+U for typing a character by its code).
@@ -693,8 +729,26 @@ fn table() -> Vec<Command> {
         item("Edit", msg::SIGN, per("ctrl+cmd+k", "ctrl+shift+k", "ctrl+shift+k"), |s, _| crate::edit::sign::start(s)).after_standard().tool("sign", &crate::edit::sign::SIGN),
         item("Edit", msg::STAMPS, per("ctrl+cmd+j", "ctrl+shift+j", "ctrl+shift+j"), |s, _| crate::edit::stamping::start(s)).after_standard().tool("stamps", &crate::edit::stamping::ICON),
         plain("Edit", msg::STAMP, |s, tx| crate::edit::document::pick(s, "stamp", tx)).after_standard().tool("stamp", &crate::tools::STAMP),
+        plain("Edit", msg::REMOVE_WATERMARKS, crate::edit::watermarks::open).after_standard().id_("remove-watermarks").keywords_(msg::KW_WATERMARKS).when(has_document).doc(),
+        plain("Edit", msg::HEADER_FOOTER, |s, tx| crate::edit::document::pick(s, "header-footer", tx)).after_standard().tool("header-footer", &crate::tools::HEADER_FOOTER).keywords_(msg::KW_HEADER_FOOTER).when(has_document).doc(),
         plain("Edit", msg::NUMBER_PAGES, |s, tx| crate::edit::document::pick(s, "number", tx)).after_standard().tool("number", &crate::tools::NUMBER),
         plain("Edit", msg::ADD_IMAGE, crate::edit::picture::add_dialog).after_standard().tool("image", &ic::PHOTO),
+        plain("Edit", msg::FLATTEN_FORMS_AND_MARKUP, crate::edit::flatten::open).after_standard().id_("flatten-forms-and-markup").tool("flatten", &crate::tools::FLATTEN).when(crate::edit::flatten::can_flatten).doc(),
+        plain("Edit", msg::CONVERT_TO_GREYSCALE, crate::edit::greyscale::open).after_standard().id_("convert-to-greyscale").keywords_(msg::KW_GREYSCALE).when(has_document).doc(),
+        // Command palette only: properties, permissions and crop shortcuts.
+        plain("", msg::REMOVE_METADATA_CMD, |s, tx| crate::edit::document::open_properties_tab(s, crate::edit::document::PropsTab::Info, true, tx)).id_("remove-metadata").listed().when(has_document).doc(),
+        plain("", msg::RESTRICT_PERMISSIONS_CMD, crate::edit::document::open_encrypt_restrict).id_("restrict-permissions").listed().when(has_document).doc(),
+        plain("", msg::CROP_TRIM_MARGINS, |s, _| crate::edit::crop::trim_margins_direct(s)).id_("trim-margins").listed().when(has_document).doc(),
+        plain("", msg::SHOW_SECURITY, |s, tx| crate::edit::document::open_properties_tab(s, crate::edit::document::PropsTab::Security, false, tx)).id_("show-security").listed().when(has_document).doc(),
+        plain("", msg::SHOW_FONTS, |s, tx| crate::edit::document::open_properties_tab(s, crate::edit::document::PropsTab::Fonts, false, tx)).id_("show-fonts").listed().when(has_document).doc(),
+        plain("", msg::SHOW_ATTACHMENTS, |s, tx| crate::edit::document::open_properties_tab(s, crate::edit::document::PropsTab::Attachments, false, tx)).id_("show-attachments").listed().when(has_document).doc(),
+        plain("", msg::SHOW_PAGE_BOXES, |s, tx| crate::edit::document::open_properties_tab(s, crate::edit::document::PropsTab::Pages, false, tx)).id_("show-page-boxes").listed().when(has_document).doc(),
+        plain("", msg::MAKE_BOOKLET_CMD, |s, tx| crate::edit::impose::open(s, crate::edit::impose::Mode::Booklet, tx)).id_("make-booklet").keywords_(msg::KW_ARRANGE).listed().when(has_document).doc(),
+        plain("", msg::ADD_MARGINS_CMD, crate::edit::crop::open_margins).id_("add-margins").keywords_(msg::KW_MARGINS).listed().when(has_document).doc(),
+        plain("", msg::SHOW_SIZE_BREAKDOWN, |s, tx| crate::edit::document::open_reduce(s, 0, false, tx)).id_("show-size-breakdown").keywords_(msg::KW_SIZE).listed().when(has_document).doc(),
+        plain("", msg::SAVE_FAST_WEB_VIEW_COPY, |s, tx| crate::edit::document::open_reduce(s, 0, true, tx)).id_("save-fast-web-view-copy").keywords_(msg::KW_FAST_WEB).listed().when(has_document).doc(),
+        plain("", msg::SHOW_COLOUR_SPACES, |s, tx| crate::edit::document::open_properties_section(s, crate::edit::document::PropsTab::Pages, crate::edit::document::PropsSection::Colour, tx)).id_("show-colour-spaces").listed().when(has_document).doc(),
+        plain("", msg::SHOW_ANNOTATION_COUNTS, |s, tx| crate::edit::document::open_properties_section(s, crate::edit::document::PropsTab::Pages, crate::edit::document::PropsSection::Annotations, tx)).id_("show-annotation-counts").listed().when(has_document).doc(),
         separator("Edit").after_standard(),
         item("Edit", msg::FIND_MENU, same("mod+f"), open_search).after_standard().doc(),
         // Off macOS Ctrl+H is Reading mode's (below); Ctrl+Shift+F, free, instead.
@@ -928,6 +982,7 @@ fn table() -> Vec<Command> {
         .instead(&["delete-pages"])
         .id_("remove-last-mark"),
         key(Crop, msg::CROP_BUTTON, same("enter"), |s, _| crate::edit::crop::apply(s)).instead(&["grid-open"]).id_("apply-crop"),
+        key(Snapshot, msg::SNAPSHOT_COPY, same("enter"), crate::snapshot::copy).instead(&["grid-open"]).id_("snapshot-copy"),
         key(SplitChooser, msg::PREVIOUS_CHOICE, same("up"), |s, _| crate::split::chooser_step(s, false)).instead(&["scroll-up", "grid-up"]).id_("choose-previous"),
         key(SplitChooser, msg::NEXT_CHOICE, same("down"), |s, _| crate::split::chooser_step(s, true)).instead(&["scroll-down", "grid-down"]).id_("choose-next"),
         key(SplitChooser, msg::CHOOSE, same("enter"), |s, _| crate::split::chooser_pick(s)).instead(&["grid-open"]).id_("choose"),
@@ -939,11 +994,11 @@ fn table() -> Vec<Command> {
         key(Find, msg::PREVIOUS_MATCH, same("shift+enter"), |s, _| s.next_hit(false)).id_("find-bar-previous"),
         key(GoTo, msg::OPEN_THE_PAGE, same("enter"), |s, _| goto_typed(s)).id_("go-to-typed-page"),
         key(OutlineFilter, msg::FIRST_MATCH, same("enter"), |s, _| crate::outline::filter_jump(s)).id_("outline-filter-jump"),
-        key(TextEdit, msg::FINISH_EDITING, same("enter"), |s, tx| {
+        key(TextEdit, msg::FINISH_EDITING, same("mod+enter"), |s, tx| {
             crate::edit::text_edit::commit(s);
             tx.blur();
         })
-        // In a text box Return is a new line.
+        // Return inserts a new line; Cmd/Ctrl+Return (or clicking elsewhere) finishes editing.
         .when(|s| s.edit.te.open.is_some()),
         // Tab and ⇧Tab while a field is being filled (elsewhere Tab moves through the window's
         // controls); from the palette, a document's fields to fill. Their ids from before "form"
@@ -967,6 +1022,7 @@ fn table() -> Vec<Command> {
         key(Customize, msg::MOVE_TOOL_LEFT, same("alt+left"), |s, tx| crate::tools::move_focused(s, tx, false)).instead(&["back", "picked-shrink"]),
         key(Customize, msg::MOVE_TOOL_RIGHT, same("alt+right"), |s, tx| crate::tools::move_focused(s, tx, true)).instead(&["forward", "picked-grow"]),
         key(Dialog, msg::CLOSE_ABOUT, same("mod+w"), |s, _| crate::about::close(s)).when(|s| s.about.open).id_("close-about"),
+        key(Dialog, msg::CLOSE, same("mod+w"), |s, _| crate::whats_new::close(s)).when(|s| s.whats_new.open).id_("close-whats-new"),
     ];
     // Tabs 1–8 by place, after the last (Show last tab is ⌘9).
     for n in 1..=8u8 {

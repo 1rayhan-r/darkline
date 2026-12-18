@@ -17,7 +17,9 @@ case "${1:-}" in
     BIN="$TARGET/$PROFILE/reader-desktop"
     ;;
   --universal)
-    cargo build --locked --profile "$PROFILE" -p reader-desktop --target aarch64-apple-darwin --target x86_64-apple-darwin
+    # Build each target sequentially so two fat-LTO links never peak RAM together and thrash swap on CI runners.
+    cargo build --locked --profile "$PROFILE" -p reader-desktop --target aarch64-apple-darwin
+    cargo build --locked --profile "$PROFILE" -p reader-desktop --target x86_64-apple-darwin
     OUT="target/universal/$PROFILE"
     BIN="$OUT/reader-desktop"
     mkdir -p "$OUT"
@@ -37,8 +39,34 @@ APP="$OUT/$NAME.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$NAME"
-# The icon (apps/desktop/assets/icon), a plain .icns as Deadbolt's and Knife's bundles carry.
+# The icon (apps/desktop/assets/icon): the flat .icns stays as CFBundleIconFile for macOS 13-15,
+# and Xcode's actool compiles AppIcon.icon into Assets.car (CFBundleIconName = AppIcon) so
+# macOS 26+ renders automatic Light, Dark, Clear and Tinted Dock/Finder icons.
 cp apps/desktop/assets/icon/icon.icns "$APP/Contents/Resources/icon.icns"
+ICON_TMP=""
+trap '[ -n "$ICON_TMP" ] && rm -rf "$ICON_TMP"' EXIT
+ICON_NAME_PLIST=""
+if xcrun --find actool >/dev/null 2>&1; then
+  ICON_TMP=$(mktemp -d)
+  xcrun actool "$ROOT/apps/desktop/assets/icon/AppIcon.icon" \
+    --compile "$ICON_TMP" \
+    --app-icon AppIcon \
+    --include-all-app-icons \
+    --enable-on-demand-resources NO \
+    --development-region en \
+    --target-device mac \
+    --platform macosx \
+    --minimum-deployment-target 13.0 \
+    --output-format human-readable-text \
+    --notices --warnings --errors \
+    --output-partial-info-plist "$ICON_TMP/partial.plist" >&2
+  [ -s "$ICON_TMP/Assets.car" ] || { echo "bundle-macos.sh: actool did not produce Assets.car" >&2; exit 1; }
+  cp "$ICON_TMP/Assets.car" "$APP/Contents/Resources/Assets.car"
+  ICON_NAME_PLIST='
+  <key>CFBundleIconName</key><string>AppIcon</string>'
+else
+  echo "bundle-macos.sh: xcrun actool not found; shipping icon.icns without macOS 26 Assets.car" >&2
+fi
 # PP-OCR models (optional on macOS, where Apple Vision is the default): BUNDLE_OCR_MODELS=1
 # copies the detection and recognition models (31 MB) from crates/ocr/scripts/fetch-models.sh's
 # directory into the bundle, for vertical CJK and as a fallback.
@@ -61,7 +89,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleDisplayName</key><string>$NAME</string>
   <key>CFBundleIdentifier</key><string>$ID</string>
   <key>CFBundleExecutable</key><string>$NAME</string>
-  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundleIconFile</key><string>icon</string>${ICON_NAME_PLIST}
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>

@@ -49,8 +49,9 @@ pub(crate) struct Found {
     pub chars: Vec<Range<usize>>,
 }
 
-/// A word of the page: its box, text, line and characters.
+/// A word of the page: its box, text, line, characters and index in `words`.
 struct Word {
+    idx: usize,
     bbox: Rect,
     text: String,
     line: usize,
@@ -88,7 +89,8 @@ fn words(tp: &TextPage) -> Vec<Word> {
                 k += n;
             }
             if !text.trim().is_empty() {
-                out.push(Word { bbox: w.bbox, text, line: li, chars: w.chars.clone() });
+                let idx = out.len();
+                out.push(Word { idx, bbox: w.bbox, text, line: li, chars: w.chars.clone() });
             }
         }
     }
@@ -238,7 +240,7 @@ fn find_root(p: &mut [usize], i: usize) -> usize {
 
 /// Ruled tables: cells are the grid of the rules' positions, merged where an inner rule is
 /// missing.
-fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut Vec<Found>, cancel: &CancelToken) -> Result<Vec<bool>> {
+fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut Vec<Found>, cancel: &CancelToken, scan_ops: &mut usize) -> Result<Vec<bool>> {
     let mut h_used = vec![false; hs.len()];
     if hs.is_empty() || vs.is_empty() {
         return Ok(h_used);
@@ -260,6 +262,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
             }
             check_cancel(cancel, &mut ops)?;
             if ops > MAX_LATTICE_OPS {
+                *scan_ops = scan_ops.saturating_add(ops);
                 return Ok(h_used);
             }
             if h.at >= v.a - 3.0 && h.at <= v.b + 3.0 {
@@ -426,6 +429,7 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
             }
         }
         if aborted {
+            *scan_ops = scan_ops.saturating_add(ops);
             return Ok(h_used);
         }
         let mut cells: Vec<Vec<Vec<&Word>>> = vec![vec![Vec::new(); nc]; nr];
@@ -478,12 +482,13 @@ fn lattice(hs: &[Seg], vs: &[Seg], words: &[Word], used: &mut [bool], out: &mut 
         let cols = keep.iter().map(|&c| (xs[c], xs[c + 1])).collect();
         out.push(Found { bbox, rows, header_rows: 1, method: TableMethod::Lattice, order: None, cols, spans, widths, chars: Vec::new() });
     }
+    *scan_ops = scan_ops.saturating_add(ops);
     Ok(h_used)
 }
 
 /// Columns of the words in `rows` (each a row's words): the gutters no row's words cover
 /// (but for a few spanning cells, as in a header).
-fn columns(rows: &[Vec<&Word>], size: f32, page_w: f32, cancel: &CancelToken) -> Result<Vec<(f32, f32)>> {
+fn columns(rows: &[Vec<&Word>], size: f32, page_w: f32, cancel: &CancelToken, scan_ops: &mut usize) -> Result<Vec<(f32, f32)>> {
     let mut x0 = f32::INFINITY;
     let mut x1 = f32::NEG_INFINITY;
     for w in rows.iter().flatten() {
@@ -555,6 +560,7 @@ fn columns(rows: &[Vec<&Word>], size: f32, page_w: f32, cancel: &CancelToken) ->
             i += 1;
         }
     }
+    *scan_ops = scan_ops.saturating_add(ops);
     cols.push((x0 + start as f32 * step, x1));
     Ok(cols)
 }
@@ -702,10 +708,11 @@ fn one_header(mut rows: Vec<Vec<String>>, header_rows: usize) -> Vec<Vec<String>
 struct Scan<'a> {
     page_w: f32,
     cancel: &'a CancelToken,
+    scan_ops: &'a mut usize,
 }
 
 /// Tables between horizontal rules of one width (booktabs' top, middle and bottom rules).
-fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut [bool], out: &mut Vec<Found>, scan: &Scan<'_>) -> Result<()> {
+fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut [bool], out: &mut Vec<Found>, scan: &mut Scan<'_>) -> Result<()> {
     let mut free: Vec<Seg> = hs.iter().zip(h_used).filter(|(s, u)| !**u && s.b - s.a >= 60.0).map(|(s, _)| *s).collect();
     free.sort_by(|a, b| a.at.total_cmp(&b.at));
     let mut taken = vec![false; free.len()];
@@ -791,7 +798,7 @@ fn hybrid(hs: &[Seg], h_used: &[bool], words: &[Word], code: &[bool], used: &mut
         // The header: the rows above the second rule, when there are three or more.
         let header_rows = if run.len() >= 3 { rows.iter().filter(|r| r[0].bbox.center().y < free[run[1]].at).count().max(1) } else { 1 };
         let body: Vec<Vec<&Word>> = rows[header_rows.min(rows.len())..].to_vec();
-        let mut cols = columns(if body.len() >= 2 { &body } else { &rows }, size, scan.page_w, scan.cancel)?;
+        let mut cols = columns(if body.len() >= 2 { &body } else { &rows }, size, scan.page_w, scan.cancel, scan.scan_ops)?;
         // A column with few values reads as a gutter (a few rows may cross one): a header phrase
         // wholly in a gutter heads a column of its own (attention's ϵls and train steps).
         if body.len() >= 2 && cols.len() >= 2 {
@@ -964,7 +971,8 @@ fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine:
     if justified_list(&rows) {
         return None;
     }
-    body_rows(&body, words, used);
+    let _ = words;
+    body_rows(&body, used);
     for k in mine {
         used[k] = true;
     }
@@ -972,11 +980,9 @@ fn led_by_header(header: &[&Word], body: Vec<Vec<Vec<&Word>>>, bbox: Rect, mine:
 }
 
 /// A body's rows as text, its words used.
-fn body_rows(body: &[Vec<Vec<&Word>>], words: &[Word], used: &mut [bool]) -> Vec<Vec<String>> {
+fn body_rows(body: &[Vec<Vec<&Word>>], used: &mut [bool]) -> Vec<Vec<String>> {
     for w in body.iter().flatten().flatten() {
-        if let Some(k) = words.iter().position(|o| std::ptr::eq(o, *w)) {
-            used[k] = true;
-        }
+        used[w.idx] = true;
     }
     body.iter().map(|r| r.iter().map(|c| cell_text(&mut c.clone())).collect()).collect()
 }
@@ -1056,6 +1062,10 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
         groups.into_iter().map(|(x0, x1, g)| (x0, x1, reading_order(g).iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "))).collect()
     };
     let cells: Vec<Vec<(f32, f32, String)>> = rows.iter().map(cells_of).collect();
+    let row_y: Vec<(f32, f32)> = rows
+        .iter()
+        .map(|r| (r.iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min), r.iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max)))
+        .collect();
     let tabular = |c: &Vec<(f32, f32, String)>| c.len() >= 2 && c.iter().map(|x| x.2.chars().count()).sum::<usize>() / c.len() <= 28 && !c.iter().any(|x| x.2.contains("..") || x.2.contains(". ."));
     let mut i = 0;
     while i < rows.len() {
@@ -1068,32 +1078,122 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
         // where a later column of the rows above does (not an indented line of code, nor columns
         // of text running on side by side), close under the line before; the rows run on past it
         // when more follow, or it ends the last row.
+        //
+        // A single-cell group subheader (a category label between sections of a borderless table)
+        // stays inside the leading column's horizontal slot with consistent row spacing and is
+        // followed by a tabular row aligned with the established columns. Wide prose lines spanning
+        // into later columns, sentences, captions, oversized headings, or multi-line paragraphs
+        // break the run instead.
         let left = |r: usize| cells[r].first().map_or(f32::MAX, |c| c.0);
-        let close = |r: usize| rows[r].iter().map(|w| w.bbox.y0).fold(f32::MAX, f32::min) - rows[r - 1].iter().map(|w| w.bbox.y1).fold(f32::MIN, f32::max) < 0.8 * size;
-        let mut starts: Vec<f32> = cells[i][1..].iter().map(|c| c.0).collect();
+        let close = |r: usize| row_y[r].0 - row_y[r - 1].1 < 0.8 * size;
+        let mut starts: Vec<f32> = cells[i][1..].iter().take(32).map(|c| c.0).collect();
+        let mut col_spans: Vec<(f32, f32)> = cells[i].iter().take(32).map(|c| (c.0, c.1)).collect();
+        let col_matches = |s: &(f32, f32), x0: f32, x1: f32| (x0 <= s.1 + 0.5 * gap && x1 >= s.0 - 0.5 * gap) || (x0 - s.0).abs() < gap * 1.5;
+        let mut pitches: Vec<f32> = Vec::new();
+        let mut groups: Vec<usize> = Vec::new();
+        let mut wrapped: Vec<usize> = Vec::new();
         let (mut j, mut end) = (i + 1, i + 1);
         while j < rows.len() {
             if tabular(&cells[j]) {
-                starts.extend(cells[j][1..].iter().map(|c| c.0));
+                for c in &cells[j][1..] {
+                    if starts.len() < 32 && !starts.iter().any(|&s| (s - c.0).abs() < 0.25 * gap) {
+                        starts.push(c.0);
+                    }
+                }
+                for &(x0, x1, _) in &cells[j] {
+                    if let Some(s) = col_spans.iter_mut().find(|s| col_matches(s, x0, x1)) {
+                        s.0 = s.0.min(x0);
+                        s.1 = s.1.max(x1);
+                    } else if col_spans.len() < 32 {
+                        col_spans.push((x0, x1));
+                        col_spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    }
+                }
+                if pitches.len() < 64 && !wrapped.last().is_some_and(|&w| w == j - 1) {
+                    let p = row_y[j].0 - row_y[j - 1].0;
+                    if p > 0.0 {
+                        pitches.push(p);
+                    }
+                }
                 end = j + 1;
-            } else if !(cells[j].len() == 1 && starts.iter().any(|s| (left(j) - s).abs() < 0.5 * gap) && close(j)) {
+            } else if cells[j].len() == 1 && starts.iter().any(|s| (left(j) - s).abs() < 0.5 * gap) && close(j) {
+                wrapped.push(j);
+            } else if cells[j].len() == 1
+                && col_spans.len() >= 2
+                && j + 1 < rows.len()
+                && tabular(&cells[j + 1])
+                && {
+                    let (gx0, gx1, ref gtext) = cells[j][0];
+                    let t = gtext.trim();
+                    let label = !t.is_empty()
+                        && t.chars().count() <= 40
+                        && t.split_whitespace().count() <= 5
+                        && !t.ends_with(['.', '?', '!'])
+                        && !t.contains("..")
+                        && !t.contains(". .")
+                        && !crate::doc::caption(t);
+                    let rtl = t.chars().any(crate::page::is_rtl);
+                    let in_lead_col = if rtl {
+                        let last = col_spans[col_spans.len() - 1];
+                        let prev = col_spans[col_spans.len() - 2];
+                        gx1 <= last.1 + 0.5 * gap && gx1 >= last.1 - 1.5 * gap && gx0 > prev.1 + 0.25 * size
+                    } else {
+                        gx0 >= col_spans[0].0 - 0.5 * gap && gx0 <= col_spans[0].0 + 1.5 * gap && gx1 < col_spans[1].0 - 0.25 * size
+                    };
+                    let gh = median(rows[j].iter().map(|w| w.bbox.height()).collect());
+                    let same_scale = gh <= 1.4 * size && gh >= 0.7 * size;
+                    let gap_above = row_y[j].0 - row_y[j - 1].0;
+                    let gap_below = row_y[j + 1].0 - row_y[j].0;
+                    let ref_pitch = if !pitches.is_empty() {
+                        median(pitches.clone())
+                    } else if j + 2 < rows.len() && tabular(&cells[j + 2]) {
+                        row_y[j + 2].0 - row_y[j + 1].0
+                    } else {
+                        gap_below
+                    }
+                    .max(size);
+                    let spaced = gap_above > 0.0
+                        && gap_below > 0.0
+                        && gap_above <= 4.0 * size
+                        && gap_below <= 4.0 * size
+                        && gap_above <= ref_pitch * 2.0
+                        && gap_below <= ref_pitch * 2.0;
+                    let mut hit = 0u32;
+                    let mut all_aligned = true;
+                    for &(cx0, cx1, _) in &cells[j + 1] {
+                        if let Some(ci) = col_spans.iter().position(|s| col_matches(s, cx0, cx1)) {
+                            hit |= 1u32 << ci;
+                        } else {
+                            all_aligned = false;
+                            break;
+                        }
+                    }
+                    label && in_lead_col && same_scale && spaced && all_aligned && hit.count_ones() >= 2
+                }
+            {
+                groups.push(j);
+            } else {
                 break;
             }
             j += 1;
         }
         // The last row's wrapped lines.
-        if j > end && (end..j).all(|r| !tabular(&cells[r])) {
+        if j > end && (end..j).all(|r| wrapped.binary_search(&r).is_ok()) {
             end = j;
         }
         let mut j = end;
         let mut keyed: Vec<usize> = (i..j).filter(|&r| tabular(&cells[r])).collect();
+        groups.retain(|&k| k < j);
+        wrapped.retain(|&k| k < j);
         // A long first cell after a row's wrapped lines ends the rows: a statement's totals under
         // its transactions.
-        if j - i > keyed.len()
-            && let Some(&r) = keyed.iter().find(|&&r| r > i && !keyed.contains(&(r - 1)) && cells[r][0].2.split_whitespace().count() > 3)
+        if !wrapped.is_empty()
+            && let Some(&r) = keyed.iter().find(|&&r| r > i && wrapped.binary_search(&(r - 1)).is_ok() && cells[r][0].2.split_whitespace().count() > 3)
         {
             j = r;
             keyed.retain(|&k| k < r);
+            groups.retain(|&k| k < r);
+            wrapped.retain(|&k| k < r);
         }
         // Rows keyed by a short first cell (a date, a number, a name) that have three cells or
         // more, or a label and its value ("Anschrift:"), wrap: not a chart's axis figures beside
@@ -1101,9 +1201,10 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
         let wide = median(keyed.iter().map(|&r| cells[r].len() as f32).collect()) >= 3.0;
         let labels = keyed.iter().filter(|&&r| cells[r][0].2.trim_end().ends_with(':')).count() * 2 >= keyed.len();
         let keys = keyed.iter().all(|&r| cells[r][0].2.split_whitespace().count() <= 3);
-        if j - i > keyed.len() && !(keys && (wide || labels)) {
-            j = (i..j).find(|&r| !tabular(&cells[r])).unwrap_or(j);
-            keyed = (i..j).collect();
+        if !wrapped.is_empty() && !(keys && (wide || labels)) {
+            j = wrapped[0];
+            keyed.retain(|&k| k < j);
+            groups.retain(|&k| k < j);
         }
         // Or a header over one row (a VAT breakdown with one rate): three headings or more (a few
         // words each, no sentence: not a diagram's labels), no figures, over a row with figures in
@@ -1133,13 +1234,16 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                 !t.is_empty() && t.chars().filter(|c| c.is_ascii_digit()).count() * 2 >= t.chars().filter(|c| !c.is_whitespace()).count()
             };
             let regular = keyed.iter().all(|&r| cells[r].len() == anchors.len());
-            // Each row's cells by the column nearest them, a row's wrapped lines into its own; and
-            // where each column's cells end, under the first row (a header's needn't line up).
+            // Each row's cells by the column nearest them, a row's wrapped lines into its own, and
+            // each group subheader as its own row; and where each column's cells end, under the
+            // first row (a header's needn't line up).
             let place = |anchors: &[f32]| {
                 let mut table: Vec<Vec<String>> = Vec::new();
                 let mut ends: Vec<Vec<f32>> = vec![Vec::new(); anchors.len()];
                 for (ri, r) in cells[i..j].iter().enumerate() {
-                    if keyed.contains(&(i + ri)) || table.is_empty() {
+                    let row_idx = i + ri;
+                    let is_group = groups.binary_search(&row_idx).is_ok();
+                    if keyed.binary_search(&row_idx).is_ok() || is_group || table.is_empty() {
                         table.push(vec![String::new(); anchors.len()]);
                     }
                     let row = table.last_mut().unwrap();
@@ -1149,7 +1253,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                             row[k].push(' ');
                         }
                         row[k].push_str(t);
-                        if ri > 0 {
+                        if ri > 0 && !is_group {
                             ends[k].push(*x1);
                         }
                     }
@@ -1238,9 +1342,7 @@ fn stream(tp: &TextPage, words: &[Word], used: &mut [bool], out: &mut Vec<Found>
                 let bbox = mine.iter().fold(Rect::EMPTY, |r, w| r.union(&w.bbox));
                 let order = mine.iter().map(|w| w.line).min();
                 for w in &mine {
-                    if let Some(k) = words.iter().position(|o| std::ptr::eq(o, *w)) {
-                        used[k] = true;
-                    }
+                    used[w.idx] = true;
                 }
                 let _ = tp;
                 // The header's cells' extents, each by the column nearest it.
@@ -1289,7 +1391,7 @@ fn ruled_heads(hs: &[Seg], words: &[Word], used: &mut [bool], out: &mut [Found])
         // A label wrapped over two lines is one row's: the first line alone (not a section's
         // heading, which ends in ':') before the line with the figures.
         let mut rows: Vec<Vec<String>> = Vec::new();
-        for row in body_rows(&body, words, used) {
+        for row in body_rows(&body, used) {
             match rows.last_mut() {
                 Some(prev) if prev[1..].iter().all(String::is_empty) && !prev[0].ends_with(':') && row[1..].iter().any(|c| !c.is_empty()) => {
                     prev[0] = format!("{} {}", prev[0], row[0]);
@@ -1332,7 +1434,7 @@ fn header_spans(header: &[String], extent: &[Option<(f32, f32)>], starts: &[f32]
 /// A form's checkboxes, squares of four short rules (3 to 12 points a side): no table's grid (their
 /// sides made a W-4's 8-point columns and rows, its labels squeezed into one beside them). The
 /// rules' indices.
-fn checkboxes(rules: &[Rect], cancel: &CancelToken) -> Result<std::collections::HashSet<usize>> {
+fn checkboxes(rules: &[Rect], cancel: &CancelToken, scan_ops: &mut usize) -> Result<std::collections::HashSet<usize>> {
     let short = |len: f32| (3.0..=12.0).contains(&len);
     let mut hs: Vec<usize> = (0..rules.len()).filter(|&k| finite_rect(&rules[k]) && rules[k].width() >= rules[k].height() && short(rules[k].width())).collect();
     let mut vs: Vec<usize> = (0..rules.len()).filter(|&k| finite_rect(&rules[k]) && rules[k].width() < rules[k].height() && short(rules[k].height())).collect();
@@ -1350,6 +1452,7 @@ fn checkboxes(rules: &[Rect], cancel: &CancelToken) -> Result<std::collections::
             }
             check_cancel(cancel, &mut ops)?;
             if ops > MAX_CHECKBOX_OPS {
+                *scan_ops = scan_ops.saturating_add(ops);
                 return Ok(out);
             }
             let (top, bottom) = (a.center().y.min(b.center().y), a.center().y.max(b.center().y));
@@ -1365,22 +1468,23 @@ fn checkboxes(rules: &[Rect], cancel: &CancelToken) -> Result<std::collections::
             }
         }
     }
+    *scan_ops = scan_ops.saturating_add(ops);
     Ok(out)
 }
 
-pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool], cancel: &CancelToken) -> Result<Vec<Found>> {
+pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool], cancel: &CancelToken, scan_ops: &mut usize) -> Result<Vec<Found>> {
     let words = words(tp);
     let mut used = vec![false; words.len()];
     let mut out = Vec::new();
     if matches!(mode, Tables::Auto | Tables::Lattice) && !rules.is_empty() {
-        let boxes = checkboxes(rules, cancel)?;
+        let boxes = checkboxes(rules, cancel, scan_ops)?;
         // Drop non-finite rule rectangles before clustering/merging (T14-001/T14-002 guard).
         let rules: Vec<Rect> = rules.iter().enumerate().filter(|(k, r)| !boxes.contains(k) && finite_rect(r)).map(|(_, r)| *r).collect();
         let hs = merge(rules.iter().filter(|r| r.width() >= r.height()).map(|r| Seg { at: (r.y0 + r.y1) / 2.0, a: r.x0, b: r.x1 }).collect());
         let vs = merge(rules.iter().filter(|r| r.width() < r.height()).map(|r| Seg { at: (r.x0 + r.x1) / 2.0, a: r.y0, b: r.y1 }).collect());
-        let h_used = lattice(&hs, &vs, &words, &mut used, &mut out, cancel)?;
+        let h_used = lattice(&hs, &vs, &words, &mut used, &mut out, cancel, scan_ops)?;
         ruled_heads(&hs, &words, &mut used, &mut out);
-        hybrid(&hs, &h_used, &words, code, &mut used, &mut out, &Scan { page_w: tp.size.w, cancel })?;
+        hybrid(&hs, &h_used, &words, code, &mut used, &mut out, &mut Scan { page_w: tp.size.w, cancel, scan_ops })?;
     }
     let mut code_words = vec![false; words.len()];
     if matches!(mode, Tables::Auto | Tables::Stream) {
@@ -1391,12 +1495,15 @@ pub(crate) fn find(tp: &TextPage, rules: &[Rect], mode: Tables, code: &[bool], c
             }
         }
         stream(tp, &words, &mut used, &mut out);
+        *scan_ops = scan_ops.saturating_add(words.len());
     }
     // Each word a cell holds, by the table whose box holds it: every character in one cell or in
     // the flow, never both (a line across a table's edge gave its words to the cells and stayed a
     // paragraph: the 1040's "must sign ... Date").
     for (k, w) in words.iter().enumerate() {
-        if let Some(t) = out.iter().position(|t| t.bbox.contains(w.bbox.center())).filter(|_| used[k] && !code_words[k]) {
+        if used[k] && !code_words[k]
+            && let Some(t) = out.iter().position(|t| t.bbox.contains(w.bbox.center()))
+        {
             out[t].chars.push(w.chars.clone());
         }
     }

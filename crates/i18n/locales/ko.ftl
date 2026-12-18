@@ -1429,7 +1429,7 @@ ocr-models-about = 스캔본을 더 정확하게 읽습니다. 31 MB이며 처�
 all-commands = 모든 명령…
 mark-up = 마크업
 draw = 그리기
-text-box = 텍스트
+text-box = 텍스트 추가
 add-text-box = 텍스트 상자 추가
 add-note = 메모 추가
 more = 더 보기
@@ -2215,3 +2215,503 @@ drive-save-as-about = 새 PDF는 Google 드라이브에 저장되며, 이 탭은
 drive-save-as-name = 파일 이름
 drive-disconnect = Google 드라이브 연결 해제
 drive-disconnected = Google 드라이브 연결이 해제됨
+
+web-files-stay-local = 파일은 이 기기에 남아 있습니다.
+web-open-from-drive = Google 드라이브에서 열기
+web-save-to-drive = Google 드라이브에 저장
+web-privacy = 개인정보 보호
+web-privacy-about = 열어 본 PDF와 읽기 위치는 빠르게 다시 열 수 있도록 이 기기의 브라우저 저장 공간에만 보관되며, 직접 삭제하거나 브라우저가 공간 확보를 위해 삭제할 때까지 유지됩니다. 설정에서 지울 수 있습니다. 브라우저 밖으로 나가는 것은 공유하도록 선택하거나 Google 드라이브로 보낸 파일뿐입니다.
+web-markup-and-edit = 마크업 및 편집
+web-save-copy = 사본 저장
+web-arrange-pages = 페이지 정리
+web-export-reduce = 내보내기 또는 파일 크기 줄이기
+web-no-outline = 이 문서에는 개요가 없습니다.
+web-return-to-pdf = PDF로 돌아가기
+web-clear-recents = 최근 항목 지우기
+web-move-earlier = 앞으로 이동
+web-move-later = 뒤로 이동
+web-export-plain-text = 일반 텍스트
+web-export-markdown = Markdown
+web-ocr-about = 필요한 경우 인식 모델을 다운로드하고 이 기기에서 스캔된 페이지를 인식합니다.
+web-redact-about-properties = 문서 속성, 책갈피 및 주석에서 일치하는 텍스트도 제거됩니다.
+web-previous = 이전
+web-next = 다음
+web-recent-files = 최근 파일
+web-remove-recent = 최근 파일에서 { $name } 삭제
+web-release-scope = 모든 앱의 주요 변경 사항입니다. 기기마다 지원하는 기능이 다릅니다.
+
+## What's new
+whats-new = 새로운 기능
+whats-new-in = 버전 { $version }의 새로운 기능
+now-using = 이제 버전 { $version }을(를) 사용 중입니다
+see-whats-new = 새로운 기능 보기
+
+## P0 엔진 도구: 속성 검사기, 권한, 평탄화, 이미지 내보내기, 분할/병합, 여백 자르기, 스냅샷
+
+# 파일 메뉴 및 시작 화면: 여러 PDF 파일을 하나의 문서로 합칩니다.
+merge-pdfs = PDF 병합…
+# 파일 메뉴: 이미지 파일로 새 PDF를 만듭니다.
+create-pdf-from-images = 이미지로 PDF 만들기…
+# 시작 화면 드롭 영역 안내: PDF 또는 이미지 파일을 끌어다 놓거나 $keys 단축키를 누를 수 있습니다.
+start-drop-hint-media = PDF 또는 이미지를 여기로 드래그하거나 { $keys } 키를 누르세요
+# 파일 -> 내보내기 하위 메뉴: 페이지를 PNG, JPEG 또는 WebP 이미지로 저장합니다.
+export-page-images = 이미지…
+# export-page-images의 명령 팔레트 및 대화 상자 제목.
+export-as-images = 페이지를 이미지로 내보내기
+# 페이지 썸네일 상황별 메뉴: 선택한 페이지를 이미지로 내보냅니다.
+page-export-as-images = 이미지로 내보내기…
+# 파일 -> 내보내기 하위 메뉴: PDF에 포함된 이미지를 추출합니다.
+export-embedded-images = 포함된 이미지…
+# export-embedded-images의 명령 팔레트 및 대화 상자 제목.
+export-as-embedded-images = 포함된 이미지 내보내기
+# 편집 메뉴: 페이지 패널에서 홀수 페이지를 모두 선택합니다.
+select-odd-pages = 홀수 페이지 선택
+# 편집 메뉴: 페이지 패널에서 짝수 페이지를 모두 선택합니다.
+select-even-pages = 짝수 페이지 선택
+# 편집 메뉴: 선택한 페이지 또는 모든 페이지의 순서를 뒤집습니다.
+reverse-pages = 페이지 순서 뒤집기
+# 페이지 썸네일 상황별 메뉴: 선택한 페이지의 순서를 뒤집습니다.
+page-reverse = 뒤집기
+# 편집 메뉴 및 페이지 메뉴: PDF를 별도 파일로 분할합니다.
+split-pdf = 분할…
+# 명령 팔레트: 분할 대화 상자를 엽니다.
+split-pdf-long = PDF 분할
+# 편집 메뉴 및 문서 메뉴: 양식 필드와 주석을 페이지 내용에 영구적으로 반영합니다.
+flatten-forms-and-markup = 양식과 마크업 평탄화…
+# 편집 메뉴 및 페이지 상황별 메뉴: 사각형을 드래그하여 페이지 일부의 PNG를 복사하거나 저장합니다.
+take-snapshot = 스냅샷 찍기
+# 명령 팔레트: 모든 메타데이터 제거가 선택된 상태로 정보 탭의 속성을 엽니다.
+remove-metadata-cmd = 모든 메타데이터 제거…
+# 명령 팔레트: 제한 사항만 모드로 암호화를 엽니다.
+restrict-permissions-cmd = 권한 제한…
+# 자르기 막대 버튼 및 명령 팔레트: 범위 내 모든 페이지를 그려진 내용에 맞게 자릅니다.
+crop-trim-margins = 여백 자르기
+# crop-trim-margins의 도움말.
+crop-trim-margins-help = 각 페이지를 그려진 내용에 맞게 자릅니다
+# 명령 팔레트: 보안 탭의 속성을 엽니다.
+show-security = 보안 정보 표시
+# 명령 팔레트: 글꼴 탭의 속성을 엽니다.
+show-fonts = 글꼴 정보 표시
+# 명령 팔레트: 첨부 파일 탭의 속성을 엽니다.
+show-attachments = 첨부 파일 표시
+# 명령 팔레트: 페이지 상자 탭의 속성을 엽니다.
+show-page-boxes = 페이지 상자 표시
+
+# 속성 검사기 탭.
+props-tab-info = 정보
+props-tab-security = 보안
+props-tab-fonts = 글꼴
+props-tab-attachments = 첨부 파일
+props-tab-boxes = 페이지 상자
+# 속성 -> 정보: 모든 정보 필드를 지우고 XMP 패킷을 제거하는 확인란.
+props-strip-metadata = XMP 포함 모든 메타데이터 제거
+# props-strip-metadata 아래 도우미 텍스트.
+props-strip-metadata-note = 위 필드를 지우고(유지할 항목을 입력하세요), 애플리케이션, 생성기, 날짜 및 XMP 패킷을 제거합니다.
+# 속성 -> 정보: props-strip-metadata가 선택되었을 때의 기본 버튼 레이블.
+props-remove-metadata-btn = 메타데이터 제거
+# 속성 -> 정보 사실 레이블.
+meta-words = 단어
+meta-characters = 문자
+meta-counting = 계산하는 중…
+meta-tagged = 태그 지정됨
+meta-language = 언어
+meta-pdfa = PDF/A
+meta-fast-web-view = 빠른 웹 보기
+meta-yes = 예
+meta-no = 아니요
+# 메타데이터 제거 후 표시되는 힌트 알약.
+props-metadata-removed = 메타데이터 제거됨
+
+# 속성 -> 보안 탭.
+sec-not-protected = 보호되지 않음
+sec-not-protected-about = 누구나 열고 인쇄하고 복사하고 변경할 수 있습니다.
+sec-encryption = 암호화
+sec-password-to-open = 열기 암호
+sec-encrypted-metadata = 메타데이터 암호화
+sec-what-people-can-do = 사용자가 할 수 있는 작업
+sec-honour-note = 앱에서 이 제한 사항을 적용할지 선택합니다.
+sec-change-protection = 보호 설정 변경…
+
+# 속성 -> 글꼴 탭.
+fonts-summary = 글꼴 { $total }개
+fonts-summary-unembedded = 글꼴 { $total }개 · 포함되지 않음 { $unembedded }개
+fonts-embedded-subset = 포함된 하위 집합
+fonts-embedded = 포함됨
+fonts-not-embedded = 포함되지 않음
+fonts-pages = 페이지 { $pages }
+fonts-page = 페이지 { $page }
+fonts-empty-title = 글꼴 없음
+fonts-empty-about = 페이지에 텍스트가 없거나 이미지만 있습니다.
+
+# 속성 -> 첨부 파일 탭.
+attach-empty-title = 첨부 파일 없음
+attach-empty-about = 여기에 첨부된 파일은 PDF 안에 함께 들어 있습니다.
+attach-add = 첨부 파일 추가…
+attach-save = 첨부 파일 저장…
+attach-remove = 첨부 파일 제거
+attach-on-page = 페이지 { $page }
+attach-added-date = 추가됨 { $date }
+attach-removed-hint = “{ $name }” 제거됨
+attach-saved-hint = “{ $name }” 저장됨
+attach-save-failed = “{ $name }”을(를) 저장할 수 없습니다
+attach-add-failed = “{ $name }”을(를) 첨부할 수 없습니다
+
+# 속성 -> 페이지 상자 탭.
+boxes-page = 페이지
+boxes-of = 전체 { $total }
+boxes-prev-page = 이전 페이지
+boxes-next-page = 다음 페이지
+boxes-size = 크기
+boxes-orientation = 방향
+boxes-portrait = 세로
+boxes-landscape = 가로
+boxes-square = 정사각형
+boxes-rotation = 회전
+boxes-media = 미디어 상자
+boxes-crop = 자르기 상자
+boxes-trim = 재단 상자
+boxes-bleed = 도련 상자
+boxes-art = 아트 상자
+boxes-at = 위치 { $x }, { $y }
+boxes-same-as-crop = 자르기 상자와 같음
+boxes-same-as-media = 미디어 상자와 같음
+boxes-sizes-heading = 이 문서의 크기
+boxes-pages-range = 페이지 { $range } · { $desc }
+boxes-page-single = 페이지 { $page } · { $desc }
+
+# 암호화 대화 상자: 모드 및 세부 권한.
+enc-protection = 보호
+enc-mode-open = 열기 암호
+enc-mode-restrict = 제한 사항만
+enc-restrict-about = 누구나 열 수 있습니다. 허용 항목을 변경하려면 권한 암호가 필요합니다.
+enc-restrict-toggle = 사용자가 할 수 있는 작업 제한
+enc-owner-password = 권한 암호
+enc-owner-verify = 권한 암호 확인
+enc-allow-heading = 허용할 작업
+enc-perm-print = 인쇄
+enc-perm-print-hq = 고화질 인쇄
+enc-perm-copy = 텍스트 및 이미지 복사
+enc-perm-modify = 내용 변경
+enc-perm-annotate = 주석 추가
+enc-perm-fill = 양식 작성
+enc-perm-assemble = 페이지 삽입, 회전 및 삭제
+enc-perm-accessibility = 화면 읽기 프로그램으로 읽기
+enc-encrypt-metadata = 메타데이터도 암호화
+enc-restrict-button = 권한 제한
+enc-err-same-password = 열기 암호와 다른 암호를 사용하세요.
+enc-err-nothing-restricted = 제한된 항목이 없습니다. 사용자가 할 수 없게 할 항목의 선택을 해제하세요.
+
+# 양식 및 마크업 평탄화 대화 상자.
+flatten-title = “{ $name }”의 양식과 마크업을 평탄화하시겠습니까?
+flatten-about = 페이지의 일부가 되어 더 이상 작성하거나 편집할 수 없습니다. 저장할 때까지 실행 취소할 수 있습니다.
+flatten-forms-check = 양식 필드 평탄화 ({ $count })
+flatten-markup-check = 주석 및 마크업 평탄화 ({ $count })
+flatten-scripts-warn = 이 양식은 스크립트(계산, 검사)를 실행합니다. 평탄화된 필드는 스크립트를 더 이상 실행하지 않습니다.
+flatten-signed-warn = 디지털 서명이 더 이상 유효하지 않게 됩니다.
+flatten-btn-both = 양식과 마크업 평탄화
+flatten-btn-forms = 양식 필드 평탄화
+flatten-btn-markup = 마크업 평탄화
+flatten-choose-one = 평탄화할 항목을 선택하세요.
+flatten-done-both = 필드 { $forms }개와 주석 { $markup }개를 평탄화했습니다
+flatten-done-forms = 양식 필드 { $count }개를 평탄화했습니다
+flatten-done-markup = 주석 { $count }개를 평탄화했습니다
+
+# 페이지를 이미지로 내보내기 및 포함된 이미지 대화 상자.
+img-export-format = 형식
+img-export-resolution = 해상도
+img-export-quality = 품질
+img-export-webp-note = WebP 이미지는 무손실로 저장됩니다.
+img-export-summary-each = 이미지 { $count }개 · 각각 { $w } × { $h } px
+img-export-summary-first = 이미지 { $count }개 · { $page }페이지는 { $w } × { $h } px
+img-export-size-warn = { $page }페이지는 { $w } × { $h } px이므로 시간이 걸릴 수 있습니다.
+img-export-btn-one = 이미지 내보내기…
+img-export-btn-many = 이미지 { $count }개 내보내기…
+img-export-folder-title = 이미지를 저장할 폴더 선택
+img-export-progress = { $total }페이지 중 { $current }페이지 내보내는 중…
+img-export-replace-title = “{ $folder }” 폴더의 이미지 { $count }개를 바꾸시겠습니까?
+img-export-replace-about = 이름이 같은 기존 파일은 덮어씁니다.
+img-export-replace-btn = 이미지 바꾸기
+img-export-done = 이미지 { $count }개를 내보냈습니다
+img-export-show-folder = 폴더에서 보기
+img-export-failed = 이미지를 내보낼 수 없습니다
+img-export-try-again = 다시 시도
+
+embed-format-original = 원본
+embed-skip-small = 32 × 32 px 미만 이미지 건너뛰기
+embed-counting = 이미지 계산하는 중…
+embed-summary = 페이지 { $pages }개에 이미지 { $images }개
+embed-summary-one-page = 1페이지에 이미지 { $images }개
+embed-empty = 이 페이지에는 이미지가 없습니다
+embed-all-pages-btn = 모든 페이지에서 내보내기
+embed-export-failed = 포함된 이미지를 내보낼 수 없습니다
+
+# PDF 분할 대화 상자.
+split-title = “{ $name }” 분할
+split-mode = 분할 기준
+split-mode-count = 페이지 수 기준
+split-mode-at = 지정 페이지에서
+split-mode-bookmarks = 책갈피 기준
+split-pages-per-file = 파일당 페이지 수
+split-start-at = 새 파일 시작 페이지
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 1에서 { $max } 사이의 숫자를 입력하세요
+split-err-pages = 2에서 { $max } 사이의 페이지 번호를 입력하세요
+split-err-bookmarks = 이 문서에는 최상위 책갈피가 없습니다.
+split-unsaved-note = 저장하지 않은 변경 사항이 포함됩니다.
+split-btn = 파일 { $count }개로 분할…
+split-folder-title = 분할된 PDF를 저장할 폴더 선택
+split-replace-title = “{ $folder }” 폴더의 파일 { $count }개를 바꾸시겠습니까?
+split-replace-btn = 파일 바꾸기
+split-done = 파일 { $count }개로 분할했습니다
+split-failed = 문서를 분할할 수 없습니다
+
+# PDF 병합 대화 상자 및 이미지로 PDF 만들기.
+merge-title = PDF 병합
+merge-this-document = { $name }(이 문서)
+merge-pages-count = 페이지 { $count }개
+merge-remove-file = 목록에서 제거
+merge-add-files = 파일 추가…
+merge-total = 파일 { $files }개 · 페이지 { $pages }개
+merge-btn = 파일 { $count }개 병합
+merge-err-need-two = 병합할 파일을 하나 더 추가하세요.
+merge-failed = PDF를 병합할 수 없습니다
+merge-picker-title = 병합할 PDF 선택
+images-to-pdf-picker-title = 새 PDF에 사용할 이미지 선택
+images-to-pdf-done = 이미지 { $count }개로 PDF를 만들었습니다
+
+# 여백 자르기(자동 자르기).
+trim-done = 페이지 { $count }개를 잘랐습니다
+trim-done-skipped = 페이지 { $count }개를 잘랐습니다 · { $skipped }개는 자를 내용이 없습니다
+trim-nothing = 이 페이지에는 자를 내용이 없습니다
+
+# 스냅샷(영역 화면 캡처).
+snapshot-prompt = 드래그하여 영역을 캡처하세요
+snapshot-save = 저장…
+snapshot-copy = 복사
+snapshot-close = 닫기
+snapshot-copied = { $w } × { $h } px 이미지를 복사했습니다
+snapshot-saved = 스냅샷을 저장했습니다
+snapshot-copy-failed = 이미지를 복사할 수 없습니다
+snapshot-save-failed = 스냅샷을 저장할 수 없습니다
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = “{ $name }”의 양식 필드를 평탄화하시겠습니까?
+flatten-title-markup = “{ $name }”의 마크업을 평탄화하시겠습니까?
+embed-empty-all = 이 PDF에는 포함된 이미지가 없습니다.
+
+## P1 벡터/객체 수준 PDF 도구: 용지 배열, 여백, 크기 분석, 워터마크, 머리글/바닥글, 색 공간, 회색조, PDF/A, 선형화
+
+# 파일 메뉴: 보관용 PDF/A-2b 사본을 내보냅니다.
+save-as-pdfa = PDF/A로 저장…
+# 편집 메뉴: 여러 페이지를 한 용지에 배열하거나 중철 소책자를 만듭니다.
+arrange-on-sheets = 용지에 배열…
+# 편집 메뉴: 워터마크나 스탬프를 검사하고 제거합니다.
+remove-watermarks = 워터마크 제거…
+# 편집 메뉴 및 페이지 메뉴: 6칸으로 구성된 머리글과 바닥글을 추가합니다.
+header-footer = 머리글 및 바닥글 추가…
+# 편집 메뉴: 페이지를 실제 벡터 및 이미지 회색조로 변환합니다.
+convert-to-greyscale = 회색조로 변환…
+# 명령 팔레트: 용지에 배열을 소책자 모드로 엽니다.
+make-booklet-cmd = 소책자 만들기…
+# 명령 팔레트: 페이지 크기를 여백 모드로 엽니다.
+add-margins-cmd = 여백 추가…
+# 명령 팔레트: 파일 크기 구성을 표시한 상태로 파일 크기 줄이기를 엽니다.
+show-size-breakdown = 파일 크기 구성 표시
+# 명령 팔레트: 빠른 웹 보기가 선택된 상태로 파일 크기 줄이기를 엽니다.
+save-fast-web-view-copy = 빠른 웹 보기 사본 저장…
+# 명령 팔레트: 속성 -> 페이지의 색 공간 위치로 스크롤해 엽니다.
+show-colour-spaces = 색 공간 표시
+# 명령 팔레트: 속성 -> 페이지의 주석 개수 위치로 스크롤해 엽니다.
+show-annotation-counts = 주석 수 표시
+
+# 명령 팔레트 검색 키워드(제목으로 표시되지 않음, 쉼표로 구분한 동의어).
+kw-arrange = n-up, 2-up, 4-up, 용지당 페이지 수, 임포지션, 소책자, 중철
+kw-margins = 페이지 확장, 도련, 페이지 상자
+kw-greyscale = 회색조, 그레이스케일, 흑백, 단색
+kw-fast-web = 선형화, linearize, linearise, 웹에 최적화
+kw-pdfa = 보관, 보관용, PDF/A-2b, 장기 보존
+kw-watermarks = 워터마크 삭제, 스탬프, 배경 텍스트
+kw-header-footer = 머리글, 바닥글, 날짜, 페이지 번호
+kw-size = 분석, 큰 이유, 사용 공간
+
+# 용지에 배열(N-up 및 소책자) 대화 상자.
+impose-title = 용지에 배열
+impose-mode = 레이아웃
+impose-mode-nup = 용지당 페이지 수
+impose-mode-booklet = 소책자
+impose-per-sheet = 용지당 페이지 수
+impose-binding = 제본
+impose-binding-left = 왼쪽 가장자리
+impose-binding-right = 오른쪽 가장자리
+impose-sheet = 용지
+impose-orientation = 방향
+impose-orient-portrait = 세로
+impose-orient-landscape = 가로
+impose-booklet-orient-note = 가로 방향 용지에 두 페이지를 나란히 놓습니다.
+impose-order = 순서
+impose-order-row-ltr = 가로로 먼저, 그다음 아래로
+impose-order-col-ltr = 세로로 먼저, 그다음 옆으로
+impose-order-row-rtl = 오른쪽에서 왼쪽으로, 그다음 아래로
+impose-booklet-padding = 페이지 { $pages }개에는 용지 { $sheets }장이 필요하며, 빈 페이지 { $blanks }개가 끝에 추가됩니다.
+impose-gutter = 페이지 간격
+impose-margin = 여백
+impose-auto-rotate = 페이지를 회전해 맞추기
+impose-pages = 페이지
+impose-scope-all = 모든 페이지
+impose-scope-selected = 선택한 페이지 ({ $count })
+impose-scope-range = 페이지…
+impose-sheet-of = 전체 { $total }장 중 { $current }장
+impose-prev-sheet = 이전 용지
+impose-next-sheet = 다음 용지
+impose-foot-nup = 페이지 { $pages }개를 용지 { $sheets }장({ $paper }, { $orient })에 배열합니다. 실행 취소로 되돌릴 수 있습니다.
+impose-foot-booklet = 페이지 { $pages }개를 용지 { $sheets }장에 양면 인쇄합니다. 짧은 가장자리를 따라 뒤집으세요.
+impose-btn-nup = 페이지 배열
+impose-btn-booklet = 소책자 만들기
+impose-err-number = 0 이상의 숫자를 입력하세요.
+impose-err-tight = 여백이 너무 커서 페이지가 들어가지 않습니다. 여백을 줄이세요.
+impose-done-nup = 페이지 { $pages }개를 용지 { $sheets }장에 배열했습니다
+impose-done-booklet = 용지 { $sheets }장으로 소책자를 만들었습니다
+impose-failed = 페이지를 배열할 수 없습니다
+
+# 페이지 크기 대화 상자: 여백 추가 모드.
+size-mode-paper = 용지 크기
+size-mode-margins = 여백
+margin-top = 위
+margin-bottom = 아래
+margin-left = 왼쪽
+margin-right = 오른쪽
+margin-link = 네 변 모두 같게
+margin-content = 내용
+margin-keep = 제자리에 유지
+margin-centre = 페이지 가운데 정렬
+margin-foot-same = 페이지 { $count }개에 { $from }페이지부터 { $to }페이지까지 적용됩니다.
+margin-foot-mixed = 페이지 { $count }개에 여백을 추가합니다.
+margin-btn = 여백 추가
+margin-err-number = 각 변에 0 이상의 숫자를 입력하세요.
+margin-err-too-large = 페이지는 5,080 × 5,080 mm보다 클 수 없습니다.
+margin-err-zero = 한 변 이상에 여백을 입력하세요.
+margin-done = 페이지 { $count }개에 여백을 추가했습니다
+
+# 파일 크기 줄이기: 크기 구성 및 빠른 웹 보기.
+size-heading = 이 파일의 구성
+size-readout = { $category }: { $size }, 파일의 { $share }%
+size-bar-now = 현재
+size-bar-copy = 사본
+size-col-category = 분류
+size-col-size = 크기
+size-col-share = 비율
+size-col-copy = 사본
+size-cat-images = 이미지
+size-cat-fonts = 글꼴
+size-cat-content = 콘텐츠 스트림
+size-cat-metadata = 메타데이터 및 XMP
+size-cat-attachments = 첨부 파일
+size-cat-annots = 주석 및 양식
+size-cat-structure = 구조
+size-none = 없음
+size-bytes-tip = { $bytes }바이트
+size-superseded = 이전 저장 { $updates }회에서 남은 { $size }가 포함되어 있으며, 모든 단계에서 제거됩니다.
+size-reading = 파일을 읽는 중…
+size-failed = 이 파일의 내용을 읽을 수 없습니다.
+reduce-linearize = 빠른 웹 보기
+reduce-linearize-help = 나머지 파일이 도착하기 전에 첫 페이지를 먼저 표시합니다.
+
+# 워터마크 제거 대화 상자.
+wm-title = 워터마크 제거
+wm-select-all = 전체 선택
+wm-selected-count = 전체 { $total }개 중 { $selected }개
+wm-kind-annotation = 워터마크 주석
+wm-kind-marked = 마크된 워터마크
+wm-kind-layer = 워터마크 레이어
+wm-kind-stamp = 스탬프 주석
+wm-kind-artwork = 반복된 아트워크
+wm-places = 위치 { $count }곳
+wm-scanning = 워터마크를 찾는 중 · { $total }페이지 중 { $current }페이지
+wm-empty-title = 워터마크를 찾지 못했습니다
+wm-empty-about = { $pages }페이지 전체에서 워터마크 주석과 스탬프 주석, 마크된 워터마크, 워터마크 레이어, 희미하게 반복된 아트워크를 찾아보았습니다.
+wm-empty-add = 워터마크 추가…
+wm-scan-failed = 워터마크를 찾을 수 없습니다
+wm-foot = 페이지 { $pages }개에서 워터마크 { $count }개를 제거합니다. 실행 취소로 되돌릴 수 있습니다.
+wm-foot-none = 제거할 워터마크를 선택하세요.
+wm-btn = 워터마크 { $count }개 제거
+wm-done = 워터마크 { $count }개를 제거했습니다
+wm-failed = 워터마크를 제거할 수 없습니다
+
+# 머리글 및 바닥글 추가(스탬프 대화 상자의 6칸 모드).
+hf-title = 머리글 및 바닥글 추가
+hf-about = 각 페이지의 위와 아래에 들어갈 문구입니다.
+hf-position = 위치
+hf-words-at = { $slot } 문구
+hf-chip-date = 날짜
+hf-chip-page = 페이지
+hf-chip-pages = 페이지 수
+hf-chip-title = 제목
+hf-chip-filename = 파일 이름
+hf-chip-tip = { $token } 삽입: { $example }
+hf-font = 글꼴
+hf-font-sans = 산세리프
+hf-font-serif = 세리프
+hf-font-mono = 고정폭
+hf-font-other = 다른 글꼴…
+hf-size = 크기
+hf-date-style = 날짜 형식
+hf-from-edge = 가장자리에서
+hf-skip-first = 첫 페이지 제외
+hf-err-unknown-macro = “{ $token }”은(는) 채울 수 없습니다. 아래 버튼 중 하나를 사용하세요.
+hf-err-empty = 한 곳 이상에 문구를 입력하세요.
+hf-foot = 페이지 { $count }개에 적용됩니다.
+hf-btn = 머리글 및 바닥글 추가
+hf-done = 페이지 { $count }개에 머리글 및 바닥글을 추가했습니다
+
+# 속성 -> 페이지 탭: 색 공간 및 주석 개수.
+props-tab-pages = 페이지
+props-colour-label = 색상
+props-annots-label = 주석
+props-colour-heading = 이 문서의 색상
+props-colour-convert = 회색조로 변환…
+props-colour-col-space = 색 공간
+props-colour-col-pages = 페이지
+props-colour-col-used = 사용 대상
+props-colour-output-intent = 출력 의도
+props-colour-none = 없음
+props-colour-images = 이미지 ({ $count })
+props-colour-text-drawings = 텍스트, 그림
+props-annots-heading = 이 문서의 주석
+props-annots-col-type = 유형
+props-annots-col-count = 개수
+props-annots-empty = 주석 없음
+
+# PDF/A로 저장 대화 상자.
+pdfa-title = PDF/A로 저장
+pdfa-about = “{ $name }”의 보관용 사본입니다.
+pdfa-standard = 표준
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = 글꼴 { $count }개가 포함되어 있습니다
+pdfa-fonts-none = 포함할 글꼴이 없습니다
+pdfa-fonts-missing = 글꼴 { $count }개가 포함되어 있지 않거나 이 컴퓨터에 없습니다. “{ $font }” 글꼴을 설치한 다음 다시 확인하세요.
+pdfa-check-again = 다시 확인
+pdfa-colour = sRGB 출력 의도 추가
+pdfa-colour-kept = 기존 출력 의도 유지
+pdfa-transparency = 투명도 유지됨(PDF/A-2에서 허용)
+pdfa-scripts-remove = 스크립트 { $count }개 제거
+pdfa-scripts-none = 스크립트 없음
+pdfa-attachments-remove = PDF/A가 아닌 첨부 파일 { $count }개 제거
+pdfa-attachments-none = 제거할 첨부 파일 없음
+pdfa-password = 사본에 암호 없음
+pdfa-metadata = XMP 기록됨
+pdfa-signed-warn = 디지털 서명은 보관용 사본에서 더 이상 유효하지 않게 됩니다.
+pdfa-btn = PDF/A 사본 저장…
+pdfa-saved = “{ $name }” 저장됨
+pdfa-failed = PDF/A 사본을 저장할 수 없습니다
+
+# 회색조로 변환 대화 상자.
+grey-title = 회색조로 변환
+grey-include-markup = 마크업 및 양식 필드도 포함
+grey-summary = 페이지 { $pages }개에서 이미지 { $images }개와 색 공간 { $spaces }개를 변경합니다. 텍스트는 선택 가능한 텍스트로 유지됩니다.
+grey-btn = 회색조로 변환
+grey-done = 페이지 { $count }개를 회색조로 변환했습니다
+grey-failed = 회색조로 변환할 수 없습니다
+
+grey-already = 이 페이지들은 이미 회색조입니다.

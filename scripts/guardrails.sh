@@ -2,7 +2,7 @@
 # Cheap checks to run before pushing (a second or two; nothing is built): the core crates stay
 # UI-free, the product's name lives in brand.rs, every UI string goes through en.ftl and the
 # locales know only its messages and placeables, one Rune pin and one Psychoscript pin, no build output or benchmarks
-# tracked, the former product name nowhere in the tree, the mobile apps' strings made from the locales, tear/'s engine patches the root's. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
+# tracked, the former product name nowhere in the tree, the mobile apps' strings made from the locales, tear/'s engine patches the root's, the release notes well-formed. Exits non-zero on any failure. Clippy, cargo test (which also checks the mobile apps'
 # C header against its Rust, crates/ffi/tests/it/header.rs) and the iOS/Android check run
 # separately.
 #   scripts/guardrails.sh
@@ -145,5 +145,145 @@ models=$(git ls-files | grep -E '\.(onnx|onnx\.br|rten)$')
 [ -z "$models" ] || fail "model binaries tracked" "$models"
 served=$(grep -c 'rel.parts\[0\] in ("ocr", "models")' scripts/web.sh || true)
 [ "$served" -ge 1 ] || fail "scripts/web.sh's offline list doesn't exclude the OCR module and models" "served() in scripts/web.sh"
+
+# 13. GitHub Releases and the app read the same concise notes.
+pkg_version() {
+  awk '/^\[package\]/ { p = 1; next } /^\[/ { p = 0 } p && /^version = "/ { gsub(/^version = "|"$/, ""); print; exit }' "$1"
+}
+version=$(pkg_version apps/desktop/Cargo.toml)
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $version = "$(pkg_version apps/cli/Cargo.toml)" ]] ||
+  fail "apps/desktop and apps/cli must have the same X.Y.Z version"
+[ -s "docs/releases/$version.md" ] || fail "missing or empty release notes: docs/releases/$version.md"
+notes=$(perl -CSD -e '
+  my $brand = shift;
+  for my $file (glob "docs/releases/*.md") {
+    die "$file: expected X.Y.Z.md\n" unless $file =~ m{/\d+\.\d+\.\d+\.md$};
+    open my $fh, "<", $file or die "$file: $!\n";
+    my ($title, $sections, $bullets) = (0, 0, 0);
+    while (<$fh>) {
+      s/\s+$//;
+      next if /^$/;
+      my $where = "$file:$.";
+      die "$where: prohibited name\n" if /(?:\Q$brand\E|acro[b]at|derr[i]nger)/i;
+      die "$where: no emoji\n" if /[\p{Extended_Pictographic}\p{Regional_Indicator}\x{FE0F}\x{20E3}]/;
+      die "$where: no commit dumps\n" if m{\b[0-9a-f]{7,64}\b|/(?:commit|compare)/|^- (?:Merge pull request|git log|Full Changelog)\b}i;
+      if (!$title) {
+        die "$where: expected # title (up to 60 characters)\n" unless /^# \S.{0,59}$/;
+        $title = 1;
+      } elsif (/^## \S.{0,59}$/) {
+        die "$where: section has no bullets\n" if $sections && !$bullets;
+        ++$sections;
+        $bullets = 0;
+      } elsif ($sections && /^- \S.{0,139}$/) {
+        ++$bullets;
+      } else {
+        die "$where: expected ## heading (up to 60 characters) or - bullet (up to 140)\n";
+      }
+      die "$where: limit of four sections with four bullets each\n" if $sections > 4 || $bullets > 4;
+    }
+    close $fh;
+    die "$file: each release needs sections with bullets\n" unless $bullets;
+  }' "$name" 2>&1) || fail "release notes" "$notes"
+
+# 14. One integration test binary per crate (workspace and tear/, excluding vendor/): every Cargo
+# integration test target links the crate graph again, multiplying link time and target/ size.
+# New integration tests belong as modules under tests/it/main.rs (or tear/tests/pbt/main.rs).
+test_sprawl=$(perl -e '
+  use File::Find;
+  sub norm {
+    my ($p) = @_;
+    $p =~ s{\\}{/}g;
+    $p =~ s{/+}{/}g;
+    1 while $p =~ s{(?:^|/)\./}{/};
+    $p =~ s{^/}{};
+    $p =~ s{^\./}{};
+    return $p;
+  }
+  my @manifests;
+  find({
+    wanted => sub {
+      if (-d $_ && $_ ne "." && (/^\./ || /^(?:vendor|target(?:[-_].*)?|node_modules)$/)) {
+        $File::Find::prune = 1;
+        return;
+      }
+      push @manifests, $File::Find::name if $_ eq "Cargo.toml";
+    },
+  }, ".");
+  for my $m (sort @manifests) {
+    (my $dir = $m) =~ s{/Cargo\.toml$}{};
+    $dir =~ s{^\./}{};
+    my $tdir = $dir eq "." ? "tests" : "$dir/tests";
+    my $autotests = 1;
+    my @explicit_tests;
+    if (open my $h, "<", $m) {
+      my $section = "";
+      my $cur;
+      my $in_inline_test;
+      my $inline_buf = "";
+      my $flush_inline = sub {
+        while ($inline_buf =~ /\{([^}]*)\}/g) {
+          my $body = $1;
+          my %t;
+          $t{name} = defined $1 ? $1 : $2 if $body =~ /\bname\s*=\s*(?:"([^"]+)"|\x27([^\x27]+)\x27)/;
+          $t{path} = defined $1 ? $1 : $2 if $body =~ /\bpath\s*=\s*(?:"([^"]+)"|\x27([^\x27]+)\x27)/;
+          push @explicit_tests, \%t;
+        }
+        $in_inline_test = 0;
+        $inline_buf = "";
+      };
+      while (<$h>) {
+        s/^((?:[^"\x27#]|"[^"]*"|\x27[^\x27]*\x27)*)#.*/$1/;
+        if ($in_inline_test) {
+          $inline_buf .= " " . $_;
+          $flush_inline->() if $inline_buf =~ /\]/;
+          next;
+        }
+        if (/^\s*\[\[\s*test\s*\]\]\s*$/) {
+          $section = "test";
+          $cur = {};
+          push @explicit_tests, $cur;
+        } elsif (/^\s*\[\[\s*([^\[\]]+?)\s*\]\]\s*$/) {
+          $section = $1;
+          undef $cur;
+        } elsif (/^\s*\[\s*([^\[\]]+?)\s*\]\s*$/) {
+          $section = $1;
+          undef $cur;
+        } elsif ($section eq "" && /^\s*test\s*=\s*\[(.*)$/) {
+          $in_inline_test = 1;
+          $inline_buf = $1;
+          $flush_inline->() if $inline_buf =~ /\]/;
+        } elsif ($section eq "package" && /^\s*autotests\s*=\s*false\b/) {
+          $autotests = 0;
+        } elsif ($cur && /^\s*(name|path)\s*=\s*(?:"([^"]+)"|\x27([^\x27]+)\x27)/) {
+          $cur->{$1} = defined $2 ? $2 : $3;
+        }
+      }
+    }
+    my %bins;
+    if ($autotests && -d $tdir) {
+      for my $f (sort glob("$tdir/*.rs"), sort glob("$tdir/*/main.rs")) {
+        $bins{norm($f)} = 1;
+      }
+    }
+    for my $t (@explicit_tests) {
+      if (defined $t->{path}) {
+        my $p = $dir eq "." ? $t->{path} : "$dir/$t->{path}";
+        $bins{norm($p)} = 1;
+      } elsif (defined $t->{name}) {
+        my $p1 = norm("$tdir/$t->{name}.rs");
+        my $p2 = norm("$tdir/$t->{name}/main.rs");
+        my $p = -f $p1 ? $p1 : (-f $p2 ? $p2 : "$m:[[test]] name=$t->{name}");
+        $bins{$p} = 1;
+      } else {
+        $bins{"$m:[[test]]#" . scalar(keys %bins)} = 1;
+      }
+    }
+    my @list = sort keys %bins;
+    if (@list > 1) {
+      print "$dir: " . scalar(@list) . " integration test binaries (" . join(", ", @list) . ")\n";
+    }
+  }
+')
+[ -z "$test_sprawl" ] || fail "more than one integration test binary in a crate (fold into tests/it/main.rs or tear/tests/pbt/main.rs)" "$test_sprawl"
 
 [ "$fails" -eq 0 ] && echo "guardrails: ok" || { echo "guardrails: $fails failed"; exit 1; }

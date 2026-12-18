@@ -40,11 +40,12 @@ pub mod files;
 pub mod frames;
 pub mod gpu;
 pub mod i18n;
+pub mod image_export;
 pub mod js;
 pub mod keymap;
 pub mod launch;
 pub mod layers;
-pub mod layout;
+pub use reader_view_core::{layout, releases};
 pub mod logs;
 // Media: the documents' videos and sounds, their controls, and each platform's player.
 pub mod media;
@@ -94,6 +95,7 @@ pub mod rest;
 pub mod scene3d;
 pub mod session;
 pub mod settings;
+pub mod snapshot;
 // The agents' sounds (taking and giving back control).
 #[cfg(feature = "agents")]
 pub mod sounds;
@@ -114,10 +116,13 @@ pub mod theme_color;
 pub mod tiles;
 pub mod tools;
 pub mod viewer;
+pub mod whats_new;
 // The browser's files beside app_bg.wasm (i18n locales, standard fonts and cmaps): installed
 // before the first words are drawn.
 #[cfg(target_arch = "wasm32")]
 pub mod web_assets;
+#[cfg(target_arch = "wasm32")]
+mod mobile_web;
 
 use app::App;
 #[doc(hidden)]
@@ -126,7 +131,7 @@ pub use rune;
 pub use rune_kit;
 use rune::{AppSpec, Cx, El, PopupMenuRequest, Tx, col};
 
-/// The window size the app opens at.
+/// The window size the app opens at the first time (then the session's: `boot::window_size`).
 pub const WINDOW: (f32, f32) = (1180.0, 860.0);
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
@@ -150,43 +155,66 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     cx.tab_into_view();
     cx.focus_into_popovers();
     cx.option_tab();
-    let root = col()
+    #[allow(unused_mut)]
+    let mut root = col()
         .key("root")
         .w_full()
         .h_full()
         .fill(k.c.bg_deep)
-        .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
-            s.drop_hover = false;
-            // A file dropped on a split's chooser with ⌥ (Alt) held is compared (it's old).
-            if tx.mods().alt
-                && let Some(sp) = &mut s.split
-                && sp.choosing()
-            {
-                sp.compare_pick = true;
-            }
-            // Images on an empty window: a new document of them (with a document open, images
-            // go on a page or in the sidebar, which take them first).
-            let images: Vec<std::path::PathBuf> = files.iter().filter(|f| edit::image_pages::is_image(f)).cloned().collect();
-            if !images.is_empty() && s.tabs.is_empty() {
-                edit::image_pages::new_document(s, &images);
-            }
-            for f in files.iter().filter(|f| edit::image_pages::is_pdf(f)) {
-                s.open_path(f.clone());
-            }
-        })
         .on_drop_hover(|s: &mut App, over: bool, tx: &mut Tx| {
             tx.instant();
             s.drop_hover = over;
-        })
-        .accepts_drag(|s: &App, paths: &[std::path::PathBuf]| paths.iter().any(|p| edit::image_pages::is_pdf(p)) || (s.tabs.is_empty() && paths.iter().any(|p| edit::image_pages::is_image(p))))
-        .accepts_files(|p| edit::image_pages::is_pdf(p) || edit::image_pages::is_image(p))
+        });
+    // Desktop path drops filter by extension; browser handle drops (`files::drop_target`) must
+    // receive extensionless files unfiltered so `files/memory.rs` can sniff `%PDF-` headers.
+    #[cfg(feature = "fs")]
+    {
+        root = root
+            .on_drop_files(|s: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
+                s.drop_hover = false;
+                // A file dropped on a split's chooser with ⌥ (Alt) held is compared (it's old).
+                if tx.mods().alt
+                    && let Some(sp) = &mut s.split
+                    && sp.choosing()
+                {
+                    sp.compare_pick = true;
+                }
+                // Images on an empty window: a new document of them (with a document open, images
+                // go on a page or in the sidebar, which take them first).
+                let (images, other): (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) = files.iter().cloned().partition(|f| edit::image_pages::is_image(f));
+                if !images.is_empty() && s.tabs.is_empty() {
+                    edit::image_pages::new_document(s, &images);
+                }
+                let pdfs: Vec<std::path::PathBuf> = other.iter().filter(|f| files::is_pdf_file(f)).cloned().collect();
+                if !pdfs.is_empty() {
+                    for f in pdfs {
+                        s.open_path(f);
+                    }
+                } else if images.is_empty()
+                    && let Some(first) = other.into_iter().next()
+                {
+                    // Only non-PDF file(s) dropped: open the first so the viewer displays a clear
+                    // "This file isn't a PDF." (or folder/empty) error instead of failing silently.
+                    s.open_path(first);
+                }
+            })
+            .accepts_drag(|s: &App, paths: &[std::path::PathBuf]| s.tabs.is_empty() || paths.iter().any(|p| !edit::image_pages::is_image(p)));
+    }
+    let root = root
         .on_key_up(keymap::key_up)
+        .on_window_focus(|s: &mut App, focused: bool, tx: &mut Tx| {
+            if focused {
+                tx.live_only();
+            } else {
+                s.clear_bars();
+            }
+        })
         .on_any_press(|s: &mut App, _, _, _| s.keyed = false)
         // Nothing fades, scales or slides in (DESIGN.md); leaving keeps its motion.
         .instant_entrances()
         .on_button(nav::on_button)
         .child(chrome::tab_bar(s, k, insets, strip_w))
-        .child(chrome::body(s, k, dark, cx.window_size(), viewer::viewer(s, k, dark)));
+        .child(chrome::body(s, k, dark, cx.window_size(), cx.layout_with("body", |r| r[1]).unwrap_or(chrome::TITLEBAR_H), viewer::viewer(s, k, dark)));
     let root = files::drop_target(root);
     // Linux has no native pop-up menus: Rune hands them over and rune-kit draws them.
     let mut layer = Vec::new();
@@ -196,7 +224,8 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     layer.extend(default_app::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(edit::text_edit::toast(s, k, cx.layout_with("root", |r| r[2])));
     layer.extend(agents::view::offer(s, k, cx.layout_with("root", |r| r[2])));
-    layer.extend(updater::view::toast(s, k, cx.layout_with("root", |r| r[2])));
+    let width = cx.layout_with("root", |r| r[2]);
+    layer.extend(updater::view::toast(s, k, width).or_else(|| whats_new::toast(s, k, width)));
     layer.extend(store::toast(s, k, cx.layout_with("root", |r| r[2])));
     #[cfg(target_arch = "wasm32")]
     layer.extend(drive::toast(s, k, cx.layout_with("root", |r| r[2])));
@@ -212,6 +241,7 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     edit::redact::dialog(s, k, &mut layer);
     edit::dialogs(s, k, &mut layer);
     export::dialog(s, k, &mut layer);
+    image_export::layers(s, k, &mut layer);
     edit::closing_dialog(s, k, &mut layer);
     // Google Drive's sign-in, asked before Google's own window opens.
     #[cfg(target_arch = "wasm32")]
@@ -223,6 +253,7 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     // A document link's question: a file outside the folder, or the file to choose.
     chrome::gotor_dialog(s, k, &mut layer);
     about::dialog(s, k, &mut layer);
+    whats_new::dialog(s, k, &mut layer);
     recovery::dialog(s, k, &mut layer);
     recovery::failed_dialog(s, k, &mut layer);
     recovery::changed_dialog(s, k, &mut layer);
@@ -346,6 +377,12 @@ pub fn run() {
     rune::set_app_icon_resource(1);
     #[cfg(all(unix, not(target_os = "macos")))]
     let _ = rune::set_app_icon(include_bytes!("../assets/icon/png/icon-256.png"));
+    #[cfg(target_arch = "wasm32")]
+    if mobile_web::selected() {
+        web_assets::start();
+        i18n::init();
+        return mobile_web::run();
+    }
     frames::init();
     // The theme's kit is parsed from its tokens once per appearance; do it while AppKit starts.
     let _ = crate::background::spawn("kit", || {
@@ -381,7 +418,7 @@ pub fn run() {
         // The page's keys without modifiers, once the focused control passed them on (keymap.rs).
         on_key: Some(keymap::after),
         min_size: Some((480.0, 360.0)),
-        ..AppSpec::new(brand::NAME, WINDOW, app::init, view)
+        ..AppSpec::new(brand::NAME, boot::window_size(), app::init, view)
     };
     // The tabs sit in the titlebar band, the traffic lights centred on them.
     let app = rune::App::new(spec)
@@ -401,7 +438,15 @@ pub fn run() {
             if !split::alt(s, m.alt) && !tapped {
                 tx.live_only();
             }
-        });
+        })
+        // Where the window is, for the session (`App::placed`).
+        .on_placement(App::placed);
+    // The window reopens where the session left it, maximized if it was: Rune places it before
+    // its first frame, and opens it where a new window would if no display shows that spot.
+    let app = match boot::placement() {
+        Some(p) => app.window_placement(p),
+        None => app,
+    };
     // Pages on the GPU (where the feature is built in and READER_GPU allows it) and 3D viewports
     // draw in Rune's frame through the compositor, on every build: the browser has no page engine
     // but still shows a page's 3D viewport. A frame with neither is Rune's own.

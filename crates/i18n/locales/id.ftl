@@ -1429,7 +1429,7 @@ ocr-models-about = Membaca pindaian dengan lebih baik. 31 MB, diunduh saat perta
 all-commands = Semua perintah…
 mark-up = Markup
 draw = Gambar
-text-box = Teks
+text-box = Tambah teks
 add-text-box = Tambahkan kotak teks
 add-note = Tambahkan catatan
 more = Lainnya
@@ -2206,3 +2206,528 @@ drive-save-as-about = PDF baru masuk ke Google Drive, dan tab ini bekerja dengan
 drive-save-as-name = Nama berkas
 drive-disconnect = Putuskan Google Drive
 drive-disconnected = Google Drive diputuskan
+
+web-files-stay-local = File Anda tetap di perangkat ini.
+web-open-from-drive = Buka dari Google Drive
+web-save-to-drive = Simpan ke Google Drive
+web-privacy = Privasi
+web-privacy-about = PDF yang Anda buka dan posisi baca Anda hanya disimpan di perangkat ini, di penyimpanan browser, agar dapat dibuka kembali dengan cepat, hingga Anda menghapusnya atau browser menghapusnya untuk mengosongkan ruang. Hapus semuanya di Pengaturan. Hanya file yang Anda pilih untuk dibagikan atau dikirim ke Google Drive yang keluar dari browser.
+web-markup-and-edit = Penandaan dan edit
+web-save-copy = Simpan salinan
+web-arrange-pages = Atur halaman
+web-export-reduce = Ekspor atau perkecil ukuran file
+web-no-outline = Dokumen ini tidak memiliki kerangka.
+web-return-to-pdf = Kembali ke PDF
+web-clear-recents = Hapus file terbaru
+web-move-earlier = Pindahkan lebih awal
+web-move-later = Pindahkan lebih akhir
+web-export-plain-text = Teks biasa
+web-export-markdown = Markdown
+web-ocr-about = Unduh model pengenalan jika perlu dan kenali halaman hasil pindai di perangkat ini.
+web-redact-about-properties = Teks yang cocok di properti dokumen, bookmark, dan anotasi juga dihapus.
+web-previous = Sebelumnya
+web-next = Berikutnya
+web-recent-files = File terbaru
+web-remove-recent = Hapus { $name } dari file terbaru
+web-release-scope = Sorotan di semua aplikasi. Fitur berbeda di tiap perangkat.
+
+## What's new
+whats-new = Yang baru
+whats-new-in = Yang baru di versi { $version }
+now-using = Anda sekarang menggunakan versi { $version }
+see-whats-new = Lihat yang baru
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = Gabungkan PDF…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = Buat PDF dari gambar…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = Letakkan PDF atau gambar di sini, atau tekan { $keys }
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = Gambar…
+# Command palette and dialog title for export-page-images.
+export-as-images = Ekspor halaman sebagai gambar
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = Ekspor sebagai gambar…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = Gambar tersemat…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = Ekspor gambar tersemat
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = Pilih halaman ganjil
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = Pilih halaman genap
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = Balik urutan halaman
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = Balik urutan
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = Pisahkan…
+# Command palette: open the Split dialog.
+split-pdf-long = Pisahkan PDF
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = Ratakan formulir dan markup…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = Ambil tangkapan
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = Hapus semua metadata…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = Batasi izin…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = Pangkas margin
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = Memangkas setiap halaman ke konten yang digambarnya
+# Command palette: open Properties on the Security tab.
+show-security = Tampilkan keamanan
+# Command palette: open Properties on the Fonts tab.
+show-fonts = Tampilkan font
+# Command palette: open Properties on the Attachments tab.
+show-attachments = Tampilkan lampiran
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = Tampilkan kotak halaman
+
+# Properties inspector tabs.
+props-tab-info = Info
+props-tab-security = Keamanan
+props-tab-fonts = Font
+props-tab-attachments = Lampiran
+props-tab-boxes = Kotak halaman
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = Hapus semua metadata, termasuk XMP
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = Mengosongkan kolom di atas (ketik kembali yang ingin dipertahankan), serta menghapus aplikasi, produser, tanggal, dan paket XMP.
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = Hapus metadata
+# Properties -> Info facts labels.
+meta-words = Kata
+meta-characters = Karakter
+meta-counting = Menghitung…
+meta-tagged = Bertag
+meta-language = Bahasa
+meta-pdfa = PDF/A
+meta-fast-web-view = Tampilan web cepat
+meta-yes = Ya
+meta-no = Tidak
+# Hint pill after stripping metadata.
+props-metadata-removed = Metadata dihapus
+
+# Properties -> Security tab.
+sec-not-protected = Tidak dilindungi
+sec-not-protected-about = Siapa pun dapat membuka, mencetak, menyalin, dan mengubahnya.
+sec-encryption = Enkripsi
+sec-password-to-open = Kata sandi untuk membuka
+sec-encrypted-metadata = Metadata terenkripsi
+sec-what-people-can-do = Yang dapat dilakukan orang
+sec-honour-note = Aplikasi memilih sendiri apakah mematuhi pembatasan ini.
+sec-change-protection = Ubah perlindungan…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total } font
+fonts-summary-unembedded = { $total } font · { $unembedded } tidak tersemat
+fonts-embedded-subset = Subset tersemat
+fonts-embedded = Tersemat
+fonts-not-embedded = Tidak tersemat
+fonts-pages = Halaman { $pages }
+fonts-page = Halaman { $page }
+fonts-empty-title = Tidak ada font
+fonts-empty-about = Halamannya tidak berisi teks, atau hanya gambar.
+
+# Properties -> Attachments tab.
+attach-empty-title = Belum ada lampiran
+attach-empty-about = File yang dilampirkan di sini ikut tersimpan di dalam PDF.
+attach-add = Tambahkan lampiran…
+attach-save = Simpan lampiran…
+attach-remove = Hapus lampiran
+attach-on-page = Di halaman { $page }
+attach-added-date = Ditambahkan { $date }
+attach-removed-hint = “{ $name }” dihapus
+attach-saved-hint = “{ $name }” disimpan
+attach-save-failed = Tidak dapat menyimpan “{ $name }”
+attach-add-failed = Tidak dapat melampirkan “{ $name }”
+
+# Properties -> Page boxes tab.
+boxes-page = Halaman
+boxes-of = dari { $total }
+boxes-prev-page = Halaman sebelumnya
+boxes-next-page = Halaman berikutnya
+boxes-size = Ukuran
+boxes-orientation = Orientasi
+boxes-portrait = Potret
+boxes-landscape = Lanskap
+boxes-square = Persegi
+boxes-rotation = Rotasi
+boxes-media = Kotak media
+boxes-crop = Kotak pangkas
+boxes-trim = Kotak potong
+boxes-bleed = Kotak bleed
+boxes-art = Kotak ilustrasi
+boxes-at = di { $x }, { $y }
+boxes-same-as-crop = Sama dengan kotak pangkas
+boxes-same-as-media = Sama dengan kotak media
+boxes-sizes-heading = Ukuran dalam dokumen ini
+boxes-pages-range = Halaman { $range } · { $desc }
+boxes-page-single = Halaman { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Perlindungan
+enc-mode-open = Kata sandi untuk membuka
+enc-mode-restrict = Hanya pembatasan
+enc-restrict-about = Siapa pun dapat membukanya. Mengubah apa yang diizinkan memerlukan kata sandi izin.
+enc-restrict-toggle = Batasi apa yang dapat dilakukan orang
+enc-owner-password = Kata sandi izin
+enc-owner-verify = Verifikasi kata sandi izin
+enc-allow-heading = Izinkan orang untuk
+enc-perm-print = Mencetak
+enc-perm-print-hq = Mencetak dengan kualitas tinggi
+enc-perm-copy = Menyalin teks dan gambar
+enc-perm-modify = Mengubah konten
+enc-perm-annotate = Menambahkan komentar
+enc-perm-fill = Mengisi formulir
+enc-perm-assemble = Menyisipkan, memutar, dan menghapus halaman
+enc-perm-accessibility = Membaca dengan pembaca layar
+enc-encrypt-metadata = Enkripsi metadata juga
+enc-restrict-button = Batasi izin
+enc-err-same-password = Gunakan kata sandi yang berbeda dari kata sandi untuk membukanya.
+enc-err-nothing-restricted = Tidak ada yang dibatasi. Hapus centang untuk hal yang tidak boleh dilakukan orang.
+
+# Flatten forms and markup dialog.
+flatten-title = Ratakan formulir dan markup di “{ $name }”?
+flatten-about = Semuanya menjadi bagian dari halaman: tidak lagi dapat diisi atau diedit. Urungkan berfungsi sampai Anda menyimpan.
+flatten-forms-check = Ratakan kolom formulir ({ $count })
+flatten-markup-check = Ratakan komentar dan markup ({ $count })
+flatten-scripts-warn = Formulir ini menjalankan skrip (perhitungan, pemeriksaan). Kolom yang telah diratakan tidak lagi menjalankannya.
+flatten-signed-warn = Tanda tangan digitalnya tidak akan lagi valid.
+flatten-btn-both = Ratakan formulir dan markup
+flatten-btn-forms = Ratakan kolom formulir
+flatten-btn-markup = Ratakan markup
+flatten-choose-one = Pilih yang akan diratakan.
+flatten-done-both = { $forms } kolom dan { $markup } komentar telah diratakan
+flatten-done-forms = { $count } kolom formulir telah diratakan
+flatten-done-markup = { $count } komentar telah diratakan
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Format
+img-export-resolution = Resolusi
+img-export-quality = Kualitas
+img-export-webp-note = Gambar WebP disimpan secara lossless.
+img-export-summary-each = { $count } gambar · { $w } × { $h } px
+img-export-summary-first = { $count } gambar · { $w } × { $h } px untuk halaman { $page }
+img-export-size-warn = Halaman { $page } berukuran { $w } × { $h } px; mungkin perlu waktu.
+img-export-btn-one = Ekspor gambar…
+img-export-btn-many = Ekspor { $count } gambar…
+img-export-folder-title = Pilih folder untuk gambar
+img-export-progress = Mengekspor halaman { $current } dari { $total }…
+img-export-replace-title = Ganti { $count } gambar di “{ $folder }”?
+img-export-replace-about = File yang sudah ada dengan nama yang sama akan ditimpa.
+img-export-replace-btn = Ganti gambar
+img-export-done = { $count } gambar diekspor
+img-export-show-folder = Tampilkan di folder
+img-export-failed = Tidak dapat mengekspor gambar
+img-export-try-again = Coba lagi
+
+embed-format-original = Asli
+embed-skip-small = Lewati gambar di bawah 32 × 32 px
+embed-counting = Menghitung gambar…
+embed-summary = { $images } gambar di { $pages } halaman
+embed-summary-one-page = { $images } gambar di 1 halaman
+embed-empty = Tidak ada gambar di halaman-halaman ini
+embed-all-pages-btn = Ekspor dari semua halaman
+embed-export-failed = Tidak dapat mengekspor gambar tersemat
+
+# Split PDF dialog.
+split-title = Pisahkan “{ $name }”
+split-mode = Pisahkan
+split-mode-count = Berdasarkan jumlah halaman
+split-mode-at = Pada halaman
+split-mode-bookmarks = Berdasarkan penanda
+split-pages-per-file = Halaman per file
+split-start-at = Mulai file baru pada
+split-start-at-placeholder = 5, 9, 14
+split-err-count = Ketik angka dari 1 hingga { $max }
+split-err-pages = Ketik nomor halaman dari 2 hingga { $max }
+split-err-bookmarks = Dokumen ini tidak memiliki penanda tingkat atas.
+split-unsaved-note = Termasuk perubahan Anda yang belum disimpan.
+split-btn = Pisahkan menjadi { $count } file…
+split-folder-title = Pilih folder untuk PDF hasil pemisahan
+split-replace-title = Ganti { $count } file di “{ $folder }”?
+split-replace-btn = Ganti file
+split-done = Dipisahkan menjadi { $count } file
+split-failed = Tidak dapat memisahkan dokumen
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = Gabungkan PDF
+merge-this-document = { $name } (dokumen ini)
+merge-pages-count = { $count } halaman
+merge-remove-file = Hapus dari daftar
+merge-add-files = Tambahkan file…
+merge-total = { $files } file · { $pages } halaman
+merge-btn = Gabungkan { $count } file
+merge-err-need-two = Tambahkan file lain untuk digabungkan.
+merge-failed = Tidak dapat menggabungkan PDF
+merge-picker-title = Pilih PDF untuk digabungkan
+images-to-pdf-picker-title = Pilih gambar untuk PDF baru
+images-to-pdf-done = PDF dibuat dari { $count } gambar
+
+# Trim margins (auto-crop).
+trim-done = { $count } halaman dipangkas
+trim-done-skipped = { $count } halaman dipangkas · { $skipped } tidak ada yang perlu dipangkas
+trim-nothing = Tidak ada yang perlu dipangkas di halaman-halaman ini
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Seret untuk menangkap area
+snapshot-save = Simpan…
+snapshot-copy = Salin
+snapshot-close = Tutup
+snapshot-copied = Gambar { $w } × { $h } px disalin
+snapshot-saved = Tangkapan disimpan
+snapshot-copy-failed = Tidak dapat menyalin gambar
+snapshot-save-failed = Tidak dapat menyimpan tangkapan
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = Ratakan kolom formulir di “{ $name }”?
+flatten-title-markup = Ratakan markup di “{ $name }”?
+embed-empty-all = PDF ini tidak memiliki gambar tersemat.
+
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = Simpan sebagai PDF/A…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = Susun di lembar…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = Hapus tanda air…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = Tambahkan kepala dan kaki halaman…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = Konversi ke abu-abu…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = Buat buklet…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = Tambahkan margin…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = Tampilkan rincian ukuran file
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = Simpan salinan tampilan web cepat…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = Tampilkan ruang warna
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = Tampilkan jumlah anotasi
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up, 2-up, 4-up, halaman per lembar, imposisi, buklet, jahitan pelana
+kw-margins = perbesar halaman, bleed, kotak halaman
+kw-greyscale = skala abu-abu, grayscale, hitam putih, monokrom
+kw-fast-web = linearisasi, linearize, optimalkan untuk web
+kw-pdfa = arsip, pengarsipan, PDF/A-2b, jangka panjang
+kw-watermarks = hapus tanda air, stempel, teks latar belakang
+kw-header-footer = tajuk berjalan, kaki halaman, tanggal, nomor halaman
+kw-size = analisis, kenapa begitu besar, ruang terpakai
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = Susun di lembar
+impose-mode = Tata letak
+impose-mode-nup = Halaman per lembar
+impose-mode-booklet = Buklet
+impose-per-sheet = Halaman per lembar
+impose-binding = Penjilidan
+impose-binding-left = Tepi kiri
+impose-binding-right = Tepi kanan
+impose-sheet = Lembar
+impose-orientation = Orientasi
+impose-orient-portrait = Potret
+impose-orient-landscape = Lanskap
+impose-booklet-orient-note = Lembar lanskap, dua halaman bersebelahan.
+impose-order = Urutan
+impose-order-row-ltr = Mendatar, lalu ke bawah
+impose-order-col-ltr = Ke bawah, lalu mendatar
+impose-order-row-rtl = Kanan ke kiri, lalu ke bawah
+impose-booklet-padding = { $pages } halaman, { $sheets } lembar. { $blanks } halaman kosong di bagian akhir.
+impose-gutter = Celah
+impose-margin = Margin
+impose-auto-rotate = Putar halaman agar pas
+impose-pages = Halaman
+impose-scope-all = Semua halaman
+impose-scope-selected = { $count ->
+   *[other] Halaman dipilih ({ $count })
+}
+impose-scope-range = Halaman…
+impose-sheet-of = Lembar { $current } dari { $total }
+impose-prev-sheet = Lembar sebelumnya
+impose-next-sheet = Lembar berikutnya
+impose-foot-nup = { $pages } halaman pada { $sheets } lembar ({ $paper }, { $orient }). Urungkan akan mengembalikannya.
+impose-foot-booklet = { $pages } halaman pada { $sheets } lembar, dicetak di kedua sisi. Balik pada tepi pendek.
+impose-btn-nup = Susun halaman
+impose-btn-booklet = Buat buklet
+impose-err-number = Ketik angka, 0 atau lebih.
+impose-err-tight = Margin tidak menyisakan ruang untuk halaman. Perkecil marginnya.
+impose-done-nup = { $pages } halaman disusun pada { $sheets } lembar
+impose-done-booklet = Buklet dibuat pada { $sheets } lembar
+impose-failed = Tidak dapat menyusun halaman
+
+# Page size dialog: Add margins mode.
+size-mode-paper = Ukuran kertas
+size-mode-margins = Margin
+margin-top = Atas
+margin-bottom = Bawah
+margin-left = Kiri
+margin-right = Kanan
+margin-link = Sama di semua sisi
+margin-content = Konten
+margin-keep = Tetap di tempat
+margin-centre = Tengahkan di halaman
+margin-foot-same = { $count } halaman mulai dari { $from } hingga { $to }.
+margin-foot-mixed = Menambahkan margin pada { $count } halaman.
+margin-btn = Tambahkan margin
+margin-err-number = Ketik angka untuk setiap sisi, 0 atau lebih.
+margin-err-too-large = Halaman tidak boleh lebih besar dari 5.080 × 5.080 mm.
+margin-err-zero = Ketik margin untuk setidaknya satu sisi.
+margin-done = { $count ->
+   *[other] Menambahkan margin pada { $count } halaman
+}
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = Isi file ini
+size-readout = { $category }: { $size }, { $share }% dari file
+size-bar-now = Sekarang
+size-bar-copy = Salinan
+size-col-category = Kategori
+size-col-size = Ukuran
+size-col-share = Porsi
+size-col-copy = Salinan
+size-cat-images = Gambar
+size-cat-fonts = Font
+size-cat-content = Aliran konten
+size-cat-metadata = Metadata & XMP
+size-cat-attachments = Lampiran
+size-cat-annots = Anotasi & formulir
+size-cat-structure = Struktur
+size-none = Tidak ada
+size-bytes-tip = { $bytes } byte
+size-superseded = Termasuk { $size } dari { $updates } penyimpanan sebelumnya, yang dihapus di setiap tingkat.
+size-reading = Membaca isi file…
+size-failed = Tidak dapat membaca isi file ini.
+reduce-linearize = Tampilan web cepat
+reduce-linearize-help = Halaman pertama tampil sebelum sisa file tiba.
+
+# Remove watermarks dialog.
+wm-title = Hapus tanda air
+wm-select-all = Pilih semua
+wm-selected-count = { $selected } dari { $total }
+wm-kind-annotation = Anotasi tanda air
+wm-kind-marked = Tanda air bertanda
+wm-kind-layer = Lapisan tanda air
+wm-kind-stamp = Anotasi stempel
+wm-kind-artwork = Gambar berulang
+wm-places = { $count ->
+   *[other] { $count } tempat
+}
+wm-scanning = Mencari tanda air · halaman { $current } dari { $total }
+wm-empty-title = Tidak ada tanda air yang ditemukan
+wm-empty-about = Mencari di semua { $pages } halaman untuk anotasi tanda air dan stempel, tanda air bertanda, lapisan tanda air, dan gambar samar yang berulang.
+wm-empty-add = Tambahkan tanda air…
+wm-scan-failed = Tidak dapat mencari tanda air
+wm-foot = { $count ->
+   *[other] Menghapus { $count } tanda air dari { $pages } halaman. Urungkan akan mengembalikannya.
+}
+wm-foot-none = Centang tanda air yang akan dihapus.
+wm-btn = { $count ->
+   *[other] Hapus { $count } tanda air
+}
+wm-done = { $count ->
+   *[other] { $count } tanda air dihapus
+}
+wm-failed = Tidak dapat menghapus tanda air
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = Tambahkan kepala dan kaki halaman
+hf-about = Kata-kata di bagian atas dan bawah setiap halaman.
+hf-position = Posisi
+hf-words-at = Teks di { $slot }
+hf-chip-date = Tanggal
+hf-chip-page = Halaman
+hf-chip-pages = Halaman
+hf-chip-title = Judul
+hf-chip-filename = Nama file
+hf-chip-tip = Menyisipkan { $token }: { $example }
+hf-font = Font
+hf-font-sans = Sans
+hf-font-serif = Serif
+hf-font-mono = Mono
+hf-font-other = Font lain…
+hf-size = Ukuran
+hf-date-style = Gaya tanggal
+hf-from-edge = Dari tepi
+hf-skip-first = Lewati halaman pertama
+hf-err-unknown-macro = “{ $token }” tidak dapat diisi. Gunakan salah satu tombol di bawah.
+hf-err-empty = Ketik teks di setidaknya satu tempat.
+hf-foot = { $count ->
+   *[other] Pada { $count } halaman.
+}
+hf-btn = Tambahkan kepala dan kaki halaman
+hf-done = { $count ->
+   *[other] Kepala dan kaki halaman ditambahkan ke { $count } halaman
+}
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = Halaman
+props-colour-label = Warna
+props-annots-label = Anotasi
+props-colour-heading = Warna dalam dokumen ini
+props-colour-convert = Konversi ke abu-abu…
+props-colour-col-space = Ruang warna
+props-colour-col-pages = Halaman
+props-colour-col-used = Digunakan untuk
+props-colour-output-intent = Tujuan keluaran
+props-colour-none = Tidak ada
+props-colour-images = { $count ->
+   *[other] Gambar ({ $count })
+}
+props-colour-text-drawings = teks, grafik
+props-annots-heading = Anotasi dalam dokumen ini
+props-annots-col-type = Jenis
+props-annots-col-count = Jumlah
+props-annots-empty = Tidak ada anotasi
+
+# Save as PDF/A dialog.
+pdfa-title = Simpan sebagai PDF/A
+pdfa-about = Salinan arsip dari “{ $name }”.
+pdfa-standard = Standar
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+   *[other] { $count } font tersemat
+}
+pdfa-fonts-none = Tidak ada font untuk disematkan
+pdfa-fonts-missing = Ada { $count } font yang tidak tertanam atau tidak ada di komputer ini, termasuk “{ $font }”. Pasang, lalu periksa lagi.
+pdfa-check-again = Periksa lagi
+pdfa-colour = Menambahkan tujuan keluaran sRGB
+pdfa-colour-kept = Mempertahankan tujuan keluaran yang ada
+pdfa-transparency = Transparansi dipertahankan (diizinkan di PDF/A-2)
+pdfa-scripts-remove = { $count ->
+   *[other] { $count } skrip akan dihapus
+}
+pdfa-scripts-none = Tidak ada skrip
+pdfa-attachments-remove = { $count ->
+   *[other] { $count } lampiran non-PDF/A akan dihapus
+}
+pdfa-attachments-none = Tidak ada lampiran untuk dihapus
+pdfa-password = Salinan tidak memiliki kata sandi
+pdfa-metadata = XMP akan ditulis
+pdfa-signed-warn = Tanda tangan digital tidak akan tetap valid di salinan arsip.
+pdfa-btn = Simpan salinan PDF/A…
+pdfa-saved = “{ $name }” disimpan
+pdfa-failed = Tidak dapat menyimpan salinan PDF/A
+
+# Convert to greyscale dialog.
+grey-title = Konversi ke abu-abu
+grey-include-markup = Markup dan kolom formulir juga
+grey-summary = Mengubah { $images } gambar dan { $spaces } ruang warna di { $pages } halaman. Teks tetap menjadi teks yang dapat dipilih.
+grey-btn = Konversi ke abu-abu
+grey-done = { $count ->
+   *[other] { $count } halaman dikonversi ke abu-abu
+}
+grey-failed = Tidak dapat mengonversi ke abu-abu
+grey-already = Halaman-halaman ini sudah berwarna abu-abu.

@@ -1,11 +1,12 @@
 //! The toolbar's tool group, between the page number and the layout: the tools as labelled
-//! buttons (Highlight ▾, Note, Draw ▾, Text, Sign ▾ by default), the ▾ menus beside three of them,
-//! the ⋯ menu after Find (Insert after page n, Pages, Add, Document, then Customize toolbar…,
+//! buttons (Highlight ▾, Note, Draw ▾, Edit text, Add text, Sign ▾, Stamp ▾ by default), the ▾
+//! menus beside four of them, the ⋯ menu after Find (Insert after page n, Pages, Add, Document, then Customize toolbar…,
 //! Settings… and All commands…), and customising the group: Customize toolbar… (⋯, View, a right-click on the
 //! toolbar) shows a grid of every tool to drag into the group, out of it or along it, or click to
 //! add, with Reset to default. Only the group changes; the ends stay. Each tool is a command with a tool id in the
 //! one table (`menu.rs`), so the group runs what the menus and the palette do and adds no logic.
-//! A narrow toolbar drops the labels, then folds tools from the end into ⋯.
+//! A narrow toolbar folds its last tool into ⋯, then drops the labels, then folds more tools from
+//! the end.
 
 use reader_i18n::t;
 use crate::app::App;
@@ -15,8 +16,10 @@ use rune::{Drag, El, Icon, Live, Phase, PointerPress, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement};
 use rune_theme_opencode::icons as ic;
 
-/// The group by default: the most-used marks, then signing.
-pub const DEFAULT: &[&str] = &["highlight", "note", "draw", "text-box", "sign", "stamps"];
+/// The group by default: the most-used marks, changing the page's own text beside adding a text
+/// box (with only Add text in view, people took it for the way to change text and found none),
+/// then signing.
+pub const DEFAULT: &[&str] = &["highlight", "note", "draw", "edit-text", "text-box", "sign", "stamps"];
 
 /// The theme has the clockwise turn only; this is its mirror.
 pub static ROTATE_LEFT: Icon = Icon { name: "rotate-counterclockwise", view: 16.0, body: r#"<g transform="matrix(-1 0 0 1 16 0)"><path d="M14.1992 8C14.1992 9.18669 13.8473 10.3467 13.188 11.3334C12.5288 12.3201 11.5917 13.0892 10.4953 13.5433C9.39897 13.9974 8.19257 14.1162 7.02868 13.8847C5.86479 13.6532 4.7957 13.0818 3.95658 12.2426C3.11747 11.4035 2.54602 10.3344 2.31451 9.17054C2.083 8.00666 2.20182 6.80026 2.65594 5.7039C3.11007 4.60754 3.87911 3.67047 4.8658 3.01118C5.85249 2.35189 7.01253 2 8.19922 2C9.87922 2 11.4859 2.66667 12.6926 3.82667L14.1992 5.33333M10.866 5.33333L14.1992 5.33333L14.1993 2" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/></g>"# };
@@ -42,6 +45,15 @@ pub static BLANK_PAGE: Icon = Icon { name: "blank-page", view: 16.0, body: r#"<p
 pub static INTERLEAVE: Icon = Icon { name: "interleave", view: 16.0, body: r#"<path d="M3.5 2.5V6L8 9.5L12.5 6V2.5M8 9.5V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static DEINTERLEAVE: Icon = Icon { name: "deinterleave", view: 16.0, body: r#"<path d="M8 2.5V6.5M8 6.5L3.5 10V13.5M8 6.5L12.5 10V13.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 pub static INSERT: Icon = Icon { name: "insert-pages", view: 16.0, body: r#"<path d="M9 2.5H3.5V13.5H12.5V6L9 2.5ZM8.5 2.5V6.5H12.5M8 8V12M6 10H10" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static SPLIT_PAGES: Icon = Icon { name: "split-pages", view: 16.0, body: r#"<path d="M6.5 2.5H2.5V13.5H6.5M9.5 2.5H13.5V13.5H9.5M8 1.5V4M8 6.5V9.5M8 12V14.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static REVERSE: Icon = Icon { name: "reverse", view: 16.0, body: r#"<path d="M4.5 2.5V13M2 10.5L4.5 13L7 10.5M11.5 13.5V3M9 5.5L11.5 3L14 5.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static FLATTEN: Icon = Icon { name: "flatten", view: 16.0, body: r#"<path d="M2.5 2.5H13.5V4.5H2.5V2.5ZM4 6.5H12V8.5H4V6.5ZM8 9.5V13.5M6 11.5L8 13.5L10 11.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static SNAPSHOT: Icon = Icon { name: "snapshot", view: 16.0, body: r#"<path d="M2.5 5.5V2.5H5.5M10.5 2.5H13.5V5.5M13.5 10.5V13.5H10.5M5.5 13.5H2.5V10.5M7 2.5H9M7 13.5H9M2.5 7V9M13.5 7V9" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+pub static PAPERCLIP: Icon = Icon { name: "paperclip", view: 16.0, body: r#"<path d="M11.5 4V10.5A3.5 3.5 0 0 1 4.5 10.5V3.5A2.5 2.5 0 0 1 9.5 3.5V10A1.5 1.5 0 0 1 6.5 10V4.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"# };
+/// An open padlock, for "Not protected" on the Security tab (the theme has only the closed one).
+pub static LOCK_OPEN: Icon = Icon { name: "lock-open", view: 16.0, body: r#"<path d="M3.5 7.5H12.5V13.5H3.5V7.5ZM8 10V11M5.5 7.5V4.5C5.5 3.4 6.4 2.5 7.5 2.5C8.6 2.5 9.5 3.4 9.5 4.5V5.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
+/// A page with rules at its head and foot, for Header and footer.
+pub static HEADER_FOOTER: Icon = Icon { name: "header-footer", view: 16.0, body: r#"<path d="M3.5 2.5H12.5V13.5H3.5V2.5ZM5.5 5H10.5M5.5 11H10.5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round"/>"# };
 
 /// The toolbar as the settings file has it (`[toolbar]`): its own tools, and their words.
 pub fn load(s: &mut App) {
@@ -106,7 +118,7 @@ fn ends_as(s: &App, k: &Kit, labels: bool, narrow: bool, zoom: f32) -> (f32, f32
     // Page layout, Find and ⋯, with zoom out and in and Notes when there's room; the zoom between.
     let notes = match crate::edit::notes::count(s) {
         _ if narrow => 0.0,
-        0 => button_w(k, "", true) + 2.0,
+        0 => 30.0,
         c => button_w(k, &c.to_string(), true) + 2.0,
     };
     let buttons = if narrow { 3.0 } else { 5.0 };
@@ -138,8 +150,17 @@ fn fit(s: &App, k: &Kit, tools: &[&'static Command]) -> (bool, usize) {
     }
     let room = |labels: bool| s.canvas[0] - 2.0 * end_w(s, k, labels) - 16.0;
     let all = |labels: bool| tools.iter().map(|e| tool_w(k, e, labels)).sum::<f32>();
-    if !s.hide_labels && all(true) <= room(true) {
-        return (true, tools.len());
+    if !s.hide_labels {
+        if all(true) <= room(true) {
+            return (true, tools.len());
+        }
+        // The words go only when folding the last tool into ⋯ isn't enough: Edit text and Add text
+        // are told apart by them (their icons alone read alike), and at 1280 pt the default group
+        // is one tool too wide for them.
+        let last = tools.last().map_or(0.0, |e| tool_w(k, e, true));
+        if all(true) - last <= room(true) {
+            return (true, tools.len().saturating_sub(1));
+        }
     }
     let room = room(false);
     let mut used = 0.0;
@@ -172,38 +193,67 @@ fn tool_button(s: &App, k: &Kit, e: &'static Command, labels: bool) -> El {
     let on = markup::pressed(s, id);
     let keys = crate::keymap::label(id);
     let k = if on { crate::chrome::on_kit(k.dark) } else { k };
+    // One control, two targets: the words give up their trailing padding to the ▾ beside them,
+    // keeping one inset (4), so the two read as one. When the tool is on, one pressed capsule
+    // spans both (the row paints it; the two buttons paint nothing of their own), so the pill
+    // keeps the ▾'s inset on the right instead of ending 4 pt after the words.
+    let joined = joined_pill(s, k, id);
     let main = if labels {
-        Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).pressed(on).help(e.name()).shortcut(keys).on_press(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
+        let b = Button::new(label(e)).variant(ButtonVariant::GhostMuted).control_size(ControlSize::Large).icon(glyph).pressed(on).help(e.name()).shortcut(keys).on_press(move |s: &mut App, tx: &mut Tx| run(s, e, tx));
+        let b = if joined { b.skin_with(quiet) } else { b };
+        b.build(k)
     } else {
         IconButton::new(glyph).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).pressed(on).help(e.name()).shortcut(keys).on_press(move |s: &mut App, tx: &mut Tx| run(s, e, tx)).build(k)
     };
     let main = main.key(format!("tool-{id}")).preserve_focus_on_press(true);
     let arrow = match id {
-        "sign" => Some(crate::edit::sign::arrow(s, k)),
-        "stamps" => Some(crate::edit::stamping::arrow(s, k)),
-        "highlight" | "draw" => Some(options(s, k, id).build(k, &mut Vec::new())),
+        "sign" => Some(crate::edit::sign::arrow(s, k, joined)),
+        "stamps" => Some(crate::edit::stamping::arrow(s, k, joined)),
+        "highlight" | "draw" => Some(options(s, k, id, joined).build(k, &mut Vec::new())),
         _ => None,
     };
     match arrow {
-        // One control, two targets: the words give up their trailing padding to the ▾ beside them,
-        // keeping one inset (4), so the two read as one.
-        Some(a) => row().center_y().child(if labels { main.pr(4.0) } else { main }).child(a),
+        Some(a) => {
+            let r = row().center_y().child(if labels { main.pr(4.0) } else { main }).child(a);
+            if joined {
+                let radius = k.metrics.button.unwrap_or_else(|| rune_kit::ButtonMetrics::kit(k)).get(ControlSize::Large).radius;
+                r.radius(radius).fill(k.c.pressed)
+            } else {
+                r
+            }
+        }
         None => main,
     }
 }
 
-/// A tool's ▾: its options' trigger, as large a target as the toolbar's other buttons.
-pub fn arrow_button(k: &Kit, key: &str, name: &str, open: bool, f: impl Fn(&mut App) + 'static) -> El {
-    IconButton::new(&ic::CHEVRON_DOWN).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::tool_options(name)).expanded(open).on_press(f).build(k).key(key.to_string()).preserve_focus_on_press(true)
+/// A labelled dropdown tool that is on: its pressed capsule spans the tool and its ▾ together.
+pub(crate) fn joined_pill(s: &App, k: &Kit, id: &str) -> bool {
+    matches!(id, "sign" | "stamps" | "highlight" | "draw") && markup::pressed(s, id) && labels(s, k)
+}
+
+/// A button in a joined pill paints no surface of its own: the row's capsule is the only fill,
+/// and the buttons drop their hover and press washes so the capsule keeps one shape.
+fn quiet(mut s: rune_kit::ButtonSkin) -> rune_kit::ButtonSkin {
+    s.fill = rune::Color::TRANSPARENT;
+    (s.hover, s.pressed) = (rune::Color::TRANSPARENT, rune::Color::TRANSPARENT);
+    s
+}
+
+/// A tool's ▾: its options' trigger, as large a target as the toolbar's other buttons. `joined`
+/// when the tool's row already paints the pressed capsule across both targets (`tool_button`).
+pub fn arrow_button(k: &Kit, key: &str, name: &str, open: bool, joined: bool, f: impl Fn(&mut App) + 'static) -> El {
+    let b = IconButton::new(&ic::CHEVRON_DOWN).variant(IconButtonVariant::GhostMuted).control_size(ControlSize::Large).help(t::tool_options(name)).expanded(open).on_press(f);
+    let b = if joined { b.skin_with(quiet) } else { b };
+    b.build(k).key(key.to_string()).preserve_focus_on_press(true)
 }
 
 /// Highlight's and Draw's ▾ menus: the mark or the drawing tool, and the colour; with Rectangle,
 /// its fill too. Picking one turns the tool on with it.
-fn options(s: &App, k: &Kit, id: &'static str) -> Menu {
+fn options(s: &App, k: &Kit, id: &'static str, joined: bool) -> Menu {
     let key = format!("{id}-options");
     let open = s.custom.menu == Some(id);
     let name = crate::commands::tool(id).map_or("", label);
-    let trigger = arrow_button(k, &format!("{id}-arrow"), name, open, move |s: &mut App| s.custom.menu = if s.custom.menu == Some(id) { None } else { Some(id) });
+    let trigger = arrow_button(k, &format!("{id}-arrow"), name, open, joined, move |s: &mut App| s.custom.menu = if s.custom.menu == Some(id) { None } else { Some(id) });
     let mk = &s.edit.mk;
     let draw = id == "draw";
     let kinds: Vec<(Tool, &'static str)> = if draw {
@@ -341,7 +391,7 @@ pub fn more(s: &App, k: &Kit, rest: &[&'static Command]) -> Menu {
         m = page_commands::add_to(m.group_label(t::insert_after_page(page_commands::insert_gap(s))), s, |c| c.scope == Scope::Gap, None, close).separator();
         m = page_commands::add_to(m.group_label(t::pages()), s, |c| c.scope == Scope::Document, None, close).separator();
     }
-    let groups: [(&str, &[&str]); 2] = [(t::more_add(), &["image"]), (t::more_document(), &["reduce", "encrypt", "print"])];
+    let groups: [(&str, &[&str]); 2] = [(t::more_add(), &["image"]), (t::more_document(), &["reduce", "encrypt", "flatten-forms-and-markup", "print"])];
     for (title, ids) in groups {
         m = m.group_label(title);
         for e in ids.iter().filter_map(|id| crate::commands::by_id(id)) {
@@ -365,7 +415,7 @@ pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
             let _ = more(s, k, &rest).build(k, layer);
         }
         Some(id @ ("highlight" | "draw")) => {
-            let _ = options(s, k, id).build(k, layer);
+            let _ = options(s, k, id, joined_pill(s, k, id)).build(k, layer);
         }
         _ => {}
     }

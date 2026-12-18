@@ -1500,7 +1500,7 @@ ocr-models-about = Taramaları daha iyi okur. 31 MB, ilk gerektiğinde indirilir
 all-commands = Tüm Komutlar…
 mark-up = İşaretleme
 draw = Çiz
-text-box = Metin
+text-box = Metin ekle
 add-text-box = Metin Kutusu Ekle
 add-note = Not Ekle
 more = Diğer
@@ -2286,3 +2286,613 @@ drive-save-as-about = Yeni PDF Google Drive’ınıza gider ve bu sekme artık o
 drive-save-as-name = Dosya adı
 drive-disconnect = Google Drive bağlantısını kes
 drive-disconnected = Google Drive bağlantısı kesildi
+
+web-files-stay-local = Dosyalarınız bu cihazda kalır.
+web-open-from-drive = Google Drive’dan aç
+web-save-to-drive = Google Drive’a kaydet
+web-privacy = Gizlilik
+web-privacy-about = Açtığınız PDF’ler ve okuma konumunuz, hızlıca yeniden açmak için yalnızca bu cihazda, tarayıcı depolamasında, siz kaldırana veya tarayıcı yer açmak için silene kadar tutulur. Bunları Ayarlar’dan temizleyebilirsiniz. Yalnızca paylaşmayı veya Google Drive’a göndermeyi seçtiğiniz dosyalar tarayıcınızdan ayrılır.
+web-markup-and-edit = İşaretleme ve düzenleme
+web-save-copy = Kopya kaydet
+web-arrange-pages = Sayfaları sırala
+web-export-reduce = Dışa aktar veya dosya boyutunu küçült
+web-no-outline = Bu belgede ana hat yok.
+web-return-to-pdf = PDF’ye dön
+web-clear-recents = Son kullanılan dosyaları temizle
+web-move-earlier = Daha öne taşı
+web-move-later = Daha sonra taşı
+web-export-plain-text = Düz metin
+web-export-markdown = Markdown
+web-ocr-about = Gerekirse tanıma modellerini indirin ve taranmış sayfaları bu cihazda tanıyın.
+web-redact-about-properties = Belge özellikleri, yer imleri ve açıklamalardaki eşleşen metinler de kaldırılır.
+web-previous = Önceki
+web-next = Sonraki
+web-recent-files = Son kullanılan dosyalar
+web-remove-recent = Son kullanılan dosyalardan { $name } öğesini kaldır
+web-release-scope = Tüm uygulamalardaki yenilikler. Özellikler cihaza göre değişir.
+
+## What's new
+whats-new = Yenilikler
+whats-new-in = { $version } sürümündeki yenilikler
+now-using = Artık { $version } sürümünü kullanıyorsunuz
+see-whats-new = Yenilikleri Görüntüle
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = PDF’leri Birleştir…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = Görüntülerden PDF Oluştur…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = PDF’leri veya görüntüleri buraya bırakın ya da { $keys } tuşlarına basın
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = Görüntüler…
+# Command palette and dialog title for export-page-images.
+export-as-images = Sayfaları görüntü olarak dışa aktar
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = Görüntü olarak dışa aktar…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = Gömülü görüntüler…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = Gömülü görüntüleri dışa aktar
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = Tek sayfaları seç
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = Çift sayfaları seç
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = Sayfaları tersine çevir
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = Tersine çevir
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = Böl…
+# Command palette: open the Split dialog.
+split-pdf-long = PDF Böl
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = Formları ve işaretlemeleri düzleştir…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = Anlık görüntü al
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = Tüm meta verileri kaldır…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = İzinleri kısıtla…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = Kenar boşluklarını kırp
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = Her sayfayı çizdiklerine göre kırpar
+# Command palette: open Properties on the Security tab.
+show-security = Güvenliği göster
+# Command palette: open Properties on the Fonts tab.
+show-fonts = Yazı tiplerini göster
+# Command palette: open Properties on the Attachments tab.
+show-attachments = Ekleri göster
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = Sayfa kutularını göster
+
+# Properties inspector tabs.
+props-tab-info = Bilgi
+props-tab-security = Güvenlik
+props-tab-fonts = Yazı Tipleri
+props-tab-attachments = Ekler
+props-tab-boxes = Sayfa kutuları
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = XMP dahil tüm meta verileri kaldır
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = Yukarıdaki alanları temizler (saklamak istediğiniz alanları yazın) ve uygulama, üretici, tarihler ile XMP paketini kaldırır.
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = Meta verileri kaldır
+# Properties -> Info facts labels.
+meta-words = Sözcükler
+meta-characters = Karakterler
+meta-counting = Sayılıyor…
+meta-tagged = Etiketli
+meta-language = Dil
+meta-pdfa = PDF/A
+meta-fast-web-view = Hızlı web görünümü
+meta-yes = Evet
+meta-no = Hayır
+# Hint pill after stripping metadata.
+props-metadata-removed = Meta veriler kaldırıldı
+
+# Properties -> Security tab.
+sec-not-protected = Korumalı değil
+sec-not-protected-about = Herkes açabilir, yazdırabilir, kopyalayabilir ve değiştirebilir.
+sec-encryption = Şifreleme
+sec-password-to-open = Açmak için parola
+sec-encrypted-metadata = Şifrelenmiş meta veriler
+sec-what-people-can-do = Kullanıcıların yapabilecekleri
+sec-honour-note = Uygulamalar bu kısıtlamalara uyup uymamayı kendileri seçer.
+sec-change-protection = Korumayı değiştir…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total ->
+    [one] { $total } yazı tipi
+   *[other] { $total } yazı tipi
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } yazı tipi · { $unembedded } tanesi gömülü değil
+   *[other] { $total } yazı tipi · { $unembedded } tanesi gömülü değil
+}
+fonts-embedded-subset = Gömülü alt küme
+fonts-embedded = Gömülü
+fonts-not-embedded = Gömülü değil
+fonts-pages = Sayfalar { $pages }
+fonts-page = Sayfa { $page }
+fonts-empty-title = Yazı tipi yok
+fonts-empty-about = Sayfalarında metin yok ya da yalnızca görüntü var.
+
+# Properties -> Attachments tab.
+attach-empty-title = Henüz ek yok
+attach-empty-about = Buraya eklenen dosyalar PDF’nin içinde taşınır.
+attach-add = Ek ekle…
+attach-save = Eki kaydet…
+attach-remove = Eki kaldır
+attach-on-page = Sayfa { $page } üzerinde
+attach-added-date = Eklendi: { $date }
+attach-removed-hint = “{ $name }” kaldırıldı
+attach-saved-hint = “{ $name }” kaydedildi
+attach-save-failed = “{ $name }” kaydedilemedi
+attach-add-failed = “{ $name }” eklenemedi
+
+# Properties -> Page boxes tab.
+boxes-page = Sayfa
+boxes-of = / { $total }
+boxes-prev-page = Önceki sayfa
+boxes-next-page = Sonraki sayfa
+boxes-size = Boyut
+boxes-orientation = Yön
+boxes-portrait = Dikey
+boxes-landscape = Yatay
+boxes-square = Kare
+boxes-rotation = Döndürme
+boxes-media = Medya kutusu
+boxes-crop = Kırpma kutusu
+boxes-trim = Kesim kutusu
+boxes-bleed = Taşma kutusu
+boxes-art = Sanat kutusu
+boxes-at = { $x }, { $y } noktasında
+boxes-same-as-crop = Kırpma kutusuyla aynı
+boxes-same-as-media = Medya kutusuyla aynı
+boxes-sizes-heading = Bu belgedeki boyutlar
+boxes-pages-range = Sayfalar { $range } · { $desc }
+boxes-page-single = Sayfa { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Koruma
+enc-mode-open = Açmak için parola
+enc-mode-restrict = Yalnızca kısıtlamalar
+enc-restrict-about = Herkes açabilir. İzin verilenleri değiştirmek için izinler parolası gerekir.
+enc-restrict-toggle = Kullanıcıların yapabileceklerini kısıtla
+enc-owner-password = İzinler parolası
+enc-owner-verify = İzinler parolasını doğrula
+enc-allow-heading = Kullanıcıların şunları yapmasına izin ver
+enc-perm-print = Yazdırma
+enc-perm-print-hq = Yüksek kalitede yazdırma
+enc-perm-copy = Metin ve görüntüleri kopyalama
+enc-perm-modify = İçeriği değiştirme
+enc-perm-annotate = Yorum ekleme
+enc-perm-fill = Formları doldurma
+enc-perm-assemble = Sayfa ekleme, döndürme ve silme
+enc-perm-accessibility = Ekran okuyucularla okuma
+enc-encrypt-metadata = Meta verileri de şifrele
+enc-restrict-button = İzinleri kısıtla
+enc-err-same-password = Açmak için kullanılan paroladan farklı bir parola kullanın.
+enc-err-nothing-restricted = Hiçbir şey kısıtlanmadı. Kullanıcıların yapamaması gerekenlerin işaretini kaldırın.
+
+# Flatten forms and markup dialog.
+flatten-title = “{ $name }” içindeki formlar ve işaretlemeler düzleştirilsin mi?
+flatten-about = Sayfanın parçası hâline gelirler: artık doldurulamaz veya düzenlenemez. Kaydedene kadar geri alma çalışır.
+flatten-forms-check = { $count ->
+    [one] Form alanını düzleştir ({ $count })
+   *[other] Form alanlarını düzleştir ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] Yorumu ve işaretlemeyi düzleştir ({ $count })
+   *[other] Yorumları ve işaretlemeleri düzleştir ({ $count })
+}
+flatten-scripts-warn = Bu form betik çalıştırır (hesaplamalar, denetimler). Düzleştirilen alanlar bunları çalıştırmayı bırakır.
+flatten-signed-warn = Dijital imzaları artık geçerli olmayacak.
+flatten-btn-both = Formları ve işaretlemeleri düzleştir
+flatten-btn-forms = Form alanlarını düzleştir
+flatten-btn-markup = İşaretlemeleri düzleştir
+flatten-choose-one = Düzleştirilecek olanları seçin.
+flatten-done-both = { $forms } alan ve { $markup } yorum düzleştirildi
+flatten-done-forms = { $count ->
+    [one] { $count } form alanı düzleştirildi
+   *[other] { $count } form alanı düzleştirildi
+}
+flatten-done-markup = { $count ->
+    [one] { $count } yorum düzleştirildi
+   *[other] { $count } yorum düzleştirildi
+}
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Biçim
+img-export-resolution = Çözünürlük
+img-export-quality = Kalite
+img-export-webp-note = WebP görüntüler kayıpsız kaydedilir.
+img-export-summary-each = { $count ->
+    [one] { $count } görüntü · { $w } × { $h } px
+   *[other] { $count } görüntü · her biri { $w } × { $h } px
+}
+img-export-summary-first = { $count } görüntü · { $page } sayfası için { $w } × { $h } px
+img-export-size-warn = Sayfa { $page }, { $w } × { $h } px; biraz sürebilir.
+img-export-btn-one = Görüntüyü dışa aktar…
+img-export-btn-many = { $count } görüntüyü dışa aktar…
+img-export-folder-title = Görüntüler için bir klasör seçin
+img-export-progress = Sayfa { $current } / { $total } dışa aktarılıyor…
+img-export-replace-title = { $count ->
+    [one] “{ $folder }” içindeki { $count } görüntü değiştirilsin mi?
+   *[other] “{ $folder }” içindeki { $count } görüntü değiştirilsin mi?
+}
+img-export-replace-about = Aynı adlı mevcut dosyaların üzerine yazılır.
+img-export-replace-btn = Görüntüleri değiştir
+img-export-done = { $count ->
+    [one] { $count } görüntü dışa aktarıldı
+   *[other] { $count } görüntü dışa aktarıldı
+}
+img-export-show-folder = Klasörde göster
+img-export-failed = Görüntüler dışa aktarılamadı
+img-export-try-again = Yeniden dene
+
+embed-format-original = Orijinal
+embed-skip-small = 32 × 32 px altındaki görüntüleri atla
+embed-counting = Görüntüler sayılıyor…
+embed-summary = { $images ->
+    [one] { $pages } sayfada { $images } görüntü
+   *[other] { $pages } sayfada { $images } görüntü
+}
+embed-summary-one-page = { $images ->
+    [one] 1 sayfada { $images } görüntü
+   *[other] 1 sayfada { $images } görüntü
+}
+embed-empty = Bu sayfalarda görüntü yok
+embed-all-pages-btn = Tüm sayfalardan dışa aktar
+embed-export-failed = Gömülü görüntüler dışa aktarılamadı
+
+# Split PDF dialog.
+split-title = “{ $name }” belgesini böl
+split-mode = Böl
+split-mode-count = Sayfa sayısına göre
+split-mode-at = Sayfalardan
+split-mode-bookmarks = Yer imlerine göre
+split-pages-per-file = Dosya başına sayfa
+split-start-at = Yeni dosya şurada başlasın
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 1 ile { $max } arasında bir sayı yazın
+split-err-pages = 2 ile { $max } arasında sayfa numaraları yazın
+split-err-bookmarks = Bu belgede üst düzey yer imi yok.
+split-unsaved-note = Kaydedilmemiş değişikliklerinizi içerir.
+split-btn = { $count ->
+    [one] { $count } dosyaya böl…
+   *[other] { $count } dosyaya böl…
+}
+split-folder-title = Bölünecek PDF’ler için bir klasör seçin
+split-replace-title = { $count ->
+    [one] “{ $folder }” içindeki { $count } dosya değiştirilsin mi?
+   *[other] “{ $folder }” içindeki { $count } dosya değiştirilsin mi?
+}
+split-replace-btn = Dosyaları değiştir
+split-done = { $count ->
+    [one] { $count } dosyaya bölündü
+   *[other] { $count } dosyaya bölündü
+}
+split-failed = Belge bölünemedi
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = PDF’leri Birleştir
+merge-this-document = { $name } (bu belge)
+merge-pages-count = { $count ->
+    [one] { $count } sayfa
+   *[other] { $count } sayfa
+}
+merge-remove-file = Listeden kaldır
+merge-add-files = Dosya ekle…
+merge-total = { $files } dosya · { $pages } sayfa
+merge-btn = { $count } dosyayı birleştir
+merge-err-need-two = Birleştirmek için başka bir dosya ekleyin.
+merge-failed = PDF’ler birleştirilemedi
+merge-picker-title = Birleştirilecek PDF’leri seçin
+images-to-pdf-picker-title = Yeni PDF için görüntüleri seçin
+images-to-pdf-done = { $count ->
+    [one] { $count } görüntüden PDF oluşturuldu
+   *[other] { $count } görüntüden PDF oluşturuldu
+}
+
+# Trim margins (auto-crop).
+trim-done = { $count ->
+    [one] { $count } sayfa kırpıldı
+   *[other] { $count } sayfa kırpıldı
+}
+trim-done-skipped = { $count ->
+    [one] { $count } sayfa kırpıldı · { $skipped } tanesinde kırpılacak bir şey yoktu
+   *[other] { $count } sayfa kırpıldı · { $skipped } tanesinde kırpılacak bir şey yoktu
+}
+trim-nothing = Bu sayfalarda kırpılacak bir şey yok
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Bir alan yakalamak için sürükleyin
+snapshot-save = Kaydet…
+snapshot-copy = Kopyala
+snapshot-close = Kapat
+snapshot-copied = { $w } × { $h } px görüntü kopyalandı
+snapshot-saved = Anlık görüntü kaydedildi
+snapshot-copy-failed = Görüntü kopyalanamadı
+snapshot-save-failed = Anlık görüntü kaydedilemedi
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = “{ $name }” içindeki form alanları düzleştirilsin mi?
+flatten-title-markup = “{ $name }” içindeki işaretlemeler düzleştirilsin mi?
+embed-empty-all = Bu PDF'te gömülü görüntü yok.
+
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = PDF/A olarak kaydet…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = Yapraklara yerleştir…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = Filigranları kaldır…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = Üst bilgi ve alt bilgi ekle…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = Gri tonlamaya dönüştür…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = Kitapçık oluştur…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = Kenar boşluğu ekle…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = Dosya boyutu dökümünü göster
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = Hızlı web görünümü kopyası kaydet…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = Renk uzaylarını göster
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = Açıklama sayılarını göster
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up, 2-up, 4-up, yaprak başına sayfa, yerleştirme, kitapçık, sırt dikişi
+kw-margins = sayfayı genişlet, taşma, sayfa kutusu
+kw-greyscale = gri tonlama, siyah beyaz, tek renk
+kw-fast-web = doğrusallaştır, doğrusal yap, web için en iyile
+kw-pdfa = arşiv, arşivleme, PDF/A-2b, uzun vadeli
+kw-watermarks = filigran sil, kaşe, arka plan metni
+kw-header-footer = üst bilgi, alt bilgi, tarih, sayfa numarası
+kw-size = analiz et, neden bu kadar büyük, kullanılan alan
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = Yapraklara yerleştir
+impose-mode = Düzen
+impose-mode-nup = Yaprak başına sayfa
+impose-mode-booklet = Kitapçık
+impose-per-sheet = Yaprak başına sayfa
+impose-binding = Ciltleme
+impose-binding-left = Sol kenar
+impose-binding-right = Sağ kenar
+impose-sheet = Yaprak
+impose-orientation = Yön
+impose-orient-portrait = Dikey
+impose-orient-landscape = Yatay
+impose-booklet-orient-note = Yatay yapraklar, iki sayfa yan yana.
+impose-order = Sıra
+impose-order-row-ltr = Soldan sağa, sonra aşağı
+impose-order-col-ltr = Yukarıdan aşağıya, sonra sağa
+impose-order-row-rtl = Sağdan sola, sonra aşağı
+impose-booklet-padding = { $blanks ->
+    [one] { $pages } sayfa için { $sheets } yaprak gerekir. { $blanks } boş sayfa sona gider.
+   *[other] { $pages } sayfa için { $sheets } yaprak gerekir. { $blanks } boş sayfa sona gider.
+}
+impose-gutter = Cilt payı
+impose-margin = Kenar boşluğu
+impose-auto-rotate = Sayfaları sığacak şekilde döndür
+impose-pages = Sayfalar
+impose-scope-all = Tüm sayfalar
+impose-scope-selected = { $count ->
+    [one] Seçili sayfa ({ $count })
+   *[other] Seçili sayfalar ({ $count })
+}
+impose-scope-range = Sayfalar…
+impose-sheet-of = Yaprak { $current } / { $total }
+impose-prev-sheet = Önceki yaprak
+impose-next-sheet = Sonraki yaprak
+impose-foot-nup = { $sheets ->
+    [one] { $pages } sayfa, 1 yaprakta ({ $paper }, { $orient }). Geri Al ile eski haline döner.
+   *[other] { $pages } sayfa, { $sheets } yaprakta ({ $paper }, { $orient }). Geri Al ile eski haline döner.
+}
+impose-foot-booklet = { $sheets ->
+    [one] { $pages } sayfa, 1 yaprakta, iki yüze de yazdırılır. Kısa kenardan çevirin.
+   *[other] { $pages } sayfa, { $sheets } yaprakta, iki yüze de yazdırılır. Kısa kenardan çevirin.
+}
+impose-btn-nup = Sayfaları yerleştir
+impose-btn-booklet = Kitapçık oluştur
+impose-err-number = 0 veya daha büyük bir sayı yazın.
+impose-err-tight = Kenar boşlukları sayfalara yer bırakmıyor. Boşlukları küçültün.
+impose-done-nup = { $pages } sayfa { $sheets } yaprağa yerleştirildi
+impose-done-booklet = { $sheets } yapraktan kitapçık oluşturuldu
+impose-failed = Sayfalar yerleştirilemedi
+
+# Page size dialog: Add margins mode.
+size-mode-paper = Kâğıt boyutu
+size-mode-margins = Kenar boşlukları
+margin-top = Üst
+margin-bottom = Alt
+margin-left = Sol
+margin-right = Sağ
+margin-link = Dört kenar aynı
+margin-content = İçerik
+margin-keep = Yerinde tut
+margin-centre = Sayfada ortala
+margin-foot-same = { $count ->
+    [one] 1 sayfa { $from } konumundan { $to } konumuna gider.
+   *[other] { $count } sayfa { $from } konumundan { $to } konumuna gider.
+}
+margin-foot-mixed = { $count } sayfaya kenar boşluğu ekler.
+margin-btn = Kenar boşluğu ekle
+margin-err-number = Her kenar için 0 veya daha büyük bir sayı yazın.
+margin-err-too-large = Sayfalar 5,080 × 5,080 mm’den büyük olamaz.
+margin-err-zero = En az bir kenar için boşluk yazın.
+margin-done = { $count ->
+    [one] { $count } sayfaya kenar boşluğu eklendi
+   *[other] { $count } sayfaya kenar boşluğu eklendi
+}
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = Bu dosyada neler var
+size-readout = { $category }: { $size }, dosyanın %{ $share } kadarı
+size-bar-now = Şimdi
+size-bar-copy = Kopya
+size-col-category = Kategori
+size-col-size = Boyut
+size-col-share = Pay
+size-col-copy = Kopya
+size-cat-images = Görüntüler
+size-cat-fonts = Yazı tipleri
+size-cat-content = İçerik akışları
+size-cat-metadata = Meta veriler ve XMP
+size-cat-attachments = Ekler
+size-cat-annots = Açıklamalar ve formlar
+size-cat-structure = Yapı
+size-none = Yok
+size-bytes-tip = { $bytes } bayt
+size-superseded = Önceki { $updates } kayıttan gelen { $size } dahildir; her düzey bunu kaldırır.
+size-reading = Dosya okunuyor…
+size-failed = Bu dosyada neler olduğu okunamadı.
+reduce-linearize = Hızlı web görünümü
+reduce-linearize-help = Dosyanın geri kalanı gelmeden ilk sayfa görünür.
+
+# Remove watermarks dialog.
+wm-title = Filigranları kaldır
+wm-select-all = Tümünü seç
+wm-selected-count = { $total } tanesinden { $selected }
+wm-kind-annotation = Filigran açıklaması
+wm-kind-marked = İşaretli filigran
+wm-kind-layer = Filigran katmanı
+wm-kind-stamp = Kaşe açıklaması
+wm-kind-artwork = Yinelenen grafik
+wm-places = { $count ->
+    [one] { $count } yer
+   *[other] { $count } yer
+}
+wm-scanning = Filigranlar aranıyor · sayfa { $current } / { $total }
+wm-empty-title = Filigran bulunamadı
+wm-empty-about = Tüm { $pages } sayfada filigran ve kaşe açıklamaları, işaretli filigranlar, filigran katmanları ve yinelenen soluk grafikler arandı.
+wm-empty-add = Filigran ekle…
+wm-scan-failed = Filigranlar aranamadı
+wm-foot = { $count ->
+    [one] { $pages } sayfadan { $count } filigranı kaldırır. Geri Al ile geri gelir.
+   *[other] { $pages } sayfadan { $count } filigranı kaldırır. Geri Al ile geri gelirler.
+}
+wm-foot-none = Kaldırılacak filigranları işaretleyin.
+wm-btn = { $count ->
+    [one] { $count } filigranı kaldır
+   *[other] { $count } filigranı kaldır
+}
+wm-done = { $count ->
+    [one] { $count } filigran kaldırıldı
+   *[other] { $count } filigran kaldırıldı
+}
+wm-failed = Filigranlar kaldırılamadı
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = Üst bilgi ve alt bilgi ekle
+hf-about = Her sayfanın üstüne ve altına sözcükler.
+hf-position = Konum
+hf-words-at = { $slot } konumundaki sözcükler
+hf-chip-date = Tarih
+hf-chip-page = Sayfa
+hf-chip-pages = Sayfalar
+hf-chip-title = Başlık
+hf-chip-filename = Dosya adı
+hf-chip-tip = { $token } ekler: { $example }
+hf-font = Yazı tipi
+hf-font-sans = Sans
+hf-font-serif = Serif
+hf-font-mono = Mono
+hf-font-other = Başka yazı tipi…
+hf-size = Boyut
+hf-date-style = Tarih biçimi
+hf-from-edge = Kenardan uzaklık
+hf-skip-first = İlk sayfayı atla
+hf-err-unknown-macro = “{ $token }” doldurulamıyor. Aşağıdaki düğmelerden birini kullanın.
+hf-err-empty = En az bir yere sözcük yazın.
+hf-foot = { $count ->
+    [one] { $count } sayfada.
+   *[other] { $count } sayfada.
+}
+hf-btn = Üst bilgi ve alt bilgi ekle
+hf-done = { $count ->
+    [one] { $count } sayfaya üst bilgi ve alt bilgi eklendi
+   *[other] { $count } sayfaya üst bilgi ve alt bilgi eklendi
+}
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = Sayfalar
+props-colour-label = Renk
+props-annots-label = Açıklamalar
+props-colour-heading = Bu belgedeki renkler
+props-colour-convert = Gri tonlamaya dönüştür…
+props-colour-col-space = Renk uzayı
+props-colour-col-pages = Sayfalar
+props-colour-col-used = Kullanım yeri
+props-colour-output-intent = Çıktı niyeti
+props-colour-none = Yok
+props-colour-images = { $count ->
+    [one] Görüntüler ({ $count })
+   *[other] Görüntüler ({ $count })
+}
+props-colour-text-drawings = metin, çizimler
+props-annots-heading = Bu belgedeki açıklamalar
+props-annots-col-type = Tür
+props-annots-col-count = Sayı
+props-annots-empty = Açıklama yok
+
+# Save as PDF/A dialog.
+pdfa-title = PDF/A olarak kaydet
+pdfa-about = “{ $name }” belgesinin arşiv kopyası.
+pdfa-standard = Standart
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] { $count } yazı tipi gömülü
+   *[other] { $count } yazı tipinin tümü gömülü
+}
+pdfa-fonts-none = Gömülecek yazı tipi yok
+pdfa-fonts-missing = { $count ->
+    [one] “{ $font }” gömülü değil ya da bu bilgisayarda yok. Yükleyin, sonra yeniden denetleyin.
+   *[other] { $count } yazı tipi gömülü değil ya da bu bilgisayarda yok ({ $font }). Bunları yükleyin, sonra yeniden denetleyin.
+}
+pdfa-check-again = Yeniden denetle
+pdfa-colour = sRGB çıktı niyeti ekler
+pdfa-colour-kept = Mevcut çıktı niyetini korur
+pdfa-transparency = Saydamlık korunur (PDF/A-2’de izin verilir)
+pdfa-scripts-remove = { $count ->
+    [one] 1 betik kaldırılır
+   *[other] { $count } betik kaldırılır
+}
+pdfa-scripts-none = Betik yok
+pdfa-attachments-remove = { $count ->
+    [one] 1 PDF/A dışı ek kaldırılır
+   *[other] { $count } PDF/A dışı ek kaldırılır
+}
+pdfa-attachments-none = Kaldırılacak ek yok
+pdfa-password = Kopyada parola yok
+pdfa-metadata = XMP yazılır
+pdfa-signed-warn = Dijital imzalar arşiv kopyasında geçerli olmaz.
+pdfa-btn = PDF/A kopyası kaydet…
+pdfa-saved = “{ $name }” kaydedildi
+pdfa-failed = PDF/A kopyası kaydedilemedi
+
+# Convert to greyscale dialog.
+grey-title = Gri tonlamaya dönüştür
+grey-include-markup = İşaretlemeler ve form alanları da
+grey-summary = { $pages ->
+    [one] 1 sayfada { $images } görüntü ile { $spaces } renk uzayını değiştirir. Metin seçilebilir metin olarak kalır.
+   *[other] { $pages } sayfada { $images } görüntü ile { $spaces } renk uzayını değiştirir. Metin seçilebilir metin olarak kalır.
+}
+grey-btn = Gri tonlamaya dönüştür
+grey-done = { $count ->
+    [one] { $count } sayfa gri tonlamaya dönüştürüldü
+   *[other] { $count } sayfa gri tonlamaya dönüştürüldü
+}
+grey-failed = Gri tonlamaya dönüştürülemedi
+grey-already = Bu sayfalar zaten gri tonlamalı.

@@ -1,0 +1,364 @@
+//! Browser services for the touch surface. Selected once, before a desktop App or tabs exist.
+mod recovery;
+mod recents;
+
+use crate::{boot, brand, chrome, drive, ocr, pwa};
+use reader_mobile_view::{Appearance, Host, MobileView, Request};
+use rune::{AppSpec, Cx, El, Tx};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+#[wasm_bindgen(inline_js = r#"
+export function mobileSelected() {
+  const view = new URLSearchParams(location.search).get('view');
+  if (view === 'desktop' || view === 'mobile') return view === 'mobile';
+  return matchMedia('(pointer: coarse)').matches ||
+    (navigator.maxTouchPoints > 0 && Math.min(innerWidth,innerHeight) <= 1024);
+}
+let probe, dirty = false, gestureInset = 0;
+let scheme, appearanceKey;
+export function mobileInit() {
+  scheme = matchMedia('(prefers-color-scheme: dark)');
+  appearanceKey = `reader-app:${new URL('./', document.baseURI).pathname}:appearance:v1`;
+  probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.append(probe);
+  // Only the page surface owns a long press. Leave browser editing menus on form inputs.
+  const style = document.createElement('style');
+  style.textContent = 'canvas { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:none }';
+  document.head.append(style);
+  document.addEventListener('contextmenu', e => { if (e.target instanceof HTMLCanvasElement) e.preventDefault(); }, true);
+  window.addEventListener('beforeunload', e => {if (dirty) {e.preventDefault(); e.returnValue = true;}});
+  return scheme.matches;
+}
+export function mobileSystemDark() { return scheme.matches; }
+export function mobileAppearance() {
+  try { return localStorage.getItem(appearanceKey) || ''; } catch { return ''; }
+}
+export function mobileSetAppearance(value) {
+  try { localStorage.setItem(appearanceKey, value); } catch {}
+}
+export function mobileWatch(wake) {
+  scheme.addEventListener('change', wake);
+  window.visualViewport?.addEventListener('resize', wake);
+  window.visualViewport?.addEventListener('scroll', wake);
+}
+export function mobileInsets(changed) {
+  dirty = changed;
+  const style = getComputedStyle(probe);
+  const insets = Float32Array.from([style.paddingTop,style.paddingRight,style.paddingBottom,style.paddingLeft], parseFloat);
+  // Mobile keyboards cover part of the layout viewport without resizing the canvas.
+  const v = window.visualViewport;
+  const covered = v ? innerHeight - v.offsetTop - v.height * v.scale : 0;
+  // On edge-to-edge Chrome the visual viewport still includes the navigation strip
+  // when the IME clears env(safe-area-inset-bottom) (24 CSS px on a Pixel 8a).
+  if (covered <= 1) gestureInset = insets[2];
+  else insets[2] = covered + gestureInset;
+  return insets;
+}
+export function mobileQuery() {return location.search;}
+export async function mobileAction(kind,name,bytes,id,keys,exported,user) {
+  try {
+    if (kind === 'copy') return await navigator.clipboard.writeText(name);
+    if (kind === 'external') { if (confirm('Open this link?\n' + name)) window.open(name,'_blank','noopener,noreferrer'); return; }
+    if (kind === 'open' || kind === 'image') {
+      const file = await new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        if (kind === 'image') input.accept = 'image/*';
+        input.style.display = 'none';
+        input.onchange = () => { const f = input.files[0]; input.remove(); resolve(f); };
+        input.oncancel = () => { input.remove(); resolve(null); };
+        document.body.append(input);
+        input.click();
+      });
+      if (file) return [file.name,new Uint8Array(await file.arrayBuffer())];
+      return;
+    }
+    if (kind === 'drive' || kind === 'upload') {
+      if (kind === 'drive' && !id) {
+        const source = prompt('Paste a Google Drive file link or ID');
+        if (!source) return;
+        id = source.match(/\/d\/([a-zA-Z0-9_-]+)/)?.[1] ?? source;
+        if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Check the Google Drive file link.');
+      }
+      const drive = await import(new URL('./drive.js',document.baseURI).href);
+      await drive.prepare(user);
+      if (!drive.signedIn()) await drive.signIn();
+      if (kind === 'upload') {
+        await drive.upload(null,id || null,keys,name,bytes);
+        return true;
+      }
+      const file = await drive.open(id,keys,exported);
+      drive.forget();
+      return [file.name,file.bytes];
+    }
+    const file = new File([bytes],name,{type:name.toLowerCase().endsWith('.pdf')?'application/pdf':'application/octet-stream'});
+    if (kind === 'share' && navigator.canShare?.({files:[file]})) {await navigator.share({files:[file]});return;}
+    if (kind === 'save' && typeof window.showSaveFilePicker === 'function') {
+      const handle = await window.showSaveFilePicker({suggestedName:name});
+      const stream = await handle.createWritable();
+      await stream.write(file);
+      await stream.close();
+      return true;
+    }
+    const link = document.createElement('a');
+    link.download = name;
+    link.href = URL.createObjectURL(file);
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href),60000);
+    return true;
+  } catch(e) {
+    if (e.name !== 'AbortError' && e.code !== 'cancelled') throw e;
+  }
+}
+"#)]
+extern "C" {
+    #[wasm_bindgen(js_name=mobileSelected)]
+    pub fn selected() -> bool;
+    #[wasm_bindgen(js_name=mobileInit)]
+    fn init_browser() -> bool;
+    #[wasm_bindgen(js_name=mobileSystemDark)]
+    fn system_dark() -> bool;
+    #[wasm_bindgen(js_name=mobileAppearance)]
+    fn appearance() -> String;
+    #[wasm_bindgen(js_name=mobileSetAppearance)]
+    fn save_appearance(value: &str);
+    #[wasm_bindgen(js_name=mobileWatch)]
+    fn watch(callback: &JsValue);
+    #[wasm_bindgen(js_name=mobileInsets)]
+    fn insets(dirty: bool) -> Vec<f32>;
+    #[wasm_bindgen(js_name=mobileQuery)]
+    fn query() -> String;
+    #[wasm_bindgen(js_name=mobileAction)]
+    fn action(kind: &str, name: &str, bytes: js_sys::Uint8Array, id: &str, keys: &str, exported: bool, user: &str) -> js_sys::Promise;
+}
+
+enum ResultEvent {
+    File(String, Vec<u8>),
+    Saved(u64, u64),
+    Failed(String),
+    DriveFailed(u64, bool),
+    SignFont(Vec<u8>),
+    SignImage(String, Vec<u8>),
+}
+struct Browser {
+    reader: MobileView,
+    events: Rc<RefCell<Vec<ResultEvent>>>,
+    launch: Option<drive::Launch>,
+    worker: Option<ocr::Ocr>,
+    recognizing: Option<u64>,
+    signatures_gen: u64,
+    recovery: recovery::Recovery,
+    recents: recents::Store,
+    appearance: Appearance,
+}
+impl Host for Browser {
+    fn mobile(&mut self) -> &mut MobileView {
+        &mut self.reader
+    }
+}
+fn init() -> Browser {
+    crate::store::start();
+    let mut reader = MobileView::new();
+    reader.set_signatures(crate::store::signatures_load(None));
+    reader.brand = brand::NAME.into();
+    reader.set_system_dark(init_browser());
+    reader.set_appearance(Appearance::from_id(&appearance()));
+    reader.whats_new = crate::whats_new::launch();
+    let launch = drive::launch(&query());
+    if matches!(launch, Some(drive::Launch::Open { .. })) {
+        reader.request(Request::DriveOpen);
+    }
+    if matches!(launch, Some(drive::Launch::Create { .. })) {
+        let _ = reader.open("Untitled.pdf", reader_ops::edit::blank_pdf(595., 842.).into());
+    }
+    let chosen = reader.appearance;
+    Browser {
+        reader,
+        events: Default::default(),
+        launch,
+        worker: None,
+        recognizing: None,
+        signatures_gen: crate::store::blobs_generation(),
+        recovery: Default::default(),
+        recents: Default::default(),
+        appearance: chosen,
+    }
+}
+fn setup(_: &mut Browser, w: rune::Waker) {
+    boot::set_waker(w.clone());
+    ocr::set_waker(w.clone());
+    pwa::listen(move || w());
+    let changed = Closure::<dyn Fn()>::new(boot::wake);
+    watch(changed.as_ref());
+    changed.forget();
+    crate::edit::text_fonts::fetch();
+}
+fn view(b: &Browser, cx: &mut Cx<Browser>) -> El {
+    // Sheets lay out against the bottom inset from `visualViewport`; latching the keyboard makes
+    // Rune leave the canvas in place and reset iOS Safari's scroll drift.
+    let _ = cx.keyboard_inset();
+    b.reader.embedded::<Browser>(chrome::kit(b.reader.dark))
+}
+fn poll(b: &mut Browser, now: f64, tx: &mut Tx) -> bool {
+    let s = &mut b.reader;
+    let mut changed = false;
+    if let Ok(values) = <[f32; 4]>::try_from(insets(s.dirty()))
+        && s.insets != values
+    {
+        s.insets = values;
+        changed = true;
+    }
+    if s.set_system_dark(system_dark()) {
+        changed = true;
+    }
+    if s.appearance != b.appearance {
+        b.appearance = s.appearance;
+        save_appearance(s.appearance.id());
+        changed = true;
+    }
+    let rev = crate::store::blobs_generation();
+    if b.signatures_gen != rev {
+        b.signatures_gen = rev;
+        s.set_signatures(crate::store::signatures_load(None));
+        changed = true;
+    }
+    b.events.borrow_mut().extend(pwa::launched().into_iter().map(|(name, bytes)| ResultEvent::File(name, bytes)));
+    for event in b.events.take() {
+        changed = true;
+        match event {
+            ResultEvent::File(name, bytes) => {
+                if let Err(e) = s.open_bytes(name, bytes) {
+                    s.report(format!("Couldn’t open this PDF. {e}"));
+                }
+            }
+            ResultEvent::Saved(id, mark) => {
+                if s.document_key() == id {
+                    s.saved(mark);
+                }
+            }
+            ResultEvent::Failed(e) => s.report(e),
+            ResultEvent::DriveFailed(id, saving) => {
+                if id == s.document_key() {
+                    s.drive_failed(saving);
+                }
+            }
+            ResultEvent::SignFont(bytes) => s.set_sign_font(bytes),
+            ResultEvent::SignImage(name, bytes) => s.set_sign_image(name, bytes),
+        }
+    }
+    while let Some(request) = s.take_request() {
+        let saving = s.saving_request(&request);
+        let sign_image = matches!(&request, Request::SignImage);
+        let (kind, name, bytes) = match request {
+            Request::Open => ("open", String::new(), vec![]),
+            Request::Copy(text) => ("copy", text, vec![]),
+            Request::External(url) => ("external", url, vec![]),
+            Request::Download(name, data) => ("download", name, data),
+            Request::Share(name, data) => ("share", drive::file_name(&name, "Document"), data),
+            Request::Save(name, data) => ("save", drive::file_name(&name, "Document"), data),
+            Request::DriveOpen => ("drive", String::new(), vec![]),
+            Request::DriveSave(name, data) => ("upload", drive::file_name(&name, "Document"), data),
+            Request::SignFont => {
+                let events = b.events.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Some(bytes) = crate::web_assets::fetch_bytes("assets/DancingScript.ttf").await {
+                        events.borrow_mut().push(ResultEvent::SignFont(bytes));
+                    }
+                    boot::wake();
+                });
+                continue;
+            }
+            Request::SignImage => ("image", String::new(), vec![]),
+            Request::SignSave(id, sig) => {
+                if let Err(e) = crate::store::signature_save(None, &id, &sig) {
+                    s.report(format!("Couldn’t keep the signature. {e}"));
+                }
+                continue;
+            }
+            Request::SignDelete(id) => {
+                crate::store::signature_remove(None, &id);
+                continue;
+            }
+            Request::Ocr(doc) => {
+                b.recognizing = Some(doc.id());
+                b.worker.get_or_insert_with(Default::default).recognize_document(doc);
+                continue;
+            }
+        };
+        let (id, keys, exported, user) = match (&b.launch, kind) {
+            (Some(drive::Launch::Open { files, exported, user }), "drive") => {
+                (&*files[0].id, &*files[0].keys, *exported, user.as_deref().unwrap_or_default())
+            }
+            (Some(drive::Launch::Create { folder, keys, user }), "upload") => {
+                (folder.as_deref().unwrap_or_default(), keys.as_str(), false, user.as_deref().unwrap_or_default())
+            }
+            _ => ("", "", false, ""),
+        };
+        let pending = action(kind, &name, js_sys::Uint8Array::from(bytes.as_slice()), id, keys, exported, user);
+        let events = b.events.clone();
+        let mark = s.revision();
+        let document = s.document_key();
+        wasm_bindgen_futures::spawn_local(async move {
+            let event = match JsFuture::from(pending).await {
+                Ok(v) if js_sys::Array::is_array(&v) => {
+                    let a = js_sys::Array::from(&v);
+                    let name = a.get(0).as_string().unwrap_or_default();
+                    let bytes = js_sys::Uint8Array::new(&a.get(1)).to_vec();
+                    if sign_image { ResultEvent::SignImage(name, bytes) } else { ResultEvent::File(name, bytes) }
+                }
+                Ok(v) if saving && v.as_bool() == Some(true) => ResultEvent::Saved(document, mark),
+                Ok(_) => return,
+                Err(_) if matches!(kind, "drive" | "upload") => ResultEvent::DriveFailed(document, saving),
+                Err(e) => ResultEvent::Failed(pwa::string(&e, "message").unwrap_or_else(|| "Couldn’t complete this action. Try again.".into())),
+            };
+            events.borrow_mut().push(event);
+            boot::wake();
+        });
+    }
+    if let (Some(id), Some(ocr)) = (b.recognizing, &mut b.worker) {
+        if !s.document().is_some_and(|doc| doc.id() == id) {
+            ocr.forget(id);
+            b.recognizing = None;
+            s.progress = None;
+        } else {
+            changed |= !ocr.advance().is_empty();
+            let progress = match ocr.progress() {
+                Ok(value) => value,
+                Err(e) => {
+                    s.report(e);
+                    None
+                }
+            };
+            changed |= s.progress != progress;
+            s.progress = progress;
+            if s.progress.is_none() {
+                b.recognizing = None;
+            } else {
+                tx.wake_after(Duration::from_millis(30));
+            }
+        }
+    }
+    if s.reading && s.serif && crate::reading::serif_gen() == 0 {
+        crate::edit::text_fonts::fetch_serif();
+    }
+    // An IndexedDB read can install a document after the last input event.
+    // Plan its first tiles in this poll; otherwise the paper stays blank until the next touch.
+    changed |= b.recovery.poll(s, now, tx);
+    changed |= b.recents.poll(s);
+    if s.tick(now) {
+        changed = true;
+        tx.wake_after(Duration::from_millis(8));
+    }
+    changed
+}
+pub fn run() {
+    let spec = AppSpec { setup: Some(setup), poll: Some(poll), ..AppSpec::new(brand::NAME, (390., 844.), init, view) };
+    rune::App::new(spec).run();
+}

@@ -88,6 +88,79 @@ pub struct Session {
     /// The Settings page last open (its id), opened first next time.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub settings_page: String,
+    /// The window as it was left: it opens there again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<SavedWindow>,
+    /// The view the reader last chose: a document opened for the first time starts in it, as
+    /// most readers do (Preview, Evince, SumatraPDF), rather than at the fit to width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<LastView>,
+}
+
+/// The window's place when it isn't maximized, as Rune reports it (`rune::WindowPlacement`,
+/// physical pixels): the frame's top-left, the content's size and the display's scale, and
+/// whether it was maximized over it, so that un-maximizing later goes back to that place.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct SavedWindow {
+    #[serde(default)]
+    pub position: (i32, i32),
+    #[serde(default)]
+    pub size: (u32, u32),
+    #[serde(default)]
+    pub scale: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+}
+
+impl SavedWindow {
+    /// The place to keep: while maximized, the one un-maximizing returns to (Windows keeps it).
+    pub fn of(p: &rune::WindowPlacement) -> SavedWindow {
+        let (position, size) = p.restore.unwrap_or((p.position, p.content_size));
+        SavedWindow { position, size, scale: p.scale, maximized: p.maximized }
+    }
+
+    /// The place to reopen at (`rune::App::window_placement`).
+    pub fn placement(&self) -> rune::WindowPlacement {
+        rune::WindowPlacement { position: self.position, content_size: self.size, scale: self.scale, maximized: self.maximized, ..Default::default() }
+    }
+
+    /// The content's size in points: the window's size as it opens.
+    pub fn size_points(&self) -> (f32, f32) {
+        self.placement().logical_content_size()
+    }
+
+    /// A place worth restoring: a real scale, and at least the window's minimum size.
+    pub fn valid(&self) -> bool {
+        let (w, h) = self.size_points();
+        self.scale.is_finite() && self.scale > 0.0 && w >= 480.0 && h >= 360.0
+    }
+}
+
+/// The fit, zoom and pages per row of the view last used (`SavedTab`'s, without a place).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct LastView {
+    #[serde(default)]
+    pub fit: String,
+    #[serde(default)]
+    pub zoom: f32,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub per_row: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub per_row_locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<bool>,
+}
+
+impl LastView {
+    /// A new document's start: its first page, in this view (right to left as the file asks).
+    pub fn restore(&self) -> crate::tab::Restore {
+        let per_row = if crate::layout::Arrange::COUNTS.contains(&self.per_row) { self.per_row } else { 1 };
+        crate::tab::Restore { page: 0, page_offset: 0.0, zoom: if self.zoom.is_finite() && self.zoom > 0.0 { self.zoom } else { 1.0 }, per_row, per_row_locked: self.per_row_locked, cover: self.cover, r2l: None }
+    }
+
+    pub fn fit(&self) -> crate::tab::Fit {
+        crate::tab::Fit::parse(&self.fit)
+    }
 }
 
 /// A recent file's page count and its thumbnail's name (recents.rs), as it was when it closed.

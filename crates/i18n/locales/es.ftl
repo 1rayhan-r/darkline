@@ -1561,7 +1561,7 @@ ocr-models-about = Lee mejor los escaneos. 31 MB, se descarga la primera vez que
 all-commands = Todos los comandos…
 mark-up = Marcado
 draw = Dibujar
-text-box = Texto
+text-box = Añadir texto
 add-text-box = Añadir cuadro de texto
 add-note = Añadir nota
 more = Más
@@ -2357,3 +2357,584 @@ drive-save-as-about = El PDF nuevo va a tu Google Drive, y esta pestaña trabaja
 drive-save-as-name = Nombre del archivo
 drive-disconnect = Desconectar Google Drive
 drive-disconnected = Google Drive desconectado
+
+web-files-stay-local = Tus archivos permanecen en este dispositivo.
+web-open-from-drive = Abrir desde Google Drive
+web-save-to-drive = Guardar en Google Drive
+web-privacy = Privacidad
+web-privacy-about = Los PDF que abres y tu posición de lectura se guardan solo en este dispositivo, en el almacenamiento del navegador, para volver a abrirlos rápidamente, hasta que los elimines o el navegador los borre para liberar espacio. Puedes borrarlos en Ajustes. Solo los archivos que eliges compartir o enviar a Google Drive salen de tu navegador.
+web-markup-and-edit = Marcar y editar
+web-save-copy = Guardar una copia
+web-arrange-pages = Organizar páginas
+web-export-reduce = Exportar o reducir el tamaño del archivo
+web-no-outline = Este documento no tiene esquema.
+web-return-to-pdf = Volver al PDF
+web-clear-recents = Borrar archivos recientes
+web-move-earlier = Mover antes
+web-move-later = Mover después
+web-export-plain-text = Texto sin formato
+web-export-markdown = Markdown
+web-ocr-about = Descarga los modelos de reconocimiento si es necesario y reconoce las páginas escaneadas en este dispositivo.
+web-redact-about-properties = También se elimina el texto coincidente en las propiedades del documento, los marcadores y las anotaciones.
+web-previous = Anterior
+web-next = Siguiente
+web-recent-files = Archivos recientes
+web-remove-recent = Quitar { $name } de los archivos recientes
+web-release-scope = Novedades de todas las aplicaciones. Las funciones varían según el dispositivo.
+
+## What's new
+whats-new = Novedades
+whats-new-in = Novedades en la versión { $version }
+now-using = Ahora estás usando la versión { $version }
+see-whats-new = Ver novedades
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+merge-pdfs = Combinar PDF…
+create-pdf-from-images = Crear PDF a partir de imágenes…
+start-drop-hint-media = Suelta PDF o imágenes aquí, o pulsa { $keys }
+export-page-images = Imágenes…
+export-as-images = Exportar páginas como imágenes
+page-export-as-images = Exportar como imágenes…
+export-embedded-images = Imágenes incrustadas…
+export-as-embedded-images = Exportar imágenes incrustadas
+select-odd-pages = Seleccionar páginas impares
+select-even-pages = Seleccionar páginas pares
+reverse-pages = Invertir páginas
+page-reverse = Invertir
+split-pdf = Dividir…
+split-pdf-long = Dividir PDF
+flatten-forms-and-markup = Aplanar formularios y marcas…
+take-snapshot = Tomar instantánea
+remove-metadata-cmd = Eliminar todos los metadatos…
+restrict-permissions-cmd = Restringir permisos…
+crop-trim-margins = Recortar márgenes
+crop-trim-margins-help = Recorta cada página a lo que dibuja
+show-security = Mostrar seguridad
+show-fonts = Mostrar fuentes
+show-attachments = Mostrar adjuntos
+show-page-boxes = Mostrar cajas de página
+
+# Properties inspector tabs.
+props-tab-info = Información
+props-tab-security = Seguridad
+props-tab-fonts = Fuentes
+props-tab-attachments = Adjuntos
+props-tab-boxes = Cajas de página
+props-strip-metadata = Eliminar todos los metadatos, XMP incluido
+props-strip-metadata-note = Vacía los campos de arriba (escribe los que quieras conservar) y elimina la aplicación, el productor, las fechas y el paquete XMP.
+props-remove-metadata-btn = Eliminar metadatos
+meta-words = Palabras
+meta-characters = Caracteres
+meta-counting = Contando…
+meta-tagged = Etiquetado
+meta-language = Idioma
+meta-pdfa = PDF/A
+meta-fast-web-view = Vista web rápida
+meta-yes = Sí
+meta-no = No
+props-metadata-removed = Metadatos eliminados
+
+# Properties -> Security tab.
+sec-not-protected = Sin protección
+sec-not-protected-about = Cualquiera puede abrirlo, imprimirlo, copiarlo y modificarlo.
+sec-encryption = Cifrado
+sec-password-to-open = Contraseña para abrir
+sec-encrypted-metadata = Metadatos cifrados
+sec-what-people-can-do = Qué se puede hacer
+sec-honour-note = Las aplicaciones deciden si respetan estas restricciones.
+sec-change-protection = Cambiar protección…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total ->
+    [one] { $total } fuente
+   *[other] { $total } fuentes
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } fuente · { $unembedded } sin incrustar
+   *[other] { $total } fuentes · { $unembedded } sin incrustar
+}
+fonts-embedded-subset = Subconjunto incrustado
+fonts-embedded = Incrustada
+fonts-not-embedded = No incrustada
+fonts-pages = Páginas { $pages }
+fonts-page = Página { $page }
+fonts-empty-title = No hay fuentes
+fonts-empty-about = Sus páginas no tienen texto o solo tienen imágenes.
+
+# Properties -> Attachments tab.
+attach-empty-title = Aún no hay adjuntos
+attach-empty-about = Los archivos adjuntos aquí viajan dentro del PDF.
+attach-add = Añadir adjunto…
+attach-save = Guardar adjunto…
+attach-remove = Quitar adjunto
+attach-on-page = En la página { $page }
+attach-added-date = Añadido el { $date }
+attach-removed-hint = Se quitó “{ $name }”
+attach-saved-hint = Se guardó “{ $name }”
+attach-save-failed = No se pudo guardar “{ $name }”
+attach-add-failed = No se pudo adjuntar “{ $name }”
+
+# Properties -> Page boxes tab.
+boxes-page = Página
+boxes-of = de { $total }
+boxes-prev-page = Página anterior
+boxes-next-page = Página siguiente
+boxes-size = Tamaño
+boxes-orientation = Orientación
+boxes-portrait = Vertical
+boxes-landscape = Horizontal
+boxes-square = Cuadrado
+boxes-rotation = Rotación
+boxes-media = Caja de medios
+boxes-crop = Caja de recorte
+boxes-trim = Caja de recorte final
+boxes-bleed = Caja de sangrado
+boxes-art = Caja de ilustración
+boxes-at = en { $x }, { $y }
+boxes-same-as-crop = Igual que la caja de recorte
+boxes-same-as-media = Igual que la caja de medios
+boxes-sizes-heading = Tamaños en este documento
+boxes-pages-range = Páginas { $range } · { $desc }
+boxes-page-single = Página { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Protección
+enc-mode-open = Contraseña para abrir
+enc-mode-restrict = Solo restricciones
+enc-restrict-about = Cualquiera puede abrirlo. Cambiar lo que permite requiere la contraseña de permisos.
+enc-restrict-toggle = Restringir lo que se puede hacer
+enc-owner-password = Contraseña de permisos
+enc-owner-verify = Verificar contraseña de permisos
+enc-allow-heading = Permitir
+enc-perm-print = Imprimir
+enc-perm-print-hq = Imprimir en alta calidad
+enc-perm-copy = Copiar texto e imágenes
+enc-perm-modify = Cambiar contenido
+enc-perm-annotate = Añadir comentarios
+enc-perm-fill = Rellenar formularios
+enc-perm-assemble = Insertar, girar y eliminar páginas
+enc-perm-accessibility = Leer con lectores de pantalla
+enc-encrypt-metadata = Cifrar también los metadatos
+enc-restrict-button = Restringir permisos
+enc-err-same-password = Usa una contraseña distinta de la que se usa para abrirlo.
+enc-err-nothing-restricted = No hay nada restringido. Desmarca lo que no se puede hacer.
+
+# Flatten forms and markup dialog.
+flatten-title = ¿Aplanar formularios y marcas en “{ $name }”?
+flatten-about = Pasan a formar parte de la página: ya no se pueden rellenar ni editar. Deshacer funciona hasta que guardes.
+flatten-forms-check = { $count ->
+    [one] Aplanar campo de formulario ({ $count })
+   *[other] Aplanar campos de formulario ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] Aplanar comentario y marca ({ $count })
+   *[other] Aplanar comentarios y marcas ({ $count })
+}
+flatten-scripts-warn = Este formulario ejecuta scripts (cálculos, comprobaciones). Los campos aplanados dejan de ejecutarlos.
+flatten-signed-warn = Sus firmas digitales dejarán de ser válidas.
+flatten-btn-both = Aplanar formularios y marcas
+flatten-btn-forms = Aplanar campos de formulario
+flatten-btn-markup = Aplanar marcas
+flatten-choose-one = Elige qué aplanar.
+flatten-done-both = Se aplanaron { $forms } campos y { $markup } comentarios
+flatten-done-forms = { $count ->
+    [one] Se aplanó { $count } campo de formulario
+   *[other] Se aplanaron { $count } campos de formulario
+}
+flatten-done-markup = { $count ->
+    [one] Se aplanó { $count } comentario
+   *[other] Se aplanaron { $count } comentarios
+}
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Formato
+img-export-resolution = Resolución
+img-export-quality = Calidad
+img-export-webp-note = Las imágenes WebP se guardan sin pérdida.
+img-export-summary-each = { $count ->
+    [one] { $count } imagen · { $w } × { $h } px
+   *[other] { $count } imágenes · { $w } × { $h } px cada una
+}
+img-export-summary-first = { $count } imágenes · { $w } × { $h } px para la página { $page }
+img-export-size-warn = La página { $page } mide { $w } × { $h } px; puede tardar un poco.
+img-export-btn-one = Exportar imagen…
+img-export-btn-many = Exportar { $count } imágenes…
+img-export-folder-title = Elige una carpeta para las imágenes
+img-export-progress = Exportando la página { $current } de { $total }…
+img-export-replace-title = { $count ->
+    [one] ¿Reemplazar { $count } imagen en “{ $folder }”?
+   *[other] ¿Reemplazar { $count } imágenes en “{ $folder }”?
+}
+img-export-replace-about = Los archivos existentes con el mismo nombre se sobrescribirán.
+img-export-replace-btn = Reemplazar imágenes
+img-export-done = { $count ->
+    [one] Se exportó { $count } imagen
+   *[other] Se exportaron { $count } imágenes
+}
+img-export-show-folder = Mostrar en la carpeta
+img-export-failed = No se pudieron exportar las imágenes
+img-export-try-again = Volver a intentarlo
+
+embed-format-original = Original
+embed-skip-small = Omitir imágenes de menos de 32 × 32 px
+embed-counting = Contando imágenes…
+embed-summary = { $images ->
+    [one] { $images } imagen en { $pages } páginas
+   *[other] { $images } imágenes en { $pages } páginas
+}
+embed-summary-one-page = { $images ->
+    [one] { $images } imagen en 1 página
+   *[other] { $images } imágenes en 1 página
+}
+embed-empty = No hay imágenes en estas páginas
+embed-all-pages-btn = Exportar desde todas las páginas
+embed-export-failed = No se pudieron exportar las imágenes incrustadas
+
+# Split PDF dialog.
+split-title = Dividir “{ $name }”
+split-mode = Dividir
+split-mode-count = Por número de páginas
+split-mode-at = En páginas
+split-mode-bookmarks = Por marcadores
+split-pages-per-file = Páginas por archivo
+split-start-at = Empezar un archivo nuevo en
+split-start-at-placeholder = 5, 9, 14
+split-err-count = Escribe un número del 1 al { $max }
+split-err-pages = Escribe números de página del 2 al { $max }
+split-err-bookmarks = Este documento no tiene marcadores de primer nivel.
+split-unsaved-note = Incluye tus cambios sin guardar.
+split-btn = { $count ->
+    [one] Dividir en { $count } archivo…
+   *[other] Dividir en { $count } archivos…
+}
+split-folder-title = Elige una carpeta para los PDF divididos
+split-replace-title = { $count ->
+    [one] ¿Reemplazar { $count } archivo en “{ $folder }”?
+   *[other] ¿Reemplazar { $count } archivos en “{ $folder }”?
+}
+split-replace-btn = Reemplazar archivos
+split-done = { $count ->
+    [one] Se dividió en { $count } archivo
+   *[other] Se dividió en { $count } archivos
+}
+split-failed = No se pudo dividir el documento
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = Combinar PDF
+merge-this-document = { $name } (este documento)
+merge-pages-count = { $count ->
+    [one] { $count } página
+   *[other] { $count } páginas
+}
+merge-remove-file = Quitar de la lista
+merge-add-files = Añadir archivos…
+merge-total = { $files } archivos · { $pages } páginas
+merge-btn = Combinar { $count } archivos
+merge-err-need-two = Añade otro archivo para combinar.
+merge-failed = No se pudieron combinar los PDF
+merge-picker-title = Elige los PDF que quieres combinar
+images-to-pdf-picker-title = Elige imágenes para un PDF nuevo
+images-to-pdf-done = { $count ->
+    [one] Se creó un PDF a partir de { $count } imagen
+   *[other] Se creó un PDF a partir de { $count } imágenes
+}
+
+# Trim margins (auto-crop).
+trim-done = { $count ->
+    [one] Se recortó { $count } página
+   *[other] Se recortaron { $count } páginas
+}
+trim-done-skipped = { $count ->
+    [one] Se recortó { $count } página · { $skipped } sin nada que recortar
+   *[other] Se recortaron { $count } páginas · { $skipped } sin nada que recortar
+}
+trim-nothing = No hay nada que recortar en estas páginas
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Arrastra para capturar un área
+snapshot-save = Guardar…
+snapshot-copy = Copiar
+snapshot-close = Cerrar
+snapshot-copied = Imagen de { $w } × { $h } px copiada
+snapshot-saved = Instantánea guardada
+snapshot-copy-failed = No se pudo copiar la imagen
+snapshot-save-failed = No se pudo guardar la instantánea
+snapshot-dpi-72 = 72 ppp
+snapshot-dpi-144 = 144 ppp
+snapshot-dpi-288 = 288 ppp
+
+flatten-title-forms = ¿Aplanar campos de formulario en “{ $name }”?
+flatten-title-markup = ¿Aplanar marcas en “{ $name }”?
+embed-empty-all = Este PDF no tiene imágenes incrustadas.
+
+## Herramientas de PDF vectoriales y de objetos de P1: imposición, márgenes, analizador de tamaño, marcas de agua, encabezado y pie, espacios de color, escala de grises, PDF/A, linealización
+
+# Menú Archivo: exportar una copia archivística PDF/A-2b.
+save-as-pdfa = Guardar como PDF/A…
+# Menú Editar: organizar varias páginas por hoja o crear un folleto grapado a caballo.
+arrange-on-sheets = Organizar en hojas…
+# Menú Editar: inspeccionar y eliminar marcas de agua o sellos.
+remove-watermarks = Eliminar marcas de agua…
+# Menú Editar y menú Páginas: añadir encabezados y pies de página en 6 posiciones.
+header-footer = Añadir encabezado y pie de página…
+# Menú Editar: convertir páginas a escala de grises vectorial real y de imágenes.
+convert-to-greyscale = Convertir a escala de grises…
+# Paleta de comandos: abrir Organizar en hojas en modo Folleto.
+make-booklet-cmd = Crear un folleto…
+# Paleta de comandos: abrir Tamaño de página en modo Márgenes.
+add-margins-cmd = Añadir márgenes…
+# Paleta de comandos: abrir Reducir el tamaño del archivo mostrando el desglose.
+show-size-breakdown = Mostrar desglose del tamaño del archivo
+# Paleta de comandos: abrir Reducir el tamaño del archivo con Vista web rápida marcada.
+save-fast-web-view-copy = Guardar una copia de vista web rápida…
+# Paleta de comandos: abrir Propiedades -> Páginas desplazado hasta los espacios de color.
+show-colour-spaces = Mostrar espacios de color
+# Paleta de comandos: abrir Propiedades -> Páginas desplazado hasta el recuento de anotaciones.
+show-annotation-counts = Mostrar recuento de anotaciones
+
+# Palabras clave de búsqueda de la paleta de comandos (no se muestran como títulos; sinónimos separados por comas).
+kw-arrange = n-up, 2-up, 4-up, páginas por hoja, imposición, folleto, encuadernación a caballo
+kw-margins = ampliar página, sangrado, caja de página
+kw-greyscale = escala de grises, grayscale, blanco y negro, monocromo
+kw-fast-web = linealizar, optimizar para la web
+kw-pdfa = archivo, archivístico, PDF/A-2b, a largo plazo
+kw-watermarks = eliminar marca de agua, sello, texto de fondo
+kw-header-footer = encabezado, pie de página, fecha, número de página
+kw-size = analizar, por qué ocupa tanto, espacio usado
+
+# Cuadro de diálogo Organizar en hojas (N-up y folleto).
+impose-title = Organizar en hojas
+impose-mode = Diseño
+impose-mode-nup = Páginas por hoja
+impose-mode-booklet = Folleto
+impose-per-sheet = Páginas por hoja
+impose-binding = Encuadernación
+impose-binding-left = Borde izquierdo
+impose-binding-right = Borde derecho
+impose-sheet = Hoja
+impose-orientation = Orientación
+impose-orient-portrait = Vertical
+impose-orient-landscape = Horizontal
+impose-booklet-orient-note = Hojas horizontales, dos páginas una al lado de la otra.
+impose-order = Orden
+impose-order-row-ltr = De izquierda a derecha y luego hacia abajo
+impose-order-col-ltr = De arriba abajo y luego a la derecha
+impose-order-row-rtl = De derecha a izquierda y luego hacia abajo
+impose-booklet-padding = { $blanks ->
+    [one] { $pages } páginas necesitan { $sheets } hojas. { $blanks } página en blanco va al final.
+   *[other] { $pages } páginas necesitan { $sheets } hojas. { $blanks } páginas en blanco van al final.
+}
+impose-gutter = Medianil
+impose-margin = Margen
+impose-auto-rotate = Girar las páginas para que quepan
+impose-pages = Páginas
+impose-scope-all = Todas las páginas
+impose-scope-selected = { $count ->
+    [one] Página seleccionada ({ $count })
+   *[other] Páginas seleccionadas ({ $count })
+}
+impose-scope-range = Páginas…
+impose-sheet-of = Hoja { $current } de { $total }
+impose-prev-sheet = Hoja anterior
+impose-next-sheet = Hoja siguiente
+impose-foot-nup = { $sheets ->
+    [one] { $pages } páginas en 1 hoja ({ $paper }, { $orient }). Deshacer las devuelve a su sitio.
+   *[other] { $pages } páginas en { $sheets } hojas ({ $paper }, { $orient }). Deshacer las devuelve a su sitio.
+}
+impose-foot-booklet = { $sheets ->
+    [one] { $pages } páginas en 1 hoja, impresas por ambas caras. Voltear en el borde corto.
+   *[other] { $pages } páginas en { $sheets } hojas, impresas por ambas caras. Voltear en el borde corto.
+}
+impose-btn-nup = Organizar páginas
+impose-btn-booklet = Crear folleto
+impose-err-number = Escribe un número, 0 o más.
+impose-err-tight = Los márgenes no dejan sitio para las páginas. Redúcelos.
+impose-done-nup = Se organizaron { $pages } páginas en { $sheets } hojas
+impose-done-booklet = Se creó un folleto en { $sheets } hojas
+impose-failed = No se pudieron organizar las páginas
+
+# Cuadro de diálogo Tamaño de página: modo Añadir márgenes.
+size-mode-paper = Tamaño del papel
+size-mode-margins = Márgenes
+margin-top = Superior
+margin-bottom = Inferior
+margin-left = Izquierdo
+margin-right = Derecho
+margin-link = Igual en todos los lados
+margin-content = Contenido
+margin-keep = Mantener en su sitio
+margin-centre = Centrar en la página
+margin-foot-same = { $count ->
+    [one] 1 página va de { $from } a { $to }.
+   *[other] { $count } páginas van de { $from } a { $to }.
+}
+margin-foot-mixed = Añade márgenes a { $count } páginas.
+margin-btn = Añadir márgenes
+margin-err-number = Escribe un número para cada lado, 0 o más.
+margin-err-too-large = Las páginas no pueden ser mayores de 5.080 × 5.080 mm.
+margin-err-zero = Escribe un margen para al menos un lado.
+margin-done = { $count ->
+    [one] Se añadieron márgenes a { $count } página
+   *[other] Se añadieron márgenes a { $count } páginas
+}
+
+# Reducir el tamaño del archivo: desglose del tamaño y Vista web rápida.
+size-heading = Qué hay en este archivo
+size-readout = { $category }: { $size }, { $share } % del archivo
+size-bar-now = Ahora
+size-bar-copy = Copia
+size-col-category = Categoría
+size-col-size = Tamaño
+size-col-share = Porcentaje
+size-col-copy = Copia
+size-cat-images = Imágenes
+size-cat-fonts = Fuentes
+size-cat-content = Flujos de contenido
+size-cat-metadata = Metadatos y XMP
+size-cat-attachments = Adjuntos
+size-cat-annots = Anotaciones y formularios
+size-cat-structure = Estructura
+size-none = Ninguno
+size-bytes-tip = { $bytes } bytes
+size-superseded = Incluye { $size } de { $updates } guardados anteriores, que se eliminan en todos los niveles.
+size-reading = Leyendo el archivo…
+size-failed = No se pudo leer qué contiene este archivo.
+reduce-linearize = Vista web rápida
+reduce-linearize-help = La primera página se muestra antes de que llegue el resto del archivo.
+
+# Cuadro de diálogo Eliminar marcas de agua.
+wm-title = Eliminar marcas de agua
+wm-select-all = Seleccionar todo
+wm-selected-count = { $selected } de { $total }
+wm-kind-annotation = Anotación de marca de agua
+wm-kind-marked = Marca de agua marcada
+wm-kind-layer = Capa de marca de agua
+wm-kind-stamp = Anotación de sello
+wm-kind-artwork = Ilustración repetida
+wm-places = { $count ->
+    [one] { $count } sitio
+   *[other] { $count } sitios
+}
+wm-scanning = Buscando marcas de agua · página { $current } de { $total }
+wm-empty-title = No se encontraron marcas de agua
+wm-empty-about = Se buscaron en todas las { $pages } páginas anotaciones de marca de agua y de sello, marcas de agua marcadas, capas de marca de agua e ilustraciones tenues repetidas.
+wm-empty-add = Añadir marca de agua…
+wm-scan-failed = No se pudieron buscar marcas de agua
+wm-foot = { $count ->
+    [one] Elimina { $count } marca de agua de { $pages } páginas. Deshacer la recupera.
+   *[other] Elimina { $count } marcas de agua de { $pages } páginas. Deshacer las recupera.
+}
+wm-foot-none = Selecciona las marcas de agua que quieres eliminar.
+wm-btn = { $count ->
+    [one] Eliminar { $count } marca de agua
+   *[other] Eliminar { $count } marcas de agua
+}
+wm-done = { $count ->
+    [one] Se eliminó { $count } marca de agua
+   *[other] Se eliminaron { $count } marcas de agua
+}
+wm-failed = No se pudieron eliminar las marcas de agua
+
+# Añadir encabezado y pie de página (modo de 6 posiciones en el cuadro de diálogo Sellos).
+hf-title = Añadir encabezado y pie de página
+hf-about = Texto en la parte superior e inferior de cada página.
+hf-position = Posición
+hf-words-at = Texto en { $slot }
+hf-chip-date = Fecha
+hf-chip-page = Página
+hf-chip-pages = Páginas
+hf-chip-title = Título
+hf-chip-filename = Nombre del archivo
+hf-chip-tip = Inserta { $token }: { $example }
+hf-font = Fuente
+hf-font-sans = Sans
+hf-font-serif = Serif
+hf-font-mono = Mono
+hf-font-other = Otra fuente…
+hf-size = Tamaño
+hf-date-style = Estilo de fecha
+hf-from-edge = Desde el borde
+hf-skip-first = Omitir la primera página
+hf-err-unknown-macro = “{ $token }” no se puede rellenar. Usa uno de los botones de abajo.
+hf-err-empty = Escribe texto en al menos un sitio.
+hf-foot = { $count ->
+    [one] En { $count } página.
+   *[other] En { $count } páginas.
+}
+hf-btn = Añadir encabezado y pie
+hf-done = { $count ->
+    [one] Se añadió encabezado y pie a { $count } página
+   *[other] Se añadió encabezado y pie a { $count } páginas
+}
+
+# Propiedades -> pestaña Páginas: espacios de color y recuento de anotaciones.
+props-tab-pages = Páginas
+props-colour-label = Color
+props-annots-label = Anotaciones
+props-colour-heading = Color en este documento
+props-colour-convert = Convertir a escala de grises…
+props-colour-col-space = Espacio de color
+props-colour-col-pages = Páginas
+props-colour-col-used = Se usa para
+props-colour-output-intent = Intención de salida
+props-colour-none = Ninguno
+props-colour-images = { $count ->
+    [one] Imágenes ({ $count })
+   *[other] Imágenes ({ $count })
+}
+props-colour-text-drawings = texto, dibujos
+props-annots-heading = Anotaciones en este documento
+props-annots-col-type = Tipo
+props-annots-col-count = Cantidad
+props-annots-empty = No hay anotaciones
+
+# Cuadro de diálogo Guardar como PDF/A.
+pdfa-title = Guardar como PDF/A
+pdfa-about = Una copia archivística de “{ $name }”.
+pdfa-standard = Estándar
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] { $count } fuente está incrustada
+   *[other] Todas las { $count } fuentes están incrustadas
+}
+pdfa-fonts-none = No hay fuentes que incrustar
+pdfa-fonts-missing = { $count ->
+    [one] “{ $font }” no está incrustada ni está en este ordenador. Instálala y vuelve a comprobar.
+   *[other] { $count } fuentes no están incrustadas ni están en este ordenador ({ $font }). Instálalas y vuelve a comprobar.
+}
+pdfa-check-again = Volver a comprobar
+pdfa-colour = Añade una intención de salida sRGB
+pdfa-colour-kept = Conserva la intención de salida existente
+pdfa-transparency = La transparencia se conserva (permitida en PDF/A-2)
+pdfa-scripts-remove = { $count ->
+    [one] Se elimina 1 script
+   *[other] Se eliminan { $count } scripts
+}
+pdfa-scripts-none = No hay scripts
+pdfa-attachments-remove = { $count ->
+    [one] Se elimina 1 adjunto no compatible con PDF/A
+   *[other] Se eliminan { $count } adjuntos no compatibles con PDF/A
+}
+pdfa-attachments-none = No hay adjuntos que eliminar
+pdfa-password = La copia no tiene contraseña
+pdfa-metadata = Se escribirá XMP
+pdfa-signed-warn = Las firmas digitales no seguirán siendo válidas en la copia archivística.
+pdfa-btn = Guardar copia PDF/A…
+pdfa-saved = Se guardó “{ $name }”
+pdfa-failed = No se pudo guardar la copia PDF/A
+
+# Cuadro de diálogo Convertir a escala de grises.
+grey-title = Convertir a escala de grises
+grey-include-markup = Marcas y campos de formulario también
+grey-summary = { $pages ->
+    [one] Cambia { $images } imágenes y { $spaces } espacios de color en 1 página. El texto sigue siendo texto seleccionable.
+   *[other] Cambia { $images } imágenes y { $spaces } espacios de color en { $pages } páginas. El texto sigue siendo texto seleccionable.
+}
+grey-btn = Convertir a escala de grises
+grey-done = { $count ->
+    [one] Se convirtió { $count } página a escala de grises
+   *[other] Se convirtieron { $count } páginas a escala de grises
+}
+grey-failed = No se pudo convertir a escala de grises
+grey-already = Estas páginas ya están en escala de grises.

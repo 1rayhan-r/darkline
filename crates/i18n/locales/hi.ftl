@@ -1496,7 +1496,7 @@ ocr-models-about = स्कैन को बेहतर ढंग से प�
 all-commands = सभी कमांड…
 mark-up = मार्कअप
 draw = ड्रॉ करें
-text-box = टेक्स्ट
+text-box = टेक्स्ट जोड़ें
 add-text-box = टेक्स्ट बॉक्स जोड़ें
 add-note = नोट जोड़ें
 more = अधिक
@@ -2296,3 +2296,613 @@ drive-save-as-about = नई PDF आपकी Google Drive में जात�
 drive-save-as-name = फ़ाइल का नाम
 drive-disconnect = Google Drive डिस्कनेक्ट करें
 drive-disconnected = Google Drive डिस्कनेक्ट हो गई
+
+web-files-stay-local = आपकी फ़ाइलें इस डिवाइस पर ही रहती हैं।
+web-open-from-drive = Google Drive से खोलें
+web-save-to-drive = Google Drive में सहेजें
+web-privacy = गोपनीयता
+web-privacy-about = आप जो PDF खोलते हैं और आपकी पढ़ने की स्थिति केवल इस डिवाइस पर, ब्राउज़र स्टोरेज में, जल्दी से फिर से खोलने के लिए सहेजी जाती है, जब तक आप उन्हें नहीं हटाते या ब्राउज़र जगह बनाने के लिए उन्हें हटा नहीं देता। इन्हें सेटिंग्स में साफ़ करें। केवल वे फ़ाइलें ब्राउज़र से बाहर जाती हैं जिन्हें आप साझा करने या Google Drive में भेजने का चयन करते हैं।
+web-markup-and-edit = मार्कअप और संपादन
+web-save-copy = एक प्रति सहेजें
+web-arrange-pages = पृष्ठों को व्यवस्थित करें
+web-export-reduce = फ़ाइल निर्यात करें या उसका आकार कम करें
+web-no-outline = इस दस्तावेज़ में कोई रूपरेखा नहीं है।
+web-return-to-pdf = PDF पर वापस जाएँ
+web-clear-recents = हाल की फ़ाइलें साफ़ करें
+web-move-earlier = पहले ले जाएँ
+web-move-later = बाद में ले जाएँ
+web-export-plain-text = सादा टेक्स्ट
+web-export-markdown = Markdown
+web-ocr-about = ज़रूरत होने पर पहचान मॉडल डाउनलोड करें और इस डिवाइस पर स्कैन किए गए पृष्ठों को पहचानें।
+web-redact-about-properties = दस्तावेज़ गुण, बुकमार्क और एनोटेशन में मेल खाने वाला टेक्स्ट भी हटा दिया जाता है।
+web-previous = पिछला
+web-next = अगला
+web-recent-files = हाल की फ़ाइलें
+web-remove-recent = हाल की फ़ाइलों से { $name } हटाएँ
+web-release-scope = सभी ऐप की खास बातें। सुविधाएँ डिवाइस के अनुसार अलग हो सकती हैं।
+
+## What's new
+whats-new = नया क्या है
+whats-new-in = संस्करण { $version } में नया क्या है
+now-using = अब आप संस्करण { $version } का उपयोग कर रहे हैं
+see-whats-new = नया क्या है देखें
+
+## P0 इंजन टूल्स: गुणधर्म इंस्पेक्टर, अनुमतियाँ, फ़्लैटन, छवि निर्यात, विभाजन/विलय, मार्जिन ट्रिम, स्नैपशॉट
+
+# फ़ाइल मेनू और स्टार्ट स्क्रीन: कई PDF फ़ाइलों को एक दस्तावेज़ में जोड़ें।
+merge-pdfs = PDF मर्ज करें…
+# फ़ाइल मेनू: छवि फ़ाइलों से नई PDF बनाएँ।
+create-pdf-from-images = छवियों से PDF बनाएँ…
+# स्टार्ट स्क्रीन ड्रॉप ज़ोन संकेत: लोग PDF या छवि फ़ाइलें छोड़ सकते हैं; $keys शॉर्टकट है (⌘O)।
+start-drop-hint-media = PDF या छवियाँ यहाँ छोड़ें, या { $keys } दबाएँ
+# फ़ाइल -> निर्यात उपमेनू: पृष्ठों को PNG, JPEG या WebP छवियों के रूप में सहेजें।
+export-page-images = छवियाँ…
+# command palette और export-page-images का डायलॉग शीर्षक।
+export-as-images = पृष्ठों को छवियों के रूप में निर्यात करें
+# पृष्ठ थंबनेल कॉन्टेक्स्ट मेनू: चयनित पृष्ठों को छवियों के रूप में निर्यात करें।
+page-export-as-images = छवियों के रूप में निर्यात करें…
+# फ़ाइल -> निर्यात उपमेनू: PDF से एम्बेडेड छवियाँ निकालें।
+export-embedded-images = एम्बेडेड छवियाँ…
+# command palette और export-embedded-images का डायलॉग शीर्षक।
+export-as-embedded-images = एम्बेडेड छवियों को निर्यात करें
+# संपादन मेनू: पृष्ठ पैनल में हर विषम-संख्या वाला पृष्ठ चुनें।
+select-odd-pages = विषम पृष्ठ चुनें
+# संपादन मेनू: पृष्ठ पैनल में हर सम-संख्या वाला पृष्ठ चुनें।
+select-even-pages = सम पृष्ठ चुनें
+# संपादन मेनू: चयनित पृष्ठों या सभी पृष्ठों का क्रम उलटें।
+reverse-pages = पृष्ठों का क्रम उलटें
+# पृष्ठ थंबनेल कॉन्टेक्स्ट मेनू: चयनित पृष्ठों को उलटें।
+page-reverse = उलटें
+# संपादन मेनू और पृष्ठ मेनू: PDF को अलग-अलग फ़ाइलों में विभाजित करें।
+split-pdf = विभाजित करें…
+# command palette: विभाजन डायलॉग खोलें।
+split-pdf-long = PDF विभाजित करें
+# संपादन मेनू और दस्तावेज़ मेनू: फ़ॉर्म फ़ील्ड और एनोटेशन को स्थायी रूप से पृष्ठ सामग्री में फ़्लैटन करें।
+flatten-forms-and-markup = फ़ॉर्म और मार्कअप फ़्लैटन करें…
+# संपादन मेनू और पृष्ठ कॉन्टेक्स्ट मेनू: पृष्ठ के किसी भाग की कॉपी या PNG सहेजने के लिए आयत ड्रैग करें।
+take-snapshot = स्नैपशॉट लें
+# command palette: “सारा मेटाडेटा हटाएँ, XMP सहित” चेक किए हुए जानकारी पर गुणधर्म खोलें।
+remove-metadata-cmd = सारा मेटाडेटा हटाएँ…
+# command palette: सिर्फ़ प्रतिबंध मोड में एन्क्रिप्ट खोलें।
+restrict-permissions-cmd = अनुमतियाँ प्रतिबंधित करें…
+# क्रॉप बार बटन और command palette: दायरे के हर पृष्ठ को उसकी बनी सामग्री तक क्रॉप करें।
+crop-trim-margins = मार्जिन ट्रिम करें
+# crop-trim-margins का टूलटिप।
+crop-trim-margins-help = हर पृष्ठ को उसकी बनी सामग्री तक क्रॉप करता है
+# command palette: सुरक्षा टैब पर गुणधर्म खोलें।
+show-security = सुरक्षा दिखाएँ
+# command palette: फ़ॉन्ट टैब पर गुणधर्म खोलें।
+show-fonts = फ़ॉन्ट दिखाएँ
+# command palette: संलग्नक टैब पर गुणधर्म खोलें।
+show-attachments = संलग्नक दिखाएँ
+# command palette: पृष्ठ बॉक्स टैब पर गुणधर्म खोलें।
+show-page-boxes = पृष्ठ बॉक्स दिखाएँ
+
+# गुणधर्म इंस्पेक्टर टैब।
+props-tab-info = जानकारी
+props-tab-security = सुरक्षा
+props-tab-fonts = फ़ॉन्ट
+props-tab-attachments = संलग्नक
+props-tab-boxes = पृष्ठ बॉक्स
+# गुणधर्म -> जानकारी: सभी जानकारी फ़ील्ड साफ़ करने और XMP पैकेट हटाने का चेकबॉक्स।
+props-strip-metadata = सारा मेटाडेटा हटाएँ, XMP सहित
+# props-strip-metadata के नीचे सहायक टेक्स्ट।
+props-strip-metadata-note = ऊपर के फ़ील्ड साफ़ करता है (जो रखना हों उन्हें टाइप करें), और एप्लिकेशन, निर्माता, तिथियाँ और XMP पैकेट हटा देता है।
+# गुणधर्म -> जानकारी: props-strip-metadata चेक होने पर प्राथमिक बटन लेबल।
+props-remove-metadata-btn = मेटाडेटा हटाएँ
+# गुणधर्म -> जानकारी तथ्य लेबल।
+meta-words = शब्द
+meta-characters = वर्ण
+meta-counting = गिना जा रहा है…
+meta-tagged = टैग किया गया
+meta-language = भाषा
+meta-pdfa = PDF/A
+meta-fast-web-view = तेज़ वेब व्यू
+meta-yes = हाँ
+meta-no = नहीं
+# मेटाडेटा हटाने के बाद संकेत पिल।
+props-metadata-removed = मेटाडेटा हटा दिया गया
+
+# गुणधर्म -> सुरक्षा टैब।
+sec-not-protected = सुरक्षित नहीं
+sec-not-protected-about = कोई भी इसे खोल, प्रिंट, कॉपी और बदल सकता है।
+sec-encryption = एन्क्रिप्शन
+sec-password-to-open = खोलने का पासवर्ड
+sec-encrypted-metadata = एन्क्रिप्टेड मेटाडेटा
+sec-what-people-can-do = लोग क्या कर सकते हैं
+sec-honour-note = ऐप्स खुद तय करते हैं कि इन प्रतिबंधों का पालन करें या नहीं।
+sec-change-protection = सुरक्षा बदलें…
+
+# गुणधर्म -> फ़ॉन्ट टैब।
+fonts-summary = { $total ->
+    [one] { $total } फ़ॉन्ट
+   *[other] { $total } फ़ॉन्ट
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } फ़ॉन्ट · { $unembedded } एम्बेड नहीं
+   *[other] { $total } फ़ॉन्ट · { $unembedded } एम्बेड नहीं
+}
+fonts-embedded-subset = एम्बेडेड सबसेट
+fonts-embedded = एम्बेडेड
+fonts-not-embedded = एम्बेड नहीं
+fonts-pages = पृष्ठ { $pages }
+fonts-page = पृष्ठ { $page }
+fonts-empty-title = कोई फ़ॉन्ट नहीं
+fonts-empty-about = इसके पृष्ठों में टेक्स्ट नहीं है, या सिर्फ़ छवियाँ हैं।
+
+# गुणधर्म -> संलग्नक टैब।
+attach-empty-title = अभी कोई संलग्नक नहीं
+attach-empty-about = यहाँ जोड़ी गई फ़ाइलें PDF के अंदर ही चलती हैं।
+attach-add = संलग्नक जोड़ें…
+attach-save = संलग्नक सहेजें…
+attach-remove = संलग्नक हटाएँ
+attach-on-page = पृष्ठ { $page } पर
+attach-added-date = { $date } को जोड़ा गया
+attach-removed-hint = “{ $name }” हटाया गया
+attach-saved-hint = “{ $name }” सहेजा गया
+attach-save-failed = “{ $name }” सहेजा नहीं जा सका
+attach-add-failed = “{ $name }” संलग्न नहीं किया जा सका
+
+# गुणधर्म -> पृष्ठ बॉक्स टैब।
+boxes-page = पृष्ठ
+boxes-of = { $total } में से
+boxes-prev-page = पिछला पृष्ठ
+boxes-next-page = अगला पृष्ठ
+boxes-size = आकार
+boxes-orientation = ओरिएंटेशन
+boxes-portrait = पोर्ट्रेट
+boxes-landscape = लैंडस्केप
+boxes-square = वर्गाकार
+boxes-rotation = घुमाव
+boxes-media = मीडिया बॉक्स
+boxes-crop = क्रॉप बॉक्स
+boxes-trim = ट्रिम बॉक्स
+boxes-bleed = ब्लीड बॉक्स
+boxes-art = आर्ट बॉक्स
+boxes-at = { $x }, { $y } पर
+boxes-same-as-crop = क्रॉप बॉक्स जैसा ही
+boxes-same-as-media = मीडिया बॉक्स जैसा ही
+boxes-sizes-heading = इस दस्तावेज़ में आकार
+boxes-pages-range = पृष्ठ { $range } · { $desc }
+boxes-page-single = पृष्ठ { $page } · { $desc }
+
+# एन्क्रिप्ट डायलॉग: मोड और विस्तृत अनुमतियाँ।
+enc-protection = सुरक्षा
+enc-mode-open = खोलने का पासवर्ड
+enc-mode-restrict = सिर्फ़ प्रतिबंध
+enc-restrict-about = कोई भी इसे खोल सकता है। इसकी अनुमतियाँ बदलने के लिए अनुमति पासवर्ड चाहिए।
+enc-restrict-toggle = लोग क्या कर सकते हैं, प्रतिबंधित करें
+enc-owner-password = अनुमति पासवर्ड
+enc-owner-verify = अनुमति पासवर्ड सत्यापित करें
+enc-allow-heading = लोगों को अनुमति दें
+enc-perm-print = प्रिंट करना
+enc-perm-print-hq = उच्च गुणवत्ता में प्रिंट करना
+enc-perm-copy = टेक्स्ट और छवियाँ कॉपी करना
+enc-perm-modify = सामग्री बदलना
+enc-perm-annotate = टिप्पणियाँ जोड़ना
+enc-perm-fill = फ़ॉर्म भरना
+enc-perm-assemble = पृष्ठ डालना, घुमाना और हटाना
+enc-perm-accessibility = स्क्रीन रीडर से पढ़ना
+enc-encrypt-metadata = मेटाडेटा भी एन्क्रिप्ट करें
+enc-restrict-button = अनुमतियाँ प्रतिबंधित करें
+enc-err-same-password = खोलने के पासवर्ड से अलग पासवर्ड इस्तेमाल करें।
+enc-err-nothing-restricted = कुछ भी प्रतिबंधित नहीं है। जो लोग नहीं कर सकते उसे अनचेक करें।
+
+# फ़ॉर्म और मार्कअप फ़्लैटन करने का डायलॉग।
+flatten-title = “{ $name }” में फ़ॉर्म और मार्कअप फ़्लैटन करें?
+flatten-about = ये पृष्ठ का हिस्सा बन जाते हैं: अब भरे या संपादित नहीं किए जा सकते। सहेजने तक पूर्ववत करना काम करता है।
+flatten-forms-check = { $count ->
+    [one] फ़ॉर्म फ़ील्ड फ़्लैटन करें ({ $count })
+   *[other] फ़ॉर्म फ़ील्ड फ़्लैटन करें ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] टिप्पणी और मार्कअप फ़्लैटन करें ({ $count })
+   *[other] टिप्पणियाँ और मार्कअप फ़्लैटन करें ({ $count })
+}
+flatten-scripts-warn = यह फ़ॉर्म स्क्रिप्ट (गणनाएँ, जाँच) चलाता है। फ़्लैटन की गई फ़ील्ड उन्हें चलाना बंद कर देती हैं।
+flatten-signed-warn = इसके डिजिटल हस्ताक्षर अब मान्य नहीं रहेंगे।
+flatten-btn-both = फ़ॉर्म और मार्कअप फ़्लैटन करें
+flatten-btn-forms = फ़ॉर्म फ़ील्ड फ़्लैटन करें
+flatten-btn-markup = मार्कअप फ़्लैटन करें
+flatten-choose-one = चुनें कि क्या फ़्लैटन करना है।
+flatten-done-both = { $forms } फ़ील्ड और { $markup } टिप्पणियाँ फ़्लैटन की गईं
+flatten-done-forms = { $count ->
+    [one] { $count } फ़ॉर्म फ़ील्ड फ़्लैटन की गई
+   *[other] { $count } फ़ॉर्म फ़ील्ड फ़्लैटन की गईं
+}
+flatten-done-markup = { $count ->
+    [one] { $count } टिप्पणी फ़्लैटन की गई
+   *[other] { $count } टिप्पणियाँ फ़्लैटन की गईं
+}
+
+# पृष्ठों को छवियों के रूप में और एम्बेडेड छवियों के निर्यात डायलॉग।
+img-export-format = फ़ॉर्मैट
+img-export-resolution = रिज़ॉल्यूशन
+img-export-quality = गुणवत्ता
+img-export-webp-note = WebP छवियाँ दोषरहित रूप से सहेजी जाती हैं।
+img-export-summary-each = { $count ->
+    [one] { $count } छवि · { $w } × { $h } px
+   *[other] { $count } छवियाँ · हर एक { $w } × { $h } px
+}
+img-export-summary-first = { $count } छवियाँ · पृष्ठ { $page } के लिए { $w } × { $h } px
+img-export-size-warn = पृष्ठ { $page } { $w } × { $h } px है; इसमें कुछ समय लग सकता है।
+img-export-btn-one = छवि निर्यात करें…
+img-export-btn-many = { $count } छवियाँ निर्यात करें…
+img-export-folder-title = छवियों के लिए फ़ोल्डर चुनें
+img-export-progress = पृष्ठ { $current } / { $total } निर्यात किया जा रहा है…
+img-export-replace-title = { $count ->
+    [one] “{ $folder }” में { $count } छवि बदलें?
+   *[other] “{ $folder }” में { $count } छवियाँ बदलें?
+}
+img-export-replace-about = समान नाम वाली पहले से मौजूद फ़ाइलें ऊपर लिख दी जाएँगी।
+img-export-replace-btn = छवियाँ बदलें
+img-export-done = { $count ->
+    [one] { $count } छवि निर्यात की गई
+   *[other] { $count } छवियाँ निर्यात की गईं
+}
+img-export-show-folder = फ़ोल्डर में दिखाएँ
+img-export-failed = छवियाँ निर्यात नहीं की जा सकीं
+img-export-try-again = फिर से कोशिश करें
+
+embed-format-original = मूल
+embed-skip-small = 32 × 32 px से छोटी छवियाँ छोड़ें
+embed-counting = छवियाँ गिनी जा रही हैं…
+embed-summary = { $images ->
+    [one] { $pages } पृष्ठों पर { $images } छवि
+   *[other] { $pages } पृष्ठों पर { $images } छवियाँ
+}
+embed-summary-one-page = { $images ->
+    [one] 1 पृष्ठ पर { $images } छवि
+   *[other] 1 पृष्ठ पर { $images } छवियाँ
+}
+embed-empty = इन पृष्ठों पर कोई छवि नहीं
+embed-all-pages-btn = सभी पृष्ठों से निर्यात करें
+embed-export-failed = एम्बेडेड छवियाँ निर्यात नहीं की जा सकीं
+
+# PDF विभाजित करने का डायलॉग।
+split-title = “{ $name }” विभाजित करें
+split-mode = विभाजन
+split-mode-count = पृष्ठ संख्या के अनुसार
+split-mode-at = इन पृष्ठों पर
+split-mode-bookmarks = बुकमार्क के अनुसार
+split-pages-per-file = प्रति फ़ाइल पृष्ठ
+split-start-at = नई फ़ाइल इस पृष्ठ से शुरू करें
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 1 से { $max } तक की संख्या टाइप करें
+split-err-pages = 2 से { $max } तक के पृष्ठ नंबर टाइप करें
+split-err-bookmarks = इस दस्तावेज़ में कोई शीर्ष-स्तरीय बुकमार्क नहीं है।
+split-unsaved-note = इसमें आपके बिना सहेजे बदलाव शामिल हैं।
+split-btn = { $count ->
+    [one] { $count } फ़ाइल में विभाजित करें…
+   *[other] { $count } फ़ाइलों में विभाजित करें…
+}
+split-folder-title = विभाजित PDF के लिए फ़ोल्डर चुनें
+split-replace-title = { $count ->
+    [one] “{ $folder }” में { $count } फ़ाइल बदलें?
+   *[other] “{ $folder }” में { $count } फ़ाइलें बदलें?
+}
+split-replace-btn = फ़ाइलें बदलें
+split-done = { $count ->
+    [one] { $count } फ़ाइल में विभाजित किया गया
+   *[other] { $count } फ़ाइलों में विभाजित किया गया
+}
+split-failed = दस्तावेज़ विभाजित नहीं किया जा सका
+
+# PDF मर्ज करने का डायलॉग और छवियों से PDF बनाना।
+merge-title = PDF मर्ज करें
+merge-this-document = { $name } (यह दस्तावेज़)
+merge-pages-count = { $count ->
+    [one] { $count } पृष्ठ
+   *[other] { $count } पृष्ठ
+}
+merge-remove-file = सूची से हटाएँ
+merge-add-files = फ़ाइलें जोड़ें…
+merge-total = { $files } फ़ाइलें · { $pages } पृष्ठ
+merge-btn = { $count } फ़ाइलें मर्ज करें
+merge-err-need-two = मर्ज करने के लिए एक और फ़ाइल जोड़ें।
+merge-failed = PDF मर्ज नहीं किए जा सके
+merge-picker-title = मर्ज करने के लिए PDF चुनें
+images-to-pdf-picker-title = नई PDF के लिए छवियाँ चुनें
+images-to-pdf-done = { $count ->
+    [one] { $count } छवि से PDF बनाया गया
+   *[other] { $count } छवियों से PDF बनाया गया
+}
+
+# मार्जिन ट्रिम (स्वचालित क्रॉप)।
+trim-done = { $count ->
+    [one] { $count } पृष्ठ ट्रिम किया गया
+   *[other] { $count } पृष्ठ ट्रिम किए गए
+}
+trim-done-skipped = { $count ->
+    [one] { $count } पृष्ठ ट्रिम किया गया · { $skipped } में ट्रिम करने को कुछ नहीं था
+   *[other] { $count } पृष्ठ ट्रिम किए गए · { $skipped } में ट्रिम करने को कुछ नहीं था
+}
+trim-nothing = इन पृष्ठों पर ट्रिम करने को कुछ नहीं
+
+# स्नैपशॉट (क्षेत्र स्क्रीनशॉट कैप्चर)।
+snapshot-prompt = किसी क्षेत्र को कैप्चर करने के लिए ड्रैग करें
+snapshot-save = सहेजें…
+snapshot-copy = कॉपी करें
+snapshot-close = बंद करें
+snapshot-copied = { $w } × { $h } px की छवि कॉपी की गई
+snapshot-saved = स्नैपशॉट सहेजा गया
+snapshot-copy-failed = छवि कॉपी नहीं की जा सकी
+snapshot-save-failed = स्नैपशॉट सहेजा नहीं जा सका
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = “{ $name }” में फ़ॉर्म फ़ील्ड फ़्लैटन करें?
+flatten-title-markup = “{ $name }” में मार्कअप फ़्लैटन करें?
+embed-empty-all = इस PDF में कोई एम्बेडेड छवि नहीं है।
+
+## P1 वेक्टर/ऑब्जेक्ट-स्तरीय PDF टूल: इम्पोज़, मार्जिन, आकार विश्लेषक, वॉटरमार्क, हेडर/फ़ुटर, रंग स्थान, ग्रेस्केल, PDF/A, लीनियराइज़ेशन
+
+# फ़ाइल मेनू: अभिलेखीय PDF/A-2b प्रति निर्यात करें।
+save-as-pdfa = PDF/A के रूप में सहेजें…
+# संपादन मेनू: कई पृष्ठ प्रति शीट व्यवस्थित करें या सैडल-स्टिच पुस्तिका बनाएँ।
+arrange-on-sheets = शीट पर व्यवस्थित करें…
+# संपादन मेनू: वॉटरमार्क या स्टांप देखें और हटाएँ।
+remove-watermarks = वॉटरमार्क हटाएँ…
+# संपादन मेनू और पृष्ठ मेनू: 6-स्लॉट चालू हेडर और फ़ुटर जोड़ें।
+header-footer = हेडर और फ़ुटर जोड़ें…
+# संपादन मेनू: पृष्ठों को सच्चे वेक्टर और छवि ग्रेस्केल में बदलें।
+convert-to-greyscale = ग्रेस्केल में बदलें…
+# कमांड पैलेट: पुस्तिका मोड में शीट पर व्यवस्थित करें खोलें।
+make-booklet-cmd = पुस्तिका बनाएँ…
+# कमांड पैलेट: मार्जिन मोड में पृष्ठ आकार खोलें।
+add-margins-cmd = मार्जिन जोड़ें…
+# कमांड पैलेट: विवरण दिखाते हुए फ़ाइल का आकार घटाएँ खोलें।
+show-size-breakdown = फ़ाइल आकार का विवरण दिखाएँ
+# कमांड पैलेट: तेज़ वेब व्यू चेक किए हुए फ़ाइल का आकार घटाएँ खोलें।
+save-fast-web-view-copy = तेज़ वेब व्यू प्रति सहेजें…
+# कमांड पैलेट: गुणधर्म -> पृष्ठ खोलें, रंग स्थानों पर स्क्रॉल।
+show-colour-spaces = रंग स्थान दिखाएँ
+# कमांड पैलेट: गुणधर्म -> पृष्ठ खोलें, एनोटेशन गिनती पर स्क्रॉल।
+show-annotation-counts = एनोटेशन की गिनती दिखाएँ
+
+# कमांड पैलेट खोज कीवर्ड (शीर्षक के रूप में नहीं दिखते; अल्पविराम से अलग समानार्थी)।
+kw-arrange = n-up, 2-up, 4-up, प्रति शीट पृष्ठ, इम्पोज़िशन, पुस्तिका, सैडल स्टिच
+kw-margins = पृष्ठ बड़ा करें, ब्लीड, पृष्ठ बॉक्स
+kw-greyscale = ग्रेस्केल, श्वेत-श्याम, मोनोक्रोम
+kw-fast-web = लीनियराइज़ करें, लीनियराइस करें, वेब के लिए अनुकूलित करें
+kw-pdfa = अभिलेख, अभिलेखीय, PDF/A-2b, दीर्घकालिक
+kw-watermarks = वॉटरमार्क हटाएँ, स्टांप, पृष्ठभूमि टेक्स्ट
+kw-header-footer = चालू हेडर, फ़ुटर, तिथि, पृष्ठ संख्या
+kw-size = विश्लेषण करें, इतना बड़ा क्यों, इस्तेमाल हुई जगह
+
+# शीट पर व्यवस्थित करें (N-up और पुस्तिका) डायलॉग।
+impose-title = शीट पर व्यवस्थित करें
+impose-mode = लेआउट
+impose-mode-nup = प्रति शीट पृष्ठ
+impose-mode-booklet = पुस्तिका
+impose-per-sheet = प्रति शीट पृष्ठ
+impose-binding = बाइंडिंग
+impose-binding-left = बायाँ किनारा
+impose-binding-right = दायाँ किनारा
+impose-sheet = शीट
+impose-orientation = ओरिएंटेशन
+impose-orient-portrait = पोर्ट्रेट
+impose-orient-landscape = लैंडस्केप
+impose-booklet-orient-note = लैंडस्केप शीट, दो पृष्ठ साथ-साथ।
+impose-order = क्रम
+impose-order-row-ltr = बाएँ से दाएँ, फिर नीचे
+impose-order-col-ltr = नीचे, फिर बाएँ से दाएँ
+impose-order-row-rtl = दाएँ से बाएँ, फिर नीचे
+impose-booklet-padding = { $blanks ->
+    [one] { $pages } पृष्ठों के लिए { $sheets } शीट चाहिए। अंत में खाली पृष्ठ: { $blanks }।
+   *[other] { $pages } पृष्ठों के लिए { $sheets } शीट चाहिए। अंत में { $blanks } खाली पृष्ठ जोड़े जाते हैं।
+}
+impose-gutter = गटर
+impose-margin = मार्जिन
+impose-auto-rotate = फ़िट करने के लिए पृष्ठ घुमाएँ
+impose-pages = पृष्ठ
+impose-scope-all = सभी पृष्ठ
+impose-scope-selected = { $count ->
+    [one] चयनित पृष्ठ ({ $count })
+   *[other] चयनित पृष्ठ ({ $count })
+}
+impose-scope-range = पृष्ठ…
+impose-sheet-of = { $total } में से शीट { $current }
+impose-prev-sheet = पिछली शीट
+impose-next-sheet = अगली शीट
+impose-foot-nup = { $sheets ->
+    [one] { $paper } पर 1 शीट में { $pages } पृष्ठ ({ $orient })। पूर्ववत करने पर वे वापस आ जाते हैं।
+   *[other] { $paper } पर { $sheets } शीट में { $pages } पृष्ठ ({ $orient })। पूर्ववत करने पर वे वापस आ जाते हैं।
+}
+impose-foot-booklet = { $sheets ->
+    [one] 1 शीट में { $pages } पृष्ठ, दोनों तरफ़ प्रिंट करें। छोटे किनारे से पलटें।
+   *[other] { $sheets } शीट में { $pages } पृष्ठ, दोनों तरफ़ प्रिंट करें। छोटे किनारे से पलटें।
+}
+impose-btn-nup = पृष्ठ व्यवस्थित करें
+impose-btn-booklet = पुस्तिका बनाएँ
+impose-err-number = 0 या उससे अधिक की संख्या टाइप करें।
+impose-err-tight = मार्जिन के कारण पृष्ठों के लिए जगह नहीं बचती। उन्हें छोटा करें।
+impose-done-nup = { $sheets } शीट पर { $pages } पृष्ठ व्यवस्थित किए गए
+impose-done-booklet = { $sheets } शीट पर पुस्तिका बनाई गई
+impose-failed = पृष्ठ व्यवस्थित नहीं किए जा सके
+
+# पृष्ठ आकार डायलॉग: मार्जिन जोड़ें मोड।
+size-mode-paper = कागज़ का आकार
+size-mode-margins = मार्जिन
+margin-top = ऊपर
+margin-bottom = नीचे
+margin-left = बायाँ
+margin-right = दायाँ
+margin-link = सभी तरफ़ समान
+margin-content = सामग्री
+margin-keep = अपनी जगह रखें
+margin-centre = पृष्ठ पर केंद्रित करें
+margin-foot-same = { $count ->
+    [one] 1 पृष्ठ { $from } से { $to } तक जाता है।
+   *[other] { $count } पृष्ठ { $from } से { $to } तक जाते हैं।
+}
+margin-foot-mixed = { $count } पृष्ठों में मार्जिन जोड़ता है।
+margin-btn = मार्जिन जोड़ें
+margin-err-number = हर तरफ़ के लिए 0 या उससे अधिक संख्या टाइप करें।
+margin-err-too-large = पृष्ठ 5,080 × 5,080 mm से बड़े नहीं हो सकते।
+margin-err-zero = कम से कम एक तरफ़ का मार्जिन टाइप करें।
+margin-done = { $count ->
+    [one] { $count } पृष्ठ में मार्जिन जोड़े गए
+   *[other] { $count } पृष्ठों में मार्जिन जोड़े गए
+}
+
+# फ़ाइल का आकार घटाएँ: आकार का विवरण और तेज़ वेब व्यू।
+size-heading = इस फ़ाइल में क्या है
+size-readout = { $category }: { $size }, फ़ाइल का { $share }%
+size-bar-now = अभी
+size-bar-copy = प्रति
+size-col-category = श्रेणी
+size-col-size = आकार
+size-col-share = हिस्सा
+size-col-copy = प्रति
+size-cat-images = छवियाँ
+size-cat-fonts = फ़ॉन्ट
+size-cat-content = सामग्री स्ट्रीम
+size-cat-metadata = मेटाडेटा और XMP
+size-cat-attachments = संलग्नक
+size-cat-annots = एनोटेशन और फ़ॉर्म
+size-cat-structure = संरचना
+size-none = कोई नहीं
+size-bytes-tip = { $bytes } बाइट
+size-superseded = इसमें { $updates } पिछली सहेजी गई प्रतियों का { $size } शामिल है, जिसे हर स्तर हटा देता है।
+size-reading = फ़ाइल पढ़ी जा रही है…
+size-failed = इस फ़ाइल में क्या है, यह पढ़ा नहीं जा सका।
+reduce-linearize = तेज़ वेब व्यू
+reduce-linearize-help = बाकी फ़ाइल आने से पहले पहला पृष्ठ दिखाई देता है।
+
+# वॉटरमार्क हटाएँ डायलॉग।
+wm-title = वॉटरमार्क हटाएँ
+wm-select-all = सभी चुनें
+wm-selected-count = { $total } में से { $selected }
+wm-kind-annotation = वॉटरमार्क एनोटेशन
+wm-kind-marked = चिह्नित वॉटरमार्क
+wm-kind-layer = वॉटरमार्क लेयर
+wm-kind-stamp = स्टांप एनोटेशन
+wm-kind-artwork = दोहराया गया आर्टवर्क
+wm-places = { $count ->
+    [one] { $count } जगह
+   *[other] { $count } जगहें
+}
+wm-scanning = वॉटरमार्क खोजे जा रहे हैं · { $total } में से पृष्ठ { $current }
+wm-empty-title = कोई वॉटरमार्क नहीं मिला
+wm-empty-about = सभी { $pages } पृष्ठों पर वॉटरमार्क और स्टांप एनोटेशन, चिह्नित वॉटरमार्क, वॉटरमार्क लेयर और बार-बार दोहराया गया हल्का आर्टवर्क खोजा गया।
+wm-empty-add = वॉटरमार्क जोड़ें…
+wm-scan-failed = वॉटरमार्क नहीं खोजे जा सके
+wm-foot = { $count ->
+    [one] { $pages } पृष्ठों से { $count } वॉटरमार्क हटाता है। पूर्ववत करने पर वह वापस आ जाता है।
+   *[other] { $pages } पृष्ठों से { $count } वॉटरमार्क हटाता है। पूर्ववत करने पर वे वापस आ जाते हैं।
+}
+wm-foot-none = हटाने के लिए वॉटरमार्क चुनें।
+wm-btn = { $count ->
+    [one] { $count } वॉटरमार्क हटाएँ
+   *[other] { $count } वॉटरमार्क हटाएँ
+}
+wm-done = { $count ->
+    [one] { $count } वॉटरमार्क हटाया गया
+   *[other] { $count } वॉटरमार्क हटाए गए
+}
+wm-failed = वॉटरमार्क नहीं हटाए जा सके
+
+# हेडर और फ़ुटर जोड़ें (स्टांप डायलॉग में 6-स्लॉट मोड)।
+hf-title = हेडर और फ़ुटर जोड़ें
+hf-about = हर पृष्ठ के ऊपर और नीचे शब्द।
+hf-position = स्थिति
+hf-words-at = { $slot } में शब्द
+hf-chip-date = तिथि
+hf-chip-page = पृष्ठ
+hf-chip-pages = पृष्ठ
+hf-chip-title = शीर्षक
+hf-chip-filename = फ़ाइल नाम
+hf-chip-tip = { $token } डालता है: { $example }
+hf-font = फ़ॉन्ट
+hf-font-sans = सैन्स
+hf-font-serif = सेरिफ़
+hf-font-mono = मोनो
+hf-font-other = दूसरा फ़ॉन्ट…
+hf-size = आकार
+hf-date-style = तिथि शैली
+hf-from-edge = किनारे से दूरी
+hf-skip-first = पहला पृष्ठ छोड़ें
+hf-err-unknown-macro = “{ $token }” भरा नहीं जा सकता। नीचे के बटनों में से कोई एक उपयोग करें।
+hf-err-empty = कम से कम एक जगह शब्द टाइप करें।
+hf-foot = { $count ->
+    [one] { $count } पृष्ठ पर।
+   *[other] { $count } पृष्ठों पर।
+}
+hf-btn = हेडर और फ़ुटर जोड़ें
+hf-done = { $count ->
+    [one] { $count } पृष्ठ में हेडर और फ़ुटर जोड़े गए
+   *[other] { $count } पृष्ठों में हेडर और फ़ुटर जोड़े गए
+}
+
+# गुणधर्म -> पृष्ठ टैब: रंग स्थान और एनोटेशन गिनती।
+props-tab-pages = पृष्ठ
+props-colour-label = रंग
+props-annots-label = एनोटेशन
+props-colour-heading = इस दस्तावेज़ में रंग
+props-colour-convert = ग्रेस्केल में बदलें…
+props-colour-col-space = रंग स्थान
+props-colour-col-pages = पृष्ठ
+props-colour-col-used = उपयोग
+props-colour-output-intent = आउटपुट इंटेंट
+props-colour-none = कोई नहीं
+props-colour-images = { $count ->
+    [one] छवियाँ ({ $count })
+   *[other] छवियाँ ({ $count })
+}
+props-colour-text-drawings = टेक्स्ट, ड्रॉइंग
+props-annots-heading = इस दस्तावेज़ में एनोटेशन
+props-annots-col-type = प्रकार
+props-annots-col-count = गिनती
+props-annots-empty = कोई एनोटेशन नहीं
+
+# PDF/A के रूप में सहेजें डायलॉग।
+pdfa-title = PDF/A के रूप में सहेजें
+pdfa-about = “{ $name }” की अभिलेखीय प्रति।
+pdfa-standard = मानक
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] { $count } फ़ॉन्ट एम्बेडेड है
+   *[other] सभी { $count } फ़ॉन्ट एम्बेडेड हैं
+}
+pdfa-fonts-none = एम्बेड करने के लिए कोई फ़ॉन्ट नहीं
+pdfa-fonts-missing = { $count ->
+    [one] “{ $font }” एम्बेडेड नहीं है या इस कंप्यूटर पर नहीं है। इसे इंस्टॉल करें, फिर दोबारा जाँचें।
+   *[other] { $count } फ़ॉन्ट एम्बेडेड नहीं हैं या इस कंप्यूटर पर नहीं हैं ({ $font })। उन्हें इंस्टॉल करें, फिर दोबारा जाँचें।
+}
+pdfa-check-again = दोबारा जाँचें
+pdfa-colour = sRGB आउटपुट इंटेंट जोड़ता है
+pdfa-colour-kept = मौजूदा आउटपुट इंटेंट रखता है
+pdfa-transparency = पारदर्शिता बनाए रखी जाती है (PDF/A-2 में अनुमत)
+pdfa-scripts-remove = { $count ->
+    [one] 1 स्क्रिप्ट हटाई जाती है
+   *[other] { $count } स्क्रिप्ट हटाई जाती हैं
+}
+pdfa-scripts-none = कोई स्क्रिप्ट नहीं
+pdfa-attachments-remove = { $count ->
+    [one] 1 गैर-PDF/A संलग्नक हटाया जाता है
+   *[other] { $count } गैर-PDF/A संलग्नक हटाए जाते हैं
+}
+pdfa-attachments-none = हटाने के लिए कोई संलग्नक नहीं
+pdfa-password = प्रति में कोई पासवर्ड नहीं है
+pdfa-metadata = XMP लिखा जाता है
+pdfa-signed-warn = अभिलेखीय प्रति में डिजिटल हस्ताक्षर मान्य नहीं रहेंगे।
+pdfa-btn = PDF/A प्रति सहेजें…
+pdfa-saved = “{ $name }” सहेजा गया
+pdfa-failed = PDF/A प्रति सहेजी नहीं जा सकी
+
+# ग्रेस्केल में बदलें डायलॉग।
+grey-title = ग्रेस्केल में बदलें
+grey-include-markup = मार्कअप और फ़ॉर्म फ़ील्ड भी
+grey-summary = { $pages ->
+    [one] 1 पृष्ठ पर { $images } छवियाँ और { $spaces } रंग स्थान बदलता है। टेक्स्ट चयन योग्य टेक्स्ट ही रहता है।
+   *[other] { $pages } पृष्ठों पर { $images } छवियाँ और { $spaces } रंग स्थान बदलता है। टेक्स्ट चयन योग्य टेक्स्ट ही रहता है।
+}
+grey-btn = ग्रेस्केल में बदलें
+grey-done = { $count ->
+    [one] { $count } पृष्ठ ग्रेस्केल में बदला गया
+   *[other] { $count } पृष्ठ ग्रेस्केल में बदले गए
+}
+grey-failed = ग्रेस्केल में नहीं बदला जा सका
+grey-already = ये पृष्ठ पहले से ही ग्रेस्केल में हैं।

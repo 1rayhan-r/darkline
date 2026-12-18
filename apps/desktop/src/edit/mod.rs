@@ -6,23 +6,29 @@
 pub mod bookmarks;
 pub mod crop;
 pub mod document;
+pub mod flatten;
 pub mod forms;
+pub mod greyscale;
 pub mod image_pages;
+pub mod impose;
 pub mod interleave;
 pub mod markup;
 pub mod notes;
 pub mod page_commands;
 pub mod pages;
+pub mod pdfa;
 pub mod picture;
 pub mod redact;
 pub mod replace;
 pub mod sign;
+pub mod split_merge;
 pub mod stamping;
 pub mod stamps;
 pub mod text_box;
 pub mod text_edit;
 #[cfg(target_arch = "wasm32")]
 pub mod text_fonts;
+pub mod watermarks;
 
 use reader_i18n::t;
 use crate::app::App;
@@ -171,6 +177,14 @@ pub struct Edit {
     pub cr: crop::State,
     /// The find bar's replace field, and what the last replace did.
     pub rp: replace::State,
+    /// Flatten forms and markup.
+    pub fl: flatten::State,
+    /// Split PDF, merge PDFs and related page operations.
+    pub sm: split_merge::State,
+    /// Watermarks.
+    pub wm: watermarks::State,
+    /// PDF/A conversion.
+    pub pa: pdfa::State,
     /// The keyboard is on the page sidebar's thumbnails (Select All selects pages there).
     pub pages_focused: bool,
 }
@@ -178,7 +192,7 @@ pub struct Edit {
 /// Work finished off the main thread (a compressed copy, a stamp's preview, the fonts a text edit
 /// can use). True when the view changed.
 pub fn poll(s: &mut App) -> bool {
-    document::poll(s) | stamps::poll(s) | bookmarks::poll(s) | text_edit::poll(s) | replace::poll(s)
+    document::poll(s) | stamps::poll(s) | bookmarks::poll(s) | text_edit::poll(s) | replace::poll(s) | crop::poll(s) | flatten::poll(s) | split_merge::poll(s) | impose::poll(s) | watermarks::poll(s) | pdfa::poll(s) | greyscale::poll(s)
 }
 
 /// The document dialogs, over everything else.
@@ -186,13 +200,19 @@ pub fn poll(s: &mut App) -> bool {
 /// new signature or stamp, the page size.
 pub fn dialog_open(s: &App) -> bool {
     let e = &s.edit;
-    e.st.open.is_some() || e.dc.open.is_some() || e.rd.confirm || e.sg.create.is_some() || stamping::dialog_open(s) || e.cr.size_open
+    e.st.open.is_some() || e.dc.open.is_some() || e.rd.confirm || e.sg.create.is_some() || stamping::dialog_open(s) || e.cr.size_open || e.fl.open || e.sm.split.open || e.sm.merge.open || impose::is_open() || e.wm.open || e.pa.open || greyscale::is_open()
 }
 
 pub fn dialogs(s: &App, k: &Kit, layer: &mut Vec<El>) {
     stamps::layers(s, k, layer);
     crop::layers(s, k, layer);
     document::layers(s, k, layer);
+    flatten::layers(s, k, layer);
+    split_merge::layers(s, k, layer);
+    impose::layers(s, k, layer);
+    watermarks::layers(s, k, layer);
+    pdfa::layers(s, k, layer);
+    greyscale::layers(s, k, layer);
 }
 
 // ---- The sidebar ----
@@ -820,7 +840,7 @@ pub fn extract(s: &mut App, pages: &[usize], path: &Path) {
 #[cfg(target_arch = "wasm32")]
 pub fn download_copy(s: &mut App, tx: &mut Tx) {
     let Some(tab) = s.tab().filter(|t| t.doc.is_some()) else { return };
-    let (id, name) = (tab.id, tab.path.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let (id, name) = (tab.id, tab.path.file_name().map(|n| crate::files::pdf_file_name(&n.to_string_lossy())));
     let options = FileDialogOptions { title: t::save_as_title().into(), file_name: name, ..Default::default() }.filter("PDF", &["pdf"]);
     crate::files::ask_save(tx, options, move |s: &mut App, target, _tx| {
         let Some(i) = s.tabs.iter().position(|t| t.id == id) else { return };
@@ -1225,9 +1245,9 @@ pub fn save_as_then(s: &mut App, tx: &mut Tx, then: fn(&mut App, &mut Tx)) {
     if tab.doc.is_none() {
         return;
     }
-    let (id, name) = (tab.id, tab.path.file_name().map(|n| n.to_string_lossy().into_owned()));
+    let (id, name) = (tab.id, tab.path.file_name().map(|n| crate::files::pdf_file_name(&n.to_string_lossy())));
     // An untitled document's file is under the cache: the dialog starts where it likes.
-    let (name, directory) = if tab.edit.untitled { (Some(format!("{}.pdf", tab.title)), None) } else { (name, tab.path.parent().map(Path::to_path_buf)) };
+    let (name, directory) = if tab.edit.untitled { (Some(crate::files::pdf_file_name(&tab.title)), None) } else { (name, tab.path.parent().map(Path::to_path_buf)) };
     let options = FileDialogOptions { title: t::save_as_title().into(), file_name: name, directory, ..Default::default() }.filter("PDF", &["pdf"]);
     crate::files::ask_save(tx, options, move |s: &mut App, target, tx| {
         if let Some(i) = s.tabs.iter().position(|t| t.id == id)
@@ -1373,7 +1393,7 @@ pub fn settle(s: &mut App, save_first: Option<bool>, tx: &mut Tx) {
     if keep && (s.tabs[i].edit.untitled || !crate::files::has_place(&s.tabs[i].path)) {
         // Where to, first; the closing goes on once it's saved (cancelling keeps the tab).
         let id = s.tabs[i].id;
-        let options = FileDialogOptions { title: t::save_as_title().into(), file_name: Some(format!("{}.pdf", s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
+        let options = FileDialogOptions { title: t::save_as_title().into(), file_name: Some(crate::files::pdf_file_name(&s.tabs[i].title)), ..Default::default() }.filter("PDF", &["pdf"]);
         crate::files::ask_save(tx, options, move |s: &mut App, target, tx| {
             if let Some(i) = s.tabs.iter().position(|t| t.id == id) {
                 if save(s, i, Some(crate::files::path_of(&target))) {
@@ -1770,6 +1790,55 @@ mod tests {
             vec![reader_core::SearchHit { page: 1, start: 0, end: 6, rects: vec![reader_core::Rect::new(0.0, 0.0, 10.0, 10.0)] }],
         );
         s.next_hit(true);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Pressing Return while editing text inserts a new line instead of closing; Mod+Return commits
+    /// both lines into the document.
+    #[cfg(feature = "fs")]
+    #[test]
+    fn edit_text_return_inserts_newline_and_mod_return_commits() {
+        crate::init_headless_process();
+        let dir = test_dir("edit-text-return");
+        let path = dir.join("line.pdf");
+        let stream = "BT /F1 11 Tf 1 0 0 1 64 680 Tm (Search finds any word in the document.) Tj ET";
+        let pdf = format!(
+            "%PDF-1.7\n             1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n             2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n             3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n             4 0 obj\n<< /Length {} >>\nstream\n{stream}\nendstream\nendobj\n             5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n             trailer\n<< /Root 1 0 R >>\n%%EOF\n",
+            stream.len()
+        );
+        std::fs::write(&path, pdf.as_bytes()).unwrap();
+
+        let mut rt = crate::build_headless_app((1180.0, 860.0)).headless_runtime((1180.0, 860.0), rune::Env::new(true, 1.0));
+        rt.update(|s, _| {
+            s.tabs.clear();
+            s.open_path(path.clone());
+            markup::set_tool(s, markup::Tool::Text);
+            let run = reader_ops::edit::text::runs(&s.tabs[0].edit.editor.as_ref().unwrap().doc, 0).unwrap().remove(0);
+            let pt = [(run.rect[0] + run.rect[2]) / 2.0, (run.rect[1] + run.rect[3]) / 2.0];
+            text_edit::press(s, 0, pt, false);
+            let split = "Search finds ".len();
+            s.edit.te.text.set_selection(split, split);
+        });
+        rt.frame(1.0 / 60.0);
+        rt.update(|_, tx| tx.focus("text-edit", false));
+        rt.frame(1.0 / 60.0);
+
+        // Plain Enter must insert a newline and keep editing open.
+        rt.key(rune::KeyEvent { key: rune::Key::Enter, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.edit.te.open.is_some(), "pressing Enter must not close Edit text");
+        assert_eq!(rt.state.edit.te.text.text, "Search finds \nany word in the document.");
+
+        // Mod+Enter commits both lines and closes Edit text.
+        let mods = if cfg!(target_os = "macos") { rune::Mods { cmd: true, ..rune::Mods::default() } } else { rune::Mods { ctrl: true, ..rune::Mods::default() } };
+        rt.key(rune::KeyEvent { key: rune::Key::Enter, mods });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.edit.te.open.is_none(), "Mod+Enter must finish Edit text");
+        let runs = reader_ops::edit::text::runs(&rt.state.tabs[0].edit.editor.as_ref().unwrap().doc, 0).unwrap();
+        assert_eq!(runs.len(), 2, "committed Enter edit must create 2 lines: {runs:?}");
+        assert_eq!(runs[0].text.trim(), "Search finds");
+        assert_eq!(runs[1].text.trim(), "any word in the document.");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -11,11 +11,40 @@ description = "tear tests of the shared core: sequences of real calls, checked s
 # workspace builds (CI, the gate) don't fetch.
 [workspace]
 
+# Line tables keep file:line panic backtraces for tear/ and every first-party reader-* crate
+# without full DWARF/PDB type info, while third-party dependencies omit debuginfo. Because tear/
+# is its own workspace, path dependencies from ../crates and ../apps would otherwise match "*"
+# (dropping line tables and thrashing a shared CARGO_TARGET_DIR); rten also matches root Cargo.toml.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package]
+"*" = { debug = 0 }
+rten = { opt-level = 3, debug = 0 }
+reader-3d = { debug = "line-tables-only" }
+reader-core = { debug = "line-tables-only" }
+reader-desktop = { debug = "line-tables-only" }
+reader-export = { debug = "line-tables-only" }
+reader-ffi = { debug = "line-tables-only" }
+reader-i18n = { debug = "line-tables-only" }
+reader-js = { debug = "line-tables-only" }
+reader-log = { debug = "line-tables-only" }
+reader-mcp = { debug = "line-tables-only" }
+reader-mobile-view = { debug = "line-tables-only" }
+reader-ocr = { debug = "line-tables-only" }
+reader-ops = { debug = "line-tables-only" }
+reader-render-3d = { debug = "line-tables-only" }
+reader-rune-view = { debug = "line-tables-only" }
+reader-scan = { debug = "line-tables-only" }
+reader-view-core = { debug = "line-tables-only" }
+
 [dependencies]
+reader-mobile-view = { path = "../crates/mobile-view" }
 reader-core = { path = "../crates/core" }
 # The real desktop app (its state, view and Rune wiring), which the desktop-ui suite drives
 # through Rune's headless runtime. No GPU: the page path is the CPU one.
 reader-desktop = { path = "../apps/desktop", default-features = false, features = ["fs", "threads", "system-fonts"] }
+reader-rune-view = { path = "../crates/rune-view", default-features = false, features = ["threads", "system-fonts"] }
 # The 3D scene, viewer and software rasteriser the pdf3d suite drives.
 reader-3d = { path = "../crates/pdf3d" }
 # The phones' C interface (its library is `reader`).
@@ -23,6 +52,7 @@ reader-ffi = { path = "../crates/ffi" }
 reader-js = { path = "../crates/js" }
 reader-mcp = { path = "../crates/mcp" }
 reader-ops = { path = "../crates/ops" }
+reader-export = { path = "../crates/export", features = ["images"] }
 reader-scan = { path = "../crates/scan" }
 # The fake eSCL scanner's pages (crates/scan/dev/escl_fake.rs).
 jpeg-encoder = "0.6"

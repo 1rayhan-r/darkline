@@ -11,11 +11,16 @@ use crate::app::App;
 use reader_core::Point;
 use reader_ops::edit::Op;
 use reader_ops::edit::crop::{Fit, content_bounds};
+use reader_ops::edit::split_merge::auto_crop_boxes;
+use rune::time::Instant;
 use rune::{Color, Cursor, Drag, El, Icon, Phase, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Field, Kit, SegmentedControl, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Dialog, Field, Kit, SegmentedControl, TextInput};
+use std::time::Duration;
 
 /// Space left around what a page draws when the box is fitted to it, in points.
 const PADDING: f64 = 6.0;
+/// How long a Trim margins confirmation pill stays up.
+const TRIM_SHOWN: Duration = Duration::from_secs(4);
 /// How near a handle a press must land, in screen points.
 const GRAB: f64 = 7.0;
 /// The smallest box, in page points.
@@ -85,12 +90,28 @@ pub struct State {
     pub range: TextEdit,
     /// The Page Size dialog.
     pub size_open: bool,
+    /// 0 = Paper size, 1 = Margins.
+    pub size_mode: usize,
     paper: usize,
     pub width: TextEdit,
     pub height: TextEdit,
     unit: usize,
     fit: Fit,
     pub error: Option<String>,
+    /// Add margins mode fields (in `unit`).
+    pub m_top: TextEdit,
+    pub m_right: TextEdit,
+    pub m_bottom: TextEdit,
+    pub m_left: TextEdit,
+    pub m_link: bool,
+    /// False = keep in place, true = centre on page.
+    pub m_centre: bool,
+    pub m_pressed: bool,
+    pub m_error: Option<String>,
+    /// The last Trim margins confirmation and when it was made (4 seconds, `done_pill`).
+    pub trim_done: Option<(String, Instant)>,
+    /// A Trim margins failure from the Command Palette, where the crop bar needn't be open.
+    pub trim_error: Option<String>,
 }
 
 impl Default for State {
@@ -104,12 +125,23 @@ impl Default for State {
             selected: Vec::new(),
             range: TextEdit::new(""),
             size_open: false,
+            size_mode: 0,
             paper: 0,
             width: TextEdit::new("210"),
             height: TextEdit::new("297"),
             unit: 0,
             fit: Fit::Scale,
             error: None,
+            m_top: TextEdit::new("10"),
+            m_right: TextEdit::new("10"),
+            m_bottom: TextEdit::new("10"),
+            m_left: TextEdit::new("10"),
+            m_link: true,
+            m_centre: false,
+            m_pressed: false,
+            m_error: None,
+            trim_done: None,
+            trim_error: None,
         }
     }
 }
@@ -226,33 +258,132 @@ fn reset(s: &mut App) {
     }
 }
 
+fn trim_message(trimmed: usize, skipped: usize) -> String {
+    if skipped == 0 {
+        t::trim_done(trimmed as u64)
+    } else {
+        t::trim_done_skipped(trimmed as u64, skipped as u64)
+    }
+}
+
+/// The auto-crop boxes for `list`, from the document as it currently shows (edits included).
+fn trim_boxes(s: &App, list: &[usize]) -> Result<Vec<(usize, [f64; 4])>, String> {
+    let Some(doc) = s.tab().and_then(|t| t.doc.as_ref()) else { return Ok(Vec::new()) };
+    auto_crop_boxes(doc, list, PADDING).map_err(|e| e.to_string())
+}
+
+/// Trim margins from the crop bar: crop the chosen pages to their content plus `PADDING` in one
+/// edit, then close the mode and show how many pages were trimmed.
+pub fn trim_margins_in_bar(s: &mut App) {
+    let list = match pages(s) {
+        Ok(p) => p,
+        Err(e) => {
+            s.edit.cr.error = Some(e);
+            return;
+        }
+    };
+    let boxes = match trim_boxes(s, &list) {
+        Ok(b) => b,
+        Err(e) => {
+            s.edit.cr.error = Some(e);
+            return;
+        }
+    };
+    if boxes.is_empty() {
+        s.edit.cr.trim_done = None;
+        s.edit.cr.error = Some(t::trim_nothing().to_string());
+        return;
+    }
+    let trimmed = boxes.len();
+    let skipped = list.len().saturating_sub(trimmed);
+    let msg = trim_message(trimmed, skipped);
+    if super::apply(s, Op::Crop { boxes }).is_some() {
+        if s.trace {
+            eprintln!("trace: trimmed margins on {trimmed} pages ({skipped} skipped)");
+        }
+        close(s);
+        s.edit.cr.trim_error = None;
+        s.edit.cr.trim_done = Some((msg, Instant::now()));
+    } else {
+        s.edit.cr.error = s.edit.error.clone();
+    }
+}
+
+/// Trim margins from the Command Palette: the pages selected in the sidebar when two or more
+/// are, else every page; one undoable edit and a confirmation pill.
+pub fn trim_margins_direct(s: &mut App) {
+    let n = s.tab().map_or(0, |t| t.view.layout.len());
+    let list = super::page_commands::for_dialog(s).unwrap_or_else(|| (0..n).collect());
+    let boxes = match trim_boxes(s, &list) {
+        Ok(b) => b,
+        Err(e) => {
+            s.edit.cr.trim_done = None;
+            s.edit.cr.trim_error = Some(e);
+            return;
+        }
+    };
+    if boxes.is_empty() {
+        s.edit.cr.trim_done = None;
+        s.edit.cr.trim_error = Some(t::trim_nothing().to_string());
+        return;
+    }
+    let trimmed = boxes.len();
+    let skipped = list.len().saturating_sub(trimmed);
+    let msg = trim_message(trimmed, skipped);
+    if super::apply(s, Op::Crop { boxes }).is_some() {
+        if s.trace {
+            eprintln!("trace: trimmed margins on {trimmed} pages from palette ({skipped} skipped)");
+        }
+        s.edit.cr.trim_error = None;
+        s.edit.cr.trim_done = Some((msg, Instant::now()));
+    } else {
+        s.edit.cr.trim_done = None;
+        s.edit.cr.trim_error = s.edit.error.clone();
+    }
+}
+
 /// A size in points as people read it: millimetres and inches.
 fn size_words(w: f64, h: f64) -> String {
     let d = reader_i18n::decimal;
-    format!("{} × {} mm  ({} × {} in)", d(w * 25.4 / 72.0, 0), d(h * 25.4 / 72.0, 0), d(w / 72.0, 2), d(h / 72.0, 2))
+    format!("{} × {} mm ({} × {} in)", d(w * 25.4 / 72.0, 0), d(h * 25.4 / 72.0, 0), d(w / 72.0, 2), d(h / 72.0, 2))
 }
 
-fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
+fn scope_picker(s: &App, k: &Kit, key: &'static str, fixed_w: Option<f32>) -> El {
     let cr = &s.edit.cr;
     let choices = scopes(cr);
     let i = choices.iter().position(|(x, _)| *x == cr.scope).unwrap_or(0);
     let words: Vec<String> = choices.iter().map(|(_, w)| w.clone()).collect();
     let of: Vec<Scope> = choices.iter().map(|(x, _)| *x).collect();
-    let avail = (s.canvas[0] - 12.0).max(160.0);
     let mut seg = SegmentedControl::new(&words, Some(i)).label(t::crop_apply_to()).on_pick(move |s: &mut App, i, tx: &mut Tx| {
         s.edit.cr.scope = of.get(i).copied().unwrap_or_default();
         s.edit.cr.error = None;
+        if s.edit.cr.size_open && s.edit.cr.size_mode == 1 {
+            s.edit.cr.m_pressed = false;
+            refresh_margin(s);
+        }
         if s.edit.cr.scope == Scope::Range {
             tx.focus("crop-range", true);
         }
     });
-    // `.fit()` uses equal columns (N * widest label), which exceeds narrow frames even when the
-    // labels themselves fit proportionally. Switch to `.width(Some(avail))` whenever equal columns
-    // would exceed `avail`, so rune-kit sizes segments to their labels (or truncates cleanly).
-    let widest = words.iter().map(|w| rune::text::measure(w, &[], k.ty.small_medium, None).0 + 24.0).fold(0.0_f32, f32::max);
-    let equal_w = widest * words.len() as f32 + 16.0;
-    seg = if s.canvas[0] > 0.0 && equal_w > avail { seg.width(Some(avail)) } else { seg.fit() };
-    let mut r = row().gaps(4.0, 6.0).center_y().flex_wrap().shrink().min_w(0.0).child(seg.build(k).key(key));
+    if let Some(w) = fixed_w {
+        // Inside the Page Size dialog: align the control to the exact content width, leaving
+        // room for the range field beside it when that scope is chosen.
+        let seg_w = if cr.scope == Scope::Range { (w - 8.0 - 96.0).max(120.0) } else { w };
+        seg = seg.width(Some(seg_w));
+    } else {
+        let avail = (s.canvas[0] - 12.0).max(160.0);
+        // `.fit()` uses equal columns (N * widest label), which exceeds narrow frames even when the
+        // labels themselves fit proportionally. Switch to `.width(Some(avail))` whenever equal columns
+        // would exceed `avail`, so rune-kit sizes segments to their labels (or truncates cleanly).
+        let widest = words.iter().map(|w| rune::text::measure(w, &[], k.ty.small_medium, None).0 + 24.0).fold(0.0_f32, f32::max);
+        let equal_w = widest * words.len() as f32 + 16.0;
+        seg = if s.canvas[0] > 0.0 && equal_w > avail { seg.width(Some(avail)) } else { seg.fit() };
+    }
+    let mut r = match fixed_w {
+        Some(w) => row().w(w).gaps(8.0, 8.0).center_y().flex_wrap().min_w(0.0),
+        None => row().gaps(4.0, 6.0).center_y().flex_wrap().shrink().min_w(0.0),
+    }
+    .child(seg.build(k).key(key));
     if cr.scope == Scope::Range {
         let bad = pages(s).is_err() && !cr.range.text.trim().is_empty();
         r = r.child(
@@ -262,7 +393,7 @@ fn scope_picker(s: &App, k: &Kit, key: &'static str) -> El {
                 .width(Some(96.0))
                 .invalid(bad)
                 .on_edit(|s: &mut App| &mut s.edit.cr.range)
-                .on_submit(|s: &mut App, _tx: &mut Tx| if s.edit.cr.size_open { resize(s) } else { apply(s) })
+                .on_submit(|s: &mut App, _tx: &mut Tx| if s.edit.cr.size_open { if s.edit.cr.size_mode == 1 { apply_margins(s) } else { resize(s) } } else { apply(s) })
                 .build(k)
                 .key("crop-range"),
         );
@@ -277,12 +408,69 @@ pub fn pill(s: &App) -> Option<String> {
     (cr.on && cr.error.is_none() && !s.tabs.is_empty()).then(|| t::crop_note().into())
 }
 
-/// A crop that couldn't be made, in that pill's place: an error pill until it's closed or the
-/// next try works (DESIGN.md: errors).
+/// Trim margins' confirmation: a neutral hint pill with its time left along its foot, leaving
+/// after 4 seconds (DESIGN.md: a confirmation is a neutral hint pill that leaves with its
+/// countdown line).
+pub fn done_pill(s: &App, k: &Kit) -> Option<El> {
+    let (msg, at) = s.edit.cr.trim_done.as_ref()?;
+    let c = &k.c;
+    let timer = crate::chrome::Countdown::new(TRIM_SHOWN, *at);
+    let widest = rune::text::measure(msg, &[], k.ty.small_medium, None).0.ceil();
+    let avail = if s.canvas[0] > 0.0 { (s.canvas[0] - 32.0).max(0.0) } else { f32::INFINITY };
+    let w = (widest + 24.0).min(avail.max(48.0));
+    let p = row()
+        .key("trim-done-pill")
+        .role("status")
+        .min_h(28.0)
+        .w(w)
+        .px(12.0)
+        .radius(14.0)
+        .center_y()
+        .shrink()
+        .min_w(0.0)
+        .fill(c.bg_base)
+        .child(text(msg.as_str()).font(k.ty.small_medium).color(c.text_base).wrap().shrink().min_w(0.0))
+        .child(timer.line("trim-done-time", w, 14.0, k));
+    Some(row().w_full().px(16.0).justify_center().child(k.elevate(p, &k.elevation.floating)))
+}
+
+/// A crop that couldn't be made, or a Trim margins that found nothing from the palette, in the
+/// status pills' place: an error pill until it's closed or the next try works (DESIGN.md: errors).
 pub fn error_pill(s: &App, k: &Kit) -> Option<El> {
     let cr = &s.edit.cr;
-    let e = cr.error.clone().filter(|_| cr.on && !s.tabs.is_empty())?;
-    Some(crate::chrome::error_pill(crate::chrome::Failed { key: "crop-error", title: e, about: None, fix: None, details: None, close: |s: &mut App| s.edit.cr.error = None }, k))
+    if s.tabs.is_empty() {
+        return None;
+    }
+    let (key, e) = if cr.on && let Some(e) = cr.error.clone() {
+        ("crop-error", e)
+    } else {
+        let e = cr.trim_error.clone()?;
+        ("trim-error", e)
+    };
+    Some(crate::chrome::error_pill(
+        crate::chrome::Failed {
+            key,
+            title: e,
+            about: None,
+            fix: None,
+            details: None,
+            close: |s: &mut App| {
+                s.edit.cr.error = None;
+                s.edit.cr.trim_error = None;
+            },
+        },
+        k,
+    ))
+}
+
+/// Expire Trim margins' confirmation after its 4 seconds. True when the view changed.
+pub fn poll(s: &mut App) -> bool {
+    let Some((_, at)) = &s.edit.cr.trim_done else { return false };
+    if at.elapsed() < TRIM_SHOWN {
+        return false;
+    }
+    s.edit.cr.trim_done = None;
+    true
 }
 
 /// The mode's row under the toolbar.
@@ -298,6 +486,16 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .flex_wrap()
         .shrink()
         .min_w(0.0)
+        .child(
+            Button::new(t::crop_trim_margins())
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Large)
+                .help(t::crop_trim_margins_help())
+                .on_press(trim_margins_in_bar)
+                .build(k)
+                .key("crop-trim")
+                .preserve_focus_on_press(true),
+        )
         .child(small(t::crop_fit_to_content(), "crop-auto", fit_box))
         .child(small(t::crop_reset(), "crop-reset", reset))
         .child(small(t::page_size(), "crop-size", show_size));
@@ -307,7 +505,7 @@ pub fn row_el(s: &App, k: &Kit) -> Option<El> {
         .flex_wrap()
         .shrink()
         .min_w(0.0)
-        .child(scope_picker(s, k, "crop-scope"))
+        .child(scope_picker(s, k, "crop-scope", None))
         .children((!crate::chrome::narrow_frame(s)).then(|| el().w(1.0).h(16.0).mx(6.0).fill(k.c.border_muted)))
         .child(actions);
     let right = row()
@@ -467,9 +665,9 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
         e = e.child(el().key(format!("crop-handle-{n}")).absolute(hx - hs / 2.0, hy - hs / 2.0).size(hs, hs).fill(Color::WHITE).border(1.5, k.c.border_focus));
     }
     let label = text(size_words(r[2] - r[0], r[3] - r[1])).font(k.ty.small.features(crate::chrome::TNUM)).color(Color::WHITE);
-    let pill = row().key("crop-size-label").px(6.0).py(2.0).radius(4.0).fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.7 }).child(label);
-    // Inside the box's top-left, or above it when the box is too small.
-    let ly = if y1 - y0 > 40.0 { y0 + 6.0 } else { (y0 - 24.0).max(0.0) };
+    let pill = row().key("crop-size-label").px(6.0).py(2.0).radius(11.0).fill(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.7 }).child(label);
+    // Above the box so it never covers content inside the crop area; inside only when the box is at the page top.
+    let ly = if y0 < 28.0 { y0 + 6.0 } else { y0 - 26.0 };
     e.child(pill.absolute(x0 + 6.0, ly))
 }
 
@@ -478,16 +676,28 @@ pub fn overlay(s: &App, i: usize, z: f32, k: &Kit, mut e: El) -> El {
 /// Edit ▸ Page Size…
 pub fn open_size(s: &mut App, _tx: &mut Tx) {
     if s.tab().is_some_and(|t| t.doc.is_some()) && super::editor(s).is_some() {
-        show_size(s);
+        show_dialog(s, 0);
     }
 }
 
+/// Edit ▸ Add margins…: the Page Size dialog in its Margins mode.
+pub fn open_margins(s: &mut App, _tx: &mut Tx) {
+    show_dialog(s, 1);
+}
+
 fn show_size(s: &mut App) {
+    show_dialog(s, 0);
+}
+
+fn show_dialog(s: &mut App, mode: usize) {
     take_selection(s);
+    s.edit.cr.size_mode = mode.min(1);
     s.edit.cr.size_open = true;
     s.edit.cr.error = None;
+    s.edit.cr.m_error = None;
+    s.edit.cr.m_pressed = false;
     if s.trace {
-        eprintln!("trace: page size dialog open");
+        eprintln!("trace: page size dialog open (mode {})", s.edit.cr.size_mode);
     }
 }
 
@@ -529,73 +739,350 @@ fn resize(s: &mut App) {
     }
 }
 
+
+fn margin_num(edit: &TextEdit) -> Option<f64> {
+    let v = edit.text.trim().replace(',', ".").parse::<f64>().ok()?;
+    (v.is_finite() && v >= 0.0).then_some(v)
+}
+
+/// The four margins in points, ordered top, right, bottom, left.
+fn margin_points(cr: &State) -> Result<[f64; 4], String> {
+    let unit = UNITS[cr.unit.min(UNITS.len() - 1)].1;
+    let parse = |e: &TextEdit| margin_num(e).ok_or_else(|| t::margin_err_number().to_string());
+    Ok([parse(&cr.m_top)? * unit, parse(&cr.m_right)? * unit, parse(&cr.m_bottom)? * unit, parse(&cr.m_left)? * unit])
+}
+
+fn margin_too_large(s: &App, add: [f64; 4]) -> bool {
+    let [top, right, bottom, left] = add;
+    let Ok(list) = pages(s) else { return false };
+    let Some(tab) = s.tab() else { return false };
+    list.iter().any(|&p| {
+        tab.view.layout.sizes.get(p).is_some_and(|sz| {
+            sz.w as f64 + left + right > 14_400.0 || sz.h as f64 + top + bottom > 14_400.0
+        })
+    })
+}
+
+fn margin_live_error(s: &App) -> Option<String> {
+    let add = match margin_points(&s.edit.cr) {
+        Ok(a) => a,
+        Err(e) => return Some(e),
+    };
+    if add.iter().all(|v| *v == 0.0) {
+        return Some(t::margin_err_zero().to_string());
+    }
+    margin_too_large(s, add).then(|| t::margin_err_too_large().to_string())
+}
+
+fn refresh_margin(s: &mut App) {
+    s.edit.cr.m_error = margin_live_error(s);
+}
+
+fn margin_changed(s: &mut App, which: usize) {
+    if s.edit.cr.m_link {
+        let v = match which {
+            0 => s.edit.cr.m_top.text.clone(),
+            1 => s.edit.cr.m_right.text.clone(),
+            2 => s.edit.cr.m_bottom.text.clone(),
+            _ => s.edit.cr.m_left.text.clone(),
+        };
+        if which != 0 {
+            s.edit.cr.m_top.replace_text(v.as_str());
+        }
+        if which != 1 {
+            s.edit.cr.m_right.replace_text(v.as_str());
+        }
+        if which != 2 {
+            s.edit.cr.m_bottom.replace_text(v.as_str());
+        }
+        if which != 3 {
+            s.edit.cr.m_left.replace_text(v.as_str());
+        }
+    }
+    s.edit.cr.m_pressed = false;
+    refresh_margin(s);
+}
+
+fn margin_dim(w: f64, h: f64, unit: usize) -> String {
+    let u = unit.min(UNITS.len() - 1);
+    let (factor, digits) = match u {
+        0 => (25.4 / 72.0, 0),
+        1 => (1.0 / 72.0, 2),
+        _ => (1.0, 1),
+    };
+    let d = reader_i18n::decimal;
+    format!("{} × {} {}", d(w * factor, digits), d(h * factor, digits), UNITS[u].0)
+}
+
+fn margin_foot(s: &App) -> Option<String> {
+    let cr = &s.edit.cr;
+    let add = margin_points(cr).ok()?;
+    if add.iter().all(|v| *v == 0.0) {
+        return Some(t::margin_err_zero().to_string());
+    }
+    let list = pages(s).ok()?;
+    let tab = s.tab()?;
+    let sizes: Vec<(f64, f64)> = list
+        .iter()
+        .filter_map(|&p| tab.view.layout.sizes.get(p).map(|z| (z.w as f64, z.h as f64)))
+        .collect();
+    let same = !sizes.is_empty() && sizes.len() == list.len() && sizes.windows(2).all(|w| (w[0].0 - w[1].0).abs() < 0.01 && (w[0].1 - w[1].1).abs() < 0.01);
+    if same {
+        let (w, h) = sizes[0];
+        let [top, right, bottom, left] = add;
+        let unit = cr.unit.min(UNITS.len() - 1);
+        let from = margin_dim(w, h, unit);
+        let to = margin_dim(w + left + right, h + top + bottom, unit);
+        Some(t::margin_foot_same(list.len() as u64, from, to))
+    } else {
+        Some(t::margin_foot_mixed(list.len() as u64))
+    }
+}
+
+fn margin_field(k: &Kit, which: usize, key: &'static str, label: &str, edit: &TextEdit, pick: fn(&mut App) -> &mut TextEdit) -> El {
+    let input = TextInput::new(edit)
+        .label(label)
+        .width(Some(111.0))
+        .text_style(k.ty.ui.features(crate::chrome::TNUM))
+        .invalid(margin_num(edit).is_none())
+        .on_edit(pick)
+        .on_change(move |s: &mut App, _tx: &mut Tx| margin_changed(s, which))
+        .on_submit(|s: &mut App, _tx: &mut Tx| apply_margins(s))
+        .build(k)
+        .key(key);
+    col().w(111.0).shrink().child(Field::new().label(label).control(input).build(k))
+}
+
+fn apply_margins(s: &mut App) {
+    s.edit.cr.m_pressed = true;
+    let live = margin_live_error(s);
+    s.edit.cr.m_error = live.clone();
+    if live.is_some() {
+        return;
+    }
+    let add = match margin_points(&s.edit.cr) {
+        Ok(a) => a,
+        Err(e) => {
+            s.edit.cr.m_error = Some(e);
+            return;
+        }
+    };
+    let list = match pages(s) {
+        Ok(p) => p,
+        Err(e) => {
+            s.edit.cr.m_error = Some(e);
+            return;
+        }
+    };
+    let n = list.len();
+    let centre = s.edit.cr.m_centre;
+    if super::apply(s, Op::ExpandPages { pages: list, add, centre }).is_some() {
+        if s.trace {
+            eprintln!("trace: added margins to {n} pages");
+        }
+        s.edit.cr.size_open = false;
+        s.edit.cr.m_error = None;
+        s.edit.cr.m_pressed = false;
+        s.edit.cr.error = None;
+        s.edit.cr.trim_error = None;
+        if s.edit.cr.on {
+            fit_box(s);
+        }
+        s.edit.cr.trim_done = Some((t::margin_done(n as u64), Instant::now()));
+    } else {
+        s.edit.cr.m_error = s.edit.error.clone();
+    }
+}
+
 pub fn layers(s: &App, k: &Kit, layer: &mut Vec<El>) {
     let cr = &s.edit.cr;
     if !cr.size_open {
         return;
     }
-    let mut names: Vec<&str> = PAPERS.iter().map(|p| match p.0 { "Letter" => t::paper_letter(), "Legal" => t::paper_legal(), n => n }).collect();
-    names.push(t::paper_custom());
-    let mut body = col().w_full().px(16.0).gap(14.0);
-    body = body.child(
-        Field::new()
-            .label(t::page_size_size())
-            .control(
-                SegmentedControl::new(&names, Some(cr.paper))
-                    .label(t::page_size_size())
-                    .fit()
-                    .on_pick(|s: &mut App, i, _tx: &mut Tx| {
-                        s.edit.cr.paper = i;
-                        s.edit.cr.error = None;
-                    })
-                    .build(k)
-                    .key("size-paper"),
-            )
-            .build(k),
+    let win_h = if s.viewport[1] > 0.0 { s.viewport[1] } else { crate::WINDOW.1 };
+    let body_h = (win_h - 216.0).clamp(240.0, 340.0);
+    let mode_row = row().w_full().child(
+        SegmentedControl::new(&[t::size_mode_paper(), t::size_mode_margins()], Some(cr.size_mode.min(1)))
+            .label(t::page_size_title())
+            .width(Some(468.0))
+            .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                s.edit.cr.size_mode = i.min(1);
+                s.edit.cr.error = None;
+                s.edit.cr.m_error = None;
+                s.edit.cr.m_pressed = false;
+            })
+            .build(k)
+            .key("size-mode"),
     );
-    if cr.paper >= PAPERS.len() {
-        let input = |edit: &TextEdit, key: &'static str, label: &str, pick: fn(&mut App) -> &mut TextEdit| {
-            TextInput::new(edit).label(label).width(Some(96.0)).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| resize(s)).build(k).key(key)
-        };
-        let units: Vec<&str> = UNITS.iter().map(|u| u.0).collect();
+    let mut body = col().w_full().gap(14.0).child(mode_row);
+    let margin_mode = cr.size_mode == 1;
+    if !margin_mode {
+        let mut names: Vec<&str> = PAPERS.iter().map(|p| match p.0 { "Letter" => t::paper_letter(), "Legal" => t::paper_legal(), n => n }).collect();
+        names.push(t::paper_custom());
         body = body.child(
+            Field::new()
+                .label(t::page_size_size())
+                .control(
+                    SegmentedControl::new(&names, Some(cr.paper))
+                        .label(t::page_size_size())
+                        .width(Some(468.0))
+                        .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                            s.edit.cr.paper = i;
+                            s.edit.cr.error = None;
+                        })
+                        .build(k)
+                        .key("size-paper"),
+                )
+                .build(k),
+        );
+        let custom = if cr.paper >= PAPERS.len() {
+            let input = |edit: &TextEdit, key: &'static str, label: &str, pick: fn(&mut App) -> &mut TextEdit| {
+                TextInput::new(edit).label(label).width(Some(96.0)).on_edit(pick).on_submit(|s: &mut App, _tx: &mut Tx| resize(s)).build(k).key(key)
+            };
+            let units: Vec<&str> = UNITS.iter().map(|u| u.0).collect();
             row()
+                .w_full()
+                .h(42.0)
                 .gap(8.0)
                 .center_y()
                 .child(input(&cr.width, "size-width", t::page_size_width(), |s| &mut s.edit.cr.width))
                 .child(text("×").font(k.ty.ui).color(k.c.text_muted))
                 .child(input(&cr.height, "size-height", t::page_size_height(), |s| &mut s.edit.cr.height))
-                .child(SegmentedControl::new(&units, Some(cr.unit)).label(t::page_size_unit()).on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.unit = i).build(k).key("size-unit")),
+                .child(SegmentedControl::new(&units, Some(cr.unit)).label(t::page_size_unit()).on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.unit = i).build(k).key("size-unit"))
+        } else {
+            el().key("size-custom-slot").w_full().h(42.0)
+        };
+        body = body.child(custom);
+        body = body.child(
+            Field::new()
+                .label(t::page_size_content())
+                .control(
+                    SegmentedControl::new(&[t::page_size_scale_to_fit(), t::page_size_keep_centred()], Some((cr.fit == Fit::Centre) as usize))
+                        .label(t::page_size_content())
+                        .width(Some(468.0))
+                        .on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.fit = if i == 1 { Fit::Centre } else { Fit::Scale })
+                        .build(k)
+                        .key("size-fit"),
+                )
+                .build(k),
         );
+        body = body.child(Field::new().label(t::pages_field()).control(scope_picker(s, k, "size-scope", Some(468.0))).build(k));
+    } else {
+        let margin_input = |which: usize, key: &'static str, label: &str, edit: &TextEdit, pick: fn(&mut App) -> &mut TextEdit| margin_field(k, which, key, label, edit, pick);
+        body = body.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(margin_input(0, "margin-top", t::margin_top(), &cr.m_top, |s| &mut s.edit.cr.m_top))
+                .child(margin_input(2, "margin-bottom", t::margin_bottom(), &cr.m_bottom, |s| &mut s.edit.cr.m_bottom))
+                .child(margin_input(3, "margin-left", t::margin_left(), &cr.m_left, |s| &mut s.edit.cr.m_left))
+                .child(margin_input(1, "margin-right", t::margin_right(), &cr.m_right, |s| &mut s.edit.cr.m_right)),
+        );
+        let units: Vec<&str> = UNITS.iter().map(|u| u.0).collect();
+        body = body.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .justify_between()
+                .child(
+                    Checkbox::new(cr.m_link)
+                        .label(t::margin_link())
+                        .on_toggle(|s: &mut App| {
+                            s.edit.cr.m_link = !s.edit.cr.m_link;
+                            if s.edit.cr.m_link {
+                                let v = s.edit.cr.m_top.text.clone();
+                                s.edit.cr.m_right.replace_text(v.as_str());
+                                s.edit.cr.m_bottom.replace_text(v.as_str());
+                                s.edit.cr.m_left.replace_text(v.as_str());
+                            }
+                            s.edit.cr.m_pressed = false;
+                            refresh_margin(s);
+                        })
+                        .build(k)
+                        .key("margin-link"),
+                )
+                .child(
+                    SegmentedControl::new(&units, Some(cr.unit.min(units.len() - 1)))
+                        .label(t::page_size_unit())
+                        .fit()
+                        .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                            s.edit.cr.unit = i.min(UNITS.len() - 1);
+                            s.edit.cr.m_pressed = false;
+                            refresh_margin(s);
+                        })
+                        .build(k)
+                        .key("margin-unit"),
+                ),
+        );
+        body = body.child(
+            Field::new()
+                .label(t::margin_content())
+                .control(
+                    SegmentedControl::new(&[t::margin_keep(), t::margin_centre()], Some(cr.m_centre as usize))
+                        .label(t::margin_content())
+                        .width(Some(468.0))
+                        .on_pick(|s: &mut App, i, _tx: &mut Tx| {
+                            s.edit.cr.m_centre = i == 1;
+                            s.edit.cr.m_pressed = false;
+                        })
+                        .build(k)
+                        .key("margin-fit"),
+                )
+                .build(k),
+        );
+        body = body.child(Field::new().label(t::pages_field()).control(scope_picker(s, k, "margin-scope", Some(468.0))).build(k));
+        let live = margin_live_error(s);
+        if let Some(e) = live.as_ref().filter(|e| e.as_str() != t::margin_err_zero()) {
+            body = body.child(crate::chrome::inline_error("margin-error", e.clone(), k).w_full());
+        }
     }
-    body = body.child(
-        Field::new()
-            .label(t::page_size_content())
-            .control(
-                SegmentedControl::new(&[t::page_size_scale_to_fit(), t::page_size_keep_centred()], Some((cr.fit == Fit::Centre) as usize))
-                    .label(t::page_size_content())
-                    .width(None)
-                    .on_pick(|s: &mut App, i, _tx: &mut Tx| s.edit.cr.fit = if i == 1 { Fit::Centre } else { Fit::Scale })
-                    .build(k)
-                    .key("size-fit"),
-            )
-            .build(k),
-    );
-    body = body.child(Field::new().label(t::pages_field()).control(scope_picker(s, k, "size-scope")).build(k));
-    // An error said under what failed, until it's fixed (DESIGN.md: errors).
-    let note = match (&cr.error, pages(s)) {
-        (Some(e), _) => crate::chrome::inline_error("size-note", e.clone(), k),
-        (None, Err(e)) => text(e).font(k.ty.small).color(k.c.text_muted).wrap().key("size-note"),
-        (None, Ok(p)) => text(t::page_size_note(p.len() as u64)).font(k.ty.small).color(k.c.text_muted).wrap().key("size-note"),
+    let foot_note = if !margin_mode {
+        // An error said under what failed, until it's fixed (DESIGN.md: errors).
+        let note = match (&cr.error, pages(s)) {
+            (Some(e), _) => crate::chrome::inline_error("size-note", e.clone(), k),
+            (None, Err(e)) => text(e).font(k.ty.small).color(k.c.text_muted).wrap().key("size-note"),
+            (None, Ok(p)) => text(t::page_size_note(p.len() as u64)).font(k.ty.small).color(k.c.text_muted).wrap().key("size-note"),
+        };
+        note.grow(1.0).min_w(0.0)
+    } else {
+        let words = match margin_foot(s) {
+            Some(w) => w,
+            None => match (margin_points(cr), pages(s)) {
+                (Ok(_), Err(e)) => e,
+                _ => String::new(),
+            },
+        };
+        text(words)
+            .font(k.ty.small.features(crate::chrome::TNUM))
+            .color(k.c.text_muted)
+            .wrap()
+            .key("margin-foot")
+            .grow(1.0)
+            .min_w(0.0)
     };
+    let primary = if margin_mode {
+        Button::new(t::margin_btn()).variant(ButtonVariant::Submit).on_press(apply_margins).build(k).key("margin-ok")
+    } else {
+        Button::new(t::page_size_change()).variant(ButtonVariant::Submit).on_press(resize).build(k).key("size-ok")
+    };
+    let scroll = col()
+        .key("size-scroll")
+        .w_full()
+        .h(body_h)
+        .scroll(rune::ScrollSpec::default())
+        .scroll_edge_fade(16.0)
+        .child(body);
+    let body = col().w_full().px(16.0).child(scroll);
     let foot = row()
         .w_full()
         .padding(16.0)
         .gap(8.0)
         .center_y()
-        .child(note.grow(1.0).min_w(0.0))
+        .child(foot_note)
         .child(Button::new(t::cancel()).variant(ButtonVariant::Ghost).on_press(|s: &mut App| s.edit.cr.size_open = false).build(k).key("size-cancel"))
-        .child(Button::new(t::page_size_change()).variant(ButtonVariant::Submit).on_press(resize).build(k).key("size-ok"));
+        .child(primary);
     Dialog::new("page-size", t::page_size_title()).close_button(false)
         .description(t::page_size_about())
         .width(500.0)
@@ -636,7 +1123,7 @@ mod tests {
         fn view(s: &App, _: &mut rune::Cx<App>) -> El {
             col().w_full().h_full().children(row_el(s, crate::chrome::kit(false)))
         }
-        let keys = ["crop-scope", "crop-auto", "crop-reset", "crop-size", "crop-cancel", "crop-apply"];
+        let keys = ["crop-scope", "crop-trim", "crop-auto", "crop-reset", "crop-size", "crop-cancel", "crop-apply"];
 
         // Narrow (360 pt): every control stays inside [0, 360] and no two controls overlap.
         let mut narrow = rune::Runtime::new(test_app(360.0), view, (360.0, 300.0), rune::Env::new(false, 1.0));

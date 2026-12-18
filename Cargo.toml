@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/export", "crates/i18n", "crates/js", "crates/log", "crates/mcp", "crates/ocr", "crates/ocr-wasm", "crates/ops", "crates/pdf3d", "crates/render-3d", "crates/render-gpu", "crates/scan", "crates/ffi", "apps/cli", "apps/desktop", "apps/setup"]
+members = ["crates/core", "crates/view-core", "crates/mobile-view", "crates/rune-view", "crates/export", "crates/i18n", "crates/js", "crates/log", "crates/mcp", "crates/ocr", "crates/ocr-wasm", "crates/ops", "crates/pdf3d", "crates/render-3d", "crates/render-gpu", "crates/scan", "crates/ffi", "apps/cli", "apps/desktop", "apps/setup"]
 exclude = ["vendor", "tear"]
 
 [workspace.package]
@@ -13,23 +13,35 @@ license = "MIT OR Apache-2.0"
 [profile.release]
 codegen-units = 16
 
-# OCR inference is unusably slow unoptimised.
+# Line tables keep file:line panic backtraces for workspace crates without full DWARF/PDB type
+# info, while dependencies omit debuginfo: slashes dev target/ size and link time.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+# OCR inference is unusably slow unoptimised. Package-specific overrides replace package."*"
+# rather than merging with it, so debug = 0 is repeated here.
 [profile.dev.package.rten]
 opt-level = 3
+debug = 0
 
 # What ships (scripts/bundle-macos.sh): one codegen unit, fat LTO. Panics still unwind:
 # drawing budgets and cancellation stop a render by unwinding out of the interpreter mid-page.
 [profile.dist]
 inherits = "release"
-codegen-units = 1
-lto = "fat"
+codegen-units = 16
+lto = "thin"
 incremental = false
 
 # The mobile apps' library (crates/ffi; scripts/build-ios-xcframework.sh,
-# scripts/build-android-libs.sh): as dist, stripped. No panic crosses the C interface
-# (catch_unwind at every call), so panics unwind here too.
+# scripts/build-android-libs.sh): fat LTO and stripped for smallest mobile bundles. No panic
+# crosses the C interface (catch_unwind at every call), so panics unwind here too.
 [profile.mobile]
 inherits = "dist"
+codegen-units = 1
+lto = "fat"
 strip = true
 
 # The mobile library for development (the scripts' --dev; Gradle's debug builds): thin LTO and

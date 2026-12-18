@@ -48,9 +48,20 @@ pub fn kit(dark: bool) -> &'static Kit {
             (c.bg_accent, c.text_accent, c.icon_accent, c.border_focus) = (accent, accent, accent, accent);
         }
         // A checked box in the primary button's colours, not the kit's neutral grey, which read
-        // as disabled.
+        // as disabled; its unchecked edge is a 3:1+ grey in both appearances (0x70 in dark on
+        // #242424, 0x8A in light on #FAFAFA) instead of the faint border-weak.
         let c = &k.c;
-        k.metrics.checkbox = Some(rune_kit::CheckboxColors { fill: c.bg_icon_button_contrast, border: c.bg_icon_button_contrast, mark: c.submit_fg, ..rune_kit::CheckboxColors::kit(&k) });
+        let unchecked_border = if dark { Color::srgb_u8(0x70, 0x70, 0x70) } else { Color::srgb_u8(0x8A, 0x8A, 0x8A) };
+        k.metrics.checkbox = Some(rune_kit::CheckboxColors {
+            fill: c.bg_icon_button_contrast,
+            border: c.bg_icon_button_contrast,
+            mark: c.submit_fg,
+            unchecked_border: Some(unchecked_border),
+            ..rune_kit::CheckboxColors::kit(&k)
+        });
+        // Checkbox labels read `std_text`, which the theme resolves to its legacy muted
+        // `text-base` grey; use the app's `text_base` so labels are crisp.
+        k.c.std_text = k.c.text_base;
         k
     })
 }
@@ -608,18 +619,24 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         // Notes, with how many there are; the list opens only when asked for.
         if !reading && !narrow {
             let n = crate::edit::notes::count(s);
-            let notes = Button::new(if n > 0 { n.to_string() } else { String::new() })
-                .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Large)
-                .icon(&ic::COMMENT)
-                .pressed(s.edit.nt.open)
-                .help(t::notes())
-                .shortcut(crate::keymap::label("notes"))
-                .on_press(crate::edit::notes::toggle)
-                .build(k)
-                .key("notes")
-                .preserve_focus_on_press(true);
-            trail = trail.child(notes);
+            let keys = crate::keymap::label("notes");
+            let notes = if n == 0 {
+                tool(&ic::COMMENT, t::notes(), keys)
+                    .pressed(s.edit.nt.open)
+                    .on_press(crate::edit::notes::toggle)
+                    .build(k)
+            } else {
+                Button::new(n.to_string())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .icon(&ic::COMMENT)
+                    .pressed(s.edit.nt.open)
+                    .help(t::notes())
+                    .shortcut(keys)
+                    .on_press(crate::edit::notes::toggle)
+                    .build(k)
+            };
+            trail = trail.child(notes.key("notes").preserve_focus_on_press(true));
         }
     }
     let (group, rest) = group.unzip();
@@ -683,26 +700,41 @@ fn zoom_menu(s: &mut App, _tx: &mut Tx) {
 const SELECTION: [&[&str]; 4] = [&["copy", "copy-as-markdown"], &["highlight", "underline", "strike-through", "note"], &["redact", "edit-text"], &["select-all"]];
 
 /// The page's right-click menu: a link's Open in split view, then with text selected the
-/// selection's commands (`SELECTION`, Highlight's colours beside it), else Select all and the fits.
-pub fn page_menu_at(s: &mut App, x: f32, y: f32, _tx: &mut Tx) {
-    open_page_menu(s, crate::own_menu::At::Point(x, y));
+/// selection's commands (`SELECTION`, Highlight's colours beside it), else Edit text where it was
+/// pressed (`local`, the view point), Select all and the fits.
+pub fn page_menu_at(s: &mut App, local: (f32, f32), x: f32, y: f32, _tx: &mut Tx) {
+    let on_page = s.tab().and_then(|tab| {
+        let l = &tab.view.layout;
+        let (page, pt) = l.to_page(reader_core::Point::new(tab.view.scroll[0] + local.0, tab.view.scroll[1] + local.1));
+        let sz = l.sizes.get(page)?;
+        (pt.x >= 0.0 && pt.y >= 0.0 && pt.x <= sz.w && pt.y <= sz.h).then_some((page, [pt.x as f64, pt.y as f64]))
+    });
+    open_page_menu(s, crate::own_menu::At::Point(x, y), on_page);
 }
 
 /// The selection's menu from the keyboard (the menu key, Shift+F10): under its last line,
 /// scrolled into view.
 pub fn selection_menu(s: &mut App, _tx: &mut Tx) {
     if let Some((x, y)) = crate::edit::markup::reveal_selection(s) {
-        open_page_menu(s, crate::own_menu::At::Point(x, y));
+        open_page_menu(s, crate::own_menu::At::Point(x, y), None);
     }
 }
 
-fn open_page_menu(s: &mut App, at: crate::own_menu::At) {
+/// `edit_at`: the page and page point pressed, where Edit text opens what's there and where
+/// embedded page images are hit-tested for Copy image / Save image….
+fn open_page_menu(s: &mut App, at: crate::own_menu::At, edit_at: Option<(usize, [f64; 2])>) {
     use crate::own_menu::{Item, Rows};
-    let Some(tab) = s.tab() else { return };
-    if tab.doc.is_none() {
+    if !s.tab().is_some_and(|tab| tab.doc.is_some()) {
         return;
     }
     let selected = crate::export::has_selection(s);
+    // Hit-test embedded page images when right-clicking without an active text selection.
+    let image_hit = if !selected {
+        edit_at.and_then(|(page, pt)| crate::reading::images::hit_at(s, page, [pt[0] as f32, pt[1] as f32]))
+    } else {
+        None
+    };
+    let Some(tab) = s.tab() else { return };
     // A link to a page under the pointer: it can open in the other pane.
     let link = match (&at, &tab.view.nav.over_link) {
         (crate::own_menu::At::Point(..), Some(reader_core::LinkTarget::Page { page, top })) => Some((*page, *top)),
@@ -734,7 +766,18 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At) {
             }
         }
     } else {
+        if image_hit.is_some() {
+            rows = rows
+                .group()
+                .item(Item::new("copy-image", t::image_copy()).icon(&ic::COPY))
+                .item(Item::new("save-image", t::image_save()).icon(&ic::DOWNLOAD));
+        }
+        // Changing the page's own text, from where people look for it: on the text itself.
+        let editable = edit_at.is_some() && crate::commands::by_id("edit-text").is_some_and(|c| c.is_enabled(s));
         rows = rows
+            .group()
+            .item_if(editable, Item::new("edit-text-here", t::markup_edit_text()).icon(&crate::edit::text_edit::ICON).shortcut_of("edit-text"))
+            .item(Item::new("take-snapshot", t::take_snapshot()).icon(&crate::tools::SNAPSHOT).shortcut_of("take-snapshot"))
             .group()
             .item(Item::new("select-all", t::select_all()).shortcut_of("select-all"))
             .group()
@@ -747,8 +790,24 @@ fn open_page_menu(s: &mut App, at: crate::own_menu::At) {
                 crate::split::open_link(s, page, top);
             }
         }
+        "copy-image" => {
+            if let Some(hit) = &image_hit {
+                crate::reading::images::copy_page_image(s, hit, tx);
+            }
+        }
+        "save-image" => {
+            if let Some(hit) = &image_hit {
+                crate::reading::images::save_page_image(s, hit, tx);
+            }
+        }
         "width" => s.fit(Fit::Width),
         "page" => s.fit(Fit::Page),
+        "edit-text-here" => {
+            if let Some((page, pt)) = edit_at {
+                crate::edit::markup::edit_text_at(s, page, pt);
+            }
+        }
+        "take-snapshot" => crate::snapshot::open(s),
         c if c.starts_with("colour-") => {
             if let Ok(i) = c["colour-".len()..].parse::<usize>() {
                 s.edit.mk.color = i;
@@ -1535,14 +1594,15 @@ pub fn frame(s: &App, k: &Kit, sidebar: bool, notes: bool, content: El) -> El {
 /// The window's body under the band: the outline (when open) beside the frame. Everything in
 /// it changes at once (Deadbolt's rule): a sidebar that slid open would resize the pages, and
 /// lay them out again, on every frame of the slide.
-pub fn body(s: &App, k: &Kit, dark: bool, window: (f32, f32), content: El) -> El {
+pub fn body(s: &App, k: &Kit, dark: bool, window: (f32, f32), body_y: f32, content: El) -> El {
     let side = sidebar(s, k, dark);
     let shown = side.is_some();
     // Notes on the right (`edit::notes`), as the pages and outline are on the left.
     let notes = crate::edit::notes::sidebar(s, k);
     let right = notes.is_some();
     let resize = resize(s, window, shown, right);
-    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, right, content)).children(notes).children(resize);
+    let edges = crate::viewer::edge_bars(s, window, body_y, right);
+    let body = row().key("body").w_full().grow(1.0).min_h(0.0).pt(INSET).pb(INSET).instant_changes().children(side).child(frame(s, k, shown, right, content)).children(notes).children(edges).children(resize);
     // Under Settings: Tab doesn't walk into the toolbar and pages it covers.
     if s.settings.open { body.inert() } else { body }
 }
@@ -1567,22 +1627,16 @@ impl Failure {
     /// bytes (where the format allows it), cut short before any of its pages (the engine's
     /// `truncated`), else damaged past what the engine repairs.
     pub fn of(path: &std::path::Path, error: &str) -> Failure {
-        use std::io::{ErrorKind, Read};
-        match std::fs::metadata(path) {
-            Err(e) if e.kind() == ErrorKind::NotFound => return Failure::Missing,
-            Err(e) if e.kind() == ErrorKind::PermissionDenied => return Failure::Denied,
-            Ok(m) if m.is_dir() => return Failure::Folder,
-            Ok(m) if m.len() == 0 => return Failure::Empty,
-            _ => {}
-        }
-        let mut head = [0u8; 1024];
-        match std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) {
-            Err(e) if e.kind() == ErrorKind::PermissionDenied => Failure::Denied,
-            Err(_) => Failure::Unreadable,
-            Ok(n) if !head[..n].windows(5).any(|w| w == b"%PDF-") => Failure::NotPdf,
-            Ok(_) if error.starts_with("io:") => Failure::Unreadable,
-            Ok(_) if error.starts_with("truncated:") => Failure::Truncated,
-            Ok(_) => Failure::Damaged,
+        match crate::files::probe(path) {
+            crate::files::Probe::Missing => Failure::Missing,
+            crate::files::Probe::Denied => Failure::Denied,
+            crate::files::Probe::Folder => Failure::Folder,
+            crate::files::Probe::Empty => Failure::Empty,
+            crate::files::Probe::NotPdf => Failure::NotPdf,
+            crate::files::Probe::Unreadable => Failure::Unreadable,
+            crate::files::Probe::Pdf if error.starts_with("io:") => Failure::Unreadable,
+            crate::files::Probe::Pdf if error.starts_with("truncated:") => Failure::Truncated,
+            crate::files::Probe::Pdf => Failure::Damaged,
         }
     }
 

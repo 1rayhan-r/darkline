@@ -25,22 +25,6 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
-  push:
-    branches: [dev]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - "site/**"
-      - ".github/site/**"
-      - "models/**"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/deploy.yml"
-      - ".github/workflows/test.yml"
-      - ".github/workflows/release-ios.yml"
-      - ".github/workflows/release-android.yml"
-      - ".github/workflows/release-models.yml"
-      - "apps/ios/**"
-      - "apps/android/**"
 
 permissions:
   contents: read
@@ -97,7 +81,7 @@ jobs:
   build-linux-x64:
     name: Build Linux x64
     needs: plan
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: blacksmith-32vcpu-ubuntu-2404
     timeout-minutes: 120
     env:
       READER_VERSION: ${{ needs.plan.outputs.release-version }}
@@ -137,7 +121,7 @@ jobs:
   build-macos:
     name: Build macOS
     needs: plan
-    runs-on: macos-26
+    runs-on: blacksmith-12vcpu-macos-26
     timeout-minutes: 150
     env:
       READER_VERSION: ${{ needs.plan.outputs.release-version }}
@@ -166,7 +150,7 @@ jobs:
   build-windows-x64:
     name: Build Windows x64
     needs: plan
-    runs-on: windows-latest
+    runs-on: blacksmith-32vcpu-windows-2025
     timeout-minutes: 120
     env:
       READER_VERSION: ${{ needs.plan.outputs.release-version }}
@@ -360,7 +344,7 @@ jobs:
     name: Verify macOS
     needs: [plan, sign-macos]
     if: ${{ !cancelled() && needs.sign-macos.result == 'success' }}
-    runs-on: macos-26
+    runs-on: blacksmith-6vcpu-macos-26
     timeout-minutes: 30
     env:
       READER_VERSION: ${{ needs.plan.outputs.release-version }}

@@ -1562,7 +1562,7 @@ ocr-models-about = Legge meglio le scansioni. 31 MB, scaricati al primo utilizzo
 all-commands = Tutti i comandi…
 mark-up = Annota
 draw = Disegna
-text-box = Testo
+text-box = Aggiungi testo
 add-text-box = Aggiungi casella di testo
 add-note = Aggiungi nota
 more = Altro
@@ -2359,3 +2359,613 @@ drive-save-as-about = Il nuovo PDF va nel tuo Google Drive e da ora questa sched
 drive-save-as-name = Nome file
 drive-disconnect = Disconnetti Google Drive
 drive-disconnected = Google Drive disconnesso
+
+web-files-stay-local = I tuoi file restano su questo dispositivo.
+web-open-from-drive = Apri da Google Drive
+web-save-to-drive = Salva su Google Drive
+web-privacy = Privacy
+web-privacy-about = I PDF che apri e la tua posizione di lettura vengono conservati solo su questo dispositivo, nello spazio di archiviazione del browser, per una riapertura rapida, finché non li rimuovi o il browser li elimina per liberare spazio. Puoi eliminarli in Impostazioni. Solo i file che scegli di condividere o inviare a Google Drive lasciano il browser.
+web-markup-and-edit = Annota e modifica
+web-save-copy = Salva una copia
+web-arrange-pages = Disponi pagine
+web-export-reduce = Esporta o riduci le dimensioni del file
+web-no-outline = Questo documento non ha un indice.
+web-return-to-pdf = Torna al PDF
+web-clear-recents = Cancella file recenti
+web-move-earlier = Sposta prima
+web-move-later = Sposta dopo
+web-export-plain-text = Testo semplice
+web-export-markdown = Markdown
+web-ocr-about = Scarica i modelli di riconoscimento se necessario e riconosci le pagine scansionate su questo dispositivo.
+web-redact-about-properties = Anche il testo corrispondente nelle proprietà del documento, nei segnalibri e nelle annotazioni viene rimosso.
+web-previous = Precedente
+web-next = Successivo
+web-recent-files = File recenti
+web-remove-recent = Rimuovi { $name } dai file recenti
+web-release-scope = Novità di tutte le app. Le funzioni variano in base al dispositivo.
+
+## What's new
+whats-new = Novità
+whats-new-in = Novità della versione { $version }
+now-using = Ora usi la versione { $version }
+see-whats-new = Scopri le novità
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = Unisci PDF…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = Crea PDF da immagini…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = Trascina qui PDF o immagini, oppure premi { $keys }
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = Immagini…
+# Command palette and dialog title for export-page-images.
+export-as-images = Esporta pagine come immagini
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = Esporta come immagini…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = Immagini incorporate…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = Esporta immagini incorporate
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = Seleziona pagine dispari
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = Seleziona pagine pari
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = Inverti ordine pagine
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = Inverti
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = Dividi…
+# Command palette: open the Split dialog.
+split-pdf-long = Dividi PDF
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = Appiattisci moduli e annotazioni…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = Scatta istantanea
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = Rimuovi tutti i metadati…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = Limita autorizzazioni…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = Ritaglia margini
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = Ritaglia ogni pagina su ciò che disegna
+# Command palette: open Properties on the Security tab.
+show-security = Mostra sicurezza
+# Command palette: open Properties on the Fonts tab.
+show-fonts = Mostra font
+# Command palette: open Properties on the Attachments tab.
+show-attachments = Mostra allegati
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = Mostra riquadri pagina
+
+# Properties inspector tabs.
+props-tab-info = Info
+props-tab-security = Sicurezza
+props-tab-fonts = Font
+props-tab-attachments = Allegati
+props-tab-boxes = Riquadri pagina
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = Rimuovi tutti i metadati, XMP incluso
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = Svuota i campi qui sopra (digita quelli che vuoi conservare) e rimuove applicazione, produttore, date e il pacchetto XMP.
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = Rimuovi metadati
+# Properties -> Info facts labels.
+meta-words = Parole
+meta-characters = Caratteri
+meta-counting = Conteggio…
+meta-tagged = Etichettato
+meta-language = Lingua
+meta-pdfa = PDF/A
+meta-fast-web-view = Visualizzazione web rapida
+meta-yes = Sì
+meta-no = No
+# Hint pill after stripping metadata.
+props-metadata-removed = Metadati rimossi
+
+# Properties -> Security tab.
+sec-not-protected = Non protetto
+sec-not-protected-about = Chiunque può aprirlo, stamparlo, copiarlo e modificarlo.
+sec-encryption = Crittografia
+sec-password-to-open = Password per aprire
+sec-encrypted-metadata = Metadati crittografati
+sec-what-people-can-do = Cosa possono fare gli utenti
+sec-honour-note = Le app scelgono se rispettare queste restrizioni.
+sec-change-protection = Cambia protezione…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total ->
+    [one] { $total } font
+   *[other] { $total } font
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } font · { $unembedded } non incorporato
+   *[other] { $total } font · { $unembedded } non incorporati
+}
+fonts-embedded-subset = Sottoinsieme incorporato
+fonts-embedded = Incorporato
+fonts-not-embedded = Non incorporato
+fonts-pages = Pagine { $pages }
+fonts-page = Pagina { $page }
+fonts-empty-title = Nessun font
+fonts-empty-about = Le sue pagine non contengono testo, oppure contengono solo immagini.
+
+# Properties -> Attachments tab.
+attach-empty-title = Ancora nessun allegato
+attach-empty-about = I file allegati qui viaggiano dentro il PDF.
+attach-add = Aggiungi allegato…
+attach-save = Salva allegato…
+attach-remove = Rimuovi allegato
+attach-on-page = A pagina { $page }
+attach-added-date = Aggiunto { $date }
+attach-removed-hint = Rimosso “{ $name }”
+attach-saved-hint = Salvato “{ $name }”
+attach-save-failed = Impossibile salvare “{ $name }”
+attach-add-failed = Impossibile allegare “{ $name }”
+
+# Properties -> Page boxes tab.
+boxes-page = Pagina
+boxes-of = di { $total }
+boxes-prev-page = Pagina precedente
+boxes-next-page = Pagina successiva
+boxes-size = Dimensione
+boxes-orientation = Orientamento
+boxes-portrait = Verticale
+boxes-landscape = Orizzontale
+boxes-square = Quadrato
+boxes-rotation = Rotazione
+boxes-media = Riquadro media
+boxes-crop = Riquadro di ritaglio
+boxes-trim = Riquadro di rifilatura
+boxes-bleed = Riquadro di abbondanza
+boxes-art = Riquadro arte
+boxes-at = in { $x }, { $y }
+boxes-same-as-crop = Uguale al riquadro di ritaglio
+boxes-same-as-media = Uguale al riquadro media
+boxes-sizes-heading = Dimensioni in questo documento
+boxes-pages-range = Pagine { $range } · { $desc }
+boxes-page-single = Pagina { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Protezione
+enc-mode-open = Password per aprire
+enc-mode-restrict = Solo restrizioni
+enc-restrict-about = Chiunque può aprirlo. Per cambiare ciò che consente serve la password dei permessi.
+enc-restrict-toggle = Limita ciò che gli utenti possono fare
+enc-owner-password = Password dei permessi
+enc-owner-verify = Verifica password dei permessi
+enc-allow-heading = Consenti di
+enc-perm-print = Stampare
+enc-perm-print-hq = Stampare in alta qualità
+enc-perm-copy = Copiare testo e immagini
+enc-perm-modify = Modificare il contenuto
+enc-perm-annotate = Aggiungere commenti
+enc-perm-fill = Compilare moduli
+enc-perm-assemble = Inserire, ruotare ed eliminare pagine
+enc-perm-accessibility = Leggere con i lettori di schermo
+enc-encrypt-metadata = Crittografa anche i metadati
+enc-restrict-button = Limita autorizzazioni
+enc-err-same-password = Usa una password diversa da quella per aprirlo.
+enc-err-nothing-restricted = Nulla è limitato. Deseleziona ciò che gli utenti non possono fare.
+
+# Flatten forms and markup dialog.
+flatten-title = Appiattire moduli e annotazioni in “{ $name }”?
+flatten-about = Diventano parte della pagina: non più compilabili o modificabili. Annulla funziona finché non salvi.
+flatten-forms-check = { $count ->
+    [one] Appiattisci campo modulo ({ $count })
+   *[other] Appiattisci campi modulo ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] Appiattisci commento e annotazione ({ $count })
+   *[other] Appiattisci commenti e annotazioni ({ $count })
+}
+flatten-scripts-warn = Questo modulo esegue script (calcoli, controlli). I campi appiattiti smettono di eseguirli.
+flatten-signed-warn = Le sue firme digitali non saranno più valide.
+flatten-btn-both = Appiattisci moduli e annotazioni
+flatten-btn-forms = Appiattisci campi modulo
+flatten-btn-markup = Appiattisci annotazioni
+flatten-choose-one = Scegli cosa appiattire.
+flatten-done-both = Appiattiti { $forms } campi e { $markup } commenti
+flatten-done-forms = { $count ->
+    [one] Appiattito { $count } campo modulo
+   *[other] Appiattiti { $count } campi modulo
+}
+flatten-done-markup = { $count ->
+    [one] Appiattito { $count } commento
+   *[other] Appiattiti { $count } commenti
+}
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Formato
+img-export-resolution = Risoluzione
+img-export-quality = Qualità
+img-export-webp-note = Le immagini WebP vengono salvate senza perdita di qualità.
+img-export-summary-each = { $count ->
+    [one] { $count } immagine · { $w } × { $h } px
+   *[other] { $count } immagini · { $w } × { $h } px ciascuna
+}
+img-export-summary-first = { $count } immagini · { $w } × { $h } px per la pagina { $page }
+img-export-size-warn = La pagina { $page } è di { $w } × { $h } px; potrebbe volerci un po’.
+img-export-btn-one = Esporta immagine…
+img-export-btn-many = Esporta { $count } immagini…
+img-export-folder-title = Scegli una cartella per le immagini
+img-export-progress = Esportazione della pagina { $current } di { $total }…
+img-export-replace-title = { $count ->
+    [one] Sostituire { $count } immagine in “{ $folder }”?
+   *[other] Sostituire { $count } immagini in “{ $folder }”?
+}
+img-export-replace-about = I file esistenti con gli stessi nomi verranno sovrascritti.
+img-export-replace-btn = Sostituisci immagini
+img-export-done = { $count ->
+    [one] Esportata { $count } immagine
+   *[other] Esportate { $count } immagini
+}
+img-export-show-folder = Mostra nella cartella
+img-export-failed = Impossibile esportare le immagini
+img-export-try-again = Riprova
+
+embed-format-original = Originale
+embed-skip-small = Ignora immagini sotto 32 × 32 px
+embed-counting = Conteggio immagini…
+embed-summary = { $images ->
+    [one] { $images } immagine su { $pages } pagine
+   *[other] { $images } immagini su { $pages } pagine
+}
+embed-summary-one-page = { $images ->
+    [one] { $images } immagine su 1 pagina
+   *[other] { $images } immagini su 1 pagina
+}
+embed-empty = Nessuna immagine in queste pagine
+embed-all-pages-btn = Esporta da tutte le pagine
+embed-export-failed = Impossibile esportare le immagini incorporate
+
+# Split PDF dialog.
+split-title = Dividi “{ $name }”
+split-mode = Dividi
+split-mode-count = Per numero di pagine
+split-mode-at = Alle pagine
+split-mode-bookmarks = Per segnalibri
+split-pages-per-file = Pagine per file
+split-start-at = Inizia un nuovo file da
+split-start-at-placeholder = 5, 9, 14
+split-err-count = Digita un numero da 1 a { $max }
+split-err-pages = Digita numeri di pagina da 2 a { $max }
+split-err-bookmarks = Questo documento non ha segnalibri di primo livello.
+split-unsaved-note = Include le modifiche non salvate.
+split-btn = { $count ->
+    [one] Dividi in { $count } file…
+   *[other] Dividi in { $count } file…
+}
+split-folder-title = Scegli una cartella per i PDF divisi
+split-replace-title = { $count ->
+    [one] Sostituire { $count } file in “{ $folder }”?
+   *[other] Sostituire { $count } file in “{ $folder }”?
+}
+split-replace-btn = Sostituisci file
+split-done = { $count ->
+    [one] Diviso in { $count } file
+   *[other] Diviso in { $count } file
+}
+split-failed = Impossibile dividere il documento
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = Unisci PDF
+merge-this-document = { $name } (questo documento)
+merge-pages-count = { $count ->
+    [one] { $count } pagina
+   *[other] { $count } pagine
+}
+merge-remove-file = Rimuovi dall’elenco
+merge-add-files = Aggiungi file…
+merge-total = { $files } file · { $pages } pagine
+merge-btn = Unisci { $count } file
+merge-err-need-two = Aggiungi un altro file per unire.
+merge-failed = Impossibile unire i PDF
+merge-picker-title = Scegli i PDF da unire
+images-to-pdf-picker-title = Scegli le immagini per un nuovo PDF
+images-to-pdf-done = { $count ->
+    [one] Creato un PDF da { $count } immagine
+   *[other] Creato un PDF da { $count } immagini
+}
+
+# Trim margins (auto-crop).
+trim-done = { $count ->
+    [one] Ritagliata { $count } pagina
+   *[other] Ritagliate { $count } pagine
+}
+trim-done-skipped = { $count ->
+    [one] Ritagliata { $count } pagina · { $skipped } senza nulla da ritagliare
+   *[other] Ritagliate { $count } pagine · { $skipped } senza nulla da ritagliare
+}
+trim-nothing = Nulla da ritagliare in queste pagine
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Trascina per acquisire un’area
+snapshot-save = Salva…
+snapshot-copy = Copia
+snapshot-close = Chiudi
+snapshot-copied = Immagine da { $w } × { $h } px copiata
+snapshot-saved = Istantanea salvata
+snapshot-copy-failed = Impossibile copiare l’immagine
+snapshot-save-failed = Impossibile salvare l’istantanea
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = Appiattire i campi modulo in “{ $name }”?
+flatten-title-markup = Appiattire le annotazioni in “{ $name }”?
+embed-empty-all = Questo PDF non contiene immagini incorporate.
+
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = Salva come PDF/A…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = Disponi su fogli…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = Rimuovi filigrane…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = Aggiungi intestazione e piè di pagina…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = Converti in scala di grigi…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = Crea un fascicolo…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = Aggiungi margini…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = Mostra la ripartizione della dimensione file
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = Salva una copia per visualizzazione web rapida…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = Mostra spazi colore
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = Mostra conteggio annotazioni
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up, 2-up, 4-up, pagine per foglio, imposizione, fascicolo, punto metallico
+kw-margins = espandi pagina, abbondanza, riquadro pagina
+kw-greyscale = scala di grigi, bianco e nero, monocromatico
+kw-fast-web = linearizza, linearizzare, ottimizza per il web
+kw-pdfa = archivio, archiviazione, PDF/A-2b, lungo termine
+kw-watermarks = elimina filigrana, timbro, testo di sfondo
+kw-header-footer = intestazione corrente, piè di pagina, data, numero di pagina
+kw-size = analizza, perché così grande, spazio occupato
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = Disponi su fogli
+impose-mode = Disposizione
+impose-mode-nup = Pagine per foglio
+impose-mode-booklet = Fascicolo
+impose-per-sheet = Pagine per foglio
+impose-binding = Rilegatura
+impose-binding-left = Bordo sinistro
+impose-binding-right = Bordo destro
+impose-sheet = Foglio
+impose-orientation = Orientamento
+impose-orient-portrait = Verticale
+impose-orient-landscape = Orizzontale
+impose-booklet-orient-note = Fogli orizzontali, due pagine affiancate.
+impose-order = Ordine
+impose-order-row-ltr = Da sinistra a destra, poi in basso
+impose-order-col-ltr = Dall’alto in basso, poi verso destra
+impose-order-row-rtl = Da destra a sinistra, poi in basso
+impose-booklet-padding = { $blanks ->
+    [one] { $pages } pagine richiedono { $sheets } fogli. { $blanks } pagina vuota va alla fine.
+   *[other] { $pages } pagine richiedono { $sheets } fogli. { $blanks } pagine vuote vanno alla fine.
+}
+impose-gutter = Margine di rilegatura
+impose-margin = Margine
+impose-auto-rotate = Ruota le pagine per adattarle
+impose-pages = Pagine
+impose-scope-all = Tutte le pagine
+impose-scope-selected = { $count ->
+    [one] Pagina selezionata ({ $count })
+   *[other] Pagine selezionate ({ $count })
+}
+impose-scope-range = Pagine…
+impose-sheet-of = Foglio { $current } di { $total }
+impose-prev-sheet = Foglio precedente
+impose-next-sheet = Foglio successivo
+impose-foot-nup = { $sheets ->
+    [one] { $pages } pagine su { $sheets } foglio ({ $paper }, { $orient }). Annulla le rimette al loro posto.
+   *[other] { $pages } pagine su { $sheets } fogli ({ $paper }, { $orient }). Annulla le rimette al loro posto.
+}
+impose-foot-booklet = { $sheets ->
+    [one] { $pages } pagine su { $sheets } foglio, stampate su entrambi i lati. Capovolgi sul lato corto.
+   *[other] { $pages } pagine su { $sheets } fogli, stampate su entrambi i lati. Capovolgi sul lato corto.
+}
+impose-btn-nup = Disponi pagine
+impose-btn-booklet = Crea fascicolo
+impose-err-number = Digita un numero, 0 o più.
+impose-err-tight = I margini non lasciano spazio per le pagine. Riducili.
+impose-done-nup = Disposte { $pages } pagine su { $sheets } fogli
+impose-done-booklet = Creato un fascicolo su { $sheets } fogli
+impose-failed = Impossibile disporre le pagine
+
+# Page size dialog: Add margins mode.
+size-mode-paper = Formato carta
+size-mode-margins = Margini
+margin-top = Alto
+margin-bottom = Basso
+margin-left = Sinistra
+margin-right = Destra
+margin-link = Uguale su tutti i lati
+margin-content = Contenuto
+margin-keep = Mantieni al suo posto
+margin-centre = Centra nella pagina
+margin-foot-same = { $count ->
+    [one] { $count } pagina va da { $from } a { $to }.
+   *[other] { $count } pagine vanno da { $from } a { $to }.
+}
+margin-foot-mixed = Aggiunge margini a { $count } pagine.
+margin-btn = Aggiungi margini
+margin-err-number = Digita un numero per ogni lato, 0 o più.
+margin-err-too-large = Le pagine non possono superare 5.080 × 5.080 mm.
+margin-err-zero = Digita un margine per almeno un lato.
+margin-done = { $count ->
+    [one] Aggiunti margini a { $count } pagina
+   *[other] Aggiunti margini a { $count } pagine
+}
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = Cosa contiene questo file
+size-readout = { $category }: { $size }, { $share }% del file
+size-bar-now = Ora
+size-bar-copy = Copia
+size-col-category = Categoria
+size-col-size = Dimensione
+size-col-share = Quota
+size-col-copy = Copia
+size-cat-images = Immagini
+size-cat-fonts = Font
+size-cat-content = Flussi di contenuto
+size-cat-metadata = Metadati e XMP
+size-cat-attachments = Allegati
+size-cat-annots = Annotazioni e moduli
+size-cat-structure = Struttura
+size-none = Nessuna
+size-bytes-tip = { $bytes } byte
+size-superseded = Include { $size } da { $updates } salvataggi precedenti, che ogni livello rimuove.
+size-reading = Lettura del file…
+size-failed = Impossibile leggere il contenuto di questo file.
+reduce-linearize = Visualizzazione web rapida
+reduce-linearize-help = La prima pagina appare prima che arrivi il resto del file.
+
+# Remove watermarks dialog.
+wm-title = Rimuovi filigrane
+wm-select-all = Seleziona tutti
+wm-selected-count = { $selected } di { $total }
+wm-kind-annotation = Annotazione filigrana
+wm-kind-marked = Filigrana contrassegnata
+wm-kind-layer = Livello filigrana
+wm-kind-stamp = Annotazione timbro
+wm-kind-artwork = Grafica ripetuta
+wm-places = { $count ->
+    [one] { $count } posizione
+   *[other] { $count } posizioni
+}
+wm-scanning = Ricerca filigrane · pagina { $current } di { $total }
+wm-empty-title = Nessuna filigrana trovata
+wm-empty-about = Cercato in tutte le { $pages } pagine annotazioni di filigrana e timbro, filigrane contrassegnate, livelli di filigrana e grafica tenue ripetuta.
+wm-empty-add = Aggiungi filigrana…
+wm-scan-failed = Impossibile cercare le filigrane
+wm-foot = { $count ->
+    [one] Rimuove { $count } filigrana da { $pages } pagine. Annulla la ripristina.
+   *[other] Rimuove { $count } filigrane da { $pages } pagine. Annulla le ripristina.
+}
+wm-foot-none = Seleziona le filigrane da rimuovere.
+wm-btn = { $count ->
+    [one] Rimuovi { $count } filigrana
+   *[other] Rimuovi { $count } filigrane
+}
+wm-done = { $count ->
+    [one] Rimossa { $count } filigrana
+   *[other] Rimosse { $count } filigrane
+}
+wm-failed = Impossibile rimuovere le filigrane
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = Aggiungi intestazione e piè di pagina
+hf-about = Parole in cima e in fondo a ogni pagina.
+hf-position = Posizione
+hf-words-at = Parole in { $slot }
+hf-chip-date = Data
+hf-chip-page = Pagina
+hf-chip-pages = Pagine
+hf-chip-title = Titolo
+hf-chip-filename = Nome file
+hf-chip-tip = Inserisce { $token }: { $example }
+hf-font = Font
+hf-font-sans = Sans
+hf-font-serif = Serif
+hf-font-mono = Mono
+hf-font-other = Altro font…
+hf-size = Dimensione
+hf-date-style = Stile data
+hf-from-edge = Dal bordo
+hf-skip-first = Escludi la prima pagina
+hf-err-unknown-macro = “{ $token }” non può essere compilato. Usa uno dei pulsanti qui sotto.
+hf-err-empty = Digita del testo in almeno una posizione.
+hf-foot = { $count ->
+    [one] Su { $count } pagina.
+   *[other] Su { $count } pagine.
+}
+hf-btn = Aggiungi intestazione e piè di pagina
+hf-done = { $count ->
+    [one] Aggiunta intestazione e piè di pagina a { $count } pagina
+   *[other] Aggiunta intestazione e piè di pagina a { $count } pagine
+}
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = Pagine
+props-colour-label = Colore
+props-annots-label = Annotazioni
+props-colour-heading = Colore in questo documento
+props-colour-convert = Converti in scala di grigi…
+props-colour-col-space = Spazio colore
+props-colour-col-pages = Pagine
+props-colour-col-used = Usato per
+props-colour-output-intent = Intento di output
+props-colour-none = Nessuno
+props-colour-images = { $count ->
+    [one] Immagini ({ $count })
+   *[other] Immagini ({ $count })
+}
+props-colour-text-drawings = testo, disegni
+props-annots-heading = Annotazioni in questo documento
+props-annots-col-type = Tipo
+props-annots-col-count = Conteggio
+props-annots-empty = Nessuna annotazione
+
+# Save as PDF/A dialog.
+pdfa-title = Salva come PDF/A
+pdfa-about = Una copia archiviabile di “{ $name }”.
+pdfa-standard = Standard
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] { $count } font è incorporato
+   *[other] Tutti i { $count } font sono incorporati
+}
+pdfa-fonts-none = Nessun font da incorporare
+pdfa-fonts-missing = { $count ->
+    [one] “{ $font }” non è incorporato né presente su questo computer. Installalo e controlla di nuovo.
+   *[other] { $count } font non sono incorporati né presenti su questo computer ({ $font }). Installali e controlla di nuovo.
+}
+pdfa-check-again = Controlla di nuovo
+pdfa-colour = Aggiunge un intento di output sRGB
+pdfa-colour-kept = Mantiene l’intento di output esistente
+pdfa-transparency = La trasparenza viene mantenuta (consentita in PDF/A-2)
+pdfa-scripts-remove = { $count ->
+    [one] Viene rimosso 1 script
+   *[other] Vengono rimossi { $count } script
+}
+pdfa-scripts-none = Nessuno script
+pdfa-attachments-remove = { $count ->
+    [one] Viene rimosso 1 allegato non PDF/A
+   *[other] Vengono rimossi { $count } allegati non PDF/A
+}
+pdfa-attachments-none = Nessun allegato da rimuovere
+pdfa-password = La copia non ha password
+pdfa-metadata = XMP viene scritto
+pdfa-signed-warn = Le firme digitali non resteranno valide nella copia archiviabile.
+pdfa-btn = Salva copia PDF/A…
+pdfa-saved = Salvata “{ $name }”
+pdfa-failed = Impossibile salvare la copia PDF/A
+
+# Convert to greyscale dialog.
+grey-title = Converti in scala di grigi
+grey-include-markup = Anche annotazioni e campi modulo
+grey-summary = { $pages ->
+    [one] Modifica { $images } immagini e { $spaces } spazi colore su { $pages } pagina. Il testo resta testo selezionabile.
+   *[other] Modifica { $images } immagini e { $spaces } spazi colore su { $pages } pagine. Il testo resta testo selezionabile.
+}
+grey-btn = Converti in scala di grigi
+grey-done = { $count ->
+    [one] Convertita { $count } pagina in scala di grigi
+   *[other] Convertite { $count } pagine in scala di grigi
+}
+grey-failed = Impossibile convertire in scala di grigi
+grey-already = Queste pagine sono già in scala di grigi.

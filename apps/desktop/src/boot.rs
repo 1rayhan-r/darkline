@@ -40,9 +40,24 @@ pub struct Boot {
     pub sync_two: bool,
     /// The Settings page last open.
     pub settings_page: String,
+    /// The window as the session left it, and the view last used (`session::LastView`).
+    pub window: Option<crate::session::SavedWindow>,
+    pub view: Option<crate::session::LastView>,
 }
 
 static BOOT: OnceLock<Boot> = OnceLock::new();
+/// The size the window opens at: the session's, read in `start`.
+static WINDOW_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
+
+/// The window's size as it opens: as the session left it, else `WINDOW`.
+pub fn window_size() -> (f32, f32) {
+    WINDOW_SIZE.get().copied().unwrap_or(crate::WINDOW)
+}
+
+/// Where the window reopens: as the session left it (`rune::App::window_placement`).
+pub fn placement() -> Option<rune::WindowPlacement> {
+    get()?.window.map(|w| w.placement())
+}
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);
 
 pub fn get() -> Option<&'static Boot> {
@@ -62,7 +77,7 @@ pub fn set_waker(w: rune::Waker) {
 
 /// The viewer's size before the first layout: the window as it opens, less the chrome.
 pub fn viewport_guess(sidebar: bool) -> [f32; 2] {
-    crate::chrome::viewport_in(crate::WINDOW, sidebar, false)
+    crate::chrome::viewport_in(window_size(), sidebar, false)
 }
 
 /// The display scale the first frame is planned for (Rune reports the real one on the first
@@ -102,6 +117,11 @@ pub fn start(session_on: bool) {
     } else {
         None
     };
+    let window = sess.as_ref().and_then(|s| s.window).filter(crate::session::SavedWindow::valid);
+    if let Some(w) = window {
+        let _ = WINDOW_SIZE.set(w.size_points());
+    }
+    let view = sess.as_ref().and_then(|s| s.view.clone());
     let mut tabs: Vec<BootTab> = Vec::new();
     let mut active = 0;
     let mut sidebar = false;
@@ -125,7 +145,9 @@ pub fn start(session_on: bool) {
         match tabs.iter().position(|t| t.path == a) {
             Some(i) => active = i,
             None => {
-                tabs.push(BootTab { id: next, path: a, fit: Fit::Width, restore: None, started: false, second: None });
+                // Opened anew: in the view last used (`session::LastView`).
+                let (fit, restore) = view.as_ref().map_or((Fit::Width, None), |v| (v.fit(), Some(v.restore())));
+                tabs.push(BootTab { id: next, path: a, fit, restore, started: false, second: None });
                 next += 1;
                 active = tabs.len() - 1;
             }
@@ -144,7 +166,7 @@ pub fn start(session_on: bool) {
     let sync_two = sess.as_ref().is_some_and(|s| s.sync_two);
     let settings_page = sess.as_ref().map(|s| s.settings_page.clone()).unwrap_or_default();
     let (recent, recent_meta, folds, reading) = sess.map(|s| (s.recent, s.recent_meta, s.folds, s.reading)).unwrap_or_default();
-    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, recent_meta, folds, reading, split, sync_two, settings_page });
+    let _ = BOOT.set(Boot { renderer, tx, rx: Mutex::new(Some(rx)), tabs: Mutex::new(tabs), active, sidebar, recent, recent_meta, folds, reading, split, sync_two, settings_page, window, view });
 }
 
 /// Open a document on a worker: send it as soon as it parses (queuing its first view's renders

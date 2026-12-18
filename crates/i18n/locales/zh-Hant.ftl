@@ -1429,7 +1429,7 @@ ocr-models-about = 讓掃描檔的辨識更準確。31 MB，首次需要時下�
 all-commands = 所有指令…
 mark-up = 標示
 draw = 繪圖
-text-box = 文字
+text-box = 新增文字
 add-text-box = 加入文字方塊
 add-note = 加入註記
 more = 更多
@@ -2215,3 +2215,501 @@ drive-save-as-about = 新的 PDF 會儲存到 Google 雲端硬碟，此分頁之
 drive-save-as-name = 檔案名稱
 drive-disconnect = 中斷 Google 雲端硬碟連線
 drive-disconnected = 已中斷 Google 雲端硬碟連線
+
+web-files-stay-local = 檔案會保留在這部裝置上。
+web-open-from-drive = 從 Google 雲端硬碟開啟
+web-save-to-drive = 儲存至 Google 雲端硬碟
+web-privacy = 隱私
+web-privacy-about = 你開啟的 PDF 和閱讀位置僅儲存在這部裝置的瀏覽器儲存空間中，以便快速重新開啟，直到你將其移除或瀏覽器為騰出空間而將其清除。可在設定中清除。只有你選擇分享或傳送至 Google 雲端硬碟的檔案才會離開瀏覽器。
+web-markup-and-edit = 標記和編輯
+web-save-copy = 儲存副本
+web-arrange-pages = 整理頁面
+web-export-reduce = 匯出或縮小檔案大小
+web-no-outline = 此文件沒有大綱。
+web-return-to-pdf = 返回 PDF
+web-clear-recents = 清除最近使用的檔案
+web-move-earlier = 往前移
+web-move-later = 往後移
+web-export-plain-text = 純文字
+web-export-markdown = Markdown
+web-ocr-about = 如有需要，下載辨識模型並在這部裝置上辨識掃描的頁面。
+web-redact-about-properties = 文件屬性、書籤和註解中符合的文字也會被移除。
+web-previous = 上一個
+web-next = 下一個
+web-recent-files = 最近使用的檔案
+web-remove-recent = 從最近使用中移除 { $name }
+web-release-scope = 所有應用程式的更新重點。可用功能因裝置而異。
+
+## What's new
+whats-new = 新功能
+whats-new-in = 版本 { $version } 的新功能
+now-using = 你現在使用的是版本 { $version }
+see-whats-new = 查看新功能
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = 合併 PDF…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = 從影像建立 PDF…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = 將 PDF 或影像拖放到這裡，或按 { $keys }
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = 影像…
+# Command palette and dialog title for export-page-images.
+export-as-images = 將頁面匯出為影像
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = 匯出為影像…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = 內嵌影像…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = 匯出內嵌影像
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = 選取奇數頁
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = 選取偶數頁
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = 反轉頁面順序
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = 反轉
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = 分割…
+# Command palette: open the Split dialog.
+split-pdf-long = 分割 PDF
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = 平面化表單與標示…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = 擷取快照
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = 移除所有中繼資料…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = 限制權限…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = 修剪邊界
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = 將每頁裁切至其內容範圍
+# Command palette: open Properties on the Security tab.
+show-security = 顯示安全性
+# Command palette: open Properties on the Fonts tab.
+show-fonts = 顯示字型
+# Command palette: open Properties on the Attachments tab.
+show-attachments = 顯示附件
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = 顯示頁面方框
+
+# Properties inspector tabs.
+props-tab-info = 資訊
+props-tab-security = 安全性
+props-tab-fonts = 字型
+props-tab-attachments = 附件
+props-tab-boxes = 頁面方框
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = 移除所有中繼資料，包含 XMP
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = 清除上方欄位（可輸入任何要保留的內容），並移除應用程式、製作程式、日期與 XMP 封包。
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = 移除中繼資料
+# Properties -> Info facts labels.
+meta-words = 字詞數
+meta-characters = 字元數
+meta-counting = 計算中…
+meta-tagged = 已標記
+meta-language = 語言
+meta-pdfa = PDF/A
+meta-fast-web-view = 快速網頁檢視
+meta-yes = 是
+meta-no = 否
+# Hint pill after stripping metadata.
+props-metadata-removed = 已移除中繼資料
+
+# Properties -> Security tab.
+sec-not-protected = 未受保護
+sec-not-protected-about = 任何人都能開啟、列印、複製與變更。
+sec-encryption = 加密
+sec-password-to-open = 開啟密碼
+sec-encrypted-metadata = 加密中繼資料
+sec-what-people-can-do = 使用者可執行的操作
+sec-honour-note = 各應用程式會自行決定是否遵循這些限制。
+sec-change-protection = 變更保護…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total } 個字型
+fonts-summary-unembedded = { $total } 個字型 · { $unembedded } 個未內嵌
+fonts-embedded-subset = 內嵌子集
+fonts-embedded = 已內嵌
+fonts-not-embedded = 未內嵌
+fonts-pages = 第 { $pages } 頁
+fonts-page = 第 { $page } 頁
+fonts-empty-title = 沒有字型
+fonts-empty-about = 頁面沒有文字，或只有影像。
+
+# Properties -> Attachments tab.
+attach-empty-title = 尚無附件
+attach-empty-about = 附加於此處的檔案會隨 PDF 一起傳遞。
+attach-add = 加入附件…
+attach-save = 儲存附件…
+attach-remove = 移除附件
+attach-on-page = 位於第 { $page } 頁
+attach-added-date = 加入日期 { $date }
+attach-removed-hint = 已移除「{ $name }」
+attach-saved-hint = 已儲存「{ $name }」
+attach-save-failed = 無法儲存「{ $name }」
+attach-add-failed = 無法附加「{ $name }」
+
+# Properties -> Page boxes tab.
+boxes-page = 頁面
+boxes-of = 共 { $total } 頁
+boxes-prev-page = 上一頁
+boxes-next-page = 下一頁
+boxes-size = 大小
+boxes-orientation = 方向
+boxes-portrait = 直向
+boxes-landscape = 橫向
+boxes-square = 正方形
+boxes-rotation = 旋轉
+boxes-media = 媒體方框
+boxes-crop = 裁切方框
+boxes-trim = 修剪方框
+boxes-bleed = 出血方框
+boxes-art = 圖稿方框
+boxes-at = 位於 { $x }、{ $y }
+boxes-same-as-crop = 與裁切方框相同
+boxes-same-as-media = 與媒體方框相同
+boxes-sizes-heading = 此文件中的尺寸
+boxes-pages-range = 第 { $range } 頁 · { $desc }
+boxes-page-single = 第 { $page } 頁 · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = 保護
+enc-mode-open = 開啟密碼
+enc-mode-restrict = 僅限制
+enc-restrict-about = 任何人都能開啟。變更允許的操作需要權限密碼。
+enc-restrict-toggle = 限制使用者可執行的操作
+enc-owner-password = 權限密碼
+enc-owner-verify = 確認權限密碼
+enc-allow-heading = 允許使用者
+enc-perm-print = 列印
+enc-perm-print-hq = 高品質列印
+enc-perm-copy = 複製文字與影像
+enc-perm-modify = 變更內容
+enc-perm-annotate = 加入註解
+enc-perm-fill = 填寫表單
+enc-perm-assemble = 插入、旋轉與刪除頁面
+enc-perm-accessibility = 使用螢幕閱讀器閱讀
+enc-encrypt-metadata = 一併加密中繼資料
+enc-restrict-button = 限制權限
+enc-err-same-password = 請使用與開啟密碼不同的密碼。
+enc-err-nothing-restricted = 尚未限制任何項目。請取消勾選不允許使用者執行的操作。
+
+# Flatten forms and markup dialog.
+flatten-title = 要在「{ $name }」中平面化表單與標示嗎？
+flatten-about = 它們會成為頁面的一部分：將無法再填寫或編輯。在儲存前仍可復原。
+flatten-forms-check = 平面化表單欄位（{ $count }）
+flatten-markup-check = 平面化註解與標示（{ $count }）
+flatten-scripts-warn = 此表單會執行指令碼（計算、檢查）。平面化後，欄位將不再執行這些指令碼。
+flatten-signed-warn = 其數位簽章將不再有效。
+flatten-btn-both = 平面化表單與標示
+flatten-btn-forms = 平面化表單欄位
+flatten-btn-markup = 平面化標示
+flatten-choose-one = 選擇要平面化的項目。
+flatten-done-both = 已平面化 { $forms } 個欄位與 { $markup } 則註解
+flatten-done-forms = 已平面化 { $count } 個表單欄位
+flatten-done-markup = 已平面化 { $count } 則註解
+
+# Export pages as images & embedded images dialogs.
+img-export-format = 格式
+img-export-resolution = 解析度
+img-export-quality = 品質
+img-export-webp-note = WebP 影像會以無失真方式儲存。
+img-export-summary-each = { $count } 張影像 · 每張 { $w } × { $h } px
+img-export-summary-first = { $count } 張影像 · 第 { $page } 頁為 { $w } × { $h } px
+img-export-size-warn = 第 { $page } 頁為 { $w } × { $h } px，可能需要一些時間。
+img-export-btn-one = 匯出影像…
+img-export-btn-many = 匯出 { $count } 張影像…
+img-export-folder-title = 選擇影像的資料夾
+img-export-progress = 正在匯出第 { $current } 頁，共 { $total } 頁…
+img-export-replace-title = 要在「{ $folder }」中取代 { $count } 張影像嗎？
+img-export-replace-about = 名稱相同的現有檔案將被覆寫。
+img-export-replace-btn = 取代影像
+img-export-done = 已匯出 { $count } 張影像
+img-export-show-folder = 在資料夾中顯示
+img-export-failed = 無法匯出影像
+img-export-try-again = 再試一次
+
+embed-format-original = 原始
+embed-skip-small = 略過小於 32 × 32 px 的影像
+embed-counting = 正在計算影像…
+embed-summary = { $images } 張影像，分佈於 { $pages } 頁
+embed-summary-one-page = { $images } 張影像，位於 1 頁
+embed-empty = 這些頁面沒有影像
+embed-all-pages-btn = 從所有頁面匯出
+embed-export-failed = 無法匯出內嵌影像
+
+# Split PDF dialog.
+split-title = 分割「{ $name }」
+split-mode = 分割
+split-mode-count = 依頁數
+split-mode-at = 於指定頁面
+split-mode-bookmarks = 依書籤
+split-pages-per-file = 每個檔案的頁數
+split-start-at = 新檔案開始於
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 請輸入 1 到 { $max } 之間的數字
+split-err-pages = 請輸入 2 到 { $max } 之間的頁碼
+split-err-bookmarks = 此文件沒有最上層書籤。
+split-unsaved-note = 包含你尚未儲存的變更。
+split-btn = 分割為 { $count } 個檔案…
+split-folder-title = 選擇分割後 PDF 的資料夾
+split-replace-title = 要在「{ $folder }」中取代 { $count } 個檔案嗎？
+split-replace-btn = 取代檔案
+split-done = 已分割為 { $count } 個檔案
+split-failed = 無法分割文件
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = 合併 PDF
+merge-this-document = { $name }（此文件）
+merge-pages-count = { $count } 頁
+merge-remove-file = 從清單移除
+merge-add-files = 加入檔案…
+merge-total = { $files } 個檔案 · { $pages } 頁
+merge-btn = 合併 { $count } 個檔案
+merge-err-need-two = 請再加入一個檔案以合併。
+merge-failed = 無法合併 PDF
+merge-picker-title = 選擇要合併的 PDF
+images-to-pdf-picker-title = 選擇要建立新 PDF 的影像
+images-to-pdf-done = 已用 { $count } 張影像製作 PDF
+
+# Trim margins (auto-crop).
+trim-done = 已修剪 { $count } 頁
+trim-done-skipped = 已修剪 { $count } 頁 · { $skipped } 頁無可修剪
+trim-nothing = 這些頁面沒有可修剪的內容
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = 拖曳以擷取區域
+snapshot-save = 儲存…
+snapshot-copy = 複製
+snapshot-close = 關閉
+snapshot-copied = 已複製 { $w } × { $h } px 影像
+snapshot-saved = 已儲存快照
+snapshot-copy-failed = 無法複製影像
+snapshot-save-failed = 無法儲存快照
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+flatten-title-forms = 要在「{ $name }」中平面化表單欄位嗎？
+flatten-title-markup = 要在「{ $name }」中平面化標示嗎？
+embed-empty-all = 此 PDF 沒有內嵌影像。
+
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = 儲存為 PDF/A…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = 多頁排列…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = 移除浮水印…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = 加入頁首與頁尾…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = 轉換為灰階…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = 製作小冊子…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = 加入邊界…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = 顯示檔案大小明細
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = 儲存快速網頁檢視副本…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = 顯示色彩空間
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = 顯示註解數量
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up, 2-up, 4-up, 每張紙頁數, 拼版, 小冊子, 騎馬釘
+kw-margins = 擴展頁面, 出血, 頁面方框
+kw-greyscale = 灰階, 黑白, 單色
+kw-fast-web = 線性化, 網頁最佳化
+kw-pdfa = 封存, 典藏, PDF/A-2b, 長期保存
+kw-watermarks = 刪除浮水印, 印章, 背景文字
+kw-header-footer = 頁眉, 頁尾, 日期, 頁碼
+kw-size = 分析, 為什麼這麼大, 佔用空間
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = 多頁排列
+impose-mode = 版面
+impose-mode-nup = 每張紙頁數
+impose-mode-booklet = 小冊子
+impose-per-sheet = 每張紙頁數
+impose-binding = 裝訂
+impose-binding-left = 左側
+impose-binding-right = 右側
+impose-sheet = 紙張
+impose-orientation = 方向
+impose-orient-portrait = 直向
+impose-orient-landscape = 橫向
+impose-booklet-orient-note = 橫向紙張，兩頁並排。
+impose-order = 順序
+impose-order-row-ltr = 由左至右，再從上到下
+impose-order-col-ltr = 由上到下，再由左至右
+impose-order-row-rtl = 由右至左，再從上到下
+impose-booklet-padding = { $pages } 頁需要 { $sheets } 張紙，最後加上 { $blanks } 張空白頁。
+impose-gutter = 頁間距
+impose-margin = 邊界
+impose-auto-rotate = 自動旋轉頁面以配合
+impose-pages = 頁面
+impose-scope-all = 所有頁面
+impose-scope-selected = 已選的 { $count } 頁
+impose-scope-range = 頁面…
+impose-sheet-of = 第 { $current } 張，共 { $total } 張
+impose-prev-sheet = 上一張
+impose-next-sheet = 下一張
+impose-foot-nup = { $pages } 頁排在 { $sheets } 張紙上（{ $paper }，{ $orient }）。還原可將頁面放回原位。
+impose-foot-booklet = { $pages } 頁，共 { $sheets } 張紙，雙面列印。請沿短邊翻轉。
+impose-btn-nup = 排列頁面
+impose-btn-booklet = 製作小冊子
+impose-err-number = 請輸入 0 或以上的數字。
+impose-err-tight = 邊界使頁面沒有空間。請將邊界調小。
+impose-done-nup = 已將 { $pages } 頁排列在 { $sheets } 張紙上
+impose-done-booklet = 已用 { $sheets } 張紙製作小冊子
+impose-failed = 無法排列頁面
+
+# Page size dialog: Add margins mode.
+size-mode-paper = 紙張大小
+size-mode-margins = 邊界
+margin-top = 上
+margin-bottom = 下
+margin-left = 左
+margin-right = 右
+margin-link = 四邊相同
+margin-content = 內容
+margin-keep = 維持原位
+margin-centre = 在頁面中置中
+margin-foot-same = 共 { $count } 頁，從第 { $from } 頁到第 { $to } 頁。
+margin-foot-mixed = 為 { $count } 頁加入邊界。
+margin-btn = 加入邊界
+margin-err-number = 請在每一邊輸入 0 或以上的數字。
+margin-err-too-large = 頁面不能大於 5,080 × 5,080 mm。
+margin-err-zero = 請至少在其中一邊輸入邊界。
+margin-done = 已為 { $count } 頁加入邊界
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = 此檔案包含的內容
+size-readout = { $category }：{ $size }，佔檔案的 { $share }%
+size-bar-now = 目前
+size-bar-copy = 副本
+size-col-category = 類別
+size-col-size = 大小
+size-col-share = 佔比
+size-col-copy = 副本
+size-cat-images = 影像
+size-cat-fonts = 字型
+size-cat-content = 內容串流
+size-cat-metadata = 中繼資料與 XMP
+size-cat-attachments = 附件
+size-cat-annots = 註解與表單
+size-cat-structure = 結構
+size-none = 無
+size-bytes-tip = { $bytes } 位元組
+size-superseded = 包含先前 { $updates } 次儲存留下的 { $size }，每個等級都會將其移除。
+size-reading = 正在讀取檔案…
+size-failed = 無法讀取此檔案的內容。
+reduce-linearize = 快速網頁檢視
+reduce-linearize-help = 第一頁會在檔案其餘部分到達前先顯示。
+
+# Remove watermarks dialog.
+wm-title = 移除浮水印
+wm-select-all = 全選
+wm-selected-count = 已選 { $selected } 個，共 { $total } 個
+wm-kind-annotation = 浮水印註解
+wm-kind-marked = 已標記的浮水印
+wm-kind-layer = 浮水印圖層
+wm-kind-stamp = 印章註解
+wm-kind-artwork = 重複的圖稿
+wm-places = { $count } 處
+wm-scanning = 正在尋找浮水印 · 第 { $current } 頁，共 { $total } 頁
+wm-empty-title = 找不到浮水印
+wm-empty-about = 已檢查全部 { $pages } 頁，尋找浮水印與印章註解、已標記的浮水印、浮水印圖層及重複的淡色圖稿。
+wm-empty-add = 加入浮水印…
+wm-scan-failed = 無法尋找浮水印
+wm-foot = 從 { $pages } 頁移除 { $count } 個浮水印。還原可將其放回。
+wm-foot-none = 請勾選要移除的浮水印。
+wm-btn = 移除 { $count } 個浮水印
+wm-done = 已移除 { $count } 個浮水印
+wm-failed = 無法移除浮水印
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = 加入頁首與頁尾
+hf-about = 每頁頂端與底端的文字。
+hf-position = 位置
+hf-words-at = { $slot } 的文字
+hf-chip-date = 日期
+hf-chip-page = 頁碼
+hf-chip-pages = 總頁數
+hf-chip-title = 標題
+hf-chip-filename = 檔案名稱
+hf-chip-tip = 插入 { $token }：{ $example }
+hf-font = 字型
+hf-font-sans = 無襯線
+hf-font-serif = 襯線
+hf-font-mono = 等寬
+hf-font-other = 其他字型…
+hf-size = 大小
+hf-date-style = 日期格式
+hf-from-edge = 距邊緣
+hf-skip-first = 略過第一頁
+hf-err-unknown-macro = 無法填入「{ $token }」。請使用下方其中一個按鈕。
+hf-err-empty = 請至少在一個位置輸入文字。
+hf-foot = 套用於 { $count } 頁。
+hf-btn = 加入頁首與頁尾
+hf-done = 已為 { $count } 頁加入頁首與頁尾
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = 頁面
+props-colour-label = 色彩
+props-annots-label = 註解
+props-colour-heading = 此文件中的色彩
+props-colour-convert = 轉換為灰階…
+props-colour-col-space = 色彩空間
+props-colour-col-pages = 頁面
+props-colour-col-used = 用於
+props-colour-output-intent = 輸出意圖
+props-colour-none = 無
+props-colour-images = 影像（{ $count }）
+props-colour-text-drawings = 文字、繪圖
+props-annots-heading = 此文件中的註解
+props-annots-col-type = 類型
+props-annots-col-count = 數量
+props-annots-empty = 沒有註解
+
+# Save as PDF/A dialog.
+pdfa-title = 儲存為 PDF/A
+pdfa-about = 「{ $name }」的長期保存副本。
+pdfa-standard = 標準
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = 全部 { $count } 個字型皆已內嵌
+pdfa-fonts-none = 沒有需要內嵌的字型
+pdfa-fonts-missing = 有 { $count } 個字型（包括「{ $font }」）未內嵌或不在這部電腦上。請安裝後再重新檢查。
+pdfa-check-again = 重新檢查
+pdfa-colour = 加入 sRGB 輸出意圖
+pdfa-colour-kept = 保留現有的輸出意圖
+pdfa-transparency = 保留透明度（PDF/A-2 允許）
+pdfa-scripts-remove = 會移除 { $count } 個腳本
+pdfa-scripts-none = 沒有腳本
+pdfa-attachments-remove = 會移除 { $count } 個非 PDF/A 附件
+pdfa-attachments-none = 沒有需要移除的附件
+pdfa-password = 副本沒有密碼
+pdfa-metadata = 將寫入 XMP
+pdfa-signed-warn = 數位簽章在長期保存副本中將不再有效。
+pdfa-btn = 儲存 PDF/A 副本…
+pdfa-saved = 已儲存「{ $name }」
+pdfa-failed = 無法儲存 PDF/A 副本
+
+# Convert to greyscale dialog.
+grey-title = 轉換為灰階
+grey-include-markup = 一併包含標示與表單欄位
+grey-summary = 會變更 { $pages } 頁上的 { $images } 張影像與 { $spaces } 個色彩空間。文字仍可選取。
+grey-btn = 轉換為灰階
+grey-done = 已將 { $count } 頁轉換為灰階
+grey-failed = 無法轉換為灰階
+grey-already = 這些頁面已經是灰階。

@@ -1582,7 +1582,7 @@ ocr-models-about = Лучше распознаёт сканы. 31 МБ, загр
 all-commands = Все команды…
 mark-up = Разметка
 draw = Рисовать
-text-box = Текст
+text-box = Добавить текст
 add-text-box = Добавить текстовое поле
 add-note = Добавить примечание
 more = Ещё
@@ -2399,3 +2399,685 @@ drive-save-as-about = Новый PDF появится на вашем Google Д�
 drive-save-as-name = Имя файла
 drive-disconnect = Отключить Google Диск
 drive-disconnected = Google Диск отключён
+
+web-files-stay-local = Ваши файлы остаются на этом устройстве.
+web-open-from-drive = Открыть из Google Диска
+web-save-to-drive = Сохранить на Google Диск
+web-privacy = Конфиденциальность
+web-privacy-about = PDF-файлы, которые вы открываете, и ваша позиция чтения хранятся только на этом устройстве, в хранилище браузера, для быстрого повторного открытия, пока вы их не удалите или браузер не удалит их, чтобы освободить место. Очистить их можно в Настройках. Браузер покидают только файлы, которые вы решили поделиться или отправить на Google Диск.
+web-markup-and-edit = Разметка и редактирование
+web-save-copy = Сохранить копию
+web-arrange-pages = Упорядочить страницы
+web-export-reduce = Экспортировать или уменьшить размер файла
+web-no-outline = В этом документе нет структуры.
+web-return-to-pdf = Вернуться к PDF
+web-clear-recents = Очистить недавние файлы
+web-move-earlier = Переместить раньше
+web-move-later = Переместить позже
+web-export-plain-text = Обычный текст
+web-export-markdown = Markdown
+web-ocr-about = При необходимости скачайте модели распознавания и распознавайте отсканированные страницы на этом устройстве.
+web-redact-about-properties = Совпадающий текст в свойствах документа, закладках и примечаниях тоже удаляется.
+web-previous = Назад
+web-next = Далее
+web-recent-files = Недавние файлы
+web-remove-recent = Удалить { $name } из недавних файлов
+web-release-scope = Новое во всех приложениях. Набор функций зависит от устройства.
+
+## What's new
+whats-new = Что нового
+whats-new-in = Что нового в версии { $version }
+now-using = Теперь вы используете версию { $version }
+see-whats-new = Посмотреть, что нового
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = Объединить PDF…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = Создать PDF из изображений…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = Перетащите сюда PDF или изображения либо нажмите { $keys }
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = Изображения…
+# Command palette and dialog title for export-page-images.
+export-as-images = Экспортировать страницы как изображения
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = Экспортировать как изображения…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = Встроенные изображения…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = Экспортировать встроенные изображения
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = Выбрать нечётные страницы
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = Выбрать чётные страницы
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = Обратить порядок страниц
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = Обратить порядок
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = Разделить…
+# Command palette: open the Split dialog.
+split-pdf-long = Разделить PDF
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = Встроить формы и разметку в страницы…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = Сделать снимок
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = Удалить все метаданные…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = Ограничить разрешения…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = Обрезать поля
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = Обрезает каждую страницу по её содержимому
+# Command palette: open Properties on the Security tab.
+show-security = Показать защиту
+# Command palette: open Properties on the Fonts tab.
+show-fonts = Показать шрифты
+# Command palette: open Properties on the Attachments tab.
+show-attachments = Показать вложения
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = Показать поля страницы
+
+# Properties inspector tabs.
+props-tab-info = Сведения
+props-tab-security = Защита
+props-tab-fonts = Шрифты
+props-tab-attachments = Вложения
+props-tab-boxes = Поля страницы
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = Удалить все метаданные, включая XMP
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = Очищает поля выше (впишите те, что хотите оставить) и удаляет приложение, производителя, даты и пакет XMP.
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = Удалить метаданные
+# Properties -> Info facts labels.
+meta-words = Слова
+meta-characters = Символы
+meta-counting = Подсчёт…
+meta-tagged = Тегированный
+meta-language = Язык
+meta-pdfa = PDF/A
+meta-fast-web-view = Быстрый веб-просмотр
+meta-yes = Да
+meta-no = Нет
+# Hint pill after stripping metadata.
+props-metadata-removed = Метаданные удалены
+
+# Properties -> Security tab.
+sec-not-protected = Не защищён
+sec-not-protected-about = Его может открыть, распечатать, скопировать и изменить любой.
+sec-encryption = Шифрование
+sec-password-to-open = Пароль для открытия
+sec-encrypted-metadata = Зашифрованные метаданные
+sec-what-people-can-do = Что можно делать
+sec-honour-note = Приложения сами решают, соблюдать ли эти ограничения.
+sec-change-protection = Изменить защиту…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total ->
+    [one] { $total } шрифт
+    [few] { $total } шрифта
+    [many] { $total } шрифтов
+   *[other] { $total } шрифта
+}
+fonts-summary-unembedded = { $total ->
+    [one] { $total } шрифт · { $unembedded } не встроен
+    [few] { $total } шрифта · { $unembedded } не встроено
+    [many] { $total } шрифтов · { $unembedded } не встроено
+   *[other] { $total } шрифта · { $unembedded } не встроено
+}
+fonts-embedded-subset = Встроенное подмножество
+fonts-embedded = Встроен
+fonts-not-embedded = Не встроен
+fonts-pages = Страницы { $pages }
+fonts-page = Страница { $page }
+fonts-empty-title = Нет шрифтов
+fonts-empty-about = На его страницах нет текста или только изображения.
+
+# Properties -> Attachments tab.
+attach-empty-title = Вложений пока нет
+attach-empty-about = Прикреплённые здесь файлы хранятся внутри PDF.
+attach-add = Добавить вложение…
+attach-save = Сохранить вложение…
+attach-remove = Удалить вложение
+attach-on-page = На странице { $page }
+attach-added-date = Добавлено { $date }
+attach-removed-hint = Удалено «{ $name }»
+attach-saved-hint = Сохранено «{ $name }»
+attach-save-failed = Не удалось сохранить «{ $name }»
+attach-add-failed = Не удалось прикрепить «{ $name }»
+
+# Properties -> Page boxes tab.
+boxes-page = Страница
+boxes-of = из { $total }
+boxes-prev-page = Предыдущая страница
+boxes-next-page = Следующая страница
+boxes-size = Размер
+boxes-orientation = Ориентация
+boxes-portrait = Книжная
+boxes-landscape = Альбомная
+boxes-square = Квадрат
+boxes-rotation = Поворот
+boxes-media = Область носителя
+boxes-crop = Область обрезки
+boxes-trim = Область обреза
+boxes-bleed = Область вылета
+boxes-art = Область иллюстрации
+boxes-at = в { $x }, { $y }
+boxes-same-as-crop = Совпадает с областью обрезки
+boxes-same-as-media = Совпадает с областью носителя
+boxes-sizes-heading = Размеры в этом документе
+boxes-pages-range = Страницы { $range } · { $desc }
+boxes-page-single = Страница { $page } · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = Защита
+enc-mode-open = Пароль для открытия
+enc-mode-restrict = Только ограничения
+enc-restrict-about = Открыть может любой. Для изменения разрешений нужен пароль ограничений.
+enc-restrict-toggle = Ограничить действия пользователей
+enc-owner-password = Пароль ограничений
+enc-owner-verify = Подтвердите пароль ограничений
+enc-allow-heading = Разрешить пользователям
+enc-perm-print = Печать
+enc-perm-print-hq = Печать в высоком качестве
+enc-perm-copy = Копировать текст и изображения
+enc-perm-modify = Изменять содержимое
+enc-perm-annotate = Добавлять комментарии
+enc-perm-fill = Заполнять формы
+enc-perm-assemble = Вставлять, поворачивать и удалять страницы
+enc-perm-accessibility = Читать с помощью экранных дикторов
+enc-encrypt-metadata = Зашифровать также метаданные
+enc-restrict-button = Ограничить разрешения
+enc-err-same-password = Используйте пароль, отличный от пароля для открытия.
+enc-err-nothing-restricted = Ничего не ограничено. Снимите отметки с того, что людям нельзя.
+
+# Flatten forms and markup dialog.
+flatten-title = Встроить формы и разметку в «{ $name }»?
+flatten-about = Они станут частью страницы: их больше нельзя будет заполнять или редактировать. Отмена работает до сохранения.
+flatten-forms-check = { $count ->
+    [one] Встроить поле формы ({ $count })
+    [few] Встроить поля формы ({ $count })
+    [many] Встроить поля формы ({ $count })
+   *[other] Встроить поля формы ({ $count })
+}
+flatten-markup-check = { $count ->
+    [one] Встроить комментарий и разметку ({ $count })
+    [few] Встроить комментарии и разметку ({ $count })
+    [many] Встроить комментарии и разметку ({ $count })
+   *[other] Встроить комментарии и разметку ({ $count })
+}
+flatten-scripts-warn = В этой форме выполняются скрипты (расчёты, проверки). У встроенных полей они перестанут работать.
+flatten-signed-warn = Её цифровые подписи станут недействительными.
+flatten-btn-both = Встроить формы и разметку
+flatten-btn-forms = Встроить поля формы
+flatten-btn-markup = Встроить разметку
+flatten-choose-one = Выберите, что встроить.
+flatten-done-both = Встроено полей формы: { $forms }, комментариев: { $markup }
+flatten-done-forms = { $count ->
+    [one] Встроено { $count } поле формы
+    [few] Встроено { $count } поля формы
+    [many] Встроено { $count } полей формы
+   *[other] Встроено { $count } поля формы
+}
+flatten-done-markup = { $count ->
+    [one] Встроен { $count } комментарий
+    [few] Встроено { $count } комментария
+    [many] Встроено { $count } комментариев
+   *[other] Встроено { $count } комментария
+}
+
+# Export pages as images & embedded images dialogs.
+img-export-format = Формат
+img-export-resolution = Разрешение
+img-export-quality = Качество
+img-export-webp-note = Изображения WebP сохраняются без потерь.
+img-export-summary-each = { $count ->
+    [one] { $count } изображение · { $w } × { $h } px
+    [few] { $count } изображения · { $w } × { $h } px каждое
+    [many] { $count } изображений · { $w } × { $h } px каждое
+   *[other] { $count } изображения · { $w } × { $h } px каждое
+}
+img-export-summary-first = { $count } изображений · { $w } × { $h } px для страницы { $page }
+img-export-size-warn = Страница { $page } — { $w } × { $h } px; это может занять некоторое время.
+img-export-btn-one = Экспортировать изображение…
+img-export-btn-many = Экспортировать изображения ({ $count })…
+img-export-folder-title = Выберите папку для изображений
+img-export-progress = Экспорт страницы { $current } из { $total }…
+img-export-replace-title = { $count ->
+    [one] Заменить { $count } изображение в «{ $folder }»?
+    [few] Заменить { $count } изображения в «{ $folder }»?
+    [many] Заменить { $count } изображений в «{ $folder }»?
+   *[other] Заменить { $count } изображения в «{ $folder }»?
+}
+img-export-replace-about = Существующие файлы с теми же именами будут перезаписаны.
+img-export-replace-btn = Заменить изображения
+img-export-done = { $count ->
+    [one] Экспортировано { $count } изображение
+    [few] Экспортировано { $count } изображения
+    [many] Экспортировано { $count } изображений
+   *[other] Экспортировано { $count } изображения
+}
+img-export-show-folder = Показать в папке
+img-export-failed = Не удалось экспортировать изображения
+img-export-try-again = Попробовать ещё раз
+
+embed-format-original = Оригинал
+embed-skip-small = Пропускать изображения меньше 32 × 32 px
+embed-counting = Подсчёт изображений…
+embed-summary = { $images ->
+    [one] { $images } изображение на страницах: { $pages }
+    [few] { $images } изображения на страницах: { $pages }
+    [many] { $images } изображений на страницах: { $pages }
+   *[other] { $images } изображения на страницах: { $pages }
+}
+embed-summary-one-page = { $images ->
+    [one] { $images } изображение на 1 странице
+    [few] { $images } изображения на 1 странице
+    [many] { $images } изображений на 1 странице
+   *[other] { $images } изображения на 1 странице
+}
+embed-empty = На этих страницах нет изображений
+embed-all-pages-btn = Экспортировать со всех страниц
+embed-export-failed = Не удалось экспортировать встроенные изображения
+
+# Split PDF dialog.
+split-title = Разделить «{ $name }»
+split-mode = Разделить
+split-mode-count = По числу страниц
+split-mode-at = По страницам
+split-mode-bookmarks = По закладкам
+split-pages-per-file = Страниц в файле
+split-start-at = Начинать новый файл с
+split-start-at-placeholder = 5, 9, 14
+split-err-count = Введите число от 1 до { $max }
+split-err-pages = Введите номера страниц от 2 до { $max }
+split-err-bookmarks = В этом документе нет закладок верхнего уровня.
+split-unsaved-note = Учтены ваши несохранённые изменения.
+split-btn = { $count ->
+    [one] Разделить на { $count } файл…
+    [few] Разделить на { $count } файла…
+    [many] Разделить на { $count } файлов…
+   *[other] Разделить на { $count } файла…
+}
+split-folder-title = Выберите папку для разделённых PDF
+split-replace-title = { $count ->
+    [one] Заменить { $count } файл в «{ $folder }»?
+    [few] Заменить { $count } файла в «{ $folder }»?
+    [many] Заменить { $count } файлов в «{ $folder }»?
+   *[other] Заменить { $count } файла в «{ $folder }»?
+}
+split-replace-btn = Заменить файлы
+split-done = { $count ->
+    [one] Разделено на { $count } файл
+    [few] Разделено на { $count } файла
+    [many] Разделено на { $count } файлов
+   *[other] Разделено на { $count } файла
+}
+split-failed = Не удалось разделить документ
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = Объединить PDF
+merge-this-document = { $name } (этот документ)
+merge-pages-count = { $count ->
+    [one] { $count } страница
+    [few] { $count } страницы
+    [many] { $count } страниц
+   *[other] { $count } страницы
+}
+merge-remove-file = Убрать из списка
+merge-add-files = Добавить файлы…
+merge-total = Файлов: { $files } · Страниц: { $pages }
+merge-btn = Объединить файлы ({ $count })
+merge-err-need-two = Добавьте ещё один файл для объединения.
+merge-failed = Не удалось объединить PDF
+merge-picker-title = Выберите PDF для объединения
+images-to-pdf-picker-title = Выберите изображения для нового PDF
+images-to-pdf-done = { $count ->
+    [one] Создан PDF из { $count } изображения
+    [few] Создан PDF из { $count } изображений
+    [many] Создан PDF из { $count } изображений
+   *[other] Создан PDF из { $count } изображений
+}
+
+# Trim margins (auto-crop).
+trim-done = { $count ->
+    [one] Обрезана { $count } страница
+    [few] Обрезаны { $count } страницы
+    [many] Обрезано { $count } страниц
+   *[other] Обрезаны { $count } страницы
+}
+trim-done-skipped = { $count ->
+    [one] Обрезана { $count } страница · без обрезки: { $skipped }
+    [few] Обрезаны { $count } страницы · без обрезки: { $skipped }
+    [many] Обрезано { $count } страниц · без обрезки: { $skipped }
+   *[other] Обрезаны { $count } страницы · без обрезки: { $skipped }
+}
+trim-nothing = На этих страницах нечего обрезать
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = Потяните, чтобы выделить область
+snapshot-save = Сохранить…
+snapshot-copy = Копировать
+snapshot-close = Закрыть
+snapshot-copied = Скопировано изображение { $w } × { $h } px
+snapshot-saved = Снимок сохранён
+snapshot-copy-failed = Не удалось скопировать изображение
+snapshot-save-failed = Не удалось сохранить снимок
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = Встроить поля форм в «{ $name }»?
+flatten-title-markup = Встроить разметку в «{ $name }»?
+embed-empty-all = В этом PDF нет встроенных изображений.
+
+## Инструменты PDF уровня векторов и объектов (P1): размещение на листах, поля, анализ размера, водяные знаки, колонтитулы, цветовые пространства, оттенки серого, PDF/A, линеаризация
+
+# Меню «Файл»: экспорт архивной копии PDF/A-2b.
+save-as-pdfa = Сохранить как PDF/A…
+# Меню «Правка»: размещение нескольких страниц на листе или создание буклета с седельным скреплением.
+arrange-on-sheets = Разместить на листах…
+# Меню «Правка»: просмотр и удаление водяных знаков или штампов.
+remove-watermarks = Удалить водяные знаки…
+# Меню «Правка» и меню «Страницы»: добавление верхних и нижних колонтитулов на 6 позиций.
+header-footer = Добавить колонтитулы…
+# Меню «Правка»: преобразование страниц в истинные векторные и растровые оттенки серого.
+convert-to-greyscale = Преобразовать в оттенки серого…
+# Палитра команд: открыть «Разместить на листах» в режиме буклета.
+make-booklet-cmd = Создать буклет…
+# Палитра команд: открыть «Размер страницы» в режиме полей.
+add-margins-cmd = Добавить поля…
+# Палитра команд: открыть «Уменьшить размер файла» с разбивкой по категориям.
+show-size-breakdown = Показать структуру размера файла
+# Палитра команд: открыть «Уменьшить размер файла» с отмеченным быстрым веб-просмотром.
+save-fast-web-view-copy = Сохранить копию с быстрым веб-просмотром…
+# Палитра команд: открыть «Свойства» -> «Страницы», прокрутив к цветовым пространствам.
+show-colour-spaces = Показать цветовые пространства
+# Палитра команд: открыть «Свойства» -> «Страницы», прокрутив к количеству аннотаций.
+show-annotation-counts = Показать количество аннотаций
+
+# Ключевые слова для поиска в палитре команд (не заголовки; синонимы через запятую).
+kw-arrange = n-up, 2-up, 4-up, страниц на листе, спуск полос, буклет, седельное скрепление
+kw-margins = расширить страницу, вылеты, рамка страницы
+kw-greyscale = оттенки серого, чёрно-белый, монохромный
+kw-fast-web = линеаризация, оптимизация для веба
+kw-pdfa = архив, архивный, PDF/A-2b, долгосрочное хранение
+kw-watermarks = удалить водяной знак, штамп, фоновый текст
+kw-header-footer = верхний колонтитул, нижний колонтитул, дата, номер страницы
+kw-size = анализировать, почему такой большой, занятое место
+
+# Диалог «Разместить на листах» (N-up и буклет).
+impose-title = Разместить на листах
+impose-mode = Макет
+impose-mode-nup = Страниц на листе
+impose-mode-booklet = Буклет
+impose-per-sheet = Страниц на листе
+impose-binding = Переплёт
+impose-binding-left = Левый край
+impose-binding-right = Правый край
+impose-sheet = Лист
+impose-orientation = Ориентация
+impose-orient-portrait = Книжная
+impose-orient-landscape = Альбомная
+impose-booklet-orient-note = Листы альбомной ориентации, две страницы рядом.
+impose-order = Порядок
+impose-order-row-ltr = Слева направо, затем вниз
+impose-order-col-ltr = Сверху вниз, затем слева направо
+impose-order-row-rtl = Справа налево, затем вниз
+impose-booklet-padding = { $blanks ->
+    [one] Страниц: { $pages }, листов: { $sheets }. { $blanks } пустая страница в конце.
+    [few] Страниц: { $pages }, листов: { $sheets }. { $blanks } пустые страницы в конце.
+    [many] Страниц: { $pages }, листов: { $sheets }. { $blanks } пустых страниц в конце.
+   *[other] Страниц: { $pages }, листов: { $sheets }. { $blanks } пустой страницы в конце.
+}
+impose-gutter = Промежуток
+impose-margin = Поля
+impose-auto-rotate = Поворачивать страницы, чтобы помещались
+impose-pages = Страницы
+impose-scope-all = Все страницы
+impose-scope-selected = { $count ->
+    [one] Выбранная страница ({ $count })
+    [few] Выбранные страницы ({ $count })
+    [many] Выбранные страницы ({ $count })
+   *[other] Выбранные страницы ({ $count })
+}
+impose-scope-range = Страницы…
+impose-sheet-of = Лист { $current } из { $total }
+impose-prev-sheet = Предыдущий лист
+impose-next-sheet = Следующий лист
+impose-foot-nup = { $sheets ->
+    [one] Страниц: { $pages } на { $sheets } листе ({ $paper }, { $orient }). Отмена вернёт всё как было.
+    [few] Страниц: { $pages } на { $sheets } листах ({ $paper }, { $orient }). Отмена вернёт всё как было.
+    [many] Страниц: { $pages } на { $sheets } листах ({ $paper }, { $orient }). Отмена вернёт всё как было.
+   *[other] Страниц: { $pages } на { $sheets } листах ({ $paper }, { $orient }). Отмена вернёт всё как было.
+}
+impose-foot-booklet = { $sheets ->
+    [one] Страниц: { $pages } на { $sheets } листе, печать с двух сторон. Переворачивайте по короткому краю.
+    [few] Страниц: { $pages } на { $sheets } листах, печать с двух сторон. Переворачивайте по короткому краю.
+    [many] Страниц: { $pages } на { $sheets } листах, печать с двух сторон. Переворачивайте по короткому краю.
+   *[other] Страниц: { $pages } на { $sheets } листах, печать с двух сторон. Переворачивайте по короткому краю.
+}
+impose-btn-nup = Разместить страницы
+impose-btn-booklet = Создать буклет
+impose-err-number = Введите число 0 или больше.
+impose-err-tight = Поля не оставляют места для страниц. Сделайте их меньше.
+impose-done-nup = Готово: страниц — { $pages }, листов — { $sheets }
+impose-done-booklet = Буклет готов. Листов: { $sheets }
+impose-failed = Не удалось разместить страницы
+
+# Диалог «Размер страницы»: режим добавления полей.
+size-mode-paper = Размер бумаги
+size-mode-margins = Поля
+margin-top = Сверху
+margin-bottom = Снизу
+margin-left = Слева
+margin-right = Справа
+margin-link = Одинаково со всех сторон
+margin-content = Содержимое
+margin-keep = Оставить на месте
+margin-centre = По центру страницы
+margin-foot-same = { $count ->
+    [one] Страниц: { $count } (с { $from } по { $to }).
+   *[other] Страниц: { $count } (с { $from } по { $to }).
+}
+margin-foot-mixed = Добавляет поля. Страниц: { $count }.
+margin-btn = Добавить поля
+margin-err-number = Введите число для каждой стороны, 0 или больше.
+margin-err-too-large = Страницы не могут быть больше 5 080 × 5 080 мм.
+margin-err-zero = Укажите поле хотя бы с одной стороны.
+margin-done = { $count ->
+    [one] Поля добавлены на { $count } страницу
+    [few] Поля добавлены на { $count } страницы
+    [many] Поля добавлены на { $count } страниц
+   *[other] Поля добавлены на { $count } страницы
+}
+
+# Уменьшение размера файла: структура размера и быстрый веб-просмотр.
+size-heading = Что в этом файле
+size-readout = { $category }: { $size }, { $share }% файла
+size-bar-now = Сейчас
+size-bar-copy = Копия
+size-col-category = Категория
+size-col-size = Размер
+size-col-share = Доля
+size-col-copy = Копия
+size-cat-images = Изображения
+size-cat-fonts = Шрифты
+size-cat-content = Потоки содержимого
+size-cat-metadata = Метаданные и XMP
+size-cat-attachments = Вложения
+size-cat-annots = Аннотации и формы
+size-cat-structure = Структура
+size-none = Нет
+size-bytes-tip = { $bytes } байт
+size-superseded = Включает { $size } из более ранних сохранений (их { $updates }); они удаляются на любом уровне.
+size-reading = Чтение файла…
+size-failed = Не удалось прочитать содержимое этого файла.
+reduce-linearize = Быстрый веб-просмотр
+reduce-linearize-help = Первая страница показывается раньше, чем поступит остальная часть файла.
+
+# Диалог «Удалить водяные знаки».
+wm-title = Удалить водяные знаки
+wm-select-all = Выбрать все
+wm-selected-count = { $selected } из { $total }
+wm-kind-annotation = Аннотация водяного знака
+wm-kind-marked = Помеченный водяной знак
+wm-kind-layer = Слой водяного знака
+wm-kind-stamp = Аннотация-штамп
+wm-kind-artwork = Повторяющаяся графика
+wm-places = { $count ->
+    [one] { $count } место
+    [few] { $count } места
+    [many] { $count } мест
+   *[other] { $count } места
+}
+wm-scanning = Поиск водяных знаков · страница { $current } из { $total }
+wm-empty-title = Водяные знаки не найдены
+wm-empty-about = Просмотрены все страницы ({ $pages }): искали аннотации водяных знаков и штампов, помеченные водяные знаки, слои водяных знаков и повторяющуюся бледную графику.
+wm-empty-add = Добавить водяной знак…
+wm-scan-failed = Не удалось найти водяные знаки
+wm-foot = { $count ->
+    [one] Удаляет { $count } водяной знак со страниц ({ $pages }). Отмена вернёт его на место.
+    [few] Удаляет { $count } водяных знака со страниц ({ $pages }). Отмена вернёт их на место.
+    [many] Удаляет { $count } водяных знаков со страниц ({ $pages }). Отмена вернёт их на место.
+   *[other] Удаляет { $count } водяных знака со страниц ({ $pages }). Отмена вернёт их на место.
+}
+wm-foot-none = Отметьте водяные знаки для удаления.
+wm-btn = { $count ->
+    [one] Удалить { $count } водяной знак
+    [few] Удалить { $count } водяных знака
+    [many] Удалить { $count } водяных знаков
+   *[other] Удалить { $count } водяных знака
+}
+wm-done = { $count ->
+    [one] Удалён { $count } водяной знак
+    [few] Удалено { $count } водяных знака
+    [many] Удалено { $count } водяных знаков
+   *[other] Удалено { $count } водяных знака
+}
+wm-failed = Не удалось удалить водяные знаки
+
+# Диалог «Добавить колонтитулы» (режим 6 позиций в диалоге штампов).
+hf-title = Добавить колонтитулы
+hf-about = Слова вверху и внизу каждой страницы.
+hf-position = Положение
+hf-words-at = Слова в позиции { $slot }
+hf-chip-date = Дата
+hf-chip-page = Страница
+hf-chip-pages = Страницы
+hf-chip-title = Заголовок
+hf-chip-filename = Имя файла
+hf-chip-tip = Вставляет { $token }: { $example }
+hf-font = Шрифт
+hf-font-sans = Без засечек
+hf-font-serif = С засечками
+hf-font-mono = Моноширинный
+hf-font-other = Другой шрифт…
+hf-size = Размер
+hf-date-style = Стиль даты
+hf-from-edge = От края
+hf-skip-first = Не ставить на первой странице
+hf-err-unknown-macro = «{ $token }» нельзя подставить. Используйте одну из кнопок ниже.
+hf-err-empty = Введите слова хотя бы в одном месте.
+hf-foot = { $count ->
+    [one] На { $count } странице.
+    [few] На { $count } страницах.
+    [many] На { $count } страницах.
+   *[other] На { $count } страницах.
+}
+hf-btn = Добавить колонтитулы
+hf-done = { $count ->
+    [one] Колонтитулы добавлены на { $count } страницу
+    [few] Колонтитулы добавлены на { $count } страницы
+    [many] Колонтитулы добавлены на { $count } страниц
+   *[other] Колонтитулы добавлены на { $count } страницы
+}
+
+# «Свойства» -> вкладка «Страницы»: цветовые пространства и количество аннотаций.
+props-tab-pages = Страницы
+props-colour-label = Цвет
+props-annots-label = Аннотации
+props-colour-heading = Цвет в этом документе
+props-colour-convert = Преобразовать в оттенки серого…
+props-colour-col-space = Цветовое пространство
+props-colour-col-pages = Страницы
+props-colour-col-used = Используется для
+props-colour-output-intent = Выходной профиль
+props-colour-none = Нет
+props-colour-images = { $count ->
+    [one] Изображения ({ $count })
+    [few] Изображения ({ $count })
+    [many] Изображения ({ $count })
+   *[other] Изображения ({ $count })
+}
+props-colour-text-drawings = текст, графика
+props-annots-heading = Аннотации в этом документе
+props-annots-col-type = Тип
+props-annots-col-count = Количество
+props-annots-empty = Аннотаций нет
+
+# Диалог «Сохранить как PDF/A».
+pdfa-title = Сохранить как PDF/A
+pdfa-about = Архивная копия «{ $name }».
+pdfa-standard = Стандарт
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count ->
+    [one] Встроен { $count } шрифт
+    [few] Встроено { $count } шрифта
+    [many] Встроено { $count } шрифтов
+   *[other] Встроено { $count } шрифта
+}
+pdfa-fonts-none = Шрифтов для встраивания нет
+pdfa-fonts-missing = { $count ->
+    [one] Шрифт «{ $font }» не встроен или отсутствует на этом компьютере. Установите его и проверьте снова.
+    [few] Не встроены или отсутствуют на этом компьютере { $count } шрифта, включая «{ $font }». Установите их и проверьте снова.
+    [many] Не встроены или отсутствуют на этом компьютере { $count } шрифтов, включая «{ $font }». Установите их и проверьте снова.
+   *[other] Не встроены или отсутствуют на этом компьютере { $count } шрифта, включая «{ $font }». Установите их и проверьте снова.
+}
+pdfa-check-again = Проверить снова
+pdfa-colour = Добавляет выходной профиль sRGB
+pdfa-colour-kept = Сохраняет существующий выходной профиль
+pdfa-transparency = Прозрачность сохраняется (разрешена в PDF/A-2).
+pdfa-scripts-remove = { $count ->
+    [one] { $count } скрипт будет удалён
+    [few] { $count } скрипта будут удалены
+    [many] { $count } скриптов будут удалены
+   *[other] { $count } скрипта будут удалены
+}
+pdfa-scripts-none = Скриптов нет
+pdfa-attachments-remove = { $count ->
+    [one] { $count } вложение, несовместимое с PDF/A, будет удалено
+    [few] { $count } вложения, несовместимых с PDF/A, будут удалены
+    [many] { $count } вложений, несовместимых с PDF/A, будут удалены
+   *[other] { $count } вложения, несовместимых с PDF/A, будут удалены
+}
+pdfa-attachments-none = Вложений для удаления нет
+pdfa-password = У копии не будет пароля
+pdfa-metadata = XMP будет записан
+pdfa-signed-warn = Цифровые подписи не останутся действительными в архивной копии.
+pdfa-btn = Сохранить копию PDF/A…
+pdfa-saved = Сохранено «{ $name }»
+pdfa-failed = Не удалось сохранить копию PDF/A
+
+# Диалог «Преобразовать в оттенки серого».
+grey-title = Преобразовать в оттенки серого
+grey-include-markup = Также разметку и поля форм
+grey-summary = { $pages ->
+    [one] Изменяются изображения ({ $images }) и цветовые пространства ({ $spaces }) на { $pages } странице. Текст остаётся выделяемым.
+    [few] Изменяются изображения ({ $images }) и цветовые пространства ({ $spaces }) на { $pages } страницах. Текст остаётся выделяемым.
+    [many] Изменяются изображения ({ $images }) и цветовые пространства ({ $spaces }) на { $pages } страницах. Текст остаётся выделяемым.
+   *[other] Изменяются изображения ({ $images }) и цветовые пространства ({ $spaces }) на { $pages } страницах. Текст остаётся выделяемым.
+}
+grey-btn = Преобразовать в оттенки серого
+grey-done = { $count ->
+    [one] { $count } страница преобразована в оттенки серого
+    [few] { $count } страницы преобразованы в оттенки серого
+    [many] { $count } страниц преобразовано в оттенки серого
+   *[other] { $count } страницы преобразованы в оттенки серого
+}
+grey-failed = Не удалось преобразовать в оттенки серого
+grey-already = Эти страницы уже в оттенках серого.

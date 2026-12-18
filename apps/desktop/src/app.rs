@@ -169,6 +169,8 @@ pub struct App {
     pub copy_rx: Option<Receiver<String>>,
     /// File ▸ Export's sheet and its options.
     pub export: crate::export::State,
+    pub image_export: crate::image_export::State,
+    pub snapshot: crate::snapshot::State,
     pub sidebar: bool,
     pub search_open: bool,
     pub search_edit: TextEdit,
@@ -258,6 +260,10 @@ pub struct App {
     /// Input to the other pane is running as if it were focused (`split::with_other`), and
     /// whether it changed what the session keeps.
     pub in_other: Option<bool>,
+    /// The window's place as the session keeps it (`App::placed`).
+    pub window: Option<session::SavedWindow>,
+    /// The view last used, kept for documents opened for the first time (`session::LastView`).
+    pub last_view: Option<session::LastView>,
     /// Boxed: at 17 KB it was most of `App`, which a debug build copies by value through Rune's
     /// window setup, overflowing Windows' 1 MB main thread at launch.
     pub edit: Box<crate::edit::Edit>,
@@ -276,6 +282,7 @@ pub struct App {
     #[cfg(feature = "fs")]
     pub offers: crate::offers::Offers,
     pub about: crate::about::About,
+    pub whats_new: crate::releases::WhatsNew,
     /// The updater's toast and Restart to update (src/updater).
     pub updates: crate::updater::view::Updates,
     #[cfg(feature = "scanner")]
@@ -415,6 +422,8 @@ pub fn init_with(headless: bool) -> App {
         offers: Default::default(),
         updates: Default::default(),
         export: crate::export::State::default(),
+        image_export: crate::image_export::State::default(),
+        snapshot: crate::snapshot::State::default(),
         sidebar: false,
         search_open: false,
         search_edit: TextEdit::new(""),
@@ -443,6 +452,7 @@ pub fn init_with(headless: bool) -> App {
         #[cfg(feature = "fs")]
         default_app: Default::default(),
         about: Default::default(),
+        whats_new: Default::default(),
         #[cfg(feature = "scanner")]
         scan: Default::default(),
         recovery: Default::default(),
@@ -489,6 +499,8 @@ pub fn init_with(headless: bool) -> App {
         sync_two: false,
         following: false,
         in_other: None,
+        window: None,
+        last_view: None,
     };
     mark(&app, "init");
     crate::launch::mark("app.state");
@@ -501,6 +513,7 @@ pub fn init_with(headless: bool) -> App {
         crate::recents::restore(&mut app, &b.recent_meta);
         app.folds = b.folds.clone();
         app.reading_docs = b.reading.clone();
+        (app.window, app.last_view) = (b.window, b.view.clone());
         app.viewport = crate::boot::viewport_guess(b.sidebar);
         app.canvas = app.viewport;
         app.scale = crate::boot::scale_guess();
@@ -544,6 +557,11 @@ pub fn init_with(headless: bool) -> App {
         crate::recents::restore(&mut app, &sess.recent_meta);
         app.folds = sess.folds.clone();
         app.reading_docs = sess.reading.clone();
+        // Kept for the next session, as headless runs have no window to place.
+        if !app.headless {
+            app.window = sess.window;
+        }
+        app.last_view = sess.view.clone();
         for t in &sess.tabs {
             if t.path.exists() {
                 let id = app.add_tab(t.path.clone());
@@ -683,6 +701,11 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     if !s.released && (crate::launch::page_shown() || process_ms() > 1500.0) {
         crate::launch::release();
         s.released = true;
+        if !s.headless {
+            // A menu command can already have opened the dialog while the first page loaded.
+            s.whats_new.notice = crate::whats_new::launch().notice && !s.whats_new.open;
+            changed |= s.whats_new.notice;
+        }
         crate::default_app::settle(s);
         // After the first page is up: whatever agents connection the person switched on.
         crate::agents::start();
@@ -712,6 +735,8 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
     changed |= crate::edit::poll(s);
     changed |= crate::export::poll(s);
+    changed |= crate::image_export::poll(s);
+    changed |= crate::snapshot::poll(s);
     changed |= crate::recovery::poll(s, tx);
     changed |= crate::scan::poll(s, tx);
     // Files the browser read for an open (files/memory.rs; nothing with paths on disk).
@@ -875,7 +900,12 @@ impl App {
             }
             return;
         }
+        // A document opened anew starts in the view last used (`session::LastView`).
+        let view = self.current_last_view();
         let id = self.add_tab(path.clone());
+        if let (Some(v), Some(t)) = (view, self.tabs.last_mut()) {
+            (t.view.fit, t.view.restore) = (v.fit(), Some(v.restore()));
+        }
         // Opened from the split's chooser: into its pane.
         if !crate::split::into_chooser(self, self.tabs.len() - 1) {
             self.active = self.tabs.len() - 1;
@@ -1034,7 +1064,7 @@ impl App {
         if self.viewport[0] > 0.0 {
             return self.viewport;
         }
-        crate::chrome::viewport_in(crate::WINDOW, self.sidebar, self.edit.cr.on)
+        crate::chrome::viewport_in(crate::boot::window_size(), self.sidebar, self.edit.cr.on)
     }
 
     /// The viewer resized or the display scale changed: keep fit modes fitting and the
@@ -1098,8 +1128,12 @@ impl App {
             }
             let was = crate::split::shown(self);
             // The tab going behind: its inline videos pause; a sound keeps playing.
-            if let Some(doc) = self.tabs.get(self.active).and_then(|t| t.doc.as_ref()).map(|d| d.id()) {
-                crate::media::hidden(&mut self.media, doc);
+            let vp = self.viewport;
+            if let Some(t) = self.tabs.get_mut(self.active) {
+                t.view.clear_bar(vp);
+                if let Some(doc) = t.doc.as_ref().map(|d| d.id()) {
+                    crate::media::hidden(&mut self.media, doc);
+                }
             }
             self.active = i;
             // The pointer is over no widget of the tab now showing: whatever the old one had
@@ -1132,6 +1166,10 @@ impl App {
             return;
         }
         crate::js::closing(self, i);
+        // The last view goes on to the next document opened, also once no tab is left.
+        if let Some(v) = self.tabs.get(i).and_then(|t| self.last_view_of(&t.view)) {
+            self.last_view = Some(v);
+        }
         // In the split: it ends, and the tab of the other pane stays active.
         let in_split = self.split.is_some();
         let keep = crate::split::closing(self, self.tabs[i].id);
@@ -1277,7 +1315,43 @@ impl App {
             split: crate::split::saved(self, |id| kept().position(|t| t.id == id)),
             sync_two: self.sync_two,
             settings_page: self.settings.page_id(),
+            window: self.window.filter(session::SavedWindow::valid),
+            view: self.current_last_view(),
         }
+    }
+
+    /// The view to carry into a newly opened document: the active tab's, else the last kept.
+    pub fn current_last_view(&self) -> Option<session::LastView> {
+        self.tabs.get(self.active).and_then(|t| self.last_view_of(&t.view)).or_else(|| self.last_view.clone())
+    }
+
+    /// A view's fit, zoom and pages per row, to start documents opened later in: none while its
+    /// document is still opening, nor in the grid of pages (a passing overview).
+    pub fn last_view_of(&self, v: &crate::tab::View) -> Option<session::LastView> {
+        if v.layout.is_empty() || v.layout.arrange.grid() {
+            return None;
+        }
+        let zoom = if v.layout.zoom.is_finite() && v.layout.zoom > 0.0 { v.layout.zoom } else { 1.0 };
+        Some(session::LastView { fit: v.fit.as_str().into(), zoom, per_row: v.layout.arrange.per_row, per_row_locked: v.per_row_locked, cover: v.cover })
+    }
+
+    /// The window moved, resized, or was maximized (`rune::App::on_placement`): kept for the
+    /// session. Full screen (presenting) and minimized aren't: the place from before them is.
+    pub fn placed(s: &mut App, p: rune::WindowPlacement, _tx: &mut Tx) -> bool {
+        if p.full_screen || p.minimized {
+            return false;
+        }
+        // While maximized, prefer Rune's restore frame (Windows), else keep the normal frame we
+        // already had (macOS and Linux leave `restore` unset), so un-maximizing returns to it.
+        let w = match (p.maximized, p.restore, s.window) {
+            (true, None, Some(prev)) => session::SavedWindow { maximized: true, ..prev },
+            _ => session::SavedWindow::of(&p),
+        };
+        if w.valid() && s.window != Some(w) {
+            s.window = Some(w);
+            s.mark_dirty();
+        }
+        false
     }
 
     /// Headless runs leave the saved session alone unless `READER_SESSION` is set (tests).
@@ -1325,13 +1399,24 @@ impl App {
         self.panned()
     }
 
+    /// Drop held/hovered scroll-bar state across visible views (for example on window blur).
+    pub fn clear_bars(&mut self) {
+        let vp = self.viewport;
+        for t in &mut self.tabs {
+            let tvp = if t.view.viewport[0] > 0.0 { t.view.viewport } else { vp };
+            t.view.clear_bar(tvp);
+            if let Some(v) = &mut t.second {
+                let svp = if v.viewport[0] > 0.0 { v.viewport } else { vp };
+                v.clear_bar(svp);
+            }
+        }
+    }
+
     /// After a scroll: the overlay scroll bars show, and the view follows the pages in view.
     fn panned(&mut self) -> bool {
         let (viewport, scale) = (self.viewport, self.scale);
         let Some(tab) = self.tab_mut() else { return false };
-        if rune::system_scroll_bars().is_overlay(rune::system_scroller_overlay()) {
-            tab.view.bars_shown.pulse(1.0, 0.0, Duration::from_millis(800));
-        }
+        tab.view.show_bars();
         let changed = tiles::vis_key(&tab.view, viewport, scale) != tab.view.vis;
         // Split and synced: the other pane follows.
         let followed = crate::split::moved(self);

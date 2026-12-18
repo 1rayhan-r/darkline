@@ -18,7 +18,7 @@ use reader_ops::pdf::Ref;
 use rune::shape::Shape as Drawn;
 use reader_core::Point;
 use rune::{Cursor, Drag, El, FileDialogOptions, Icon, Key, KeyEvent, LineCap, Phase, Pixels, TextEdit, Tx, canvas, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, Placement, Popover, SegmentedControl, Slider, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, Kit, Placement, Popover, ScrollBar, SegmentedControl, Slider, TextArea, TextInput};
 use rune_theme_opencode::icons as ic;
 use rune::time::Instant;
 use std::time::Duration;
@@ -598,15 +598,15 @@ fn open_menu(s: &mut App) {
     s.edit.sp.menu_open = true;
 }
 
-fn popover(s: &App, k: &Kit) -> Popover {
+fn popover(s: &App, k: &Kit, joined: bool) -> Popover {
     let open = s.edit.sp.menu_open;
-    let trigger = crate::tools::arrow_button(k, "stamps-arrow", t::stamps_help(), open, open_menu);
+    let trigger = crate::tools::arrow_button(k, "stamps-arrow", t::stamps_help(), open, joined, open_menu);
     Popover::new("stamps-menu").label(t::stamps_library()).trigger(trigger).open(open).placement(Placement::BottomStart).on_close(|s: &mut App| s.edit.sp.menu_open = false)
 }
 
 /// Stamp's ▾ in the toolbar.
-pub fn arrow(s: &App, k: &Kit) -> El {
-    popover(s, k).build(k, &mut Vec::new())
+pub fn arrow(s: &App, k: &Kit, joined: bool) -> El {
+    popover(s, k, joined).build(k, &mut Vec::new())
 }
 
 fn paper_box(key: String, k: &Kit) -> El {
@@ -680,9 +680,9 @@ fn menu(s: &App, k: &Kit, layer: &mut Vec<El>) {
     if cells.len() > standard {
         list = list.child(heading(t::stamps_mine())).child(grid(cells, standard..cells.len(), k));
     }
-    let list = col().max_h(460.0).scroll(rune::ScrollSpec::default()).child(list);
+    let list = col().max_h(460.0).scroll(rune::ScrollSpec::default()).child(list).scroll_bar(k);
     let new = Button::new(t::stamps_new()).variant(ButtonVariant::Ghost).icon(&ic::PLUS).on_press(open_create).build(k).key("stamps-new");
-    let _ = popover(s, k).padding(10.0).child(col().gap(8.0).child(list).child(new)).build(k, layer);
+    let _ = popover(s, k, crate::tools::joined_pill(s, k, "stamps")).padding(10.0).child(col().gap(8.0).child(list).child(new)).build(k, layer);
 }
 
 // ---- The New Stamp dialog ----
@@ -785,7 +785,14 @@ fn paste(_s: &mut App, tx: &mut Tx) {
         if let Some(img) = content.image() {
             return use_image(s, img.png().to_vec(), "clipboard.png".into());
         }
-        let file = content.files().iter().find(|p| p.extension().is_some_and(|x| ["png", "jpg", "jpeg", "pdf"].contains(&x.to_string_lossy().to_lowercase().as_str()))).cloned();
+        let file = content.files().iter().find(|p| {
+            let is_img = p.extension().is_some_and(|x| ["png", "jpg", "jpeg"].contains(&x.to_string_lossy().to_lowercase().as_str()));
+            #[cfg(feature = "fs")]
+            let is_pdf = crate::files::is_pdf_file(p);
+            #[cfg(not(feature = "fs"))]
+            let is_pdf = crate::files::has_pdf_extension(&p.to_string_lossy());
+            is_img || is_pdf
+        }).cloned();
         match file.map(|p| (std::fs::read(&p), p)) {
             Some((Ok(b), p)) => use_image(s, b, p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             Some((Err(e), p)) => set_error(s, t::stamps_cant_use(p.display().to_string(), e)),

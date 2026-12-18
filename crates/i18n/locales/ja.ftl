@@ -1429,7 +1429,7 @@ ocr-models-about = スキャンをより正確に読み取ります。31 MB、�
 all-commands = すべてのコマンド…
 mark-up = マークアップ
 draw = 描画
-text-box = テキスト
+text-box = テキストを追加
 add-text-box = テキストボックスを追加
 add-note = ノートを追加
 more = その他
@@ -2215,3 +2215,501 @@ drive-save-as-about = 新しいPDFはGoogle ドライブに保存され、この
 drive-save-as-name = ファイル名
 drive-disconnect = Google ドライブの接続を解除
 drive-disconnected = Google ドライブの接続を解除しました
+
+web-files-stay-local = ファイルはこのデバイスに残ります。
+web-open-from-drive = Google ドライブから開く
+web-save-to-drive = Google ドライブに保存
+web-privacy = プライバシー
+web-privacy-about = 開いた PDF と読書位置は、すばやく開き直せるよう、このデバイスのブラウザストレージにのみ保存されます。削除するか、ブラウザが空き容量を確保するために削除するまで保持されます。設定で消去できます。ブラウザから出るのは、共有を選択したファイルまたは Google ドライブに送信したファイルだけです。
+web-markup-and-edit = マークアップと編集
+web-save-copy = コピーを保存
+web-arrange-pages = ページを整理
+web-export-reduce = エクスポートまたはファイルサイズを縮小
+web-no-outline = このドキュメントにはアウトラインがありません。
+web-return-to-pdf = PDF に戻る
+web-clear-recents = 最近使った項目を消去
+web-move-earlier = 前へ移動
+web-move-later = 後ろへ移動
+web-export-plain-text = プレーンテキスト
+web-export-markdown = Markdown
+web-ocr-about = 必要に応じて認識モデルをダウンロードし、このデバイス上でスキャンしたページを認識します。
+web-redact-about-properties = ドキュメントのプロパティ、ブックマーク、注釈内の一致するテキストも削除されます。
+web-previous = 前へ
+web-next = 次へ
+web-recent-files = 最近使ったファイル
+web-remove-recent = 最近使ったファイルから { $name } を削除
+web-release-scope = すべてのアプリの主な変更点です。使える機能は端末によって異なります。
+
+## What's new
+whats-new = 新機能
+whats-new-in = バージョン{ $version }の新機能
+now-using = 現在バージョン{ $version }を使用しています
+see-whats-new = 新機能を見る
+
+## P0 engine tools: properties inspector, permissions, flatten, image export, split/merge, trim margins, snapshot
+
+# File menu and Start screen: combine several PDF files into one document.
+merge-pdfs = PDFを結合…
+# File menu: make a new PDF from image files.
+create-pdf-from-images = 画像からPDFを作成…
+# Start screen drop zone hint: people can drop PDFs or image files; $keys is the shortcut (⌘O).
+start-drop-hint-media = PDFまたは画像をここにドロップするか、{ $keys }を押してください
+# File -> Export submenu: save pages as PNG, JPEG or WebP images.
+export-page-images = 画像…
+# Command palette and dialog title for export-page-images.
+export-as-images = ページを画像として書き出す
+# Page thumbnail context menu: export selected pages as images.
+page-export-as-images = 画像として書き出す…
+# File -> Export submenu: extract embedded images from the PDF.
+export-embedded-images = 埋め込み画像…
+# Command palette and dialog title for export-embedded-images.
+export-as-embedded-images = 埋め込み画像を書き出す
+# Edit menu: select every odd-numbered page in the Pages panel.
+select-odd-pages = 奇数ページを選択
+# Edit menu: select every even-numbered page in the Pages panel.
+select-even-pages = 偶数ページを選択
+# Edit menu: reverse the order of selected pages or all pages.
+reverse-pages = ページを逆順にする
+# Page thumbnail context menu: reverse the selected pages.
+page-reverse = 逆順にする
+# Edit menu and Pages menu: split the PDF into separate files.
+split-pdf = 分割…
+# Command palette: open the Split dialog.
+split-pdf-long = PDFを分割
+# Edit menu and Document menu: permanently bake form fields and annotations into page content.
+flatten-forms-and-markup = フォームとマークアップをフラット化…
+# Edit menu and page context menu: drag a rectangle to copy or save a PNG of part of a page.
+take-snapshot = スナップショットを撮る
+# Command palette: open Properties on Info with Remove all metadata checked.
+remove-metadata-cmd = すべてのメタデータを削除…
+# Command palette: open Encrypt in Restrictions only mode.
+restrict-permissions-cmd = 権限を制限…
+# Crop bar button and Command palette: crop every page in scope to its drawn content.
+crop-trim-margins = 余白を整える
+# Tooltip for crop-trim-margins.
+crop-trim-margins-help = 各ページを描画内容に合わせて切り抜きます
+# Command palette: open Properties on the Security tab.
+show-security = セキュリティを表示
+# Command palette: open Properties on the Fonts tab.
+show-fonts = フォントを表示
+# Command palette: open Properties on the Attachments tab.
+show-attachments = 添付ファイルを表示
+# Command palette: open Properties on the Page boxes tab.
+show-page-boxes = ページボックスを表示
+
+# Properties inspector tabs.
+props-tab-info = 情報
+props-tab-security = セキュリティ
+props-tab-fonts = フォント
+props-tab-attachments = 添付ファイル
+props-tab-boxes = ページボックス
+# Properties -> Info: checkbox to clear all Info fields and remove the XMP packet.
+props-strip-metadata = すべてのメタデータを削除（XMPを含む）
+# Helper text under props-strip-metadata.
+props-strip-metadata-note = 上の欄をクリアし（残したい内容は入力してください）、アプリケーション、作成プログラム、日付、XMPパケットを削除します。
+# Properties -> Info: primary button label when props-strip-metadata is checked.
+props-remove-metadata-btn = メタデータを削除
+# Properties -> Info facts labels.
+meta-words = 単語数
+meta-characters = 文字数
+meta-counting = 数えています…
+meta-tagged = タグ付き
+meta-language = 言語
+meta-pdfa = PDF/A
+meta-fast-web-view = 高速 Web 表示
+meta-yes = はい
+meta-no = いいえ
+# Hint pill after stripping metadata.
+props-metadata-removed = メタデータを削除しました
+
+# Properties -> Security tab.
+sec-not-protected = 保護されていません
+sec-not-protected-about = 誰でも開いて、印刷やコピー、変更ができます。
+sec-encryption = 暗号化
+sec-password-to-open = 開くときのパスワード
+sec-encrypted-metadata = 暗号化されたメタデータ
+sec-what-people-can-do = できる操作
+sec-honour-note = これらの制限を守るかどうかはアプリによって異なります。
+sec-change-protection = 保護を変更…
+
+# Properties -> Fonts tab.
+fonts-summary = { $total }フォント
+fonts-summary-unembedded = { $total }フォント · 未埋め込み { $unembedded }
+fonts-embedded-subset = 埋め込みサブセット
+fonts-embedded = 埋め込み済み
+fonts-not-embedded = 未埋め込み
+fonts-pages = { $pages }ページ
+fonts-page = { $page }ページ
+fonts-empty-title = フォントがありません
+fonts-empty-about = ページにテキストがないか、画像だけです。
+
+# Properties -> Attachments tab.
+attach-empty-title = 添付ファイルはまだありません
+attach-empty-about = ここに添付したファイルはPDFの中に入れて持ち運べます。
+attach-add = 添付ファイルを追加…
+attach-save = 添付ファイルを保存…
+attach-remove = 添付ファイルを削除
+attach-on-page = { $page }ページ
+attach-added-date = { $date }に追加
+attach-removed-hint = 「{ $name }」を削除しました
+attach-saved-hint = 「{ $name }」を保存しました
+attach-save-failed = 「{ $name }」を保存できませんでした
+attach-add-failed = 「{ $name }」を添付できませんでした
+
+# Properties -> Page boxes tab.
+boxes-page = ページ
+boxes-of = { $total }ページ中
+boxes-prev-page = 前のページ
+boxes-next-page = 次のページ
+boxes-size = サイズ
+boxes-orientation = 向き
+boxes-portrait = 縦
+boxes-landscape = 横
+boxes-square = 正方形
+boxes-rotation = 回転
+boxes-media = メディアボックス
+boxes-crop = 切り抜きボックス
+boxes-trim = トリムボックス
+boxes-bleed = ブリードボックス
+boxes-art = アートボックス
+boxes-at = { $x }, { $y } の位置
+boxes-same-as-crop = 切り抜きボックスと同じ
+boxes-same-as-media = メディアボックスと同じ
+boxes-sizes-heading = この文書のサイズ
+boxes-pages-range = { $range }ページ · { $desc }
+boxes-page-single = { $page }ページ · { $desc }
+
+# Encrypt dialog: modes and granular permissions.
+enc-protection = 保護
+enc-mode-open = 開くときのパスワード
+enc-mode-restrict = 制限のみ
+enc-restrict-about = 誰でも開けます。許可する操作を変更するには権限パスワードが必要です。
+enc-restrict-toggle = できる操作を制限する
+enc-owner-password = 権限パスワード
+enc-owner-verify = 権限パスワードを確認
+enc-allow-heading = 許可する操作
+enc-perm-print = 印刷
+enc-perm-print-hq = 高画質で印刷
+enc-perm-copy = テキストと画像のコピー
+enc-perm-modify = 内容の変更
+enc-perm-annotate = コメントの追加
+enc-perm-fill = フォームの入力
+enc-perm-assemble = ページの挿入、回転、削除
+enc-perm-accessibility = スクリーンリーダーでの読み上げ
+enc-encrypt-metadata = メタデータも暗号化する
+enc-restrict-button = 権限を制限
+enc-err-same-password = 開くときのパスワードとは別のパスワードにしてください。
+enc-err-nothing-restricted = 何も制限されていません。禁止したい操作のチェックを外してください。
+
+# Flatten forms and markup dialog.
+flatten-title = 「{ $name }」のフォームとマークアップをフラット化しますか？
+flatten-about = ページの一部になり、入力や編集はできなくなります。保存するまで取り消せます。
+flatten-forms-check = フォームフィールドをフラット化（{ $count }）
+flatten-markup-check = コメントとマークアップをフラット化（{ $count }）
+flatten-scripts-warn = このフォームはスクリプト（計算やチェック）を実行します。フラット化したフィールドでは実行されなくなります。
+flatten-signed-warn = デジタル署名は無効になります。
+flatten-btn-both = フォームとマークアップをフラット化
+flatten-btn-forms = フォームフィールドをフラット化
+flatten-btn-markup = マークアップをフラット化
+flatten-choose-one = フラット化する項目を選択してください。
+flatten-done-both = { $forms }件のフィールドと{ $markup }件のコメントをフラット化しました
+flatten-done-forms = { $count }件のフォームフィールドをフラット化しました
+flatten-done-markup = { $count }件のコメントをフラット化しました
+
+# Export pages as images & embedded images dialogs.
+img-export-format = 形式
+img-export-resolution = 解像度
+img-export-quality = 画質
+img-export-webp-note = WebP画像はロスレスで保存されます。
+img-export-summary-each = { $count }枚の画像 · { $w } × { $h } px
+img-export-summary-first = { $count }枚の画像 · { $page }ページは { $w } × { $h } px
+img-export-size-warn = { $page }ページは { $w } × { $h } px です。しばらく時間がかかる場合があります。
+img-export-btn-one = 画像を書き出す…
+img-export-btn-many = { $count }枚の画像を書き出す…
+img-export-folder-title = 画像の保存先フォルダを選択
+img-export-progress = ページ { $current }/{ $total }を書き出し中…
+img-export-replace-title = 「{ $folder }」の{ $count }枚の画像を置き換えますか？
+img-export-replace-about = 同じ名前の既存ファイルは上書きされます。
+img-export-replace-btn = 画像を置き換える
+img-export-done = { $count }枚の画像を書き出しました
+img-export-show-folder = フォルダに表示
+img-export-failed = 画像を書き出せませんでした
+img-export-try-again = 再試行
+
+embed-format-original = 元の形式
+embed-skip-small = 32 × 32 px 未満の画像をスキップ
+embed-counting = 画像を数えています…
+embed-summary = { $pages }ページの{ $images }枚の画像
+embed-summary-one-page = 1ページの{ $images }枚の画像
+embed-empty = これらのページに画像はありません
+embed-all-pages-btn = すべてのページから書き出す
+embed-export-failed = 埋め込み画像を書き出せませんでした
+
+# Split PDF dialog.
+split-title = 「{ $name }」を分割
+split-mode = 分割方法
+split-mode-count = ページ数で分割
+split-mode-at = 指定ページ
+split-mode-bookmarks = ブックマークで分割
+split-pages-per-file = 1ファイルあたりのページ数
+split-start-at = 新しいファイルの開始ページ
+split-start-at-placeholder = 5, 9, 14
+split-err-count = 1から{ $max }までの数値を入力してください
+split-err-pages = 2から{ $max }までのページ番号を入力してください
+split-err-bookmarks = この文書には最上位のブックマークがありません。
+split-unsaved-note = 保存していない変更も含まれます。
+split-btn = { $count }個のファイルに分割…
+split-folder-title = 分割したPDFの保存先フォルダを選択
+split-replace-title = 「{ $folder }」の{ $count }個のファイルを置き換えますか？
+split-replace-btn = ファイルを置き換える
+split-done = { $count }個のファイルに分割しました
+split-failed = 文書を分割できませんでした
+
+# Merge PDFs dialog & Create PDF from images.
+merge-title = PDFを結合
+merge-this-document = { $name }（この文書）
+merge-pages-count = { $count }ページ
+merge-remove-file = リストから削除
+merge-add-files = ファイルを追加…
+merge-total = { $files }ファイル · { $pages }ページ
+merge-btn = { $count }個のファイルを結合
+merge-err-need-two = 結合するファイルをもう1つ追加してください。
+merge-failed = PDFを結合できませんでした
+merge-picker-title = 結合するPDFを選択
+images-to-pdf-picker-title = 新しいPDFにする画像を選択
+images-to-pdf-done = { $count }枚の画像からPDFを作成しました
+
+# Trim margins (auto-crop).
+trim-done = { $count }ページの余白を整えました
+trim-done-skipped = { $count }ページの余白を整えました · { $skipped }ページは整える余白がありませんでした
+trim-nothing = これらのページには整える余白がありません
+
+# Snapshot (region screenshot capture).
+snapshot-prompt = ドラッグして範囲をキャプチャ
+snapshot-save = 保存…
+snapshot-copy = コピー
+snapshot-close = 閉じる
+snapshot-copied = { $w } × { $h } px の画像をコピーしました
+snapshot-saved = スナップショットを保存しました
+snapshot-copy-failed = 画像をコピーできませんでした
+snapshot-save-failed = スナップショットを保存できませんでした
+snapshot-dpi-72 = 72 dpi
+snapshot-dpi-144 = 144 dpi
+snapshot-dpi-288 = 288 dpi
+
+flatten-title-forms = 「{ $name }」のフォームフィールドをフラット化しますか？
+flatten-title-markup = 「{ $name }」のマークアップをフラット化しますか？
+embed-empty-all = このPDFには埋め込み画像がありません。
+## P1 vector/object-level PDF tools: impose, margins, size analyzer, watermarks, header/footer, colour spaces, greyscale, PDF/A, linearization
+
+# File menu: export an archival PDF/A-2b copy.
+save-as-pdfa = PDF/Aとして保存…
+# Edit menu: arrange multiple pages per sheet or make a saddle-stitch booklet.
+arrange-on-sheets = シートに配置…
+# Edit menu: inspect and remove watermarks or stamps.
+remove-watermarks = ウォーターマークを削除…
+# Edit menu and Pages menu: add 6-slot running headers and footers.
+header-footer = ヘッダーとフッターを追加…
+# Edit menu: convert pages to true vector and image greyscale.
+convert-to-greyscale = グレースケールに変換…
+# Command palette: open Arrange on sheets in Booklet mode.
+make-booklet-cmd = ブックレットを作成…
+# Command palette: open Page size in Margins mode.
+add-margins-cmd = 余白を追加…
+# Command palette: open Reduce file size showing the breakdown.
+show-size-breakdown = ファイルサイズの内訳を表示
+# Command palette: open Reduce file size with Fast web view checked.
+save-fast-web-view-copy = 高速 Web 表示のコピーを保存…
+# Command palette: open Properties -> Pages scrolled to colour spaces.
+show-colour-spaces = 色空間を表示
+# Command palette: open Properties -> Pages scrolled to annotation counts.
+show-annotation-counts = 注釈の件数を表示
+
+# Command palette search keywords (not shown as titles; comma-separated synonyms).
+kw-arrange = n-up、2-up、4-up、1枚あたりのページ数、面付け、ブックレット、中綴じ
+kw-margins = ページを広げる、塗り足し、ページボックス
+kw-greyscale = グレースケール、白黒、モノクロ
+kw-fast-web = リニアライズ、線形化、Web向けに最適化
+kw-pdfa = アーカイブ、長期保存、PDF/A-2b
+kw-watermarks = ウォーターマークを削除、スタンプ、背景の文字
+kw-header-footer = 柱、フッター、日付、ページ番号
+kw-size = 分析、大きい理由、使用容量
+
+# Arrange on sheets (N-up and booklet) dialog.
+impose-title = シートに配置
+impose-mode = レイアウト
+impose-mode-nup = 1枚あたりのページ数
+impose-mode-booklet = ブックレット
+impose-per-sheet = 1枚あたりのページ数
+impose-binding = とじ
+impose-binding-left = 左端
+impose-binding-right = 右端
+impose-sheet = シート
+impose-orientation = 向き
+impose-orient-portrait = 縦向き
+impose-orient-landscape = 横向き
+impose-booklet-orient-note = 横向きのシートに、2ページを左右に並べます。
+impose-order = 並べ方
+impose-order-row-ltr = 横に並べてから下へ
+impose-order-col-ltr = 下に並べてから横へ
+impose-order-row-rtl = 右から左へ、次に下へ
+impose-booklet-padding = { $pages }ページ、{ $sheets }枚のシート。{ $blanks }枚の白紙ページが末尾に入ります。
+impose-gutter = とじしろ
+impose-margin = 余白
+impose-auto-rotate = ページを回転して収める
+impose-pages = ページ
+impose-scope-all = すべてのページ
+impose-scope-selected = 選択したページ（{ $count }）
+impose-scope-range = ページ…
+impose-sheet-of = シート { $current }／{ $total }
+impose-prev-sheet = 前のシート
+impose-next-sheet = 次のシート
+impose-foot-nup = { $pages }ページを{ $sheets }枚のシートに配置します（{ $paper }、{ $orient }）。取り消すと元に戻ります。
+impose-foot-booklet = { $pages }ページを{ $sheets }枚のシートに両面で配置します。短辺を基準に裏返してください。
+impose-btn-nup = ページを配置
+impose-btn-booklet = ブックレットを作成
+impose-err-number = 0以上の数値を入力してください。
+impose-err-tight = 余白が狭すぎてページを収められません。余白を小さくしてください。
+impose-done-nup = { $pages }ページを{ $sheets }枚のシートに配置しました
+impose-done-booklet = { $sheets }枚のシートでブックレットを作成しました
+impose-failed = ページを配置できませんでした
+
+# Page size dialog: Add margins mode.
+size-mode-paper = 用紙サイズ
+size-mode-margins = 余白
+margin-top = 上
+margin-bottom = 下
+margin-left = 左
+margin-right = 右
+margin-link = 四辺を同じ値にする
+margin-content = 内容
+margin-keep = その場に保つ
+margin-centre = ページの中央に配置
+margin-foot-same = { $count }ページが{ $from }から{ $to }に移動します。
+margin-foot-mixed = { $count }ページに余白を追加します。
+margin-btn = 余白を追加
+margin-err-number = 各辺に0以上の数値を入力してください。
+margin-err-too-large = ページは5,080 × 5,080 mmより大きくできません。
+margin-err-zero = 少なくとも1つの辺に余白を入力してください。
+margin-done = { $count }ページに余白を追加しました
+
+# Reduce file size: Size breakdown & Fast web view.
+size-heading = このファイルに含まれるもの
+size-readout = { $category }：{ $size }、ファイル全体の{ $share }%
+size-bar-now = 現在
+size-bar-copy = コピー
+size-col-category = 項目
+size-col-size = サイズ
+size-col-share = 割合
+size-col-copy = コピー
+size-cat-images = 画像
+size-cat-fonts = フォント
+size-cat-content = コンテンツストリーム
+size-cat-metadata = メタデータとXMP
+size-cat-attachments = 添付ファイル
+size-cat-annots = 注釈とフォーム
+size-cat-structure = 構造
+size-none = なし
+size-bytes-tip = { $bytes }バイト
+size-superseded = { $updates }回分の以前の保存による{ $size }が含まれていますが、どのレベルでも削除されます。
+size-reading = ファイルを読み込んでいます…
+size-failed = このファイルの中身を読み取れませんでした。
+reduce-linearize = 高速 Web 表示
+reduce-linearize-help = ファイルの残りが届く前に最初のページが表示されます。
+
+# Remove watermarks dialog.
+wm-title = ウォーターマークを削除
+wm-select-all = すべて選択
+wm-selected-count = { $total }件中{ $selected }件
+wm-kind-annotation = ウォーターマーク注釈
+wm-kind-marked = マークされたウォーターマーク
+wm-kind-layer = ウォーターマークレイヤー
+wm-kind-stamp = スタンプ注釈
+wm-kind-artwork = 繰り返し現れる図柄
+wm-places = { $count }か所
+wm-scanning = ウォーターマークを検索中 · { $total }ページ中{ $current }ページ
+wm-empty-title = ウォーターマークは見つかりませんでした
+wm-empty-about = 全{ $pages }ページで、ウォーターマーク注釈とスタンプ注釈、マークされたウォーターマーク、ウォーターマークレイヤー、繰り返し現れる薄い図柄を探しました。
+wm-empty-add = ウォーターマークを追加…
+wm-scan-failed = ウォーターマークを検索できませんでした
+wm-foot = { $count }件のウォーターマークを{ $pages }ページから削除します。取り消すと元に戻ります。
+wm-foot-none = 削除するウォーターマークにチェックを入れてください。
+wm-btn = { $count }件のウォーターマークを削除
+wm-done = { $count }件のウォーターマークを削除しました
+wm-failed = ウォーターマークを削除できませんでした
+
+# Add header and footer (6-slot mode in Stamps dialog).
+hf-title = ヘッダーとフッターを追加
+hf-about = 各ページの上端と下端に文字を入れます。
+hf-position = 位置
+hf-words-at = { $slot }の文字
+hf-chip-date = 日付
+hf-chip-page = ページ
+hf-chip-pages = ページ数
+hf-chip-title = タイトル
+hf-chip-filename = ファイル名
+hf-chip-tip = { $token }を挿入します：{ $example }
+hf-font = フォント
+hf-font-sans = サンセリフ
+hf-font-serif = セリフ
+hf-font-mono = 等幅
+hf-font-other = その他のフォント…
+hf-size = サイズ
+hf-date-style = 日付の形式
+hf-from-edge = 端からの距離
+hf-skip-first = 1ページ目を除く
+hf-err-unknown-macro = 「{ $token }」は入力できません。下のボタンのいずれかを使用してください。
+hf-err-empty = 少なくとも1か所に文字を入力してください。
+hf-foot = { $count }ページに追加します。
+hf-btn = ヘッダーとフッターを追加
+hf-done = { $count }ページにヘッダーとフッターを追加しました
+
+# Properties -> Pages tab: Colour spaces & Annotation counts.
+props-tab-pages = ページ
+props-colour-label = 色
+props-annots-label = 注釈
+props-colour-heading = この書類の色
+props-colour-convert = グレースケールに変換…
+props-colour-col-space = 色空間
+props-colour-col-pages = ページ
+props-colour-col-used = 用途
+props-colour-output-intent = 出力インテント
+props-colour-none = なし
+props-colour-images = 画像（{ $count }）
+props-colour-text-drawings = テキスト、図形
+props-annots-heading = この書類の注釈
+props-annots-col-type = 種類
+props-annots-col-count = 件数
+props-annots-empty = 注釈はありません
+
+# Save as PDF/A dialog.
+pdfa-title = PDF/Aとして保存
+pdfa-about = 「{ $name }」のアーカイブ用コピーです。
+pdfa-standard = 規格
+pdfa-standard-value = PDF/A-2b
+pdfa-fonts-ok = { $count }個のフォントがすべて埋め込まれています
+pdfa-fonts-none = 埋め込むフォントはありません
+pdfa-fonts-missing = { $count }個のフォントが埋め込まれていないか、このコンピュータにありません（{ $font }）。インストールしてから再度確認してください。
+pdfa-check-again = 再確認
+pdfa-colour = sRGBの出力インテントを追加します
+pdfa-colour-kept = 既存の出力インテントを維持します
+pdfa-transparency = 透明部分は維持されます（PDF/A-2で許可）
+pdfa-scripts-remove = { $count }件のスクリプトを削除します
+pdfa-scripts-none = スクリプトはありません
+pdfa-attachments-remove = PDF/A以外の添付ファイルを{ $count }件削除します
+pdfa-attachments-none = 削除する添付ファイルはありません
+pdfa-password = コピーにはパスワードが設定されません
+pdfa-metadata = XMPが書き込まれます
+pdfa-signed-warn = 電子署名はアーカイブ用コピーでは有効なまま残りません。
+pdfa-btn = PDF/Aコピーを保存…
+pdfa-saved = 「{ $name }」を保存しました
+pdfa-failed = PDF/Aコピーを保存できませんでした
+
+# Convert to greyscale dialog.
+grey-title = グレースケールに変換
+grey-include-markup = マークアップとフォームフィールドも含む
+grey-summary = { $pages }ページの{ $images }個の画像と{ $spaces }個の色空間を変更します。テキストは選択可能なテキストのままです。
+grey-btn = グレースケールに変換
+grey-done = { $count }ページをグレースケールに変換しました
+grey-failed = グレースケールに変換できませんでした
+grey-already = これらのページはすでにグレースケールです。
