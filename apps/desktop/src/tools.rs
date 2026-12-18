@@ -116,7 +116,7 @@ fn ends_as(s: &App, k: &Kit, labels: bool, narrow: bool, zoom: f32) -> (f32, f32
     // Page layout, Find and ⋯, with zoom out and in and Notes when there's room; the zoom between.
     let notes = match crate::edit::notes::count(s) {
         _ if narrow => 0.0,
-        0 => button_w(k, "", true) + 2.0,
+        0 => 30.0,
         c => button_w(k, &c.to_string(), true) + 2.0,
     };
     let buttons = if narrow { 3.0 } else { 5.0 };

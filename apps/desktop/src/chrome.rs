@@ -619,18 +619,24 @@ pub fn toolbar(s: &App, k: &Kit) -> El {
         // Notes, with how many there are; the list opens only when asked for.
         if !reading && !narrow {
             let n = crate::edit::notes::count(s);
-            let notes = Button::new(if n > 0 { n.to_string() } else { String::new() })
-                .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Large)
-                .icon(&ic::COMMENT)
-                .pressed(s.edit.nt.open)
-                .help(t::notes())
-                .shortcut(crate::keymap::label("notes"))
-                .on_press(crate::edit::notes::toggle)
-                .build(k)
-                .key("notes")
-                .preserve_focus_on_press(true);
-            trail = trail.child(notes);
+            let keys = crate::keymap::label("notes");
+            let notes = if n == 0 {
+                tool(&ic::COMMENT, t::notes(), keys)
+                    .pressed(s.edit.nt.open)
+                    .on_press(crate::edit::notes::toggle)
+                    .build(k)
+            } else {
+                Button::new(n.to_string())
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Large)
+                    .icon(&ic::COMMENT)
+                    .pressed(s.edit.nt.open)
+                    .help(t::notes())
+                    .shortcut(keys)
+                    .on_press(crate::edit::notes::toggle)
+                    .build(k)
+            };
+            trail = trail.child(notes.key("notes").preserve_focus_on_press(true));
         }
     }
     let (group, rest) = group.unzip();
