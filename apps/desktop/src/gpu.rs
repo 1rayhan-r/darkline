@@ -780,7 +780,17 @@ mod imp {
                 let t = rune::time::now();
                 let Some((built, cache)) = handle.with(|device, _| {
                     let cache = reader_render_gpu::pipeline_cache(device, bytes.as_deref());
-                    (Renderer::with_cache(device, cache.clone()).map(|r| (r, Presenter::new(device))), cache)
+                    // Rune can report a shader rejection through the device while returning a
+                    // placeholder pipeline. Never replace sharp CPU tiles with its blank output.
+                    let errors = device.error_gen();
+                    let built = Renderer::with_cache(device, cache.clone()).and_then(|r| {
+                        let presenter = Presenter::new(device);
+                        if device.error_gen() != errors {
+                            return Err(reader_core::Error::new(reader_core::ErrorKind::Render, "GPU page pipeline rejected"));
+                        }
+                        Ok((r, presenter))
+                    });
+                    (built, cache)
                 }) else {
                     return;
                 };
@@ -1157,8 +1167,7 @@ mod imp {
             // Rune's pass opens: a second pass cannot nest inside it.
             let extra = overlays.prepare(f);
             let clear = f.rt.clear_color();
-            f.ui.set_fade_stops(f.rt.fade_stops());
-            f.ui.prepare(f.device, f.queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
+            f.prepare_ui();
             // The pages show what they showed last frame (the target wasn't drawn again, nor moved):
             // Rune redraws only what else changed, the agent's grid say, not the whole window. A 3D
             // viewport drawn anew this frame is a change too.
