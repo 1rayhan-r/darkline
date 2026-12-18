@@ -4,11 +4,30 @@ name: Release
 # signs them in the isolated release environment using AWS Secrets Manager over GitHub OIDC
 # (role/github/darkline-release, anomalyco/secrets), publishes every channel to Anomaly's
 # release service (https://anoma.ly/release/darkline), and mirrors stable releases to GitHub.
-# docs/releasing.md has the channels and how to cut a stable release.
 #
-# - dev pushes publish to the dev channel only. The public site and installers serve stable, which
-#   only a dispatch publishes: the version in apps/desktop/Cargo.toml, with its notes in
-#   docs/releases/<version>.md, after the full test suite (test.yml) passes on all three platforms.
+# Channels (.github/release/plan.sh):
+# - dev: every push to dev (except docs, site and Markdown) publishes 0.0.0-dev-<run> to the dev
+#   channel only: installs of a dev build (they check every 10 minutes) and dev.anoma.ly/darkline.
+#   The issue bot merges its fixes to dev, so a dev build is never what the public site offers.
+# - stable: what people get. anoma.ly/darkline (built from production) links only stable, the CLI
+#   installers default to it, and stable installs check hourly. A build follows the channel it was
+#   built for; the Update channel setting moves an install only once the person confirms.
+# - check: the dry run before stable. Builds, signs, verifies and runs the test suite as dev,
+#   publishes nothing, and pushes and deletes a throwaway v0.0.0-test-<run> tag.
+#
+# Cutting a stable release (a person's call; the bot can't touch .github/ or the version files'
+# release paths):
+# 1. gh workflow run release.yml --ref dev -f channel=check, on the tip of dev.
+# 2. A prep PR raises version in apps/desktop/Cargo.toml and apps/cli/Cargo.toml (X.Y.Z, matching)
+#    and Cargo.lock, and adds docs/releases/<version>.md, the GitHub release's notes.
+# 3. A go from Dax or Sebastian, given the check run and the notes.
+# 4. Merge it, confirm it's the tip of dev, gh workflow run release.yml --ref dev -f channel=stable.
+#    It publishes only with macOS and Windows signed and the full test suite (test.yml) passing on
+#    Linux, macOS and Windows; the GitHub release then creates v<version>. A rerun resumes.
+# 5. Fast-forward production to the released commit; Deploy site rebuilds anoma.ly/darkline with
+#    the stable download sizes (dispatch it on production if no deploy path changed).
+# Ramp, halt, roll back or force an update with the release service's rollout, halt, promote and
+# required actions (anomalyco/release docs/publishing.md).
 # - build-* and verify-macos run repository code with read-only contents, no environment, no
 #   secrets and no id-token.
 # - sign-* and publish run in the release environment (dev only). They check out only
