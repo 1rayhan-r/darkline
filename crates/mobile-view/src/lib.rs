@@ -132,6 +132,7 @@ pub struct MobileView {
     viewport: [f32; 2],
     scale: f32,
     scroll: [f32; 2],
+    offset: rune::Live<[f32; 2]>,
     fit: f32,
     chrome: bool,
     sheet: Option<Sheet>,
@@ -140,6 +141,7 @@ pub struct MobileView {
     colours: std::collections::HashMap<Tool, markup::Swatch>,
     sign: signature::State,
     stroke: Vec<Point>,
+    feedback: Vec<(usize, markup::Feedback)>,
     target: (usize, Point),
     input: rune::TextEdit,
     field: Option<String>,
@@ -171,7 +173,7 @@ pub struct MobileView {
     grid: usize,
     thumbs: Vec<(usize, rune::Pixels)>,
     read_page: usize,
-    flow: Option<(u64, usize, Vec<reader_export::FlowBlock>)>,
+    flow: Option<ui::ReadingPage>,
 }
 impl Default for MobileView {
     fn default() -> Self {
@@ -191,6 +193,7 @@ impl MobileView {
             viewport: [390., 844.],
             scale: 1.,
             scroll: [0.; 2],
+            offset: rune::Live::new([0.; 2]),
             fit: 1.,
             chrome: true,
             sheet: None,
@@ -199,6 +202,7 @@ impl MobileView {
             colours: Default::default(),
             sign: Default::default(),
             stroke: vec![],
+            feedback: Vec::new(),
             target: (0, Point::default()),
             input: rune::TextEdit::new(""),
             field: None,
@@ -303,6 +307,7 @@ impl MobileView {
         self.flow = None;
         self.sign.pending = None;
         self.paint.clear();
+        self.feedback.clear();
         self.page_theme_override = None;
         self.committed_field = None;
         self.doc = None;
@@ -408,6 +413,21 @@ impl MobileView {
     pub fn scroll(&self) -> [f32; 2] {
         self.scroll
     }
+    fn visible(&self) -> std::ops::Range<usize> {
+        self.layout.range(self.scroll[1], self.scroll[1] + self.viewport[1])
+    }
+
+    fn origin(&self) -> f32 {
+        self.layout.tops.get(self.visible().start).copied().unwrap_or_default()
+    }
+
+    fn position_pages(&self) {
+        let offset = [-self.scroll[0], self.origin() - self.scroll[1]];
+        if offset != self.offset.get() {
+            self.offset.snap(offset);
+        }
+    }
+
     pub fn pan(&mut self, dx: f32, dy: f32) {
         for (i, (d, len)) in [(dx, self.layout.width), (dy, self.layout.height)].into_iter().enumerate() {
             if d.is_finite() {
@@ -415,6 +435,7 @@ impl MobileView {
                 self.scroll[i] = (self.scroll[i] + d).clamp(0., (len + keyboard - self.viewport[i]).max(0.));
             }
         }
+        self.position_pages();
     }
     pub fn zoom(&self) -> f32 {
         self.layout.zoom
@@ -631,18 +652,41 @@ impl MobileView {
         }
     }
     pub fn tick(&mut self, now: f64) -> bool {
-        let mut changed = self.animate(now);
+        let (changed, moving) = self.update(now);
+        changed || moving
+    }
+
+    /// A live translation needs another animation tick, but not a rebuild of
+    /// the document, toolbar and every page overlay.
+    pub fn poll(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let (changed, moving) = self.update(now);
+        if changed || moving {
+            tx.wake_after(std::time::Duration::ZERO);
+        }
+        changed
+    }
+
+    fn update(&mut self, now: f64) -> (bool, bool) {
+        let before = (self.visible(), self.page(), self.scroll);
+        let moving = self.animate(now);
+        let mut changed = moving && (before.2 == self.scroll || !self.live_pan(before.0, before.1));
         changed |= self.reveal_field();
-        self.remember_position(!changed && self.gesture.at_rest());
+        self.remember_position(!moving && !changed && self.gesture.at_rest());
+        changed |= self.search_tick();
         changed |= self.prepare_reading();
         changed |= self.thumbnail_tick();
         if let Some(doc) = &self.doc {
             changed |= self.paint.sync(doc, &self.layout, self.scroll, self.viewport, self.page_theme(), self.gesture.active());
+            self.feedback.retain(|(page, _)| self.paint.replacing(*page));
         }
         if let Some(((page, _), _, _)) = &self.committed_field && !self.paint.replacing(*page) {
             self.committed_field = None;
             changed = true;
         }
-        changed
+        (changed, moving)
+    }
+
+    fn live_pan(&self, visible: std::ops::Range<usize>, page: usize) -> bool {
+        !self.reading && self.sheet.is_none() && self.selection.is_none() && self.visible() == visible && self.page() == page
     }
 }

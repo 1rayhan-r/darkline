@@ -8,6 +8,7 @@ mod bars;
 mod forms;
 mod loupe;
 mod reading;
+pub(super) use reading::ReadingPage;
 mod sheets;
 mod signature;
 mod whats_new;
@@ -243,7 +244,12 @@ impl<H: Host> Ui<'_, H> {
                     TouchPhase::Ended => Phase::End,
                     TouchPhase::Cancelled => Phase::Cancel,
                 };
-                host.mobile().touch(phase, e.id, Point::new(e.x, e.y), e.time);
+                let s = host.mobile();
+                let before = (s.visible(), s.page());
+                s.touch(phase, e.id, Point::new(e.x, e.y), e.time);
+                if phase == Phase::Move && s.gesture.panning() && s.live_pan(before.0, before.1) {
+                    tx.live_only();
+                }
                 tx.wake_after(std::time::Duration::ZERO);
                 true
             })
@@ -270,9 +276,10 @@ impl<H: Host> Ui<'_, H> {
         let wash = |c: Color, opacity: f32| on_paper(c).alpha(if night { 0.18 } else { opacity });
         let selection = on_paper(self.k.c.bg_accent);
         let highlight = |r: Rect, color: Color| el().absolute(r.x0 * z, r.y0 * z).size(r.width() * z, r.height() * z).fill(color);
-        for i in s.layout.range(s.scroll[1], s.scroll[1] + h) {
+        let origin = s.origin();
+        for i in s.visible() {
             let r = s.layout.page_rect(i);
-            let mut page = s.paint.page(&s.layout, i, z, theme).absolute(r.x0 - s.scroll[0], r.y0 - s.scroll[1]);
+            let mut page = s.paint.page(&s.layout, i, z, theme).absolute(r.x0, r.y0 - origin).live_offset(&s.offset);
             for (r, current) in s.hit_rects(i) {
                 let hit = if current {
                     let accent = if night { selection } else { kit(false).c.bg_accent };
@@ -282,13 +289,33 @@ impl<H: Host> Ui<'_, H> {
                 };
                 page = page.child(hit);
             }
+            let stroke = |points: &[Point], ink| {
+                let points = points.iter().map(|p| [p.x * z, p.y * z]).collect::<Vec<_>>();
+                let stroke = rune::shape::Shape::new().stroke(points, 2. * z, on_paper(ink));
+                rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height())
+            };
+            let mark = |t: Tool, r: Rect, ink: Color| match t {
+                Tool::Underline | Tool::Strikeout => {
+                    let y = if t == Tool::Underline { r.y1 } else { (r.y0 + r.y1) * 0.5 };
+                    el().absolute(r.x0 * z, y * z - 1.).size(r.width() * z, (z * 1.5).max(1.)).fill(on_paper(ink))
+                }
+                Tool::Highlight => highlight(r, wash(ink, 0.35)),
+                Tool::Redact => highlight(r, reader_view_core::tiles::solid_color(Some(theme.ink([0, 0, 0, 255], false)))),
+                _ => highlight(r, ink),
+            };
+            for (_, feedback) in s.feedback.iter().filter(|(p, _)| *p == i) {
+                match feedback {
+                    markup::Feedback::Mark(tool, ink, rects) => {
+                        for r in rects {
+                            page = page.child(mark(*tool, *r, *ink));
+                        }
+                    }
+                    markup::Feedback::Stroke(ink, points) => page = page.child(stroke(points, *ink)),
+                }
+            }
             for (_, r) in selected.iter().filter(|(p, _)| *p == i) {
                 let preview = match s.tool.filter(|_| s.marking()) {
-                    Some(t @ (Tool::Underline | Tool::Strikeout)) => {
-                        let y = if t == Tool::Underline { r.y1 } else { (r.y0 + r.y1) * 0.5 };
-                        el().absolute(r.x0 * z, y * z - 1.).size(r.width() * z, (z * 1.5).max(1.)).fill(on_paper(s.swatch(t).paint()))
-                    }
-                    Some(Tool::Highlight) => highlight(*r, wash(s.swatch(Tool::Highlight).paint(), 0.35)),
+                    Some(t @ (Tool::Underline | Tool::Strikeout | Tool::Highlight)) => mark(t, *r, s.swatch(t).paint()),
                     Some(Tool::Redact) => highlight(*r, (if night { Color::WHITE } else { Color::BLACK }).alpha(0.75)),
                     _ => highlight(*r, wash(selection, 0.3)),
                 };
@@ -309,10 +336,8 @@ impl<H: Host> Ui<'_, H> {
                 );
             }
             if i == s.target.0 && s.stroke.len() > 1 {
-                let points = s.stroke.iter().map(|p| [p.x * z, p.y * z]).collect::<Vec<_>>();
                 let ink = if s.tool == Some(Tool::Signature) { rune_theme_opencode::scale("blue", night, 11) } else { s.swatch(Tool::Ink).paint() };
-                let stroke = rune::shape::Shape::new().stroke(points, 2. * z, on_paper(ink));
-                page = page.child(rune::canvas(stroke).absolute(0., 0.).size(r.width(), r.height()));
+                page = page.child(stroke(&s.stroke, ink));
             }
             canvas = canvas.child(self.committed(page, i, z));
         }

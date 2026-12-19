@@ -2,7 +2,7 @@
 //! The planted regression drops momentum on release; the named markup bug loses a highlight.
 use reader_core::Point;
 use reader_desktop::rune::{
-    Env, Key, KeyEvent, Mods, Runtime,
+    Env, Key, KeyEvent, Mods, PaintCommand, Runtime,
     TouchPhase::{Ended, Moved, Started},
 };
 use reader_mobile_view::{MobileView, Request, Sheet, Tool};
@@ -310,6 +310,51 @@ fn rendered_change(before: &[u8], after: &[u8]) -> bool {
         && before.len() % 4 == 0
         && before.chunks_exact(4).zip(after.chunks_exact(4)).filter(|(a, b)| a != b).take(4).count() >= 4
 }
+// The two visible pages of the phone fixture each fit one full-resolution
+// tile. Inspect the actual Rune draw commands, not a separate PDF render.
+fn painted_pages(rt: &mut Window, time: f64) -> Result<[Vec<u8>; 2], String> {
+    for _ in 0..500 {
+        let busy = rt.state.tick(time);
+        rt.invalidate();
+        if busy {
+            rt.frame(FRAME);
+            continue;
+        }
+        let snap = rt.frame_snapshot(FRAME).snapshot;
+        let elements = rt.elements();
+        let mut pages = [Vec::new(), Vec::new()];
+        for c in &snap.commands {
+            let PaintCommand::Image { element_index: Some(i), rect, size_px, rgba8, .. } = c else { continue };
+            let Some(el) = elements.get(*i) else { continue };
+            if !el.key.as_deref().is_some_and(|k| k.starts_with('t')) {
+                continue;
+            }
+            for (p, data) in pages.iter_mut().enumerate() {
+                if !el.path.split('/').any(|s| s == format!("page-{p}")) {
+                    continue;
+                }
+                if (rect[2] - size_px[0] as f32).abs() > 1. || (rect[3] - size_px[1] as f32).abs() > 1. {
+                    return Err(format!("page {p}: wrong settled tile density {rect:?} {size_px:?}"));
+                }
+                data.extend_from_slice(rgba8.as_ref());
+            }
+        }
+        if pages.iter().any(|data| !data.chunks_exact(4).any(|px| px[0] < 160)) {
+            return Err("missing ink on a visible page".into());
+        }
+        return Ok(pages);
+    }
+    Err("page rendering never settled".into())
+}
+
+fn check_painted_edit(rt: &mut Window, time: f64, before: &[Vec<u8>; 2]) -> Result<(), String> {
+    let after = painted_pages(rt, time)?;
+    if !rendered_change(&before[0], &after[0]) || before[1] != after[1] {
+        return Err("edit did not update exactly the first page".into());
+    }
+    Ok(())
+}
+
 fn check_annot(rt: &Window, before_count: usize, before_px: &[u8], subtype: &str, contents: Option<&str>) -> Result<(), String> {
     let lower = subtype.to_ascii_lowercase();
     let doc = rt.state.document().ok_or_else(|| "no document".to_string())?;
@@ -513,7 +558,8 @@ fn coast(rt: &mut Window, time: f64, brake: bool, planted: bool) -> Result<(), S
     rt.touch(1, Moved, 180., at(6), time + 0.11);
     rt.frame(FRAME);
     let up = time + 0.12;
-    rt.touch(1, Ended, 180., at(6), up);
+    // A small backwards lift sample must not reverse the glide.
+    rt.touch(1, Ended, 180., at(6) + if brake { 1.5 } else { 0. }, up);
     rt.frame(FRAME);
     let released = rt.state.scroll()[1];
     if planted {
@@ -525,6 +571,10 @@ fn coast(rt: &mut Window, time: f64, brake: bool, planted: bool) -> Result<(), S
     let mut prev = f32::INFINITY;
     for frame in 1..=180 {
         let now = up + frame as f64 * FRAME;
+        // Integrate one run at 120 Hz, observing at the same 60 Hz boundaries.
+        if !brake {
+            rt.state.tick(now - FRAME / 2.);
+        }
         let wake = rt.state.tick(now);
         let next = rt.state.scroll()[1];
         let step = next - y;
@@ -690,6 +740,7 @@ fn step(rt: &mut Window, action: Action, time: f64, bug: bool) -> Result<(), Str
         }
         ActiveTool(which) => {
             prepare(rt, 0)?;
+            let pixels = painted_pages(rt, time)?;
             let before_px = render_page(rt)?;
             let before_count = rt.state.document().ok_or("no document")?.annots(0).len();
             match which {
@@ -817,9 +868,18 @@ fn step(rt: &mut Window, action: Action, time: f64, bug: bool) -> Result<(), Str
                     check_text(rt, &before_px, "text", "Sample")?;
                 }
             }
+            if matches!(which, ToolAct::Note) {
+                // Notes use a view-space marker rather than baked-in tile pixels.
+                if painted_pages(rt, time)? != pixels {
+                    return Err("note altered page content".into());
+                }
+            } else if rt.state.dirty() {
+                check_painted_edit(rt, time, &pixels)?;
+            }
         }
         SelectionBar(which) => {
             prepare(rt, 0)?;
+            let pixels = painted_pages(rt, time)?;
             let before_px = render_page(rt)?;
             let before_count = rt.state.document().ok_or("no document")?.annots(0).len();
             let at = view_at(rt, 64., 194.);
@@ -894,9 +954,18 @@ fn step(rt: &mut Window, action: Action, time: f64, bug: bool) -> Result<(), Str
                     }
                 }
             }
+            if matches!(which, BarAct::Note) {
+                // Notes use a view-space marker rather than baked-in tile pixels.
+                if painted_pages(rt, time)? != pixels {
+                    return Err("note altered page content".into());
+                }
+            } else if rt.state.dirty() {
+                check_painted_edit(rt, time, &pixels)?;
+            }
         }
         UndoRedo => {
             prepare(rt, 0)?;
+            let pixels = painted_pages(rt, time)?;
             let base = render_page(rt)?;
             let at = view_at(rt, 64., 194.);
             long_press(rt, at, time)?;
@@ -907,7 +976,11 @@ fn step(rt: &mut Window, action: Action, time: f64, bug: bool) -> Result<(), Str
             if rt.state.tool().is_some() {
                 return Err("selection Highlight left a tool armed".into());
             }
+            check_painted_edit(rt, time, &pixels)?;
             click(rt, "Undo")?;
+            if painted_pages(rt, time)? != pixels {
+                return Err("undo did not restore both page textures".into());
+            }
             if rt.state.document().ok_or("no document")?.annots(0).iter().any(|a| a.subtype == "Highlight") {
                 return Err("undo kept the highlight".into());
             }
@@ -926,6 +999,9 @@ fn step(rt: &mut Window, action: Action, time: f64, bug: bool) -> Result<(), Str
             }
             if !rendered_change(&base, &render_page(rt)?) {
                 return Err("redo highlight not rendered".into());
+            }
+            if rt.state.dirty() {
+                check_painted_edit(rt, time, &pixels)?;
             }
         }
         Save(drive) => {
